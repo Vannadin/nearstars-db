@@ -74,3 +74,5 @@ only. Everything that changes a frozen fact goes through one loop.
 - Before a push, re-read the landing registration's own acceptance list yourself (e.g. «owner report sent before the landing commit»). An audit clear's «not blocking» is not a substitute. 2026-10-03: the switch was pushed before its owner report.
 - Noise-level differences are not findings. Precision is already well past need; speed wins.
 - Fix the class, not the instance: when one site is wrong, find every site on the same code path.
+- Before a PC block, smoke-run on the Mac the cheapest tier unit (`env_tiers.yaml` heavy/slow) that reaches each changed module and body path, under its tier env; list every other tier unit by name as «not run before dispatch» with its cost. A discover without the tier env skips them silently. 2026-11-13: S1/S2's `run_oracle` crash passed a Mac discover with «skipped=16» and went red in the PC's tiers stage, 11 h in.
+- A clear names, for each test it relies on, whether it drives the real object or a double, and for each «not reached / not affected» the run that shows it; a clear resting on an unrun inference says so in its first line (owner 2026-11-13).
