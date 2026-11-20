@@ -53,6 +53,15 @@ only. Everything that changes a frozen fact goes through one loop.
    `engine/prototype` (fast-forward, no main, no PR), after a gate whose only red is the expected
    one (`scripts/gate_expected_red.yaml`) and an audit clear. A new red or a HOLD goes to the owner.
 
+## Question the line first (owner 2026-11-20)
+
+Order of work: question the requirement, delete, simplify, shorten the cycle, automate — in that order.
+
+- **Every proxy number carries its derivation.** A pass line that is not the value line itself (5 Pa, 1 Pa, a collapse width, a tolerance) states in one line how it follows from the value line (σ/10 of the shipped quantity) and who set it. A number without that line is a question, not a rule.
+- **Audit also judges the line.** Each CLEAR or HOLD carries one line on whether the criterion is tighter or looser than the value line needs, with the factor where known. Changing a frozen line stays an owner decision.
+- **Delete list before a big PC run.** Before a whole-record run is dispatched, directing gives the owner what this stage could drop.
+- **Ask «must this exist» before speeding it up.** No tool polishing while the design is still moving.
+
 ## Messages
 
 - Seat-to-seat and PC messages are English; result · evidence · next. Long content lives in a file;
