@@ -335,6 +335,22 @@ class CrustCard(unittest.TestCase):
         self.assertEqual(sv._not_yet(over_lid)[0], "conductive_not_top")      # until crust step 2
         self.assertEqual(sv._not_yet(self._mars_with_crust())[0], "crust_on_inversion")    # adiabatic on Mars: step 3
 
+    def test_crust_on_inversion_is_keyed_on_the_role(self):    # directing 12-03: role crust, whatever the material
+        body = self._mars_with_crust()
+        for mat in (lm.BASAL_CONST, "silicate"):
+            crust = dataclasses.replace(body.layers[-1], material=mat)
+            other = dataclasses.replace(body, layers=body.layers[:-1] + (crust,))
+            got = sv._not_yet(other)
+            self.assertEqual(got[0], "crust_on_inversion", mat)
+            self.assertIn(repr(mat), got[1])
+        out = sv.solve(dataclasses.replace(body, layers=body.layers[:-1] + (
+            dataclasses.replace(body.layers[-1], material=lm.BASAL_CONST),)), context.Options())
+        out = out[0] if isinstance(out, tuple) else out
+        self.assertIsInstance(out, result.Refusal)
+        self.assertEqual(out.evidence["rule"], "crust_on_inversion")
+        mantle_role = dataclasses.replace(body.layers[-1], role="mantle", material=lm.BASAL_CONST)
+        self.assertIsNone(sv._not_yet(dataclasses.replace(body, layers=body.layers[:-1] + (mantle_role,))))
+
     def test_khan_pair_is_a_named_refusal(self):                # G4: refused as an inversion-body crust (until step 3)
         body = self._mars_with_crust()
         crust = dataclasses.replace(body.layers[-1], params={"density": b.Declared(value=2292.0)})

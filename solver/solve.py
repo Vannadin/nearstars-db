@@ -856,12 +856,14 @@ def _not_yet(body):
         # base as if it were the centre
         return ("lid_only_body", "phase 1 integrates the interior below a lid as adiabatic layers; this body declares "
                                  "none")
-    if body.closure.kind != "R" and any(l.material == CRUST_CONST for l in body.layers):
-        # crust step 1 (directing 12-02 on r2 H1): on an inversion closure the crust's deficit would go to the closure
-        # layer (the core), against owner 12-02 (4) «the mantle absorbs»; the mantle closure is crust step 3
+    if body.closure.kind != "R" and any(l.role == "crust" for l in body.layers):
+        # crust step 1 (directing 12-02 on r2 H1; keyed on the role, whatever the material, directing 12-03): on an
+        # inversion closure a crust's deficit would go to the closure layer (the core), against owner 12-02 (4) «the
+        # mantle absorbs»; the mantle closure is crust step 3
+        crust = next(l for l in body.layers if l.role == "crust")
         return ("crust_on_inversion",
-                f"a crust card on a {body.closure.kind} closure is refused until crust step 3 (the mantle absorbs its "
-                "deficit, owner 12-02; that closure is not built)")
+                f"layer '{crust.id}' has role crust ({crust.material!r}); a crust on a {body.closure.kind} closure is "
+                "refused until crust step 3 (the mantle absorbs its deficit, owner 12-02; that closure is not built)")
     if body.closure.kind != "R" and any(l.thermal == "conductive" for l in body.layers):
         # P1R-G4-C-08: owner Q3 / R-LITHO-6, as from_v1 refuses it on the v1 path: an inversion keeps no structural lid
         return ("lid_on_inversion",
