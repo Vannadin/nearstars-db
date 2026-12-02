@@ -51,14 +51,17 @@ INFERABLE_CLASSES = ("rocky", "moon", None)
 CORE_LIGHT_MATERIAL = "fe_core_light"
 MANTLE_DECL_MATERIAL = "silicate_decl"
 BASAL_MATERIAL = "silicate_basal_const"
+CRUST_MATERIAL = "silicate_crust_const"     # crust step 1 (rewrite/layers/crust-s1-prereg.frozen.md)
 
 #: v1 keys the conversion turns into layers or the closure; every other v1 input key is carried as a v2 input.
 LAYER_KEYS = ("composition_intent", "core_mass_fraction", "core_material", "ice_mass_fraction",
               "lithosphere_thickness_km", "mantle_composition", "core_light_elements", "light_element_fixing",
-              "core_plus_layer_radius_km", "basal_layer_thickness_km", "basal_layer_density")
+              "core_plus_layer_radius_km", "basal_layer_thickness_km", "basal_layer_density",
+              "crust_thickness_km", "crust_density")
 #: Units of the layer-forming v1 keys (their v2 home is a layer, not the schema's inputs table).
 LAYER_UNITS = freeze({"core_mass_fraction": "1", "ice_mass_fraction": "1", "lithosphere_thickness_km": "km",
-                      "core_plus_layer_radius_km": "km", "basal_layer_thickness_km": "km", "basal_layer_density": "kg/m3"})
+                      "core_plus_layer_radius_km": "km", "basal_layer_thickness_km": "km", "basal_layer_density": "kg/m3",
+                      "crust_thickness_km": "km", "crust_density": "kg/m3"})
 #: v1 unit spellings mapped to the schema's (D-A2-7). The prose unit is matched exactly, never by pattern.
 UNIT_ALIASES = freeze({"dimensionless": "1",
                        "Fe#(=100·Fe/(Fe+Mg), 몰비) — 0–100 이지 0–1 이 아니다": "Fe#, molar, 0–100"})
@@ -159,6 +162,27 @@ def _lid(inp, layers, notes):
                       {"material": mantle_material}))
 
 
+def _crust(inp, layers, where, notes):
+    """`crust_thickness_km` + `crust_density` → the crust card's layer on top (crust step 1, crust-s1-prereg.frozen.md
+    §1): conductive when a lid was appended below it (its thermal treatment follows the body), else adiabatic."""
+    for k in ("crust_thickness_km", "crust_density"):
+        if k not in inp:
+            _no("input.v1_unmapped", where, key=k,
+                detail="crust_thickness_km and crust_density are declared together (crust step 1)")
+    thick, dens = inp["crust_thickness_km"], inp["crust_density"]
+    lid_below = bool(layers) and layers[-1].get("role") == "lid"
+    layer = {"id": "crust", "role": "crust", "material": CRUST_MATERIAL,
+             "extent": {"depth_from_surface": _block(thick, "crust_thickness_km", notes)
+                        if isinstance(thick, Mapping) else thick},
+             "params": {"density": _block(dens, "crust_density", notes) if isinstance(dens, Mapping) else dens}}
+    if lid_below:
+        layer["thermal"] = "conductive"
+    layers.append(layer)
+    notes.append(Note("v1_crust_layer", "crust_thickness_km + crust_density become the crust card's top layer ("
+                      + ("conductive, over the lid" if lid_below else "adiabatic, gradient from the layer below") + ")",
+                      {"material": CRUST_MATERIAL, "thermal": "conductive" if lid_below else "adiabatic"}))
+
+
 def _venus(inp, where, notes):
     return ([{"id": "core", "role": "core", "material": "fe_prem"},
              {"id": "mantle", "role": "mantle", "material": "silicate"}],
@@ -223,11 +247,12 @@ def _mars(inp, where, notes):
 #: The layer-forming keys each branch consumes; any other layer-forming key present is refused.
 BRANCH_KEYS = freeze({
     "declared": ("composition_intent", "core_mass_fraction", "core_material", "ice_mass_fraction",
-                 "lithosphere_thickness_km"),
-    "Venus": ("lithosphere_thickness_km",),
-    "Dante (fixture)": ("ice_mass_fraction", "lithosphere_thickness_km"),
+                 "lithosphere_thickness_km", "crust_thickness_km", "crust_density"),
+    "Venus": ("lithosphere_thickness_km", "crust_thickness_km", "crust_density"),
+    "Dante (fixture)": ("ice_mass_fraction", "lithosphere_thickness_km", "crust_thickness_km", "crust_density"),
     "Mars": ("mantle_composition", "core_light_elements", "light_element_fixing", "core_plus_layer_radius_km",
-             "basal_layer_thickness_km", "basal_layer_density", "lithosphere_thickness_km"),
+             "basal_layer_thickness_km", "basal_layer_density", "lithosphere_thickness_km", "crust_thickness_km",
+             "crust_density"),
 })
 
 #: The old engine's inversion axis per v1 body, from the Mac run at 097a8aa3 (c8 note 1 §2). Re-checked against
@@ -290,6 +315,8 @@ def _from_v1(doc, where):
             _no("input.v1_unmapped", where, key="lithosphere_thickness_km",
                 detail="a lid on an inversion body is refused through phase 1 (R-LITHO-6, owner Q3)")
         _lid(inp, layers, notes)
+    if "crust_thickness_km" in inp or "crust_density" in inp:
+        _crust(inp, layers, where, notes)
     raw = {"name": doc.get("name"), "kind": doc.get("kind"),
            "inputs": {k: v for k, v in inp.items() if k not in LAYER_KEYS},
            "layers": layers, "closure": closure}

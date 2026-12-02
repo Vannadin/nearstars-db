@@ -464,6 +464,8 @@ def _view_for(body, layer, x, p_stop, registry=None, silicate=False):
     (switch-over §1)."""
     t_pot = body.surface.t_pot or 0.0
     on_me = body.closure.kind == "composition" and body.closure.layer == layer.id
+    if layer.material == CRUST_CONST:                       # crust step 1 (crust-s1-prereg.frozen.md §1, §3)
+        return _crust_view(body, layer, silicate, t_pot, p_stop)
     if registry is not None and silicate:             # silicate registration §4, before every other route
         got = _silicate_route(body, layer, on_me, p_stop, registry)
         if got is not None:
@@ -522,6 +524,51 @@ def _view_for(body, layer, x, p_stop, registry=None, silicate=False):
         return None, ("closure_axis", f"no fit axis {body.closure.name!r} on material {layer.material!r}")
     v = lm.resolve(layer, t_pot, p_stop)
     return (v, None) if v is not None else (None, ("unknown_material", "not in the phase-1 adapter"))
+
+
+#: The crust card (crust step 1, rewrite/layers/crust-s1-prereg.frozen.md §1): ρ is the layer's declared density, every
+#: other property the next layer inward's legacy material at the same (P, T). It lives here, not in legacy_materials.py:
+#: that module is in the fall sets' read closure (fall_sets.check_stamp), and any edit there STOPs every record load
+#: until the sets are rebuilt.
+CRUST_CONST = "silicate_crust_const"
+
+
+class CrustConstDensity(lm.interior.BasalConstDensity):
+    """The crust card's material: BasalConstDensity (ρ constant, everything else the base's) under the card's own name,
+    so its GrazeMonitor and notes name the crust card, not the basal one."""
+
+    name = CRUST_CONST
+
+
+def _crust_view(body, layer, silicate, t_pot, p_stop):
+    """The crust card's view (crust-s1-prereg.frozen.md §1): ρ the layer's declared density, every other property the
+    legacy material of the next layer inward, by position (not the basal branch's first silicate_decl anywhere). Legacy
+    route only: with silicate_records on it is refused by name (no record card in step 1)."""
+    if silicate:
+        return None, ("crust_card_record_route", f"layer {layer.id!r} reads {CRUST_CONST!r}, which has no record "
+                                                 "card (crust step 1 is legacy-route only); silicate_records is on")
+    if layer.composition is not None:                          # P1R-G4-C-01's class: the card reads no composition
+        return None, ("composition_not_consumed", f"layer '{layer.id}' declares a composition on material "
+                                                  f"{layer.material!r}, which reads none (its ρ is declared)")
+    rho = _param(layer, "density")
+    if rho is None:
+        return None, ("unknown_material", f"{CRUST_CONST} needs params.density")
+    ids = [l.id for l in body.layers]
+    i = ids.index(layer.id)
+    below = body.layers[i - 1] if i > 0 else None
+    base = None
+    if below is not None and below.material == "silicate_decl":
+        base, why = lm.build_silicate_decl(_comp(below))
+        if base is None:
+            return None, ("unknown_material", why)
+    elif below is not None and below.material in lm.interior.MATERIALS and below.composition is None:
+        base = lm.interior.MATERIALS[below.material]
+    if base is None or lm._has_water(base):
+        what = ("there is no layer below" if below is None else f"layer {below.id!r} ({below.material!r}) has none"
+                if base is None else f"layer {below.id!r} ({below.material!r}) is water-family")
+        return None, ("crust_base", f"layer {layer.id!r} reads {CRUST_CONST!r}, whose thermal gradient comes from "
+                                    f"the next layer inward's legacy material; {what}")
+    return lm.LegacyView(CRUST_CONST, CrustConstDensity(float(rho), base=base), t_pot, p_stop), None
 
 
 def _p_stop(body) -> float:
@@ -786,6 +833,11 @@ def _not_yet(body):
             return ("thickness_above_not_in_phase1",
                     f"layer '{l.id}' is bounded by thickness_above('{l.extent.ref}'); §A1.6's basal fixed point is "
                     "not implemented in phase 1 (A1 impl note 7)")
+        if l.thermal == "conductive" and l.material == CRUST_CONST and not (
+                i > 0 and body.layers[i - 1].role == "lid" and body.layers[i - 1].thermal == "conductive"):
+            # crust step 1 (owner 12-02): a lone conductive crust, with no conductive lid directly below, is refused
+            return ("crust_conductive_without_lid",
+                    f"layer '{l.id}' is a conductive crust card with no conductive lid directly below it (owner 12-02)")
         if l.thermal == "conductive" and i != len(body.layers) - 1:
             return ("conductive_not_top", f"layer '{l.id}' is conductive but not the top layer")
         if l.thermal == "conductive" and (l.extent is None or l.extent.kind != "depth_from_surface"):

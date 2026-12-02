@@ -511,6 +511,63 @@ class TLayersThroughValidate(unittest.TestCase):
                 "input.unknown_material")
 
 
+class TCrustCard(unittest.TestCase):
+    """Crust step 1 (rewrite/layers/crust-s1-prereg.frozen.md §1, §3, G2): the crust card's placement, its density and
+    the reserved slot_state param."""
+
+    DENS = {"value": 2900.0, "grade": "declared", "source": "s", "counter_evidence_searched": "c"}
+
+    def crust(self, **over):
+        c = {"id": "crust", "role": "crust", "material": "silicate_crust_const",
+             "extent": {"depth_from_surface": 45.0}, "params": {"density": dict(self.DENS)}}
+        c.update(over)
+        return c
+
+    def body(self, *extra, radius=None):
+        d = doc()
+        d["layers"].extend(extra)
+        if radius is not None:
+            d["inputs"]["radius_earth"] = radius
+        return d
+
+    def test_accepted(self):
+        b = vd.validate(self.body(self.crust()))
+        self.assertIsInstance(b, bd.Body)
+        top = b.layers[-1]
+        self.assertEqual((top.role, top.material, top.extent.kind, top.extent.value), ("crust", "silicate_crust_const",
+                                                                                         "depth_from_surface", 45.0e3))
+        self.assertEqual(top.params["density"].value, 2900.0)
+
+    def test_density_required_with_trio(self):
+        refused(self, vd.validate(self.body(self.crust(params={}))), "input.missing_key", key="crust.params.density")
+        refused(self, vd.validate(self.body(self.crust(params={"density": {"value": 2900.0}}))), "input.provenance_missing")
+
+    def test_placement(self):
+        refused(self, vd.validate(self.body(self.crust(), {"id": "ice", "role": "ice", "material": "h2o",
+                                                           "extent": {"depth_from_surface": 10.0}})),
+                "input.cross_field", rule="crust_card_top")
+        refused(self, vd.validate(self.body(self.crust(role="lid"))), "input.cross_field", rule="crust_card_top")
+        for ext in ({"mass_fraction": 0.01}, {"phase": "x"}):
+            refused(self, vd.validate(self.body(self.crust(extent=ext))), "input.cross_field", rule="crust_card_extent")
+        refused(self, vd.validate(self.body(self.crust(extent={"depth_from_surface": 7000.0}), radius=1.0)),
+                "input.cross_field", rule="crust_card_thickness")
+        self.assertIsInstance(vd.validate(self.body(self.crust(extent={"depth_from_surface": 7000.0}))), bd.Body)
+
+    def test_role_crust_elsewhere_unchanged(self):            # the role registry is not changed (role crust under ice)
+        b = vd.validate(self.body({"id": "crust", "role": "crust", "material": "silicate", "extent": {"mass_fraction": 0.01}},
+                                  {"id": "ice", "role": "ice", "material": "h2o", "extent": {"depth_from_surface": 10.0}}))
+        self.assertIsInstance(b, bd.Body)
+
+    def test_slot_state_reserved(self):
+        self.assertIn("reserved", vd.SCHEMA["layer_params"]["slot_state"])
+        for v in ("held", {"value": "held", **BLOCK}):
+            refused(self, vd.validate(self.body(self.crust(params={"density": dict(self.DENS), "slot_state": v}))),
+                    "input.cross_field", rule="slot_state_reserved")
+        d = doc()
+        d["layers"][1]["params"] = {"slot_state": "x"}
+        refused(self, vd.validate(d), "input.cross_field", rule="slot_state_reserved")
+
+
 class TCrossField(unittest.TestCase):
     """r2 S2-B6: D-A7-5 rules."""
 

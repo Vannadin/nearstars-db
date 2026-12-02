@@ -266,3 +266,69 @@ class RulingsA3A7(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CrustCard(unittest.TestCase):
+    """Crust step 1 (rewrite/layers/crust-s1-prereg.frozen.md §1–§3): the crust card's view and its solve-time refusals."""
+
+    PTS = [(p * 1e6, t) for p in (0.0, 100.0, 300.0, 450.0) for t in (300.0, 800.0, 1600.0)]
+    DENS = {"value": 2900.0, "grade": "declared", "source": "test", "counter_evidence_searched": "none"}
+
+    def _mars_with_crust(self, thermal=None):
+        body, _ = from_v1.load_v1("engine/bodies/mars.yaml")
+        crust = b.Layer(id="crust", role="crust", material=sv.CRUST_CONST, extent=b.Extent("depth_from_surface", 45190.0),
+                        thermal=thermal or "adiabatic", params={"density": b.Declared(value=2900.0)})
+        return dataclasses.replace(body, layers=body.layers + (crust,))
+
+    def test_card_base_is_the_next_inward_layer(self):
+        body = self._mars_with_crust()
+        view, why = sv._view_for(body, body.layers[-1], None, 0.0)
+        self.assertIsNone(why)
+        mantle = body.layers[-2]
+        base, _ = lm.build_silicate_decl(sv._comp(mantle))
+        ref = lm.LegacyView(sv.CRUST_CONST, sv.CrustConstDensity(2900.0, base=base), 1600.0, 0.0)
+        got = [view.state(p, t)[:2] for p, t in self.PTS]
+        self.assertEqual(got, [ref.state(p, t)[:2] for p, t in self.PTS])
+        self.assertTrue(all(r == 2900.0 for r, _ in got))
+        self.assertEqual(view.mat.name, sv.CRUST_CONST)
+
+    def test_control_plain_silicate_base_differs(self):            # N1's class: the base is not MATERIALS["silicate"]
+        view, _ = sv._view_for(self._mars_with_crust(), self._mars_with_crust().layers[-1], None, 0.0)
+        plain = lm.LegacyView(sv.CRUST_CONST, sv.CrustConstDensity(2900.0, base=I.MATERIALS["silicate"]), 1600.0, 0.0)
+        self.assertNotEqual([view.state(p, t)[:2] for p, t in self.PTS], [plain.state(p, t)[:2] for p, t in self.PTS])
+
+    def test_record_route_refused(self):
+        body = self._mars_with_crust()
+        view, why = sv._view_for(body, body.layers[-1], None, 0.0, registry=object(), silicate=True)
+        self.assertIsNone(view)
+        self.assertEqual(why[0], "crust_card_record_route")
+
+    def test_base_refusals(self):
+        body = self._mars_with_crust()
+        core = body.layers[0]                                      # fe_core_light with a composition: no legacy material
+        on_core = dataclasses.replace(body, layers=(core, body.layers[-1]))
+        self.assertEqual(sv._view_for(on_core, on_core.layers[-1], None, 0.0)[1][0], "crust_base")
+        ice = b.Layer(id="ice", role="ice", material="h2o", extent=b.Extent("depth_from_surface", 100e3))
+        on_ice = dataclasses.replace(body, layers=body.layers[:-1] + (ice, body.layers[-1]))
+        self.assertEqual(sv._view_for(on_ice, on_ice.layers[-1], None, 0.0)[1][0], "crust_base")
+        comp = dataclasses.replace(body.layers[-1], system="silicate", composition=body.layers[-2].composition)
+        with_comp = dataclasses.replace(body, layers=body.layers[:-1] + (comp,))
+        self.assertEqual(sv._view_for(with_comp, comp, None, 0.0)[1][0], "composition_not_consumed")
+
+    def test_conductive_crust_rules(self):
+        lone = self._mars_with_crust(thermal="conductive")
+        self.assertEqual(sv._not_yet(lone)[0], "crust_conductive_without_lid")
+        lid = b.Layer(id="lithosphere", role="lid", material="silicate", thermal="conductive",
+                      extent=b.Extent("depth_from_surface", 100e3))
+        over_lid = dataclasses.replace(lone, layers=lone.layers[:-1] + (lid, lone.layers[-1]))
+        self.assertEqual(sv._not_yet(over_lid)[0], "conductive_not_top")      # until crust step 2
+        self.assertIsNone(sv._not_yet(self._mars_with_crust()))                 # adiabatic: not refused here
+
+    def test_khan_pair_is_a_named_refusal(self):                # G4: the core-only closure cannot carry it (step 3)
+        body = self._mars_with_crust()
+        crust = dataclasses.replace(body.layers[-1], params={"density": b.Declared(value=2292.0)})
+        body = dataclasses.replace(body, layers=body.layers[:-1] + (crust,))
+        out = sv.solve(body, context.Options())
+        out = out[0] if isinstance(out, tuple) else out
+        self.assertIsInstance(out, result.Refusal)
+        self.assertEqual(out.id, "solve.material_domain")

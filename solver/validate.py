@@ -60,7 +60,8 @@ class Materials(Protocol):
 
 
 #: the three ids the phase-1 adapter builds itself (solve._view_for); «plain» params are refused on them (note 14)
-BUILT_MATERIALS = ("silicate_basal_const", "fe_core_light", "silicate_decl")
+BUILT_MATERIALS = ("silicate_basal_const", "fe_core_light", "silicate_decl", "silicate_crust_const")
+CRUST_CARD = "silicate_crust_const"     # crust step 1 (rewrite/layers/crust-s1-prereg.frozen.md)
 
 #: the production loads' default (note 14 item 4): `load` / `from_v1.load_v1` resolve it to the legacy adapter's
 #: Materials, so no production caller loads a file without one. An explicit `materials=None` keeps the raw behaviour.
@@ -342,7 +343,7 @@ def _layers(raw, where, materials: Materials | None) -> tuple:
         if role not in bd.ROLES["roles"]:
             _no("input.unknown_role", w, layer_id=lid, role=role)
         mat = _text(l["material"], f"{lid}.material", w)
-        if materials is not None and not materials.known(mat):
+        if materials is not None and mat not in BUILT_MATERIALS and not materials.known(mat):   # a built id is known (crust s1)
             _no("input.unknown_material", w, layer_id=lid, material=mat)
         ext = _extent(l["extent"], lid, w, ids, roles) if "extent" in l else None
         thermal = _enum(l.get("thermal", "adiabatic"), f"{lid}.thermal", w, spec["thermal"]["values"])
@@ -373,6 +374,8 @@ def _layers(raw, where, materials: Materials | None) -> tuple:
             if ps is None:                    # note 14 item 2: a closed vocabulary (D-A7-3)
                 _no("input.unknown_key", w, key=f"{lid}.params.{pk}",
                     nearest=SCHEMA.get("layer_params_renamed", {}).get(pk) or _nearest(pk, vocab))
+            if ps.get("reserved"):            # crust step 1: a reserved name (owner 12-02), not built
+                _no("input.cross_field", w, rule=f"{pk}_reserved", detail=f"{lid}.params.{pk}: {ps['reserved']}")
             allowed = ps["materials"]
             if (mat in BUILT_MATERIALS) if allowed == "plain" else (mat not in allowed):
                 _no("input.param_not_for_material", w, layer_id=lid, key=pk, material=mat)
@@ -383,7 +386,7 @@ def _layers(raw, where, materials: Materials | None) -> tuple:
                 continue
             params[pk] = _input(f"{lid}.params.{pk}", pv,
                                 {"shape": "block", "provenance": True, "unit": ps["unit"], "domain": ps["domain"]}, w)
-        if mat == "silicate_basal_const" and "density" not in params:   # note 14 item 2: required there (68 N72)
+        if mat in ("silicate_basal_const", CRUST_CARD) and "density" not in params:   # note 14 item 2 (68 N72); crust s1
             _no("input.missing_key", w, key=f"{lid}.params.density")
         for pk in params:
             need = vocab[pk].get("requires")
@@ -610,6 +613,28 @@ def _extent_rules(layers, closure, where):
                        f"{t.value}")
 
 
+def _crust_card_rules(layers, radius_earth, where):
+    """Crust step 1 (rewrite/layers/crust-s1-prereg.frozen.md §1, §3): a layer reading the crust card is the top layer,
+    has role crust, is bounded by depth_from_surface, and, with a declared radius, lies less deep than it. The role
+    registry is not changed (role crust under ice or ocean stays accepted for other materials)."""
+    for j, l in enumerate(layers):
+        if l.material != CRUST_CARD:
+            continue
+        if j != len(layers) - 1 or l.role != "crust":
+            _no("input.cross_field", where, rule="crust_card_top",
+                detail=f"{l.id}: the crust card is the top layer with role crust (role {l.role!r}, "
+                       f"{'top' if j == len(layers) - 1 else 'not top'})")
+        if l.extent is None or l.extent.kind != "depth_from_surface":
+            _no("input.cross_field", where, rule="crust_card_extent",
+                detail=f"{l.id}: the crust card is bounded by depth_from_surface, not "
+                       f"{l.extent.kind if l.extent is not None else 'the remainder'}")
+        if radius_earth is not None:
+            r_m = float(_value(radius_earth)) * EARTH_RADIUS_M
+            if l.extent.value >= r_m:
+                _no("input.cross_field", where, rule="crust_card_thickness",
+                    detail=f"{l.id}: depth {l.extent.value} m is not less than the declared radius {r_m} m")
+
+
 def _jumps(raw, layers, where):
     bounds = bd.derive_boundaries(layers)
     by_id = {l.id: l for l in layers}
@@ -791,6 +816,7 @@ def _validate(raw, where, materials):
     closure = _closure(closure_raw, layers, "radius_earth" in got, where)
     _remainders(layers, closure, where)
     _extent_rules(layers, closure, where)
+    _crust_card_rules(layers, got.get("radius_earth"), where)
     jumps = _jumps(raw.get("jumps", {}), layers, where)
     if any(l.thermal == "conductive" for l in layers) and "surface_temperature_k" not in got:
         _no("input.cross_field", where, rule="a conductive layer needs surface_temperature_k (R-LITHO-6)",

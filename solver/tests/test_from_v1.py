@@ -160,6 +160,42 @@ class TRules(unittest.TestCase):
         self.assertEqual(sorted(vd.SCHEMA["v1_layer_keys"]), sorted(fv.LAYER_KEYS))
 
 
+class TCrust(unittest.TestCase):
+    """Crust step 1 (crust-s1-prereg.frozen.md §1, G2): crust_thickness_km + crust_density → the crust card's top layer,
+    conductive over a lid (Earth), adiabatic without one (Mars); one key alone is refused."""
+
+    BLK = {"grade": "declared", "source": "s", "counter_evidence_searched": "c"}
+
+    def load(self, stem, **keys):
+        doc = yaml.safe_load((BODIES / f"{stem}.yaml").read_text(encoding="utf-8"))
+        for k, v in keys.items():
+            doc["inputs"][k] = {"value": v, **self.BLK}
+        return fv.from_v1(doc, f"{stem}.yaml")
+
+    def test_mars_adiabatic(self):
+        raw, notes, _ = self.load("mars", crust_thickness_km=45.19, crust_density=2292.0)
+        top = raw["layers"][-1]
+        self.assertEqual((top["id"], top["role"], top["material"], top.get("thermal", "adiabatic")),
+                         ("crust", "crust", "silicate_crust_const", "adiabatic"))
+        self.assertEqual(top["extent"]["depth_from_surface"]["value"], 45.19)
+        self.assertEqual(top["params"]["density"]["value"], 2292.0)
+        self.assertEqual(Counter(n.kind for n in notes)["v1_crust_layer"], 1)
+        self.assertIsInstance(vd.validate(raw, "mars.yaml"), bd.Body)
+
+    def test_earth_conductive_over_the_lid(self):              # loads; solve refuses conductive_not_top until step 2
+        raw, _, _ = self.load("earth", crust_thickness_km=24.4, crust_density=2900.0)
+        self.assertEqual([l["role"] for l in raw["layers"][-2:]], ["lid", "crust"])
+        self.assertEqual(raw["layers"][-1]["thermal"], "conductive")
+        self.assertIsInstance(vd.validate(raw, "earth.yaml"), bd.Body)
+
+    def test_one_key_alone_refused(self):
+        for k in ("crust_thickness_km", "crust_density"):
+            out = self.load("mars", **{k: 45.0 if k.endswith("km") else 2900.0})
+            self.assertIsInstance(out, Refusal)
+            self.assertEqual((out.id, out.evidence["key"]), ("input.v1_unmapped",
+                                                             "crust_density" if k.endswith("km") else "crust_thickness_km"))
+
+
 class TTwins(unittest.TestCase):
     """Every normalisation from_v1 makes has a v2 twin that validate refuses by name (D-A2-7)."""
 
