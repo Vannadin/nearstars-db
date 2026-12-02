@@ -292,6 +292,17 @@ class CrustCard(unittest.TestCase):
         self.assertTrue(all(r == 2900.0 for r, _ in got))
         self.assertEqual(view.mat.name, sv.CRUST_CONST)
 
+    def test_g3_card_equals_the_basal_stand_in(self):              # G3 below the step-1 refusal (post-clear note 1)
+        body = self._mars_with_crust()
+        card, why = sv._view_for(body, body.layers[-1], None, 0.0)
+        self.assertIsNone(why)
+        stand_in = dataclasses.replace(body.layers[-1], material=lm.BASAL_CONST)      # the trial's construction
+        sb = dataclasses.replace(body, layers=body.layers[:-1] + (stand_in,))
+        basal, why = sv._view_for(sb, stand_in, None, 0.0)
+        self.assertIsNone(why)
+        pts = [(p * 1e6, t) for p in (0.0, 50.0, 150.0, 300.0, 450.0, 600.0) for t in (250.0, 500.0, 1000.0, 1600.0, 1900.0)]
+        self.assertEqual([card.state(p, t)[:2] for p, t in pts], [basal.state(p, t)[:2] for p, t in pts])
+
     def test_control_plain_silicate_base_differs(self):            # N1's class: the base is not MATERIALS["silicate"]
         view, _ = sv._view_for(self._mars_with_crust(), self._mars_with_crust().layers[-1], None, 0.0)
         plain = lm.LegacyView(sv.CRUST_CONST, sv.CrustConstDensity(2900.0, base=I.MATERIALS["silicate"]), 1600.0, 0.0)
@@ -322,13 +333,14 @@ class CrustCard(unittest.TestCase):
                       extent=b.Extent("depth_from_surface", 100e3))
         over_lid = dataclasses.replace(lone, layers=lone.layers[:-1] + (lid, lone.layers[-1]))
         self.assertEqual(sv._not_yet(over_lid)[0], "conductive_not_top")      # until crust step 2
-        self.assertIsNone(sv._not_yet(self._mars_with_crust()))                 # adiabatic: not refused here
+        self.assertEqual(sv._not_yet(self._mars_with_crust())[0], "crust_on_inversion")    # adiabatic on Mars: step 3
 
-    def test_khan_pair_is_a_named_refusal(self):                # G4: the core-only closure cannot carry it (step 3)
+    def test_khan_pair_is_a_named_refusal(self):                # G4: refused as an inversion-body crust (until step 3)
         body = self._mars_with_crust()
         crust = dataclasses.replace(body.layers[-1], params={"density": b.Declared(value=2292.0)})
         body = dataclasses.replace(body, layers=body.layers[:-1] + (crust,))
         out = sv.solve(body, context.Options())
         out = out[0] if isinstance(out, tuple) else out
         self.assertIsInstance(out, result.Refusal)
-        self.assertEqual(out.id, "solve.material_domain")
+        self.assertEqual(out.id, "input.cross_field")
+        self.assertEqual(out.evidence["rule"], "crust_on_inversion")

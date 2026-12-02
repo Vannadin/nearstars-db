@@ -549,6 +549,9 @@ class TCrustCard(unittest.TestCase):
         refused(self, vd.validate(self.body(self.crust(role="lid"))), "input.cross_field", rule="crust_card_top")
         for ext in ({"mass_fraction": 0.01}, {"phase": "x"}):
             refused(self, vd.validate(self.body(self.crust(extent=ext))), "input.cross_field", rule="crust_card_extent")
+        # radius_from_centre on the top layer is refused first by the existing surface rule (the body's R fixes it)
+        refused(self, vd.validate(self.body(self.crust(extent={"radius_from_centre": 6300.0}))),
+                "input.extent_overdetermined", interface="surface")
         refused(self, vd.validate(self.body(self.crust(extent={"depth_from_surface": 7000.0}), radius=1.0)),
                 "input.cross_field", rule="crust_card_thickness")
         self.assertIsInstance(vd.validate(self.body(self.crust(extent={"depth_from_surface": 7000.0}))), bd.Body)
