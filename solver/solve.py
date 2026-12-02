@@ -535,9 +535,16 @@ CRUST_CONST = "silicate_crust_const"
 
 class CrustConstDensity(lm.interior.BasalConstDensity):
     """The crust card's material: BasalConstDensity (ρ constant, everything else the base's) under the card's own name,
-    so its GrazeMonitor and notes name the crust card, not the basal one."""
+    so its GrazeMonitor and notes name the crust card, not the basal one. The card supplies ρ only: (dT/dP)_ad is the
+    base's at the same (P, T), at the base's own ρ (68 H1 on the step-2 draft, directing 12-03), not the base's γ and
+    K_T evaluated at the card's ρ, which BasalConstDensity's forwarding would give."""
 
     name = CRUST_CONST
+
+    def dtdp_adiabat(self, p, t, t_pot=0.0):
+        base = self._base
+        lo = getattr(base, "shoot_lo", 0.0)                   # LegacyView._at_floor on the base's own floor
+        return lm.interior._adiabatic_dtdp(base, p, base.density(lo if (lo and p < lo) else p, t, t_pot), t, t_pot)
 
 
 def _crust_view(body, layer, silicate, t_pot, p_stop):

@@ -292,7 +292,10 @@ class CrustCard(unittest.TestCase):
         self.assertTrue(all(r == 2900.0 for r, _ in got))
         self.assertEqual(view.mat.name, sv.CRUST_CONST)
 
+    PTS_G3 = [(p * 1e6, t) for p in (0.0, 50.0, 150.0, 300.0, 450.0, 600.0) for t in (250.0, 500.0, 1000.0, 1600.0, 1900.0)]
+
     def test_g3_card_equals_the_basal_stand_in(self):              # G3 below the step-1 refusal (post-clear note 1)
+        # ρ only since the card's gradient became the base's (directing 12-03); the gradient is pinned on the base below
         body = self._mars_with_crust()
         card, why = sv._view_for(body, body.layers[-1], None, 0.0)
         self.assertIsNone(why)
@@ -300,8 +303,22 @@ class CrustCard(unittest.TestCase):
         sb = dataclasses.replace(body, layers=body.layers[:-1] + (stand_in,))
         basal, why = sv._view_for(sb, stand_in, None, 0.0)
         self.assertIsNone(why)
-        pts = [(p * 1e6, t) for p in (0.0, 50.0, 150.0, 300.0, 450.0, 600.0) for t in (250.0, 500.0, 1000.0, 1600.0, 1900.0)]
-        self.assertEqual([card.state(p, t)[:2] for p, t in pts], [basal.state(p, t)[:2] for p, t in pts])
+        self.assertEqual([card.state(p, t)[0] for p, t in self.PTS_G3], [basal.state(p, t)[0] for p, t in self.PTS_G3])
+
+    def test_card_gradient_is_the_base_gradient(self):             # 68 H1 / directing 12-03: card dT/dP == base dT/dP
+        body = self._mars_with_crust()
+        card, why = sv._view_for(body, body.layers[-1], None, 0.0)
+        self.assertIsNone(why)
+        mantle, why = sv._view_for(body, body.layers[-2], None, 0.0)      # the next layer inward, as the engine reads it
+        self.assertIsNone(why)
+        got, ref = [card.state(p, t) for p, t in self.PTS_G3], [mantle.state(p, t) for p, t in self.PTS_G3]
+        self.assertEqual([g[1] for g in got], [r[1] for r in ref])
+        self.assertTrue(all(g[0] == 2900.0 for g in got))
+        self.assertTrue(any(g[1] > 0.0 for g in got))
+        stand_in = dataclasses.replace(body.layers[-1], material=lm.BASAL_CONST)  # control: the forwarding gradient differs
+        sb = dataclasses.replace(body, layers=body.layers[:-1] + (stand_in,))
+        basal, _ = sv._view_for(sb, stand_in, None, 0.0)
+        self.assertNotEqual([g[1] for g in got], [basal.state(p, t)[1] for p, t in self.PTS_G3])
 
     def test_control_plain_silicate_base_differs(self):            # N1's class: the base is not MATERIALS["silicate"]
         view, _ = sv._view_for(self._mars_with_crust(), self._mars_with_crust().layers[-1], None, 0.0)
