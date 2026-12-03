@@ -107,7 +107,8 @@ def lid_pass(view, mass: float, radius: float, depth: float, p_s: float, t_s, t_
         return st.Stop("lid_input", {"layer_id": layer_id, "field": "depth", "value": depth})
     r_b = radius - depth
     if upper is not None and not (0.0 < upper.depth < depth):     # 68 N1: the Moho must lie inside the block
-        return st.Stop("lid_input", {"layer_id": upper.layer_id, "field": "depth", "value": upper.depth})
+        return st.Stop("lid_input", {"layer_id": upper.layer_id, "field": "moho_depth", "value": upper.depth,
+                                     "lid_depth": depth})
     sopt = st.Options(rtol=opt.rtol, floors=rhs.floors(mass, r_scale), h0=1e-3 * mass,
                       h_min=1e-15 * mass, h_max=mass / 20.0, max_steps=opt.max_steps,
                       event_min_progress=opt.event_min_progress * mass,

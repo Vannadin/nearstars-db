@@ -479,7 +479,16 @@ class CrustLidBlock(unittest.TestCase):
             got = lid.lid_pass(lv_, self.M, self.R, self.D_LID, 0.0, self.T_S, self.T_POT, rs, rhs.PassOptions(),
                                upper=lid.Upper(lv_, d, "crust"))
             self.assertIsInstance(got, st.Stop, d)
-            self.assertEqual((got.kind, got.record["layer_id"], got.record["field"]), ("lid_input", "crust", "depth"))
+            self.assertEqual((got.kind, got.record["layer_id"], got.record["field"], got.record["lid_depth"]),
+                             ("lid_input", "crust", "moho_depth", self.D_LID))
+        # 68 R1: the mapped refusal names the crust's bound, not the lid's (0, R): a solve on an unvalidated body
+        body = self._earth(self._crust(card=False, depth=140e3))
+        out = sv.solve(body, context.Options())
+        ref = out[0] if isinstance(out, tuple) else out
+        self.assertIsInstance(ref, result.Refusal)
+        self.assertEqual((ref.id, ref.evidence["layer_id"]), ("input.extent_invalid", "crust"))
+        self.assertIn("the crust depth 140000.0 must lie in (0, lid depth 135000.0)", ref.evidence["why"])
+        self.assertNotIn("(0, R)", ref.evidence["why"])
 
     # ── G3 / G5: lid_pass at Earth-like inputs ────────────────────────────────────────────────────────────────────
     def _views(self, card=True):

@@ -778,6 +778,10 @@ def _to_refusal(stop: st.Stop, where: str, x, kind: str, pass_kind: str, scan=No
     if stop.kind == "lid_input":
         if rec["field"] == "surface_temperature_k":
             return refusals.make("input.missing_key", where, key="surface_temperature_k")
+        if rec["field"] == "moho_depth":                    # crust step 2 (68 R1 on 61213547): the Moho guard's own bound
+            return refusals.make("input.extent_invalid", where, layer_id=rec["layer_id"],
+                                 why=f"the crust depth {rec['value']!r} must lie in (0, lid depth {rec['lid_depth']!r}) "
+                                     "(crust step 2: the Moho inside the conductive block)")
         return refusals.make("input.extent_invalid", where, layer_id=rec["layer_id"],
                              why=f"conductive layer depth {rec['value']!r} must lie in (0, R) (R-LITHO-6)")
     if stop.kind == "lid_base_not_reached":
