@@ -349,7 +349,7 @@ class CrustCard(unittest.TestCase):
         lid = b.Layer(id="lithosphere", role="lid", material="silicate", thermal="conductive",
                       extent=b.Extent("depth_from_surface", 100e3))
         over_lid = dataclasses.replace(lone, layers=lone.layers[:-1] + (lid, lone.layers[-1]))
-        self.assertEqual(sv._not_yet(over_lid)[0], "conductive_not_top")      # until crust step 2
+        self.assertEqual(sv._not_yet(over_lid)[0], "crust_on_inversion")      # step 2 admits the pair; Mars is an inversion (G2)
         self.assertEqual(sv._not_yet(self._mars_with_crust())[0], "crust_on_inversion")    # adiabatic on Mars: step 3
 
     def test_crust_on_inversion_is_keyed_on_the_role(self):    # directing 12-03: role crust, whatever the material
@@ -377,3 +377,115 @@ class CrustCard(unittest.TestCase):
         self.assertIsInstance(out, result.Refusal)
         self.assertEqual(out.id, "input.cross_field")
         self.assertEqual(out.evidence["rule"], "crust_on_inversion")
+
+
+class CrustLidBlock(unittest.TestCase):
+    """Crust step 2 (rewrite/layers/crust-s2-prereg.frozen.md §1–§3): the crust over the lid as one conductive block in two
+    pieces — the shared predicate, the placement refusals (G2), the split's identity (G3) and the block's adiabat (G5)."""
+
+    D_C, D_LID, R, M, T_S, T_POT = 24.4e3, 135e3, 6390094.818, 5.972e24, 293.0, 1600.0
+
+    def _earth(self, *top, lid_role="lid", lid_thermal="conductive"):
+        body, _ = from_v1.load_v1("engine/bodies/earth.yaml")
+        lid_ = dataclasses.replace(body.layers[-1], role=lid_role, thermal=lid_thermal)
+        return dataclasses.replace(body, layers=body.layers[:-1] + (lid_,) + tuple(top))
+
+    def _crust(self, card=True, thermal="conductive", role="crust", depth=None):
+        if card:
+            return b.Layer(id="crust", role=role, material=sv.CRUST_CONST, thermal=thermal,
+                           extent=b.Extent("depth_from_surface", depth or self.D_C),
+                           params={"density": b.Declared(value=2715.30)})
+        return b.Layer(id="crust", role=role, material="silicate", thermal=thermal,
+                       extent=b.Extent("depth_from_surface", depth or self.D_C))
+
+    # ── G2: the predicate and the placement refusals ──────────────────────────────────────────────────────────────
+    def test_accepted_pairs(self):
+        for card in (True, False):
+            body = self._earth(self._crust(card=card))
+            self.assertTrue(sv._crust_lid_pair(body.layers))
+            self.assertIsNone(sv._not_yet(body), card)
+
+    def test_refusals(self):
+        def rule(body):
+            got = sv._not_yet(body)
+            return None if got is None else (got[0], got[1].split("'")[1] if "'" in got[1] else got[1])
+        # a conductive layer of another role (mantle) over a conductive lid
+        self.assertEqual(rule(self._earth(self._crust(card=False, role="mantle"))), ("conductive_not_top", "lithosphere"))
+        # an adiabatic crust over a conductive lid, as the card and as a plain role-crust layer (68 H3)
+        for card in (True, False):
+            self.assertEqual(rule(self._earth(self._crust(card=card, thermal="adiabatic"))),
+                             ("conductive_not_top", "lithosphere"), card)
+        # a conductive plain role-crust layer over a conductive role-mantle layer (68 H3)
+        self.assertEqual(rule(self._earth(self._crust(card=False), lid_role="mantle")), ("conductive_not_top", "lithosphere"))
+        # three conductive layers: crust over lid over a conductive third
+        body = self._earth(self._crust())
+        third = dataclasses.replace(body.layers[-3], thermal="conductive")
+        body = dataclasses.replace(body, layers=body.layers[:-3] + (third,) + body.layers[-2:])
+        self.assertEqual(rule(body), ("conductive_not_top", third.id))
+        # a conductive crust card over an adiabatic lid-role layer (step 1's rule)
+        self.assertEqual(rule(self._earth(self._crust(), lid_thermal="adiabatic"))[0], "crust_conductive_without_lid")
+        # a conductive crust over a conductive lid on a Mars-closure body
+        mars, _ = from_v1.load_v1("engine/bodies/mars.yaml")
+        lid_ = b.Layer(id="lithosphere", role="lid", material="silicate", thermal="conductive",
+                       extent=b.Extent("depth_from_surface", 100e3))
+        mars = dataclasses.replace(mars, layers=mars.layers + (lid_, self._crust(card=False)))
+        self.assertEqual(rule(mars)[0], "crust_on_inversion")
+
+    def test_predicate_c4_through_inward(self):
+        # a conductive plain role-crust layer over an adiabatic role-lid layer is today's lone conductive top layer
+        body = self._earth(self._crust(card=False), lid_thermal="adiabatic")
+        self.assertIsNone(sv._not_yet(body))
+        self.assertFalse(sv._crust_lid_pair(body.layers))
+
+    # ── G3 / G5: lid_pass at Earth-like inputs ────────────────────────────────────────────────────────────────────
+    def _views(self, card=True):
+        body = self._earth(self._crust(card=card))
+        lv_, why = sv._view_for(body, body.layers[-2], None, 0.0)
+        self.assertIsNone(why)
+        cv, why = sv._view_for(body, body.layers[-1], None, 0.0)
+        self.assertIsNone(why)
+        return lv_, cv
+
+    def _pass(self, view, upper=None, fixed_dr=0.0, lid_t_tol=1e-9):
+        from solver import lid, rhs
+        rs = rhs.r_scale_of(self.M, 3.0 * self.M / (4.0 * math.pi * self.R ** 3))
+        got = lid.lid_pass(view, self.M, self.R, self.D_LID, 0.0, self.T_S, self.T_POT, rs,
+                           rhs.PassOptions(rtol=1e-10, fixed_dr=fixed_dr), lid_t_tol=lid_t_tol, upper=upper)
+        self.assertNotIsInstance(got, st.Stop, getattr(got, "record", None))
+        return got
+
+    def _upper(self, view, d_c=None):
+        from solver import lid
+        return lid.Upper(view, d_c or self.D_C, "crust")
+
+    @staticmethod
+    def _q(res):
+        return tuple(res.y) + (res.t_b,)
+
+    def test_g3_split_adds_nothing_adaptive(self):
+        lv_, _ = self._views()
+        one, two = self._pass(lv_), self._pass(lv_, self._upper(lv_))
+        self.assertIsNotNone(two.moho)                                  # the moho event landed: not vacuous
+        self.assertLess(two.moho[1][0], self.R)
+        self.assertAlmostEqual(two.moho[1][0], self.R - self.D_C, delta=1e-6 * self.R)
+        bound = 1e-9 + (one.counters["accepted"] + two.counters["accepted"]) * 1e-10
+        for i, (a, b_) in enumerate(zip(self._q(one), self._q(two))):
+            if a == 0.0 and b_ == 0.0:
+                continue
+            self.assertLessEqual(abs(a - b_), bound * abs(a), f"component {i}: {a!r} vs {b_!r}, bound {bound:.3g}")
+
+    def test_g3_split_adds_nothing_fixed_grid(self):
+        lv_, _ = self._views()
+        dr = 3200.0
+        one, half = self._pass(lv_, fixed_dr=dr), self._pass(lv_, fixed_dr=dr / 2.0)
+        two = self._pass(lv_, self._upper(lv_), fixed_dr=dr)
+        self.assertIsNotNone(two.moho)
+        n_dr = len(one.path)
+        for i, (a, h, b_) in enumerate(zip(self._q(one), self._q(half), self._q(two))):
+            if a == 0.0 and b_ == 0.0:
+                continue
+            bound = 2.0 * abs(a - h) + n_dr * 1e-10 * abs(a)
+            self.assertLessEqual(abs(b_ - a), bound, f"component {i}: split {b_!r} one {a!r} half {h!r}")
+        al = self._pass(lv_, self._upper(lv_, d_c=25.6e3), fixed_dr=dr)   # aligned, d_c = 8 dr: reported, not gated
+        print(f"\n  G3 fixed grid aligned d_c 25.6 km: T_b {al.t_b!r} vs one {one.t_b!r} "
+              f"(rel {abs(al.t_b - one.t_b) / one.t_b:.3e})")

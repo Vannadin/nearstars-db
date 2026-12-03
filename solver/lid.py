@@ -1,4 +1,4 @@
-# 전도 덮개(암석권) — 표면에서 깊이 d 까지 T = A/r + B, 단열선은 그 밑에서 이어짐, 바닥 온도의 작은 고정점 (설계 §A1.4)
+# 전도 덮개(암석권) — 표면에서 깊이 d 까지 T = A/r + B, 단열선은 그 밑에서 이어짐, 바닥 온도의 작은 고정점 (설계 §A1.4); 지각 2단계: 모호에서 두 조각
 """The conductive lid and its small fixed point.
 
 Frozen design: rewrite/phase1-design.frozen.md §A1.4 (R-LITHO-2/-3/-4); registration rewrite/phase1-a1-impl.frozen.md S6.
@@ -37,6 +37,8 @@ class LidResult:
     discarded: dict = None       # summed counters of the other passes (T_b⁰ and the non-final iterates), for cost
     band_grazes: tuple = ()      # the accepted pass's band-floor acceptances (notes 13 §1 / 13a)
     monitor: object = None       # the accepted pass's graze monitor, which the layer below may continue (review 2 X-04)
+    upper_path: tuple = ()       # crust step 2: the upper piece's path (surface → Moho), when the block has two pieces
+    moho: tuple | None = None    # crust step 2: (m, y) at the Moho, or None for a one-layer block
 
 
 def _lid_rhs(view, a: float | None, b: float | None):
@@ -68,10 +70,23 @@ def _coeffs(radius: float, r_b: float, t_s: float, t_b: float):
     return a, t_s - a / radius
 
 
+@dataclass(frozen=True)
+class Upper:
+    """Crust step 2 (crust-s2-prereg.frozen.md §1): the upper piece of a two-piece conductive block — the crust layer's view
+    above the Moho at depth `depth` from the surface, its layer id, and its own wiring (solve._lid_wiring of that view)."""
+    view: object
+    depth: float
+    layer_id: str
+    events: tuple = ()
+    h_cap: object = None
+    step_check: object = None
+    monitor: object = None
+
+
 def lid_pass(view, mass: float, radius: float, depth: float, p_s: float, t_s, t_pot: float,
              r_scale: float, opt: rhs.PassOptions = rhs.PassOptions(), lid_iters: int = 8,
              lid_t_tol: float = 1e-9, t_b_seed: float | None = None, layer_id: str = "lid", events=(),
-             h_cap=None, monitor=None, step_check=None):
+             h_cap=None, monitor=None, step_check=None, upper: Upper | None = None):
     """Integrate the lid from the surface to its base. Returns a LidResult, or a Stop:
     - Stop("lid_input", {layer_id, field, value}) for R-LITHO-6's input refusals (depth ≤ 0 or ≥ R, no T_s);
     - the pass's own stop, with layer_id added;
@@ -80,7 +95,11 @@ def lid_pass(view, mass: float, radius: float, depth: float, p_s: float, t_s, t_
     the material's note-12 step cap, as `_segment` passes it (G1-C-04); `step_check` a factory of notes 13 §1 / 13a's
     band test, one fresh test per pass. `monitor` () → a fresh on_accept callable
     with a `best` graze: one per pass, the accepted pass's kept (G1-R-02). It is built to read T_ad (t_index=2),
-    since the lid's onset events watch T_ad (y[2]); the state reaches it as stepped."""
+    since the lid's onset events watch T_ad (y[2]); the state reaches it as stepped.
+    `upper` (crust step 2): the block has two pieces split at the Moho r_m = R − upper.depth. Each pass integrates the upper
+    piece (upper.view, its wiring) from the surface to a `moho` event, then the lid piece (`view`) from there to the lid
+    base, with the same A, B; T_b is the lid piece's end T_ad. `depth` is the lid's, from the surface (it includes the
+    crust). `upper` None runs the one-piece code unchanged (G1)."""
     if t_s is None:
         return st.Stop("lid_input", {"layer_id": layer_id, "field": "surface_temperature_k", "value": None})
     if not (0.0 < depth < radius):
@@ -96,6 +115,8 @@ def lid_pass(view, mass: float, radius: float, depth: float, p_s: float, t_s, t_
     last: dict = {}
 
     def run(a, b):
+        if upper is not None:                    # crust step 2: the two-piece block (the one-piece lines below unchanged)
+            return run_split(a, b)
         t0 = t_pot if a is None else t_s
         mon = monitor() if monitor is not None else None
         on_accept = mon                         # the monitor reads T_ad by its own t_index (review 2 SP-S-13)
@@ -122,6 +143,53 @@ def lid_pass(view, mass: float, radius: float, depth: float, p_s: float, t_s, t_
                 else res.stop
         return res
 
+    def stop_of(res, end, end_id):
+        rec = res.stop.record if isinstance(res.stop.record, dict) else {"record": res.stop.record}
+        if res.stop.kind in ("end", "event"):
+            return st.Stop("lid_base_not_reached", {"layer_id": end_id, "m": res.x})
+        return st.Stop(res.stop.kind, {**rec, "layer_id": end_id}) if res.stop.kind != "refused" else res.stop
+
+    def piece(f, m0, y0, r_end, name, evs, h_cap_, step_check_, on_accept):
+        if opt.fixed_dr > 0.0:                   # the grid restarts with the full dr at the Moho (68 H2)
+            return fixed_grid.run_r(f, m0, y0, 0.0, r_end, name, opt.fixed_dr, evs, on_accept=on_accept,
+                                    max_steps=opt.max_steps, event_min_progress=opt.event_min_progress * r_scale,
+                                    event_restarts_step=opt.event_restarts_step,
+                                    event_restarts_run=opt.event_restarts_run, m_scale=mass)
+        so = dataclasses.replace(sopt, h_cap=h_cap_, step_check=None if step_check_ is None else step_check_())
+        return st.run(f, m0, y0, 0.0, so, [st.Event(name, lambda m, y: y[0] - r_end, scale=r_scale), *evs],
+                      on_accept=on_accept)
+
+    def run_split(a, b):
+        """Crust step 2: one pass of the two-piece block. The pass's counters are both pieces' summed; its graze is the
+        closer of the two pieces' (min |g|); the lid piece's monitor is the one the layer below may continue."""
+        t0 = t_pot if a is None else t_s
+        r_m = radius - upper.depth
+        mon_u = upper.monitor() if upper.monitor is not None else None
+        mon_l = monitor() if monitor is not None else None
+        res_u = piece(_lid_rhs(upper.view, a, b), mass, (radius, p_s, t_pot, t0, 0.0, 0.0), r_m, "moho",
+                      list(upper.events), upper.h_cap, upper.step_check, mon_u)
+        cnt = dict(vars(res_u.counters))
+        res_l = None
+        if res_u.stop.kind == "event" and res_u.event == "moho":
+            res_l = piece(_lid_rhs(view, a, b), res_u.x, res_u.y, r_b, "lid_base", list(events), h_cap, step_check,
+                          mon_l)
+            for k, v in vars(res_l.counters).items():
+                cnt[k] = cnt.get(k, 0) + v
+        bests = [mn.best for mn in (mon_u, mon_l) if mn is not None and mn.best is not None]
+        last["graze"] = min(bests, key=lambda g_: abs(g_.g)) if bests else None
+        last["monitor"] = mon_l
+        for k, v in last.get("counters", {}).items():         # the previous pass is now a discarded one
+            discarded[k] = discarded.get(k, 0) + v
+        last["counters"] = cnt
+        if res_l is None:
+            return stop_of(res_u, "moho", upper.layer_id)        # the Moho not reached: names the crust layer
+        if res_l.stop.kind != "event" or res_l.event != "lid_base":
+            return stop_of(res_l, "lid_base", layer_id)
+        last["upper_path"], last["moho"] = res_u.path, (res_u.x, res_u.y)
+        evs_u = tuple(e for e in res_u.events if e[0] != "moho")
+        return dataclasses.replace(res_l, events=evs_u + tuple(res_l.events),
+                                   band_grazes=tuple(getattr(res_u, "band_grazes", ())) + tuple(getattr(res_l, "band_grazes", ())))
+
     first = run(None, None)
     if isinstance(first, st.Stop):
         return first
@@ -136,9 +204,12 @@ def lid_pass(view, mass: float, radius: float, depth: float, p_s: float, t_s, t_
         trail.append(t_new)
         if abs(t_new - t_b) <= lid_t_tol * abs(t_new):
             r, p, t_ad, t_prof, i_moi, v_pore = res.y
-            return LidResult(res.x, (r, p, t_ad, t_new, i_moi, v_pore), t_new, a, b, t_prof, tuple(trail), res.path,
-                             last["counters"], tuple(e for e in res.events if e[0] != "lid_base"), last.get("graze"),
-                             discarded, tuple(getattr(res, "band_grazes", ())), last.get("monitor"))
+            out = LidResult(res.x, (r, p, t_ad, t_new, i_moi, v_pore), t_new, a, b, t_prof, tuple(trail), res.path,
+                            last["counters"], tuple(e for e in res.events if e[0] != "lid_base"), last.get("graze"),
+                            discarded, tuple(getattr(res, "band_grazes", ())), last.get("monitor"))
+            if upper is not None:                # crust step 2: the upper piece's path and the Moho state
+                out = dataclasses.replace(out, upper_path=last["upper_path"], moho=last["moho"])
+            return out
         t_b = t_new
     return st.Stop("lid_unconverged", {"layer_id": layer_id, "trail": tuple(trail), "iters": lid_iters,
                                        "tol": lid_t_tol})

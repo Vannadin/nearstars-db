@@ -167,6 +167,17 @@ def _lid_wiring(lv_, want_graze: bool = True) -> dict:
             if want_graze else None}
 
 
+def _crust_lid_pair(layers) -> bool:
+    """Crust step 2 (crust-s2-prereg.frozen.md §1, 68 Q2): the top two layers form one conductive block — (c1) the top
+    layer's role is `crust`, (c2) the layer below has role `lid`, (c3) the top is conductive, (c4) the layer below is
+    conductive. No depth clause: `_not_yet`'s conductive_extent bounds each by depth_from_surface, and validate's
+    input.extent_order orders them. `_not_yet` and `inward` both call this; there is no second copy."""
+    if len(layers) < 2:
+        return False
+    top, below = layers[-1], layers[-2]
+    return top.role == "crust" and below.role == "lid" and top.thermal == "conductive" and below.thermal == "conductive"
+
+
 def surface_floor(body, top_view) -> float:
     """The surface pressure when the body declares none: the top view's p_floor; a record view has none of its own
     (an h2o top layer raised AttributeError, the N2 ocean probe 10-17), so the legacy material's, by the layer's
@@ -196,9 +207,17 @@ def inward(body, views, x, opt: context.Options, want_graze: bool = True) -> Pas
     layers = body.layers
     m, y = M, (R, p_s, t_pot, t_pot, 0.0, 0.0)
     start = len(layers) - 1
+    pair = _crust_lid_pair(layers)                 # crust step 2: crust over lid, one conductive block in two pieces
     if layers[-1].thermal == "conductive":
-        lt = layers[-1]
+        lt = layers[-2] if pair else layers[-1]
         lv_ = views[lt.id]
+        if pair:
+            ct = layers[-1]
+            cw = _lid_wiring(views[ct.id], want_graze)
+            upper = lid.Upper(views[ct.id], ct.extent.value, ct.id, events=tuple(cw["events"]), h_cap=cw["h_cap"],
+                              step_check=cw["step_check"], monitor=cw["monitor"])
+        else:
+            upper = None
         got = lid.lid_pass(lv_, M, R, lt.extent.value, p_s, sf.t_s, t_pot, rs,
                            rhs.PassOptions(rtol=opt.rtol, eps=opt.eps, r_floor_frac=opt.r_floor_frac,
                                            max_steps=opt.max_steps_solve,
@@ -208,10 +227,15 @@ def inward(body, views, x, opt: context.Options, want_graze: bool = True) -> Pas
                                            event_restarts_step=opt.event_restarts_step,
                                            event_restarts_run=opt.event_restarts_solve),
                            lid_iters=opt.lid_iters, lid_t_tol=opt.lid_t_tol, layer_id=lt.id,
-                           **_lid_wiring(lv_, want_graze))
+                           upper=upper, **_lid_wiring(lv_, want_graze))
         if isinstance(got, st.Stop):
             return _at(got, y, m)                    # a lid stop: the segment's start (note 13 §3)
         m, y = got.m, got.y
+        if pair:                                     # the crust first, then the Moho boundary (T continuous)
+            mm, ym = got.moho
+            out.entered.append(ct.id)
+            out.profiles[ct.id] = got.upper_path
+            out.boundaries.append((f"{lt.id}/{ct.id}", "layer", mm, ym[0], ym[1], ym[3], ym[3]))
         out.entered.append(lt.id)
         out.profiles[lt.id] = got.path
         out.events += [e[0] for e in got.events]
@@ -221,7 +245,7 @@ def inward(body, views, x, opt: context.Options, want_graze: bool = True) -> Pas
         for k, v in got.counters.items():                # G2-C-05: the accepted lid pass's steps only enter N_acc
             out.counters[k] = out.counters.get(k, 0) + v
         out.counters["lid_discarded_accepted"] = (got.discarded or {}).get("accepted", 0)   # cost, not tol_F
-        start = len(layers) - 2
+        start = len(layers) - (3 if pair else 2)
         if start >= 0:
             out.boundaries.append((f"{layers[start].id}/{lt.id}", "layer", m, y[0], y[1], y[3], y[3]))
         lid_mon = got.monitor
@@ -845,7 +869,8 @@ def _not_yet(body):
             # crust step 1 (owner 12-02): a lone conductive crust, with no conductive lid directly below, is refused
             return ("crust_conductive_without_lid",
                     f"layer '{l.id}' is a conductive crust card with no conductive lid directly below it (owner 12-02)")
-        if l.thermal == "conductive" and i != len(body.layers) - 1:
+        if l.thermal == "conductive" and i != len(body.layers) - 1 and not (
+                i == len(body.layers) - 2 and _crust_lid_pair(body.layers)):   # crust step 2: the lid under a crust
             return ("conductive_not_top", f"layer '{l.id}' is conductive but not the top layer")
         if l.thermal == "conductive" and (l.extent is None or l.extent.kind != "depth_from_surface"):
             return ("conductive_extent", f"the conductive top layer '{l.id}' must be bounded by depth_from_surface")

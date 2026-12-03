@@ -542,6 +542,20 @@ class TCrustCard(unittest.TestCase):
         refused(self, vd.validate(self.body(self.crust(params={}))), "input.missing_key", key="crust.params.density")
         refused(self, vd.validate(self.body(self.crust(params={"density": {"value": 2900.0}}))), "input.provenance_missing")
 
+    LID = {"id": "lithosphere", "role": "lid", "material": "silicate", "thermal": "conductive",
+           "extent": {"depth_from_surface": 135.0}}
+
+    def test_step2_block_rules(self):            # crust step 2 (crust-s2-prereg.frozen.md G2): the rules validate owns
+        ok = vd.validate(self.body(dict(self.LID), self.crust(thermal="conductive", extent={"depth_from_surface": 24.4})))
+        self.assertIsInstance(ok, bd.Body)
+        for d in (135.0, 140.0):                 # crust depth ≥ lid depth
+            refused(self, vd.validate(self.body(dict(self.LID), self.crust(thermal="conductive",
+                                                                            extent={"depth_from_surface": d}))),
+                    "input.extent_order")
+        d = self.body(dict(self.LID), self.crust(thermal="conductive", extent={"depth_from_surface": 24.4}))
+        d["jumps"] = {"lithosphere/crust": 10.0}                 # a temperature jump at the Moho
+        refused(self, vd.validate(d), "input.jump_at_lithosphere")
+
     def test_placement(self):
         refused(self, vd.validate(self.body(self.crust(), {"id": "ice", "role": "ice", "material": "h2o",
                                                            "extent": {"depth_from_surface": 10.0}})),
