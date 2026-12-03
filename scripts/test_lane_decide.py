@@ -442,6 +442,68 @@ def test_hobby_green_is_a_note_not_a_claim():
     assert ok and any("HOBBY-CEILING 가 초록" in n for n in notes), notes
 
 
+# ── exact_lines (directing 12-03, owner «제안대로»): a step's [FAIL]/[RED] lines pinned to registered text ─────────────
+IG = "test_ice_giant.py"
+IG_REG = ["[FAIL] Uranus — 전체 풀이 252 s (굳힐 때 338 s): 움직였다: nmoi, radius",
+          "· Uranus: 전체 풀이가 굳힌 값과 다르다 — nmoi 0.17408093063262553 → 0.1740809306326278",
+          "· Neptune: 전체 풀이가 굳힌 값과 다르다 — nmoi 0.17991856294610917 → 0.17991856294612413",
+          f"[FAIL] {IG} — 비0 종료 (이 단계가 fail=1 을 세웠다)"]
+EX = {"id": "IG-DRIFT", "kind": "exact_lines", "step": IG, "lines": IG_REG}
+
+
+def _ig(edit=lambda ls: ls, wall="214"):
+    ls = ["  [STEP] test_ice_giant.py — 08:28:09 시작 (풀)", f"  [FAIL] Uranus — 전체 풀이 {wall} s (굳힐 때 338 s): 움직였다: nmoi, radius",
+          "  [PASS] Uranus — 격자 위상 1499 ↔ 1501", "실패 2건", "  " + IG_REG[1], "  " + IG_REG[2], "  " + IG_REG[3]]
+    return edit(ls) + [f"  [TIME] {IG} — 08:28:09 → 08:41:50 · 821 s · RSS 85 MB", f"  [COST] {IG} — instr 1"]
+
+
+def test_exact_lines_block_accepted_across_clock_and_wall():
+    ok, notes = ld.expected_red_only(log(_ig()), [EX])
+    assert ok and any("IG-DRIFT 만 있음 (4 줄 그대로)" in n for n in notes), notes
+
+
+def test_exact_lines_identity_control():
+    ok, notes = ld.expected_red_only(log(_ig(lambda ls: [l.replace("nmoi", "nmoi") for l in ls])), [EX])
+    assert ok, notes
+
+
+def test_exact_lines_one_changed_digit_rejected():
+    ok, why = ld.expected_red_only(log(_ig(lambda ls: [l.replace("0.1740809306326278", "0.1740809306326279") for l in ls])),
+                                   [EX])
+    assert not ok and "등록 줄이 없음" in why[0], why
+
+
+def test_exact_lines_extra_line_rejected():
+    ok, why = ld.expected_red_only(log(_ig(lambda ls: ls[:2] + ["  [FAIL] Saturn — 전체 풀이 9 s: 움직였다: nmoi"] + ls[2:])),
+                                   [EX])
+    assert not ok and "등록 밖 줄" in why[0] and "Saturn" in why[0], why
+    ok, why = ld.expected_red_only(log(_ig(lambda ls: ls[:2] + ["[RED] x — moved"] + ls[2:])), [EX])
+    assert not ok and "등록 밖 줄" in why[0], why
+
+
+def test_exact_lines_missing_line_rejected():
+    ok, why = ld.expected_red_only(log(_ig(lambda ls: [l for l in ls if "Neptune" not in l])), [EX])
+    assert not ok and "등록 줄이 없음" in why[0] and "Neptune" in why[0], why
+
+
+def test_exact_lines_bound_to_its_step():
+    # the same lines in another step's range are not this row's
+    other = [l.replace(f"{IG} —", "test_other.py —") for l in _ig()]
+    ok, why = ld.expected_red_only(log(other), [EX])
+    assert not ok, why
+
+
+def test_exact_lines_green_is_a_note_not_a_claim():
+    green = _ig(lambda ls: [l for l in ls if "[FAIL]" not in l])
+    ok, notes = ld.expected_red_only(log(green, body(M, [("nmoi", "0.3571", "0.3634")])), [EX] + T)
+    assert ok and any("IG-DRIFT 가 초록" in n for n in notes), notes
+
+
+def test_exact_norm_strips_only_clock_and_wall():
+    assert ld.exact_norm("  start 07:39:01 · wall 1129 s · 0.5 s · 3 s") == "start HH:MM:SS · wall N s · N s · N s"
+    assert ld.exact_norm("nmoi 0.17408093063262553 · 4 자리 · 1e-05 s") != ld.exact_norm("nmoi 0.17408093063262554 · 4 자리 · 1e-05 s")
+
+
 if __name__ == "__main__":   # pytest 없는 게이트 venv 에서도 돈다
     tests = [(n, f) for n, f in sorted(globals().items()) if n.startswith("test_")]
     for n, f in tests:

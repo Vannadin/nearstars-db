@@ -197,6 +197,16 @@ UNWIRED_LINE = re.compile(r"^\[FAIL\] 안 엮인 시험 (\S+)$")
 DEADLINE_LINE = re.compile(r"^\[FAIL\] pool_barrier_deadline — 살아 있지만 조용한 워커 (\d+) 개를 \d+ s 기다렸다 \(천장 \d+ s\)\.$")
 
 
+#: kind exact_lines (directing 12-03, owner «제안대로»): the clock and wall-time fields of a line, which move run to run
+EXACT_CLOCK = re.compile(r"\b\d{2}:\d{2}:\d{2}\b")
+EXACT_WALL = re.compile(r"\b\d+(?:\.\d+)? s\b")
+
+
+def exact_norm(line: str) -> str:
+    """A log line as an `exact_lines` row compares it: stripped, every HH:MM:SS → «HH:MM:SS», every «<n> s» → «N s»."""
+    return EXACT_WALL.sub("N s", EXACT_CLOCK.sub("HH:MM:SS", line.strip()))
+
+
 def _exact_rows(lines, table, notes):
     """(claimed FAIL line indices, None) or (None, why) for the rows pinned to an exact set of lines (s4r ruling 3,
     directing 11-08):
@@ -204,8 +214,30 @@ def _exact_rows(lines, table, notes):
       test, or a listed one now wired, is 불인정 — and then the step's exit line is claimed too;
     - kind `pool_deadline` (`live`): a pool_barrier_deadline line whose live names are exactly `live`, and each
       reaped worker's exit line «<name> — 비0 종료», are claimed. No deadline at all is a note (the row may go).
-    Any other pool line (pool_incomplete, pool_reap_stuck, pool_orphan) stays unclaimed, so it is 불인정."""
+    Any other pool line (pool_incomplete, pool_reap_stuck, pool_orphan) stays unclaimed, so it is 불인정.
+    - kind `exact_lines` (`step`, `lines`): in the step's range every [FAIL]/[RED] line must be one of `lines`, and every
+      one of `lines` must be in the range, both after `exact_norm`. `lines` may hold non-[FAIL] lines (a failure block's
+      digits): they are required, not claimed. A range with no [FAIL]/[RED] line at all is a note (the row may go)."""
     claimed = set()
+    for row in (r for r in table if r.get("kind") == "exact_lines"):
+        b = _step_bounds(lines, row["step"])
+        if b is None:
+            return None, f"{row['id']} — {row['step']} 의 [COST] 줄 없음, 구간을 못 정함 → 불인정"
+        rng = range(b[0], b[1] + 1)
+        reds = [i for i in rng if re.match(r"\s*\[(FAIL|RED)\]", lines[i])]
+        if not reds:
+            notes.append(f"⚠ 기대 빨강 {row['id']} 가 초록 ({row['step']} 에 [FAIL]/[RED] 없음) — 목록에서 빼는 등록이 필요")
+            continue
+        want = [exact_norm(l) for l in row["lines"]]
+        have = {exact_norm(lines[i]) for i in rng}
+        extra = [lines[i].strip()[:90] for i in reds if exact_norm(lines[i]) not in want]
+        if extra:
+            return None, f"{row['id']} — {row['step']} 구간에 등록 밖 줄: {extra[0]} → 불인정"
+        missing = [w[:90] for w in want if w not in have]
+        if missing:
+            return None, f"{row['id']} — {row['step']} 구간에 등록 줄이 없음: {missing[0]} → 불인정"
+        claimed.update(reds)
+        notes.append(f"기대 빨강 {row['id']} 만 있음 ({len(want)} 줄 그대로) → 인정")
     for row in (r for r in table if r.get("kind") == "unwired_set"):
         got = {UNWIRED_LINE.match(l.strip()).group(1): i for i, l in enumerate(lines) if UNWIRED_LINE.match(l.strip())}
         want = set(row["paths"])
