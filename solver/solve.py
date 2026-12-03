@@ -235,6 +235,8 @@ def inward(body, views, x, opt: context.Options, want_graze: bool = True) -> Pas
             mm, ym = got.moho
             out.entered.append(ct.id)
             out.profiles[ct.id] = got.upper_path
+            out.events += [e[0] for e in got.upper_events]                     # 68 F1: the crust piece's own events,
+            out.events_at += [(ct.id, e[0], e[1], e[2]) for e in got.upper_events]  # tagged with the crust's id
             out.boundaries.append((f"{lt.id}/{ct.id}", "layer", mm, ym[0], ym[1], ym[3], ym[3]))
         out.entered.append(lt.id)
         out.profiles[lt.id] = got.path
@@ -864,11 +866,13 @@ def _not_yet(body):
             return ("thickness_above_not_in_phase1",
                     f"layer '{l.id}' is bounded by thickness_above('{l.extent.ref}'); §A1.6's basal fixed point is "
                     "not implemented in phase 1 (A1 impl note 7)")
-        if l.thermal == "conductive" and l.material == CRUST_CONST and not (
+        if l.thermal == "conductive" and l.role == "crust" and not (
                 i > 0 and body.layers[i - 1].role == "lid" and body.layers[i - 1].thermal == "conductive"):
-            # crust step 1 (owner 12-02): a lone conductive crust, with no conductive lid directly below, is refused
+            # crust step 1 (owner 12-02): a lone conductive crust, with no conductive lid directly below, is refused;
+            # keyed on the role, whatever the material (directing 12-03 on 68 F3, as crust_on_inversion)
             return ("crust_conductive_without_lid",
-                    f"layer '{l.id}' is a conductive crust card with no conductive lid directly below it (owner 12-02)")
+                    f"layer '{l.id}' is a conductive role-crust layer ({l.material!r}) with no conductive lid directly "
+                    "below it (owner 12-02)")
         if l.thermal == "conductive" and i != len(body.layers) - 1 and not (
                 i == len(body.layers) - 2 and _crust_lid_pair(body.layers)):   # crust step 2: the lid under a crust
             return ("conductive_not_top", f"layer '{l.id}' is conductive but not the top layer")

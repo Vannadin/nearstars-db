@@ -39,6 +39,7 @@ class LidResult:
     monitor: object = None       # the accepted pass's graze monitor, which the layer below may continue (review 2 X-04)
     upper_path: tuple = ()       # crust step 2: the upper piece's path (surface → Moho), when the block has two pieces
     moho: tuple | None = None    # crust step 2: (m, y) at the Moho, or None for a one-layer block
+    upper_events: tuple = ()     # crust step 2 (68 F1): the upper piece's landed events, kept apart from the lid piece's
 
 
 def _lid_rhs(view, a: float | None, b: float | None):
@@ -105,6 +106,8 @@ def lid_pass(view, mass: float, radius: float, depth: float, p_s: float, t_s, t_
     if not (0.0 < depth < radius):
         return st.Stop("lid_input", {"layer_id": layer_id, "field": "depth", "value": depth})
     r_b = radius - depth
+    if upper is not None and not (0.0 < upper.depth < depth):     # 68 N1: the Moho must lie inside the block
+        return st.Stop("lid_input", {"layer_id": upper.layer_id, "field": "depth", "value": upper.depth})
     sopt = st.Options(rtol=opt.rtol, floors=rhs.floors(mass, r_scale), h0=1e-3 * mass,
                       h_min=1e-15 * mass, h_max=mass / 20.0, max_steps=opt.max_steps,
                       event_min_progress=opt.event_min_progress * mass,
@@ -165,7 +168,11 @@ def lid_pass(view, mass: float, radius: float, depth: float, p_s: float, t_s, t_
         t0 = t_pot if a is None else t_s
         r_m = radius - upper.depth
         mon_u = upper.monitor() if upper.monitor is not None else None
-        mon_l = monitor() if monitor is not None else None
+        # 68 F2, the segment rule (P1R-G1-C-09): a new monitor only where the material name changes; the same name keeps
+        # the upper piece's monitor across the Moho (and the layer below may continue it, as today)
+        name = lambda v: getattr(getattr(v, "mat", None) or v, "name", None)
+        same = mon_u is not None and name(upper.view) is not None and name(upper.view) == name(view)
+        mon_l = mon_u if same else (monitor() if monitor is not None else None)
         res_u = piece(_lid_rhs(upper.view, a, b), mass, (radius, p_s, t_pot, t0, 0.0, 0.0), r_m, "moho",
                       list(upper.events), upper.h_cap, upper.step_check, mon_u)
         cnt = dict(vars(res_u.counters))
@@ -175,7 +182,7 @@ def lid_pass(view, mass: float, radius: float, depth: float, p_s: float, t_s, t_
                           mon_l)
             for k, v in vars(res_l.counters).items():
                 cnt[k] = cnt.get(k, 0) + v
-        bests = [mn.best for mn in (mon_u, mon_l) if mn is not None and mn.best is not None]
+        bests = [mn.best for mn in {id(x): x for x in (mon_u, mon_l) if x is not None}.values() if mn.best is not None]
         last["graze"] = min(bests, key=lambda g_: abs(g_.g)) if bests else None
         last["monitor"] = mon_l
         for k, v in last.get("counters", {}).items():         # the previous pass is now a discarded one
@@ -186,9 +193,9 @@ def lid_pass(view, mass: float, radius: float, depth: float, p_s: float, t_s, t_
         if res_l.stop.kind != "event" or res_l.event != "lid_base":
             return stop_of(res_l, "lid_base", layer_id)
         last["upper_path"], last["moho"] = res_u.path, (res_u.x, res_u.y)
-        evs_u = tuple(e for e in res_u.events if e[0] != "moho")
-        return dataclasses.replace(res_l, events=evs_u + tuple(res_l.events),
-                                   band_grazes=tuple(getattr(res_u, "band_grazes", ())) + tuple(getattr(res_l, "band_grazes", ())))
+        last["upper_events"] = tuple(e for e in res_u.events if e[0] != "moho")     # 68 F1: tagged by their own piece
+        return dataclasses.replace(res_l, band_grazes=tuple(getattr(res_u, "band_grazes", ()))
+                                   + tuple(getattr(res_l, "band_grazes", ())))
 
     first = run(None, None)
     if isinstance(first, st.Stop):
@@ -208,7 +215,8 @@ def lid_pass(view, mass: float, radius: float, depth: float, p_s: float, t_s, t_
                             last["counters"], tuple(e for e in res.events if e[0] != "lid_base"), last.get("graze"),
                             discarded, tuple(getattr(res, "band_grazes", ())), last.get("monitor"))
             if upper is not None:                # crust step 2: the upper piece's path and the Moho state
-                out = dataclasses.replace(out, upper_path=last["upper_path"], moho=last["moho"])
+                out = dataclasses.replace(out, upper_path=last["upper_path"], moho=last["moho"],
+                                          upper_events=last["upper_events"])
             return out
         t_b = t_new
     return st.Stop("lid_unconverged", {"layer_id": layer_id, "trail": tuple(trail), "iters": lid_iters,

@@ -431,11 +431,55 @@ class CrustLidBlock(unittest.TestCase):
         mars = dataclasses.replace(mars, layers=mars.layers + (lid_, self._crust(card=False)))
         self.assertEqual(rule(mars)[0], "crust_on_inversion")
 
-    def test_predicate_c4_through_inward(self):
-        # a conductive plain role-crust layer over an adiabatic role-lid layer is today's lone conductive top layer
+    def test_predicate_c4_guard(self):
+        # post-freeze note 2 (directing on 68 F3): a lone conductive crust is refused by role, whatever the material, so
+        # a conductive plain role-crust layer over an adiabatic role-lid layer is refused; (c4) stays a guard of its own
         body = self._earth(self._crust(card=False), lid_thermal="adiabatic")
-        self.assertIsNone(sv._not_yet(body))
         self.assertFalse(sv._crust_lid_pair(body.layers))
+        self.assertEqual(sv._not_yet(body)[0], "crust_conductive_without_lid")
+
+    def test_crust_piece_events_tagged_by_piece(self):       # 68 F1: an event landing above the Moho is the crust's
+        body = self._earth(self._crust(card=False, depth=125e3))
+        body = dataclasses.replace(body, surface=dataclasses.replace(body.surface, t_pot=1800.0))
+        views = sv._views(body)
+        out = sv.inward(body, views, 6408000.0, context.Options())   # near this body's root R 6407.566 km (solved at the fix)
+        self.assertNotIsInstance(out, st.Stop)
+        m_moho = next(b_[2] for b_ in out.boundaries if b_[0] == "lithosphere/crust")
+        crust = [e for e in out.events_at if e[0] == "crust"]
+        self.assertTrue(crust, f"no event landed in the crust piece: {[(e[0], e[1]) for e in out.events_at][:6]}")
+        self.assertTrue(all(e[2] >= m_moho for e in crust), crust)
+        self.assertTrue(all(e[2] <= m_moho for e in out.events_at if e[0] == "lithosphere"))
+        self.assertEqual(out.events[:len(crust)], [e[1] for e in crust])       # the crust's events come first
+
+    def test_monitor_carried_on_same_material(self):           # 68 F2: a new monitor only where the material name changes
+        from solver import events as ev, lid, rhs
+        rs = rhs.r_scale_of(self.M, 3.0 * self.M / (4.0 * math.pi * self.R ** 3))
+        for card, carried in ((False, True), (True, False)):
+            lv_, cv = self._views(card=card)
+            made = {"upper": 0, "lid": 0}
+            def factory(view, who):
+                mat = getattr(view, "mat", None) or view
+                def make():
+                    made[who] += 1
+                    return ev.GrazeMonitor(mat, 0.0, t_index=2)
+                return make
+            got = lid.lid_pass(lv_, self.M, self.R, self.D_LID, 0.0, self.T_S, self.T_POT, rs, rhs.PassOptions(),
+                               upper=lid.Upper(cv, self.D_C, "crust", monitor=factory(cv, "upper")),
+                               monitor=factory(lv_, "lid"))
+            self.assertNotIsInstance(got, st.Stop)
+            passes = len(got.trail)                               # T_b⁰ plus each fixed-point iterate
+            self.assertEqual(made["upper"], passes, card)
+            self.assertEqual(made["lid"], 0 if carried else passes, card)
+
+    def test_moho_depth_guard(self):                            # 68 N1: an unvalidated crust depth ≥ the lid's stops by name
+        from solver import lid, rhs
+        lv_, _ = self._views()
+        rs = rhs.r_scale_of(self.M, 3.0 * self.M / (4.0 * math.pi * self.R ** 3))
+        for d in (self.D_LID, self.D_LID + 1e3, 0.0):
+            got = lid.lid_pass(lv_, self.M, self.R, self.D_LID, 0.0, self.T_S, self.T_POT, rs, rhs.PassOptions(),
+                               upper=lid.Upper(lv_, d, "crust"))
+            self.assertIsInstance(got, st.Stop, d)
+            self.assertEqual((got.kind, got.record["layer_id"], got.record["field"]), ("lid_input", "crust", "depth"))
 
     # ── G3 / G5: lid_pass at Earth-like inputs ────────────────────────────────────────────────────────────────────
     def _views(self, card=True):
