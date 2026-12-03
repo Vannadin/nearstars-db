@@ -170,10 +170,18 @@ class BasalBase(unittest.TestCase):
         basal = next(l for l in body.layers if l.id == "basal")
         view, why = sv._view_for(body, basal, None, 0.0)
         self.assertIsNone(why)
+        # crust step 3 Part A: the base is still the old swap's declared mantle; the gradient is now that base's own at its
+        # own ρ (sv.BasalBaseGradient). So the reference is the old swapped context with the new formula, and the old
+        # engine's forwarding (I.BasalConstDensity, the route that keeps the defect) is pinned as differing in dT/dP only
         with I._mantle(MARS_OXIDES):
+            new = lm.LegacyView("silicate_basal_const", sv.BasalBaseGradient(4050.0, base=I.MATERIALS["silicate"]), 1600.0, 0.0)
+            ref = [new.state(p, t)[:2] for p, t in self.PTS]
             old = lm.LegacyView("silicate_basal_const", I.BasalConstDensity(4050.0), 1600.0, 0.0)
-            ref = [old.state(p, t)[:2] for p, t in self.PTS]
-        self.assertEqual([view.state(p, t)[:2] for p, t in self.PTS], ref)
+            fwd = [old.state(p, t)[:2] for p, t in self.PTS]
+        got = [view.state(p, t)[:2] for p, t in self.PTS]
+        self.assertEqual(got, ref)
+        self.assertEqual([g[0] for g in got], [f[0] for f in fwd])                       # ρ: the routes agree
+        self.assertTrue(all(g[1] != f[1] for g, f in zip(got, fwd)))                     # dT/dP: the old route's defect
 
     def test_control_plain_silicate_base_differs(self):
         plain = lm.LegacyView("silicate_basal_const", I.BasalConstDensity(4050.0), 1600.0, 0.0)
@@ -315,10 +323,18 @@ class CrustCard(unittest.TestCase):
         self.assertEqual([g[1] for g in got], [r[1] for r in ref])
         self.assertTrue(all(g[0] == 2900.0 for g in got))
         self.assertTrue(any(g[1] > 0.0 for g in got))
-        stand_in = dataclasses.replace(body.layers[-1], material=lm.BASAL_CONST)  # control: the forwarding gradient differs
-        sb = dataclasses.replace(body, layers=body.layers[:-1] + (stand_in,))
-        basal, _ = sv._view_for(sb, stand_in, None, 0.0)
-        self.assertNotEqual([g[1] for g in got], [basal.state(p, t)[1] for p, t in self.PTS_G3])
+        # control: the pre-fix forwarding gradient (the base's γ and K_T read at the card's ρ) differs. Since crust step 3
+        # Part A the basal stand-in reads the base's gradient too, so the forwarding is built here explicitly
+        mat = card.mat
+
+        class Forwarding:                          # BasalConstDensity before Part A: ρ the card's, every other method the base's
+            def density(s_, p, t=0.0, t_pot=0.0): return mat.density(p, t, t_pot)
+            def __getattr__(s_, k):
+                if k == "dtdp_adiabat":
+                    raise AttributeError(k)
+                return getattr(mat._base, k)
+        fwd = [lm.interior._adiabatic_dtdp(Forwarding(), p, 2900.0, t, 1600.0) for p, t in self.PTS_G3]
+        self.assertNotEqual([g[1] for g in got], fwd)
 
     def test_control_plain_silicate_base_differs(self):            # N1's class: the base is not MATERIALS["silicate"]
         view, _ = sv._view_for(self._mars_with_crust(), self._mars_with_crust().layers[-1], None, 0.0)

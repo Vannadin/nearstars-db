@@ -537,7 +537,7 @@ def _view_for(body, layer, x, p_stop, registry=None, silicate=False):
             base, why = lm.build_silicate_decl(_comp(decl))
             if base is None:
                 return None, ("unknown_material", why)
-        return lm.LegacyView(lm.BASAL_CONST, lm.interior.BasalConstDensity(float(rho), base=base), t_pot,
+        return lm.LegacyView(lm.BASAL_CONST, BasalBaseGradient(float(rho), base=base), t_pot,     # crust step 3 Part A
                              p_stop), None
     if on_me and body.closure.name == "initial_porosity":      # note 5 item 3d (Dante)
         mat = lm.interior.MATERIALS.get(layer.material)
@@ -559,18 +559,26 @@ def _view_for(body, layer, x, p_stop, registry=None, silicate=False):
 CRUST_CONST = "silicate_crust_const"
 
 
-class CrustConstDensity(lm.interior.BasalConstDensity):
-    """The crust card's material: BasalConstDensity (ρ constant, everything else the base's) under the card's own name,
-    so its GrazeMonitor and notes name the crust card, not the basal one. The card supplies ρ only: (dT/dP)_ad is the
-    base's at the same (P, T), at the base's own ρ (68 H1 on the step-2 draft, directing 12-03), not the base's γ and
-    K_T evaluated at the card's ρ, which BasalConstDensity's forwarding would give."""
-
-    name = CRUST_CONST
+class BasalBaseGradient(lm.interior.BasalConstDensity):
+    """Crust step 3 Part A (owner 12-03 night «제안대로»; directing's ruling (a)): the basal layer's material on the
+    new-solver route — BasalConstDensity (ρ the declared constant, everything else the base's) with (dT/dP)_ad the base's at
+    the same (P, T), at the base's own ρ, not the base's γ and K_T read at the layer's ρ, which BasalConstDensity's
+    forwarding gives. It lives here, not in engine/interior.py: interior.py is in all three fall sets' read closure, and an
+    edit there STOPs every record load (the class of step 1's note-1 item 1). The old engine route (interior.py's own
+    `basal_mat`) keeps the forwarding, a named defect for the post-solver cleanup."""
 
     def dtdp_adiabat(self, p, t, t_pot=0.0):
         base = self._base
         lo = getattr(base, "shoot_lo", 0.0)                   # LegacyView._at_floor on the base's own floor
         return lm.interior._adiabatic_dtdp(base, p, base.density(lo if (lo and p < lo) else p, t, t_pot), t, t_pot)
+
+
+class CrustConstDensity(BasalBaseGradient):
+    """The crust card's material: BasalBaseGradient (ρ constant; dT/dP_ad the base's at the base's own ρ, 68 H1 on the
+    step-2 draft, directing 12-03) under the card's own name, so its GrazeMonitor and notes name the crust card, not the
+    basal one. The card supplies ρ only."""
+
+    name = CRUST_CONST
 
 
 def _crust_view(body, layer, silicate, t_pot, p_stop):
