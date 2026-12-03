@@ -677,3 +677,66 @@ class CrustInversion(unittest.TestCase):
         a = sv._canonical(self._load(self._doc(x0=0.1473127111806394)))
         b2 = sv._canonical(self._load(self._doc(x0=0.1473127111806395)))
         self.assertNotEqual(a, b2)
+
+
+class CrustX0Tool(unittest.TestCase):
+    """Crust step 5 G6 (crust-s5-prereg.frozen.md, r2 H1): solver/crust_x0.py's platform binding. solve (i) is stubbed, so
+    these test the tool's logic; the bit-exact run on the declaring machine is G6's control."""
+
+    X0 = 0.1473127111806394
+
+    def _doc(self, source):
+        import yaml
+        from pathlib import Path
+        doc = yaml.safe_load(Path("engine/bodies/mars.yaml").read_text(encoding="utf-8"))
+        doc["inputs"]["crust_inversion_x0"] = {"value": self.X0, "grade": "derived", "source": source,
+                                               "counter_evidence_searched": "none"}
+        return doc
+
+    def _run(self, doc, solved=None):
+        import contextlib, io, tempfile, yaml
+        from pathlib import Path
+        from solver import crust_x0 as cx
+        calls = []
+
+        def fake(d, where="x"):
+            calls.append(where)
+            return (self.X0 if solved is None else solved), None
+        orig, cx.solve_i = cx.solve_i, fake
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                f = Path(td) / "mars.yaml"
+                f.write_text(yaml.safe_dump(doc, allow_unicode=True, sort_keys=False), encoding="utf-8")
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    rc = cx.main(["--check", str(f)])
+        finally:
+            cx.solve_i = orig
+        return rc, out.getvalue(), calls
+
+    def test_block_carries_the_platform(self):
+        from types import SimpleNamespace
+        from solver import crust_x0 as cx
+        q = SimpleNamespace(provenance=SimpleNamespace(solver=SimpleNamespace(solve_id="abc")))
+        txt = cx.block(self.X0, SimpleNamespace(quantities=[q]))
+        self.assertIn(f"· platform {cx.this_platform()}", txt)
+        self.assertTrue(cx.PLATFORM_RE.search(txt))
+
+    def test_same_platform_is_bit_exact(self):
+        from solver import crust_x0 as cx
+        src = f"crust_x0 solve (i) · platform {cx.this_platform()}"
+        self.assertEqual(self._run(self._doc(src))[0], 0)
+        rc, out, _ = self._run(self._doc(src), solved=0.1473127111806395)       # the last digit differs
+        self.assertEqual(rc, 1)
+        self.assertIn("DIFFER", out)
+
+    def test_other_platform_skips_without_solving(self):
+        rc, out, calls = self._run(self._doc("crust_x0 solve (i) · platform Linux-x86_64"), solved=0.5)
+        self.assertEqual(rc, 0)
+        self.assertIn("SKIP: x0 was declared on Linux-x86_64", out)
+        self.assertEqual(calls, [])                                              # no solve on a skip
+
+    def test_source_without_platform_is_refused(self):
+        rc, out, calls = self._run(self._doc("crust_x0 solve (i) · tree x"))
+        self.assertEqual(rc, 2)
+        self.assertEqual(calls, [])
