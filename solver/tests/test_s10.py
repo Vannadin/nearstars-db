@@ -597,3 +597,83 @@ class CrustLidBlock(unittest.TestCase):
         err = abs(t_ad - ref.y[0][-1])
         print(f"  G5 (ii): |T_ad − ref| {err:.3e} K ≤ {bound:.3e} K (steps {n_up} → {n_fine}; ratio {err / bound:.3f})")
         self.assertLessEqual(err, bound)
+
+
+class CrustInversion(unittest.TestCase):
+    """Crust step 3 Part B (rewrite/layers/crust-s3-prereg.frozen.md): x₀ declared once fixes the core, the mantle's
+    density_factor k closes; the loader mapping, the refusals, the wrapper and x₀'s binding."""
+
+    TRIO = staticmethod(lambda v, src: {"value": v, "grade": "literature", "source": src,
+                                        "counter_evidence_searched": "crust-s3 unit test"})
+
+    def _doc(self, name="mars", crust=True, x0=None):
+        import yaml
+        from pathlib import Path
+        doc = yaml.safe_load(Path(f"engine/bodies/{name}.yaml").read_text(encoding="utf-8"))
+        if crust:
+            doc["inputs"]["crust_thickness_km"] = self.TRIO(45.19, "test pair")
+            doc["inputs"]["crust_density"] = self.TRIO(2292.0, "test pair")
+            doc.setdefault("units", {}).update({"crust_thickness_km": "km", "crust_density": "kg/m3"})
+        if x0 is not None:
+            doc["inputs"]["crust_inversion_x0"] = {"value": x0, "grade": "derived", "source": "unit",
+                                                   "counter_evidence_searched": "none"}
+            doc.setdefault("units", {})["crust_inversion_x0"] = "1"
+        return doc
+
+    def _load(self, doc, stem="mars"):
+        import tempfile, yaml
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as td:
+            f = Path(td) / f"{stem}.yaml"
+            f.write_text(yaml.safe_dump(doc, allow_unicode=True, sort_keys=False), encoding="utf-8")
+            got = from_v1.load_v1(str(f))
+        return got[0] if isinstance(got, tuple) else got
+
+    def test_mars_mapping(self):
+        b_ = self._load(self._doc(x0=0.1473))
+        self.assertEqual((b_.closure.kind, b_.closure.layer, b_.closure.name, b_.closure.lo, b_.closure.hi),
+                         ("composition", "mantle", "density_factor", 0.95, 1.05))
+        self.assertEqual(sv._comp(b_.layers[0]).get("S"), 0.1473)
+        mantle = next(l for l in b_.layers if l.id == "mantle")
+        self.assertEqual(mantle.params["density_factor"].value, "fit")
+        self.assertIsNone(sv._not_yet(b_))
+
+    def test_venus_mapping(self):
+        b_ = self._load(self._doc("venus", x0=0.31), "venus")
+        self.assertEqual((b_.closure.kind, b_.closure.layer, b_.closure.name), ("composition", "mantle", "density_factor"))
+        self.assertEqual(b_.layers[0].extent.kind, "mass_fraction")
+        self.assertEqual(b_.layers[0].extent.value, 0.31)
+        self.assertIsNone(sv._not_yet(b_))
+
+    def test_refusals(self):
+        got = sv._not_yet(self._load(self._doc()))                       # a crust on Mars without x₀: names the tool
+        self.assertEqual(got[0], "crust_on_inversion")
+        self.assertIn("solver/crust_x0.py", got[1])
+        for doc, stem in ((self._doc(crust=False, x0=0.1473), "mars"), (self._doc("earth", x0=0.33), "earth")):
+            r = self._load(doc, stem)                                    # x₀ without a crust; x₀ on an R-closure body
+            self.assertIsInstance(r, result.Refusal, stem)
+            self.assertEqual(r.id, "input.cross_field", r.text)
+
+    def test_wrapper_scales_rho_only(self):
+        b_ = self._load(self._doc(x0=0.1473))
+        mantle = next(l for l in b_.layers if l.id == "mantle")
+        v1, _ = sv._view_for(b_, mantle, 1.0, 0.0)
+        for k in (0.97, 1.03):
+            vk, why = sv._view_for(b_, mantle, k, 0.0)
+            self.assertIsNone(why)
+            for p, t in ((5e9, 1500.0), (15e9, 1900.0), (18e9, 2000.0)):
+                a, c = v1.state(p, t), vk.state(p, t)
+                self.assertEqual(c[0], k * a[0])
+                self.assertEqual(c[1], a[1])                              # dT/dP untouched
+
+    def test_record_route_refused(self):
+        b_ = self._load(self._doc(x0=0.1473))
+        mantle = next(l for l in b_.layers if l.id == "mantle")
+        got = sv._silicate_route(b_, mantle, True, 0.0, object())
+        self.assertEqual(got[1][0], "closure_axis")
+        self.assertIn("legacy-route only", got[1][1])
+
+    def test_x0_binds_the_solve_id(self):                                # G7 (unit): x₀'s last digit moves the identity
+        a = sv._canonical(self._load(self._doc(x0=0.1473127111806394)))
+        b2 = sv._canonical(self._load(self._doc(x0=0.1473127111806395)))
+        self.assertNotEqual(a, b2)

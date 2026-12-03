@@ -57,11 +57,11 @@ CRUST_MATERIAL = "silicate_crust_const"     # crust step 1 (rewrite/layers/crust
 LAYER_KEYS = ("composition_intent", "core_mass_fraction", "core_material", "ice_mass_fraction",
               "lithosphere_thickness_km", "mantle_composition", "core_light_elements", "light_element_fixing",
               "core_plus_layer_radius_km", "basal_layer_thickness_km", "basal_layer_density",
-              "crust_thickness_km", "crust_density")
+              "crust_thickness_km", "crust_density", "crust_inversion_x0")
 #: Units of the layer-forming v1 keys (their v2 home is a layer, not the schema's inputs table).
 LAYER_UNITS = freeze({"core_mass_fraction": "1", "ice_mass_fraction": "1", "lithosphere_thickness_km": "km",
                       "core_plus_layer_radius_km": "km", "basal_layer_thickness_km": "km", "basal_layer_density": "kg/m3",
-                      "crust_thickness_km": "km", "crust_density": "kg/m3"})
+                      "crust_thickness_km": "km", "crust_density": "kg/m3", "crust_inversion_x0": "1"})
 #: v1 unit spellings mapped to the schema's (D-A2-7). The prose unit is matched exactly, never by pattern.
 UNIT_ALIASES = freeze({"dimensionless": "1",
                        "Fe#(=100·Fe/(Fe+Mg), 몰비) — 0–100 이지 0–1 이 아니다": "Fe#, molar, 0–100"})
@@ -183,6 +183,39 @@ def _crust(inp, layers, where, notes):
                       {"material": CRUST_MATERIAL, "thermal": "conductive" if lid_below else "adiabatic"}))
 
 
+def _crust_x0(name, inp, layers, where, notes):
+    """Crust step 3 Part B (crust-s3-prereg.frozen.md): x₀, the body's no-crust closure value from solver/crust_x0.py,
+    becomes the core's declared value (Mars: composition S; Venus: the core's mass_fraction), and the closure moves to
+    the mantle's density factor k (`params.density_factor: fit`). from_v1 stays a loader: it runs no solve."""
+    blk = inp["crust_inversion_x0"]
+    x0 = _val(blk)
+    if not isinstance(x0, (int, float)) or isinstance(x0, bool):
+        _no("input.cross_field", where, rule="crust_inversion_x0 is a number (crust step 3)", detail=repr(x0))
+    core = next(l for l in layers if l["id"] == "core")
+    mantle = next(l for l in layers if l["id"] == "mantle")
+    if name == "Mars":
+        comp = core["composition"]
+        val = dict(comp["value"]) if isinstance(comp, Mapping) and "value" in comp else dict(comp)
+        val["S"] = float(x0)
+        if isinstance(comp, Mapping) and "value" in comp:
+            comp["value"] = val
+        else:
+            core["composition"] = val
+        axis = "core composition S"
+    elif name == "Venus":
+        core["extent"] = {"mass_fraction": float(x0)}
+        axis = "core mass_fraction"
+    else:
+        _no("input.v1_unmapped", where, key="crust_inversion_x0",
+            detail="crust step 3 maps x₀ for Mars and Venus only")
+    mantle.setdefault("params", {})["density_factor"] = "fit"
+    src = blk.get("source") if isinstance(blk, Mapping) else None
+    notes.append(Note("v1_crust_x0", f"crust_inversion_x0 {x0!r} becomes the declared {axis}; the closure moves to "
+                      "mantle.density_factor (crust step 3: the mantle absorbs the crust's deficit)",
+                      {"x0": x0, "axis": axis, "source": src}))
+    return {"kind": "composition", "layer": "mantle", "name": "density_factor"}
+
+
 def _venus(inp, where, notes):
     return ([{"id": "core", "role": "core", "material": "fe_prem"},
              {"id": "mantle", "role": "mantle", "material": "silicate"}],
@@ -248,11 +281,11 @@ def _mars(inp, where, notes):
 BRANCH_KEYS = freeze({
     "declared": ("composition_intent", "core_mass_fraction", "core_material", "ice_mass_fraction",
                  "lithosphere_thickness_km", "crust_thickness_km", "crust_density"),
-    "Venus": ("lithosphere_thickness_km", "crust_thickness_km", "crust_density"),
+    "Venus": ("lithosphere_thickness_km", "crust_thickness_km", "crust_density", "crust_inversion_x0"),
     "Dante (fixture)": ("ice_mass_fraction", "lithosphere_thickness_km", "crust_thickness_km", "crust_density"),
     "Mars": ("mantle_composition", "core_light_elements", "light_element_fixing", "core_plus_layer_radius_km",
              "basal_layer_thickness_km", "basal_layer_density", "lithosphere_thickness_km", "crust_thickness_km",
-             "crust_density"),
+             "crust_density", "crust_inversion_x0"),
 })
 
 #: The old engine's inversion axis per v1 body, from the Mac run at 097a8aa3 (c8 note 1 §2). Re-checked against
@@ -306,6 +339,13 @@ def _from_v1(doc, where):
             _no("input.v1_unmapped", where, key="composition",
                 detail="the inversion axis needs a solve (core, ice or porosity); declare the closure")
         layers, closure = row(inp, where, notes)
+    if "crust_inversion_x0" in inp:          # crust step 3: refused by name before the branch's unused-key rule
+        if declared:
+            _no("input.cross_field", where, rule="crust_inversion_x0 is for an inversion body (crust step 3)",
+                detail="this body closes on R")
+        if "crust_thickness_km" not in inp:
+            _no("input.cross_field", where, rule="crust_inversion_x0 needs a declared crust (crust step 3)",
+                detail="no crust_thickness_km")
     used = BRANCH_KEYS["declared" if declared else doc.get("name")]
     unused = sorted(k for k in LAYER_KEYS if k in inp and k not in used)
     if unused:                 # a layer-forming key this branch would not consume is refused, never dropped (r2)
@@ -317,6 +357,8 @@ def _from_v1(doc, where):
         _lid(inp, layers, notes)
     if "crust_thickness_km" in inp or "crust_density" in inp:
         _crust(inp, layers, where, notes)
+    if "crust_inversion_x0" in inp:
+        closure = _crust_x0(doc.get("name"), inp, layers, where, notes)
     raw = {"name": doc.get("name"), "kind": doc.get("kind"),
            "inputs": {k: v for k, v in inp.items() if k not in LAYER_KEYS},
            "layers": layers, "closure": closure}

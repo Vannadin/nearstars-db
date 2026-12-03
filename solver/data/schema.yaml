@@ -82,6 +82,9 @@ layer_params:
   density:          {unit: kg/m3, domain: {ge: 500, le: 20000}, materials: [silicate_basal_const, silicate_crust_const], consumer: solver}
   initial_porosity: {unit: "1", domain: {ge: 0, le: 0.60}, materials: plain, fit: true, consumer: solver}
   porosity_p_cap:   {unit: Pa, domain: {gt: 0}, materials: plain, requires: initial_porosity, consumer: solver}
+  # crust step 3 (crust-s3-prereg.frozen.md Part B): a uniform factor k on the mantle's ρ, the closure axis when a crust is
+  # declared on an inversion body with crust_inversion_x0; dT/dP untouched. A stand-in, not an FeO reading.
+  density_factor:   {unit: "1", domain: {ge: 0.95, le: 1.05}, materials: [silicate_decl, silicate], fit: true, consumer: solver}
   thickness_km:     {unit: km, domain: {gt: 0}, materials: [silicate_basal_const], consumer: history}
   # crust step 1 (owner 12-02): the material slot's state tag. The name is reserved; any value is refused by name.
   slot_state:       {reserved: "the material slot's state tag is reserved (owner 12-02), not built", materials: [], consumer: none}
@@ -104,7 +107,8 @@ closure:
     R:             {default: [0.05, 30.0], unit: R_earth, domain: {gt: 0}, fields: []}
     boundary_mass: {default: [0.001, 0.999], unit: "1", domain: {gt: 0, lt: 1}, fields: [layer]}
     composition:   {unit: "1", domain: {ge: 0, le: 1}, fields: [layer, name], defaults: {S: [0.13, 0.25],                       # SULPHUR_FIT_BRACKET, interior.py:5843
-                                          initial_porosity: [0.0, 0.60]}}      # PHI0_NOMINAL, porosity.py:68 (c8 note 1 §2)
+                                          initial_porosity: [0.0, 0.60],      # PHI0_NOMINAL, porosity.py:68 (c8 note 1 §2)
+                                          density_factor: [0.95, 1.05]}}      # crust step 3 (crust-s3-prereg.frozen.md Part B): the mantle's k box
 
 # A layer composition's rule per system (phase-2 impl P1 and post-freeze note 2). A component outside its system's
 # list, or a system not listed here, is refused by name.
@@ -271,3 +275,4 @@ v1_layer_keys:
   basal_layer_density:       "basal layer params.density"
   crust_thickness_km:        "crust layer (silicate_crust_const, role crust) extent depth_from_surface (block kept); needs crust_density"
   crust_density:             "crust layer params.density; needs crust_thickness_km"
+  crust_inversion_x0:        "an inversion body's no-crust closure value (solver/crust_x0.py): the core's declared S (Mars) or mass_fraction (Venus); the closure moves to mantle.density_factor (crust step 3); needs the crust keys"

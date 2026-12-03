@@ -108,7 +108,7 @@ class T05BoundaryTableIndependent(unittest.TestCase):
         ("mass_earth", 1e-6, 0.0), ("potential_temperature", 1.0, 0.0), ("surface_pressure_pa", 0.0, -1.0),
         ("basal_iron_number", 100.0, 100.5), ("eccentricity", 0.99, 1.0), ("eccentricity_forced", 0.0, 1.0),
     ]
-    PINS = {"schema.yaml": "a0ac96219e9805e65ae142944bf0109c2a85c128",   # crust step 1: density on silicate_crust_const, slot_state reserved, two v1 crust keys (was 4a794517, S0 note 3 σ 0.0046; before that 2361d193, f33d84ce)
+    PINS = {"schema.yaml": "55a4260179255e7430207bf421ec20569b355a09",   # crust step 3 Part B: density_factor (layer param, closure default 0.95–1.05) and the v1 key crust_inversion_x0 (was a0ac9621 crust step 1: density on silicate_crust_const, slot_state reserved, two v1 crust keys; before that 4a794517, 2361d193, f33d84ce)
             "roles.yaml": "7c7796d359b86112db75c4745ba849dd3a9d268a",
             "presets.yaml": "c2c366ccb236941452fcf93a13fc14f17007f8ef"}
 

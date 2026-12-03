@@ -425,6 +425,8 @@ def _silicate_route(body, layer, on_me, p_stop, registry):
         return None
     if layer.material == "silicate" and layer.composition is not None:
         return None                                 # not routed: legacy refuses it first, as when switched off (68 NB)
+    if on_me and body.closure.name == DENSITY_FACTOR:    # crust step 3 Part B: the legacy route only
+        return None, ("closure_axis", "density_factor is legacy-route only (crust step 3); silicate_records is on")
     if on_me:                                       # an assemblage view has no fit axis: refuse as legacy does (68 B1)
         if layer.material == "silicate_decl":
             return None, ("closure_axis", "silicate_decl has no fit axis in phase 1")
@@ -516,11 +518,13 @@ def _view_for(body, layer, x, p_stop, registry=None, silicate=False):
         mat = lm.build_fe_core_light(float(s), float(o), float(c))
         return lm.LegacyView(mat.name, mat, t_pot, p_stop), None
     if layer.material == "silicate_decl":                      # note 5 item 3c
-        if on_me:
+        if on_me and body.closure.name != DENSITY_FACTOR:
             return None, ("closure_axis", "silicate_decl has no fit axis in phase 1")
         mat, why = lm.build_silicate_decl(_comp(layer))
         if mat is None:
             return None, ("unknown_material", why)
+        if on_me:                                               # crust step 3 Part B: ρ → k·ρ, dT/dP the base's
+            mat = DensityFactor(mat, float(x))
         return lm.LegacyView("silicate_decl", mat, t_pot, p_stop), None
     if layer.composition is not None:                          # P1R-G4-C-01: only the two builders read one
         return None, ("composition_not_consumed",
@@ -546,6 +550,11 @@ def _view_for(body, layer, x, p_stop, registry=None, silicate=False):
         cap = _param(layer, "porosity_p_cap")
         return lm.LegacyView(layer.material, mat, t_pot, p_stop, phi0=float(x),
                              p_cap=None if cap is None else float(cap)), None
+    if on_me and body.closure.name == DENSITY_FACTOR:          # crust step 3 Part B (Venus's plain silicate mantle)
+        mat = lm.interior.MATERIALS.get(layer.material)
+        if mat is None or layer.material in lm.NOT_PORTED or lm._has_water(mat):
+            return None, ("unknown_material", "not in the phase-1 adapter")
+        return lm.LegacyView(layer.material, DensityFactor(mat, float(x)), t_pot, p_stop), None
     if on_me:
         return None, ("closure_axis", f"no fit axis {body.closure.name!r} on material {layer.material!r}")
     v = lm.resolve(layer, t_pot, p_stop)
@@ -571,6 +580,31 @@ class BasalBaseGradient(lm.interior.BasalConstDensity):
         base = self._base
         lo = getattr(base, "shoot_lo", 0.0)                   # LegacyView._at_floor on the base's own floor
         return lm.interior._adiabatic_dtdp(base, p, base.density(lo if (lo and p < lo) else p, t, t_pot), t, t_pot)
+
+
+#: Crust step 3 Part B: the closure axis on an inversion body that declares a crust and its no-crust x₀.
+DENSITY_FACTOR = "density_factor"
+
+
+class DensityFactor:
+    """Crust step 3 Part B (crust-s3-prereg.frozen.md): a uniform factor k on a legacy mantle material's ρ, the closure axis
+    by which the mantle absorbs a crust's mass deficit on an inversion body. dT/dP is untouched: (dT/dP)_ad is the base's
+    at the base's own ρ, as BasalBaseGradient reads it. A stand-in, labelled so on the Answer; not an FeO reading."""
+
+    def __init__(self, base, k: float):
+        self._base = base
+        self.k = float(k)
+
+    def density(self, p, t=0.0, t_pot=0.0):
+        return self.k * self._base.density(p, t, t_pot)
+
+    def dtdp_adiabat(self, p, t, t_pot=0.0):
+        base = self._base
+        lo = getattr(base, "shoot_lo", 0.0)                   # LegacyView._at_floor on the base's own floor
+        return lm.interior._adiabatic_dtdp(base, p, base.density(lo if (lo and p < lo) else p, t, t_pot), t, t_pot)
+
+    def __getattr__(self, attr):
+        return getattr(self._base, attr)
 
 
 class CrustConstDensity(BasalBaseGradient):
@@ -904,14 +938,15 @@ def _not_yet(body):
         # base as if it were the centre
         return ("lid_only_body", "phase 1 integrates the interior below a lid as adiabatic layers; this body declares "
                                  "none")
-    if body.closure.kind != "R" and any(l.role == "crust" for l in body.layers):
+    if body.closure.kind != "R" and any(l.role == "crust" for l in body.layers) and body.closure.name != DENSITY_FACTOR:
         # crust step 1 (directing 12-02 on r2 H1; keyed on the role, whatever the material, directing 12-03): on an
         # inversion closure a crust's deficit would go to the closure layer (the core), against owner 12-02 (4) «the
         # mantle absorbs»; the mantle closure is crust step 3
         crust = next(l for l in body.layers if l.role == "crust")
         return ("crust_on_inversion",
-                f"layer '{crust.id}' has role crust ({crust.material!r}); a crust on a {body.closure.kind} closure is "
-                "refused until crust step 3 (the mantle absorbs its deficit, owner 12-02; that closure is not built)")
+                f"layer '{crust.id}' has role crust ({crust.material!r}); a crust on a {body.closure.kind} closure needs "
+                "its no-crust closure value declared: declare crust_inversion_x0 (solver/crust_x0.py), and the mantle "
+                "absorbs the deficit through density_factor (crust step 3, owner 12-02)")
     if body.closure.kind != "R" and any(l.thermal == "conductive" for l in body.layers):
         # P1R-G4-C-08: owner Q3 / R-LITHO-6, as from_v1 refuses it on the v1 path: an inversion keeps no structural lid
         return ("lid_on_inversion",
@@ -1551,6 +1586,13 @@ def _solve(body, options, warm, views, registry, _first=None, _id_options=None):
             return refusals.make("solve.frozen_band_trapped", where, x=x, closure_kind=kind, pass_kind="accepted",
                                  **trap), x
         notes = []
+        if body.closure.name == DENSITY_FACTOR:         # crust step 3 Part B: the Answer's three duties
+            core = body.layers[0]
+            x0 = _comp(core).get("S") if core.material == "fe_core_light" else getattr(core.extent, "value", None)
+            notes.append(result.Note("crust_mantle_absorbs", "a crust on an inversion body: the core keeps the body's "
+                                     "no-crust closure value x0 (core values are the no-crust inference, not re-inferred); "
+                                     "the mantle absorbs the crust's deficit through k, a stand-in (a uniform mantle "
+                                     "density factor, not an FeO reading)", {"x0": x0, "k": x, "layer": body.closure.layer}))
         if _first is not None:                          # note 18: the retry is disclosed on the Answer it gave
             notes.append(result.Note("closure_retried", "the first closure failed note 8's residual check, so the solve "
                                      f"was re-closed once at rtol/{CLOSURE_RETRY_RTOL_DIV:g}",

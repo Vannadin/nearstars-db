@@ -1,0 +1,83 @@
+# 지각 3단계 x₀ 도구 — 역산 천체에서 지각(과 x₀ 선언)을 뺀 몸을 한 번 풀어 닫힘 값 x₀(화성 핵 S · 금성 핵 질량 분율)를 v1 블록으로 찍고, --check 로 선언된 x₀ 가 지금 트리에서 비트 그대로 재현되는지 보는 도구
+"""usage: python -m solver.crust_x0 BODY.yaml            → prints the crust_inversion_x0 v1 block (solve (i))
+          python -m solver.crust_x0 --check BODY.yaml    → re-runs solve (i); rc 0 when the declared x₀ is reproduced bit for bit
+
+Crust step 3 Part B (rewrite/layers/crust-s3-prereg.frozen.md). Solve (i) is the body as declared without its crust layer
+and without crust_inversion_x0, closure as declared (Mars: core S; Venus: the core's mass fraction), default Options.
+The seat writes the printed block into the body file once; from_v1 then fixes the core at x₀ and closes on the mantle's
+density_factor (solve (ii)). This tool is the only place solve (i) runs: from_v1 stays a loader."""
+import copy
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+import yaml
+
+from solver import context, from_v1, result, solve as sv
+
+CRUST_KEYS = ("crust_thickness_km", "crust_density", "crust_inversion_x0")
+TREE = Path(__file__).resolve().parent.parent
+
+
+def solve_i(doc: dict, where: str = "crust_x0"):
+    """(x0, Answer) of the body without its crust, or (None, the Refusal / NoAnswer)."""
+    d = copy.deepcopy(doc)
+    for k in CRUST_KEYS:
+        d.get("inputs", {}).pop(k, None)
+        d.get("units", {}).pop(k, None)
+    with tempfile.TemporaryDirectory() as td:            # through load_v1, as every body file is read
+        f = Path(td) / Path(where).name
+        f.write_text(yaml.safe_dump(d, allow_unicode=True, sort_keys=False), encoding="utf-8")
+        got = from_v1.load_v1(str(f))
+    body = got[0] if isinstance(got, tuple) else got
+    if isinstance(body, result.Refusal):
+        return None, body
+    out = sv.solve(body, context.Options())
+    ans, x = out if isinstance(out, tuple) else (out, None)
+    if not isinstance(ans, result.Answer):
+        return None, ans
+    return float(x), ans
+
+
+def block(x0: float, ans) -> str:
+    sid = next(q.provenance.solver.solve_id for q in ans.quantities)
+    tree = subprocess.run(["git", "-C", str(TREE), "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
+    return yaml.safe_dump({"crust_inversion_x0": {
+        "value": x0, "grade": "derived",
+        "source": f"solver/crust_x0.py solve (i) solve_id {sid} · tree {tree} · Options default (crust step 3)",
+        "counter_evidence_searched": "none: x0 is this body's own no-crust closure value, computed from its declarations"}},
+        allow_unicode=True, sort_keys=False)
+
+
+def main(argv=None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    check = "--check" in argv
+    if check:
+        argv.remove("--check")
+    if len(argv) != 1:
+        print(__doc__)
+        return 2
+    path = Path(argv[0])
+    doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+    x0, ans = solve_i(doc, str(path))
+    if x0 is None:
+        print(f"STOP: solve (i) gave no Answer: {getattr(ans, 'id', type(ans).__name__)} {getattr(ans, 'text', '')}"[:400])
+        return 1
+    if not check:
+        print(block(x0, ans), end="")
+        return 0
+    declared = doc.get("inputs", {}).get("crust_inversion_x0")
+    dv = declared.get("value") if isinstance(declared, dict) else declared
+    if dv is None:
+        print("STOP: the body declares no crust_inversion_x0")
+        return 1
+    if float(dv) == x0:
+        print(f"OK: declared x0 {dv!r} == solve (i) {x0!r}")
+        return 0
+    print(f"DIFFER: declared x0 {dv!r} vs solve (i) {x0!r} at this tree")
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
