@@ -489,3 +489,42 @@ class CrustLidBlock(unittest.TestCase):
         al = self._pass(lv_, self._upper(lv_, d_c=25.6e3), fixed_dr=dr)   # aligned, d_c = 8 dr: reported, not gated
         print(f"\n  G3 fixed grid aligned d_c 25.6 km: T_b {al.t_b!r} vs one {one.t_b!r} "
               f"(rel {abs(al.t_b - one.t_b) / one.t_b:.3e})")
+
+    def test_g5_block_adiabat_is_the_lid_material(self):
+        # G5 as replaced by post-freeze note 1 (68's ruling on the frozen bound): (i) the gradient, exact, at every call;
+        # (ii) the integration, in G3 R1's self-convergence form against an independent integrator
+        from scipy.integrate import solve_ivp
+        from solver import lid
+        lv_, cv = self._views(card=True)
+        self.assertEqual(cv.state(0.0, 300.0)[0], 2715.30)
+        calls = []
+
+        class Spy:                                   # (i): every state() call the upper piece makes, compared by ==
+            def __init__(s, v): s.v = v
+            def __getattr__(s, k): return getattr(s.v, k)
+            def state(s, p, t, *a):
+                got = s.v.state(p, t, *a)
+                calls.append(got[1] == lv_.state(p, t, *a)[1])
+                return got
+        two = self._pass(lv_, lid.Upper(Spy(cv), self.D_C, "crust"))
+        self.assertGreater(len(calls), 0)
+        self.assertTrue(all(calls), f"card dT/dP != lid dT/dP at {calls.count(False)} of {len(calls)} calls")
+        print(f"\n  G5 (i): {len(calls)} card state() calls, dT/dP == the lid view's at every one")
+        # (ii): |T_ad,Moho(rtol) − ref| ≤ 2·|T_ad(rtol) − T_ad(rtol/100)| + N_up·rtol·T_ad, the rtol/100 run taking more steps
+        from solver import rhs
+        rs = rhs.r_scale_of(self.M, 3.0 * self.M / (4.0 * math.pi * self.R ** 3))
+        def at(rtol):
+            got = lid.lid_pass(lv_, self.M, self.R, self.D_LID, 0.0, self.T_S, self.T_POT, rs, rhs.PassOptions(rtol=rtol),
+                               lid_t_tol=1e-9, upper=lid.Upper(cv, self.D_C, "crust"))
+            self.assertNotIsInstance(got, st.Stop)
+            return got.moho[1][1], got.moho[1][2], len(got.upper_path) - 1
+        p_m, t_ad, n_up = at(1e-10)
+        _, t_fine, n_fine = at(1e-12)
+        self.assertGreater(n_fine, n_up, "the rtol/100 run must take more upper-piece steps (precondition)")
+        ref = solve_ivp(lambda p, t: [lv_.state(p, t[0])[1]], (0.0, p_m), [self.T_POT], method="DOP853",
+                        rtol=1e-13, atol=0.0)
+        self.assertTrue(ref.success, ref.message)
+        bound = 2.0 * abs(t_ad - t_fine) + n_up * 1e-10 * t_ad
+        err = abs(t_ad - ref.y[0][-1])
+        print(f"  G5 (ii): |T_ad − ref| {err:.3e} K ≤ {bound:.3e} K (steps {n_up} → {n_fine}; ratio {err / bound:.3f})")
+        self.assertLessEqual(err, bound)
