@@ -350,6 +350,16 @@ def _param(layer, name):
     return getattr(v, "value", v)
 
 
+def _density_factor(body, layer, on_me, x):
+    """The mantle density factor k this layer's view carries, or None: the closure root when k is the closure axis
+    (crust step 3 Part B), else a numeric `params.density_factor` (crust step 5 note 3: the forward member of an
+    inversion body carries the declared answer's k as a number; before this it was silently not read)."""
+    if on_me and body.closure.name == DENSITY_FACTOR:
+        return float(x)
+    v = _param(layer, DENSITY_FACTOR)
+    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+
 def registry_for(body, options, loaded=None):
     """Switch-over §1: the registry for this solve, None when the switch is off or no layer names a record file, or a
     Refusal for a registry-level STOP. `loaded` is a registry (or its LoadStop) the caller loaded once and owns (r2 on
@@ -426,6 +436,8 @@ def _silicate_route(body, layer, on_me, p_stop, registry):
     if layer.material == "silicate" and layer.composition is not None:
         return None                                 # not routed: legacy refuses it first, as when switched off (68 NB)
     if on_me and body.closure.name == DENSITY_FACTOR:    # crust step 3 Part B: the legacy route only
+        return None, ("closure_axis", "density_factor is legacy-route only (crust step 3); silicate_records is on")
+    if _density_factor(body, layer, False, None) is not None:   # crust step 5 note 3: a numeric k too (the member)
         return None, ("closure_axis", "density_factor is legacy-route only (crust step 3); silicate_records is on")
     if on_me:                                       # an assemblage view has no fit axis: refuse as legacy does (68 B1)
         if layer.material == "silicate_decl":
@@ -523,8 +535,9 @@ def _view_for(body, layer, x, p_stop, registry=None, silicate=False):
         mat, why = lm.build_silicate_decl(_comp(layer))
         if mat is None:
             return None, ("unknown_material", why)
-        if on_me:                                               # crust step 3 Part B: ρ → k·ρ, dT/dP the base's
-            mat = DensityFactor(mat, float(x))
+        k = _density_factor(body, layer, on_me, x)
+        if k is not None:                                       # crust step 3 Part B: ρ → k·ρ, dT/dP the base's
+            mat = DensityFactor(mat, k)
         return lm.LegacyView("silicate_decl", mat, t_pot, p_stop), None
     if layer.composition is not None:                          # P1R-G4-C-01: only the two builders read one
         return None, ("composition_not_consumed",
@@ -550,11 +563,12 @@ def _view_for(body, layer, x, p_stop, registry=None, silicate=False):
         cap = _param(layer, "porosity_p_cap")
         return lm.LegacyView(layer.material, mat, t_pot, p_stop, phi0=float(x),
                              p_cap=None if cap is None else float(cap)), None
-    if on_me and body.closure.name == DENSITY_FACTOR:          # crust step 3 Part B (Venus's plain silicate mantle)
-        mat = lm.interior.MATERIALS.get(layer.material)
+    k = _density_factor(body, layer, on_me, x)
+    if k is not None:                                          # crust step 3 Part B (Venus's plain silicate mantle);
+        mat = lm.interior.MATERIALS.get(layer.material)        # a numeric k as well (crust step 5 note 3)
         if mat is None or layer.material in lm.NOT_PORTED or lm._has_water(mat):
             return None, ("unknown_material", "not in the phase-1 adapter")
-        return lm.LegacyView(layer.material, DensityFactor(mat, float(x)), t_pot, p_stop), None
+        return lm.LegacyView(layer.material, DensityFactor(mat, k), t_pot, p_stop), None
     if on_me:
         return None, ("closure_axis", f"no fit axis {body.closure.name!r} on material {layer.material!r}")
     v = lm.resolve(layer, t_pot, p_stop)
