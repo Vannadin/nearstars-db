@@ -43,6 +43,8 @@ NO_WRITE = {
     "scripts/test_check_mass_formula.py",           # edits a copy under a temp tree
     "scripts/check_mass_formula.py", "tools/c47_step4.py",
     "dynamo_table",                                 # --check
+    "solver/crust_x0.py --check mars",             # solve (i) in memory; its no-crust body file goes in a tempfile dir
+    "solver/crust_x0.py --check venus",            # as mars
 }
 
 
