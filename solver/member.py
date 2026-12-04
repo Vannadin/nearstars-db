@@ -54,21 +54,30 @@ def forward_member(body, answer, x):
     for b in answer.boundaries:                      # LocatedBoundary(name «lower/upper», kind, m, r, p, t)
         lower = b.name.split("/")[0]
         top_mass[lower] = b.m
+    # crust step 5 (note 3): a layer declared by depth from the surface (a crust, a lid) keeps its declaration — it is
+    # no mass level of the declared answer; the rest layer is the outermost of the others (the outermost layer, as
+    # before, when no layer is declared by depth)
+    depth = {l.id for l in body.layers if l.extent is not None and l.extent.kind == "depth_from_surface"}
+    massed = [l for l in body.layers if l.id not in depth]
+    rest = massed[-1].id if massed else None
     layers, below = [], 0.0
-    for i, l in enumerate(body.layers):
-        if i == len(body.layers) - 1:
-            layers.append(dataclasses.replace(l, extent=None))
-            break
+    for l in body.layers:
+        comp, params = l.composition, dict(l.params)
+        if body.closure.kind == "composition" and body.closure.layer == l.id:
+            if body.closure.name in params:          # the axis is written where it lives (a param: Mars/Venus k)
+                params[body.closure.name] = float(x)
+            else:                                    # a composition axis (Mars without a crust: S)
+                comp = dataclasses.replace(comp, value={**dict(comp.value), body.closure.name: float(x)})
+        if l.id in depth:
+            layers.append(dataclasses.replace(l, composition=comp, params=params))
+            continue
+        if l.id == rest:
+            layers.append(dataclasses.replace(l, extent=None, composition=comp, params=params))
+            continue
         if l.id not in top_mass:
             raise ValueError(f"{body.name}: the declared answer has no located top for layer {l.id}")
         frac = (top_mass[l.id] - below) / body.mass
         below = top_mass[l.id]
-        comp = l.composition
-        if body.closure.kind == "composition" and body.closure.layer == l.id:
-            comp = dataclasses.replace(comp, value={**dict(comp.value), body.closure.name: float(x)})
-        params = dict(l.params)
-        if body.closure.kind == "composition" and body.closure.layer == l.id and body.closure.name in params:
-            params[body.closure.name] = float(x)
         layers.append(dataclasses.replace(l, extent=bd.Extent("mass_fraction", frac), composition=comp,
                                           params=params))
     r0 = next(q.point for q in answer.quantities if q.key == "radius")
