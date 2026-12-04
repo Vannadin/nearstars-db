@@ -391,11 +391,16 @@ class EarthAbsolute(unittest.TestCase):
                 self.assertLess(abs(got[k] - v) / abs(v), 1e-6, (got[k], v))
 
 
-PINNED_EARTH = {                       # FE-PREM-COPY (Mac read on L1 74fd9eb7's table)
-    "radius": 6390094.818328119, "nmoi": 0.3297174686874677, "core_radius": 3485022.2502571186,
-    "cmb_pressure": 135256328309.83263, "core_pressure": 358359349989.2217, "cmb_temperature": 2527.3214774828584,
-    "core_temperature": 3197.2414189929395, "core_radius_fraction": 0.5453788009938993,
+PINNED_EARTH = {                       # crust step 5: earth.yaml declares the crust — step 4's E1 record, bit-equal (G1)
+    "radius": 6393968.824950766, "nmoi": 0.329320925574853, "core_radius": 3485023.9729471914,
+    "cmb_pressure": 135255141708.33714, "core_pressure": 358357774725.16327, "cmb_temperature": 2527.3171473981142,
+    "core_temperature": 3197.2389994605032, "core_radius_fraction": 0.5450486338544239,
 }
+# Re-pinned «crust step 5» (artifacts c8-crust-s5-reg crust-s5-prereg.frozen.md G3): the PREM-mean crust (24.4 km @ 2715.30)
+# over the lid moves R +3874.0 m and nmoi −0.000397 (step 4's table). The pins before it («FE-PREM-COPY», Mac read on L1
+# 74fd9eb7's table): radius 6390094.818328119, nmoi 0.3297174686874677, core_radius 3485022.2502571186, cmb_pressure
+# 135256328309.83263, core_pressure 358359349989.2217, cmb_temperature 2527.3214774828584, core_temperature
+# 3197.2414189929395, core_radius_fraction 0.5453788009938993.
 # Re-pinned «FE-PREM-COPY» (artifacts pc/ea-fpc/fpc-prereg.frozen.md F4): the records now follow the engine's table, so
 # Earth's fe_prem core moves (core_pressure 1.88e-5, 19.5 × band/10). The old pins, record blob 29ffc940 with
 # core_temperature from the 10-18 re-pin below: radius 6390103.2933283085, nmoi 0.32971838204611453, core_radius

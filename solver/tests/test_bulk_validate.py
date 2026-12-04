@@ -14,7 +14,7 @@ from pathlib import Path
 
 import yaml
 
-from solver import context, from_v1 as fv, material_assemblage as ma, partition as pt, result as rs
+from solver import context, crust_x0, from_v1 as fv, material_assemblage as ma, partition as pt, result as rs
 from solver import solve as sv, validate as vd
 from solver.tests import test_partition as tp   # the module, not its TestCase (S1 note 2 n1: no double collection)
 
@@ -27,6 +27,10 @@ E_TRIO = {"source_kind": "measured", "grade": "literature", "counter_evidence_se
 MARS_RADIUS = {"value": 3389.5 / 6371.0, "grade": "measured",
                "source": "2011Icar..213..451R (cached) PDF p. 8: Mars mean radius «3389.5 ± 0.2» km; / 6371 km",
                "counter_evidence_searched": "Khan+ 2022 (2022E_PSL.57817330K, cached) PDF p. 13 prints 3389.5 km"}
+#: crust step 5 (crust-s5-prereg.frozen.md G3, note 2): the bodies that declare the crust; BitIdentity compares their
+#: crust-free form (crust_x0.load_without_crust) with the base, and PresetAndMaterials compares the bulk forms (which carry
+#: no crust key) with it
+CRUSTED = frozenset({"earth.yaml", "mars.yaml", "venus.yaml"})
 MARS_RECORD_KEY = "19e84b63bac74c9a"            # silicate_slb_mars_khan2022's composition key (S1 §4.3)
 
 
@@ -38,8 +42,13 @@ def v1_doc(stem):
     return yaml.load((ROOT / "engine" / "bodies" / f"{stem}.yaml").read_text(encoding="utf-8"), Loader=fv._V1Loader)
 
 
-def v2_of(stem):
-    out = fv.from_v1(v1_doc(stem), stem)
+def v2_of(stem, crust=True):
+    doc = v1_doc(stem)
+    if not crust:                       # crust step 5: the bulk grammar has no crust key, so its twin is the crust-free body
+        for k in crust_x0.CRUST_KEYS:
+            doc["inputs"].pop(k, None)
+            doc.get("units", {}).pop(k, None)
+    out = fv.from_v1(doc, stem)
     return copy.deepcopy(fv.thaw(out[0]))
 
 
@@ -93,6 +102,10 @@ class BitIdentity(unittest.TestCase):
         for p in paths:
             got = fv.load_v1(str(p))
             b = got[0] if isinstance(got, tuple) else got
+            if p.name in CRUSTED:          # crust step 5: these declare the crust since the base; their crust-free form is the base's
+                doc = yaml.safe_load(p.read_text(encoding="utf-8"))
+                self.assertTrue(all(k in doc["inputs"] for k in ("crust_thickness_km", "crust_density")), p.name)
+                b = crust_x0.load_without_crust(doc, p.name)
             with self.subTest(body=p.name):
                 self.assertEqual({"kind": type(b).__name__, "sha256": digest(b)}, ref["bodies"][p.name])
         import importlib
@@ -107,7 +120,7 @@ class PresetAndMaterials(unittest.TestCase):
     to a Body equal to validate(D)."""
 
     def swap(self, stem, bulk):
-        d = v2_of(stem)
+        d = v2_of(stem, crust=False)
         lid = [l for l in d["layers"] if l["role"] == "lid"]
         del d["layers"], d["closure"]
         d["bulk"] = dict(bulk)
@@ -118,7 +131,7 @@ class PresetAndMaterials(unittest.TestCase):
     def test_preset_and_materials_equal_from_v1(self):
         m = [{"material": "fe_prem", "mass_fraction": 0.325}, {"material": "silicate", "mass_fraction": 0.675}]
         for stem in ("earth", "pandora"):
-            want = rs.canonical(vd.validate(v2_of(stem), stem, mats()))
+            want = rs.canonical(vd.validate(v2_of(stem, crust=False), stem, mats()))
             for bulk in ({"preset": "earth_like"}, {"materials": m}):
                 with self.subTest(body=stem, form=next(iter(bulk))):
                     got = vd.validate(self.swap(stem, bulk), stem, mats())

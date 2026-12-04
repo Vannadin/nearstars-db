@@ -23,17 +23,18 @@ BODIES = ROOT / "engine" / "bodies"
 #: Note 1 §1: the five bodies that load, with exactly these normalisation notes; the three refusals.
 EXPECT_NOTES = {
     "dante_fixture": {"v1_unit_alias": 1, "v1_ice_excluded": 1},
-    "earth": {"v1_aside": 1, "v1_lid_layer": 1},
+    "earth": {"v1_aside": 1, "v1_lid_layer": 1, "v1_crust_layer": 1},                 # crust step 5: earth/mars/venus.yaml declare the crust
     "mars": {"v1_aside": 2, "v1_unit_alias": 1, "v1_unit_assumed": 1, "v1_fixing_checked": 1,
-             "v1_core_radius_derived": 1, "v1_field_dropped": 1, "v1_uncertainty": 1},
+             "v1_core_radius_derived": 1, "v1_field_dropped": 1, "v1_uncertainty": 1, "v1_crust_layer": 1, "v1_crust_x0": 1},
     "pandora": {"v1_aside": 2, "v1_unit_alias": 3},
-    "venus": {"v1_aside": 2},
+    "venus": {"v1_aside": 2, "v1_crust_layer": 1, "v1_crust_x0": 1},                  # crust step 5: earth/mars/venus.yaml declare the crust
 }
 EXPECT_REFUSALS = {"alpha_centauri_a_b": "input.composition_undeclared",
                    "luhman_16_a": "input.class_out_of_scope", "luhman_16_b": "input.class_out_of_scope"}
 #: Note 1 §2: the inversion axis per body (the Mac run at 097a8aa3; re-checked against O1 when the capture lands).
-EXPECT_CLOSURE = {"venus": ("boundary_mass", "core", None), "dante_fixture": ("composition", "rock", "initial_porosity"),
-                  "mars": ("composition", "core", "S"), "earth": ("R", None, None), "pandora": ("R", None, None)}
+#: crust step 5: earth/mars/venus.yaml declare the crust: with x0 declared, Mars and Venus close on the mantle density factor k (crust step 3)
+EXPECT_CLOSURE = {"venus": ("composition", "mantle", "density_factor"), "dante_fixture": ("composition", "rock", "initial_porosity"),
+                  "mars": ("composition", "mantle", "density_factor"), "earth": ("R", None, None), "pandora": ("R", None, None)}
 
 
 def v1(name):
@@ -86,19 +87,20 @@ class TEightBodies(unittest.TestCase):
 
     def test_mars_layers(self):
         b, _ = fv.load_v1(BODIES / "mars.yaml")
-        core, basal, mantle = b.layers
+        core, basal, mantle, crust = b.layers                     # crust step 5: earth/mars/venus.yaml declare the crust
         self.assertEqual(core.extent.value, (1845.0 - 150.0) * 1e3)
         self.assertEqual(basal.extent.value, 1845.0e3)
         self.assertEqual((basal.extent.declared.uncertainty, basal.extent.declared.uncertainty_basis), (25.0, "±"))
-        self.assertEqual(dict(core.composition.value), {"S": "fit", "O": 0.04, "C": 0.014})
+        self.assertEqual(dict(core.composition.value), {"S": 0.1473127111806394, "O": 0.04, "C": 0.014})   # S fixed at x0 (crust step 3)
         self.assertEqual(basal.params["density"].value, 4050.0)
         self.assertEqual(basal.params["thickness_km"].value, 150.0)
         self.assertEqual((mantle.system, mantle.material), ("silicate", fv.MANTLE_DECL_MATERIAL))
         self.assertEqual(b.solver_flags["basal_iron_number"], 75.0)
+        self.assertEqual((crust.role, crust.extent.value, crust.params["density"].value), ("crust", 45.19e3, 2292.0))
 
     def test_earth_lid_keeps_provenance(self):
         b, _ = fv.load_v1(BODIES / "earth.yaml")
-        lid = b.layers[-1]
+        lid = next(l for l in b.layers if l.role == "lid")       # crust step 5: earth/mars/venus.yaml declare the crust: the crust is now the top layer
         self.assertEqual((lid.role, lid.thermal, lid.extent.kind), ("lid", "conductive", "depth_from_surface"))
         self.assertEqual(lid.extent.value, 135.0e3)
         self.assertEqual(lid.extent.declared.grade, "analog")
@@ -168,6 +170,9 @@ class TCrust(unittest.TestCase):
 
     def load(self, stem, **keys):
         doc = yaml.safe_load((BODIES / f"{stem}.yaml").read_text(encoding="utf-8"))
+        for k in ("crust_thickness_km", "crust_density", "crust_inversion_x0"):   # crust step 5: earth/mars/venus.yaml declare the crust: start from the crust-free body
+            doc["inputs"].pop(k, None)
+            doc.get("units", {}).pop(k, None)
         for k, v in keys.items():
             doc["inputs"][k] = {"value": v, **self.BLK}
         return fv.from_v1(doc, f"{stem}.yaml")

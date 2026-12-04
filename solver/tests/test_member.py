@@ -183,7 +183,10 @@ class OldMember(unittest.TestCase):
                    if p.get("entry", "").startswith("A ") and p["t_pot"] == self.T)["values"]["radius"] * 6.371e6
         from solver.tests.test_switchover import Step2PutBack
         reg = Step2PutBack._registry("W-L1-01", "P5-F1")
-        body, _ = from_v1.load_v1("engine/bodies/venus.yaml")
+        # crust step 5 (note 3): venus.yaml declares the crust; the old O4O9 table has none, so the like-for-like member
+        # is Venus without its crust keys (subject and tolerances unchanged)
+        from solver import crust_x0
+        body = crust_x0.load_file_without_crust("engine/bodies/venus.yaml")
         fb, _info = mb.member_of(body, registry=reg)
         f, _ = sv.solve(dataclasses.replace(fb, surface=dataclasses.replace(fb.surface, t_pot=self.T)), OPT, registry=reg)
         self.assertLess(abs(_q(f, "radius") - old) / old, 2e-5)
@@ -203,7 +206,7 @@ class ForwardUntouched(unittest.TestCase):
     def test_run_oracle_records_the_member(self):
         rec = ro.one("engine/bodies/venus.yaml", 1723.2542652588522, OPT, chain=False)
         self.assertEqual(rec["outcome_kind"], "answer")
-        self.assertEqual(rec["member"]["closure"], "boundary_mass")
+        self.assertEqual(rec["member"]["closure"], "composition")   # crust step 5: Venus closes on the mantle k
         self.assertIn("core", rec["member"]["fractions"])
 
 

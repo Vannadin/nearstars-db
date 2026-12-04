@@ -59,7 +59,7 @@ class ZeroExtent(unittest.TestCase):
             p.write_text(yaml.safe_dump(raw, allow_unicode=True), encoding="utf-8")
             body, _ = from_v1.load_v1(str(p))
         self.assertIsInstance(body, bd.Body, getattr(body, "text", ""))
-        self.assertEqual([l.id for l in body.layers], ["core", "mantle"])
+        self.assertEqual([l.id for l in body.layers], ["core", "mantle", "crust"])   # crust step 5: mars.yaml declares the crust
         self.assertTrue(any(n.kind == "v1_field_dropped" and "basal_layer_thickness_km" in n.text for n in body.notes))
 
 
