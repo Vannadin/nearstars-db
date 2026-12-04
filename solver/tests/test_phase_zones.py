@@ -283,11 +283,18 @@ class ShippedViewsHaveARead(unittest.TestCase):
         refused, seen = set(), 0
         for stem in stems:
             got = from_v1.load_v1(str(REPO / "engine" / "bodies" / f"{stem}.yaml"))
-            body = got[0] if isinstance(got, tuple) else got
-            if isinstance(body, result.Refusal):
+            body0 = got[0] if isinstance(got, tuple) else got
+            if isinstance(body0, result.Refusal):
                 refused.add(stem)
                 continue
             for sil in (False, True):
+                # crust step 5 (note 3): a declared crust refuses on the record route by name (crust_card_record_route,
+                # pinned by test_s10.ShippedCrustRecordRoute); with the switch on, this test reads the body without its
+                # crust keys — its subject (every view has a read) and its checks are unchanged
+                body = body0
+                if sil and any(l.role == "crust" for l in body0.layers):
+                    from solver import crust_x0
+                    body = crust_x0.load_file_without_crust(REPO / "engine" / "bodies" / f"{stem}.yaml")
                 lm.reset_engine_state()
                 reg = sv.registry_for(body, context.Options(silicate_records=sil), None)
                 self.assertNotIsInstance(reg, result.Refusal, (stem, sil))

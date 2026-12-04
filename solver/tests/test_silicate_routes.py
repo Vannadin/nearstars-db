@@ -13,7 +13,7 @@ from pathlib import Path
 
 import yaml
 
-from solver import context, from_v1, legacy_materials as lm, material_registry as mr, refusals, result
+from solver import context, crust_x0, from_v1, legacy_materials as lm, material_registry as mr, refusals, result
 from solver import material_assemblage as ma
 from solver import material_view as mv
 from solver import solve as sv
@@ -25,8 +25,10 @@ MARS_KEY = "19e84b63bac74c9a"
 
 
 def body(name):
-    got = from_v1.load_v1(str(ROOT / "engine/bodies" / f"{name}.yaml"))
-    return got[0] if isinstance(got, tuple) else got
+    # crust step 5 (note 3): earth/mars/venus.yaml declare the crust, and a crust card refuses on the record route by name
+    # (crust step 1's rule crust_card_record_route; test_s10.ShippedCrustRecordRoute pins it). These tests' subject is the
+    # silicate record routes, so every fixture is the body without its crust keys; subjects and tolerances are unchanged
+    return crust_x0.load_file_without_crust(ROOT / "engine/bodies" / f"{name}.yaml")
 
 
 def copy_shipped(d, skip=()):

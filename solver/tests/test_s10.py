@@ -6,10 +6,13 @@ Run from the worktree root:  solver/.venv/bin/python -m unittest solver.tests.te
 import dataclasses
 import math
 import random
+import types
 import unittest
 
+import yaml
+
 from solver import body as b, context, from_v1, legacy_materials as lm, legacy_view as lv, result, solve as sv
-from solver import stepper as st
+from solver import crust_x0, stepper as st
 
 I, eos = lm.interior, lm.eos
 MARS_OXIDES = {"SiO2": 46.66, "Al2O3": 3.49, "MgO": 32.81, "CaO": 2.66, "FeO": 13.68, "Na2O": 0.69}
@@ -28,6 +31,12 @@ def _dens(m, p, t):
         return ("refused", got.record.kind, got.record.message_old)
     return got[:2]
 
+
+
+def _crustless(name):
+    """crust step 5: engine/bodies/<name>.yaml without its crust keys — the fixture for tests whose subject is not the
+    shipped crust (their subject and tolerances are unchanged)."""
+    return crust_x0.load_file_without_crust(f"engine/bodies/{name}.yaml")
 
 class Builders(unittest.TestCase):
     """3b/3c: the builders give the same material as the old context managers, bit for bit, without the swap."""
@@ -100,7 +109,7 @@ class Mars(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        body, _ = from_v1.load_v1("engine/bodies/mars.yaml")
+        body = _crustless("mars")                                  # crust step 5: the body file declares the crust; this fixture is its crust-free form (S is the closure under test)
         cls.ans, cls.s = sv.solve(body)
 
     def test_answers_with_s_near_the_anchor(self):
@@ -272,6 +281,99 @@ class RulingsA3A7(unittest.TestCase):
         self.assertNotIn("bulk_porosity", {x.key for x in sv.solve(e, context.Options(sensitivity_dt=0.0))[0].quantities})
 
 
+
+class ShippedCrustRecordRoute(unittest.TestCase):
+    """Crust step 5 note 3 (owner/directing 12-04, option (b)): the shipped bodies that declare the crust refuse on the
+    record route by name. Earth: crust step 1's rule crust_card_record_route (no record card yet). Mars and Venus refuse
+    first on closure_axis: their closure is the mantle density factor k (crust step 3), and an assemblage view has no fit
+    axis (solve._silicate_route). Both are named preconditions of the formal light-grid switch (formal step 6 and step
+    8): a crust record card, and k on the record route. Control: Pandora (no crust) builds."""
+
+    RULE = {"earth": "crust_card_record_route", "mars": "closure_axis", "venus": "closure_axis"}
+
+    def test_crusted_bodies_refuse_by_name(self):
+        for stem, rule in self.RULE.items():
+            with self.subTest(body=stem):
+                body, _ = from_v1.load_v1(f"engine/bodies/{stem}.yaml")
+                self.assertTrue(any(l.role == "crust" for l in body.layers))
+                reg = sv.registry_for(body, context.Options(silicate_records=True), None)
+                self.assertNotIsInstance(reg, result.Refusal)
+                got = sv._views(body, registry=reg, silicate=True)
+                self.assertIsInstance(got, result.Refusal)
+                self.assertEqual((got.id, got.evidence["rule"]), ("input.cross_field", rule))
+                self.assertNotIsInstance(sv._views(body, registry=sv.registry_for(body, context.Options(), None)),
+                                         result.Refusal)                       # the default route reads the crust
+
+    def test_control_crust_free_body_builds(self):
+        body, _ = from_v1.load_v1("engine/bodies/pandora.yaml")
+        reg = sv.registry_for(body, context.Options(silicate_records=True), None)
+        self.assertNotIsInstance(sv._views(body, registry=reg, silicate=True), result.Refusal)
+
+
+class CrustMemberAndNumericK(unittest.TestCase):
+    """Crust step 5 note 3: (i) a numeric params.density_factor is read (it was silently ignored off the closure axis),
+    and refused on the record route; (ii) the forward member of a crusted inversion body keeps the crust's depth and
+    writes k where it lives (a param), so its forward solve is the declared state. Control: a crust-free body's member
+    takes the old branches (mass levels below, the rest layer last, S into the core composition)."""
+
+    def _venus_k(self, k):
+        body = _crustless("venus")
+        mantle = next(l for l in body.layers if l.id == "mantle")
+        m2 = dataclasses.replace(mantle, params={**dict(mantle.params), "density_factor": b.Declared(value=k)})
+        return dataclasses.replace(body, layers=tuple(m2 if l.id == "mantle" else l for l in body.layers))
+
+    def test_numeric_k_is_read(self):
+        body = self._venus_k(1.001)
+        views = sv._views(body, registry=sv.registry_for(body, context.Options(), None))
+        self.assertNotIsInstance(views, result.Refusal)
+        self.assertIsInstance(views["mantle"].mat, sv.DensityFactor)
+        self.assertEqual(views["mantle"].mat.k, 1.001)
+        plain = sv._views(_crustless("venus"), registry=None)
+        self.assertNotIsInstance(plain["mantle"].mat, sv.DensityFactor)          # control: no k, no wrapper
+
+    def test_numeric_k_refused_on_the_record_route(self):
+        body = self._venus_k(1.001)
+        got = sv._views(body, registry=sv.registry_for(body, context.Options(silicate_records=True), None), silicate=True)
+        self.assertIsInstance(got, result.Refusal)
+        self.assertEqual(got.evidence["rule"], "closure_axis")
+
+    @staticmethod
+    def _answer(body, masses, radius):
+        ids = [l.id for l in body.layers]
+        bounds = [types.SimpleNamespace(name=f"{lo}/{up}", m=masses[lo]) for lo, up in zip(ids, ids[1:]) if lo in masses]
+        return types.SimpleNamespace(boundaries=bounds, quantities=[types.SimpleNamespace(key="radius", point=radius)])
+
+    def test_member_keeps_the_crust_and_writes_k(self):
+        from solver import member as mb
+        body, _ = from_v1.load_v1("engine/bodies/venus.yaml")
+        ans = self._answer(body, {"core": 0.3 * body.mass, "mantle": 0.995 * body.mass}, 6.05e6)
+        fb = mb.forward_member(body, ans, 1.0005)
+        lay = {l.id: l for l in fb.layers}
+        self.assertEqual((lay["crust"].extent.kind, lay["crust"].extent.value), ("depth_from_surface", 15.0e3))
+        self.assertIsNone(lay["mantle"].extent)                                  # the rest layer is the declared one
+        self.assertEqual(lay["core"].extent.kind, "mass_fraction")
+        self.assertEqual(_param_value(lay["mantle"], "density_factor"), 1.0005)
+        self.assertIsNone(lay["mantle"].composition)
+        self.assertEqual(fb.closure.kind, "R")
+
+    def test_control_crust_free_member_branches(self):
+        from solver import member as mb
+        body = _crustless("mars")
+        ans = self._answer(body, {"core": 0.2 * body.mass, "basal": 0.25 * body.mass}, 3.39e6)
+        fb = mb.forward_member(body, ans, 0.15)
+        self.assertEqual([(l.id, None if l.extent is None else l.extent.kind) for l in fb.layers],
+                         [("core", "mass_fraction"), ("basal", "mass_fraction"), ("mantle", None)])
+        self.assertEqual(dict(fb.layers[0].composition.value)["S"], 0.15)
+        venus = _crustless("venus")                    # a boundary_mass core declares no extent either: the rest is the mantle
+        fv = mb.forward_member(venus, self._answer(venus, {"core": 0.3 * venus.mass}, 6.05e6), 0.3)
+        self.assertEqual([(l.id, None if l.extent is None else l.extent.kind) for l in fv.layers],
+                         [("core", "mass_fraction"), ("mantle", None)])
+
+
+def _param_value(layer, name):
+    v = (layer.params or {}).get(name)
+    return getattr(v, "value", v)
+
 if __name__ == "__main__":
     unittest.main()
 
@@ -283,7 +385,7 @@ class CrustCard(unittest.TestCase):
     DENS = {"value": 2900.0, "grade": "declared", "source": "test", "counter_evidence_searched": "none"}
 
     def _mars_with_crust(self, thermal=None):
-        body, _ = from_v1.load_v1("engine/bodies/mars.yaml")
+        body = _crustless("mars")                                  # crust step 5: the body file declares the crust; this fixture is its crust-free form
         crust = b.Layer(id="crust", role="crust", material=sv.CRUST_CONST, extent=b.Extent("depth_from_surface", 45190.0),
                         thermal=thermal or "adiabatic", params={"density": b.Declared(value=2900.0)})
         return dataclasses.replace(body, layers=body.layers + (crust,))
@@ -402,7 +504,7 @@ class CrustLidBlock(unittest.TestCase):
     D_C, D_LID, R, M, T_S, T_POT = 24.4e3, 135e3, 6390094.818, 5.972e24, 293.0, 1600.0
 
     def _earth(self, *top, lid_role="lid", lid_thermal="conductive"):
-        body, _ = from_v1.load_v1("engine/bodies/earth.yaml")
+        body = _crustless("earth")                                 # crust step 5: the body file declares the crust; this fixture is its crust-free form
         lid_ = dataclasses.replace(body.layers[-1], role=lid_role, thermal=lid_thermal)
         return dataclasses.replace(body, layers=body.layers[:-1] + (lid_,) + tuple(top))
 
@@ -441,7 +543,7 @@ class CrustLidBlock(unittest.TestCase):
         # a conductive crust card over an adiabatic lid-role layer (step 1's rule)
         self.assertEqual(rule(self._earth(self._crust(), lid_thermal="adiabatic"))[0], "crust_conductive_without_lid")
         # a conductive crust over a conductive lid on a Mars-closure body
-        mars, _ = from_v1.load_v1("engine/bodies/mars.yaml")
+        mars = _crustless("mars")                                  # crust step 5: the body file declares the crust; this fixture is its crust-free form
         lid_ = b.Layer(id="lithosphere", role="lid", material="silicate", thermal="conductive",
                        extent=b.Extent("depth_from_surface", 100e3))
         mars = dataclasses.replace(mars, layers=mars.layers + (lid_, self._crust(card=False)))
@@ -610,6 +712,9 @@ class CrustInversion(unittest.TestCase):
         import yaml
         from pathlib import Path
         doc = yaml.safe_load(Path(f"engine/bodies/{name}.yaml").read_text(encoding="utf-8"))
+        for k in crust_x0.CRUST_KEYS:                              # crust step 5: the body file declares the crust; this fixture is its crust-free form
+            doc["inputs"].pop(k, None)
+            doc.get("units", {}).pop(k, None)
         if crust:
             doc["inputs"]["crust_thickness_km"] = self.TRIO(45.19, "test pair")
             doc["inputs"]["crust_density"] = self.TRIO(2292.0, "test pair")
