@@ -216,6 +216,27 @@ inputs:
       density × layer/BML/melt/Fe#); its EDT1 6470 ± 60 is the core's density, not the layer's. The engine has no liquid
       silicate EOS (C120), so it cannot give its own layer density; the derived candidate A of that note disagrees with
       Khan by 6.5 σ and is not used.
+  # 지각(지각층 5단계, 오너 12-04 «화성은 지각을 선언») — Khan 2023 짝. 역산 천체라 맨틀이 결손을 밀도 인자 k 로 흡수하고(지각 3단계),
+  # 핵은 지각 없는 닫힘 값 x₀ 로 고정된다(crust_inversion_x0, solver/crust_x0.py 가 찍은 블록 그대로). 옛 엔진은 읽지 않는다.
+  # ⚠ 2292 는 **암석 밀도가 아니다**(오너 12-04) — 다공성 윗층(두께 ~11 km, 중앙값 11.15, 8.9–17.0 km; ρ ~1654)까지 넣은 기둥 평균이라,
+  # 암석 · 지표 물질의 밀도로(겉모습 포함) 쓰지 않는다. 짝은 Khan 이 인쇄한 값이 아니라 앙상블의 축약(지각 5단계 노트 1).
+  crust_thickness_km:
+    value: 45.19
+    grade: derived
+    source: "2023Natur.622..718K (Khan+ 2023) — derived from its IPGP 1000-model ensemble: the median Moho depth (45.185 km; mean 45.652; range 40.4–59.7 km) (P:ipgp-2023-llxn7e6d/LSL_Models.zip)"
+    counter_evidence_searched: "Knapmeyer-Endrun+ 2021 (P:2021Sci...373..438K.txt ll.205–209): «If the thin crust seismic model is used as a constraint, the global mean crustal thickness is predicted to lie between 24 and 38 km and the maximum permissible density of the crust is 2850 kg m-3»; «For the thick crust seismic model, the average crustal thickness lies between 39 and 72 km and the maximum permissible crustal density is 3100 kg m-3» (upper bounds; Khan's pair sits in the thick-crust range, under both bounds). Samuel 2019 EDT1 67 ± 2 km (relay). Yoshizaki & McDonough 2020, 50 km at 3010 kg/m³ (P:2020GeCoA.273..137Y.txt ll.584–587). Gravity-based bulk densities, all above 2292: Broquet, Maia & Wieczorek 2025 (P:2025JGRE..13009139B.txt ll.339–342) «<3,100 kg m− 3, Wieczorek et al., 2022 … ∼2,600 kg m− 3, Goossens et al., 2017», and its nominal model (l.864) «a bulk crustal density of 2,900 kg m− 3 and a mean thickness of 60 km»"
+  crust_density:
+    value: 2292.0
+    grade: derived
+    source: "2023Natur.622..718K (Khan+ 2023) — derived from its IPGP 1000-model ensemble (P:ipgp-2023-llxn7e6d/LSL_Models.zip): the median Moho depth and the median mass-equivalent column density (2292.18; mean 2281.72; range 1991–2579 kg/m³), including the porous top layer (~11 km, ~1654 kg/m³ median); equals the median crust mass (1.4755e22 vs 1.4770e22 kg). A column average, not a rock density"
+    counter_evidence_searched: "Knapmeyer-Endrun+ 2021 (P:2021Sci...373..438K.txt ll.205–209): «If the thin crust seismic model is used as a constraint, the global mean crustal thickness is predicted to lie between 24 and 38 km and the maximum permissible density of the crust is 2850 kg m-3»; «For the thick crust seismic model, the average crustal thickness lies between 39 and 72 km and the maximum permissible crustal density is 3100 kg m-3» (upper bounds; Khan's pair sits in the thick-crust range, under both bounds). Samuel 2019 EDT1 67 ± 2 km (relay). Yoshizaki & McDonough 2020, 50 km at 3010 kg/m³ (P:2020GeCoA.273..137Y.txt ll.584–587). Gravity-based bulk densities, all above 2292: Broquet, Maia & Wieczorek 2025 (P:2025JGRE..13009139B.txt ll.339–342) «<3,100 kg m− 3, Wieczorek et al., 2022 … ∼2,600 kg m− 3, Goossens et al., 2017», and its nominal model (l.864) «a bulk crustal density of 2,900 kg m− 3 and a mean thickness of 60 km»"
+  crust_inversion_x0:
+    value: 0.1473127111806394
+    grade: derived
+    source: solver/crust_x0.py solve (i) solve_id ce121f5304627a791c6e8b3b71fc1aa7a8acbbcf5893e14b1c6c6f1153a023c8
+      · tree ded95861 · Options default (crust step 3) · platform Darwin-arm64
+    counter_evidence_searched: 'none: x0 is this body''s own no-crust closure value,
+      computed from its declarations'
   # 핵의 가벼운 원소를 **한 칸에** — 황은 fit(관측 핵 반지름에 맞춤), 산소 · 탄소는 오너 상자의 윗모서리
   # (prereg-core-light-elements, 층 일반화 ⓒ1). 값은 질량분율. 아래 옛 `light_element_fixing` 과 같은 수여야 하고
   # (다르면 이름 대고 거절), 옛 칸은 정리 단계에서 지운다.
@@ -348,6 +369,9 @@ units:
   core_plus_layer_radius_km: km
   basal_layer_thickness_km: km
   basal_layer_density: kg/m3
+  crust_thickness_km: km
+  crust_density: kg/m3
+  crust_inversion_x0: "1"
   lid_thickness_km: km
   core_initial_temperature: K
   mantle_initial_potential_temperature: K
