@@ -62,6 +62,17 @@ inputs:
       95 km, McKenzie+ 2005 106 km — all inside or near the ± 30 km band. An oceanic-plate value used as Earth's
       mean layer: continental lithosphere is thicker, and its primary sources (Artemieva & Mooney 2001, McKenzie+
       2005) are not held (sources survey core-si-h-and-lithosphere-sources §3-4, 2026-09-25).
+  # 지각(지각층 5단계, 오너 12-04 «지구는 지각을 선언») — PREM 평균 지각. 뚜껑과 한 전도 덩어리(새 해법; 옛 엔진은 읽지 않음).
+  crust_thickness_km:
+    value: 24.4
+    grade: literature
+    source: "1981PEPI...25..297D (PREM) — the Moho depth, ocean excluded (P:1981PEPI...25..297D-model-prem-burnman-v2.1.txt rows 1–6)"
+    counter_evidence_searched: "Šrámek+ 2013 Table 3 crust mass 2.77e22 kg (0.464 % of M⊕) against PREM's 0.563 % (P:2013E_PSL.361..356S.txt ll.517–546; the superscript is lost in the text layer, «2.77 1022»; the exponent is fixed by the table's own sums)"
+  crust_density:
+    value: 2715.30
+    grade: derived
+    source: "1981PEPI...25..297D (PREM) — the volume-weighted mean of 0–15 km at 2600 and 15–24.4 km at 2900 kg/m³, at R 6371 km"
+    counter_evidence_searched: "Šrámek+ 2013 Table 3 crust mass 2.77e22 kg (0.464 % of M⊕) against PREM's 0.563 % (P:2013E_PSL.361..356S.txt ll.517–546; the superscript is lost in the text layer, «2.77 1022»; the exponent is fixed by the table's own sums)"
   # 핵 **쪽** 핵-맨틀 경계 온도. 이것도 선언이고, D″ 열경계층을 가로지르는 열류가
   # 정하는 값이라 이 엔진이 도출하지 않는다. Sinmyo+ 2019 (2019E&PSL.510...45S) 의
   # 3760 ± 290 K 다. 맨틀 쪽 값(이 적분이 내는 ~2530 K)보다 1200 K 넘게 높다.
@@ -102,6 +113,8 @@ units:
   potential_temperature: K
   surface_temperature_k: K
   lithosphere_thickness_km: km
+  crust_thickness_km: km
+  crust_density: kg/m3
   core_cmb_temperature: K
   core_initial_temperature: K
   mantle_initial_potential_temperature: K
