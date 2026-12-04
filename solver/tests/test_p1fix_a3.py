@@ -9,9 +9,15 @@ import unittest
 from types import SimpleNamespace as NS
 from unittest import mock
 
-from solver import body as bd, context, events, from_v1, lid, member as mb, result, solve as sv
+from solver import body as bd, context, crust_x0, events, from_v1, lid, member as mb, result, solve as sv
 
 OPT = context.Options(sensitivity_dt=0.0)
+
+
+def _crustless(name):
+    """crust step 5: engine/bodies/<name>.yaml without its crust keys — the fixture for tests whose subject is not the
+    shipped crust (their subject and tolerances are unchanged)."""
+    return crust_x0.load_file_without_crust(f"engine/bodies/{name}.yaml")
 
 
 def _earth(t_pot=None):
@@ -105,7 +111,7 @@ class LidGraze(unittest.TestCase):
 
 
 def _mars_with_lid(depth=100.0e3):
-    body, _aside = from_v1.load_v1("engine/bodies/mars.yaml")
+    body = _crustless("mars")                                  # crust step 5: the body file declares the crust; this fixture is its crust-free form
     body, _m = mb.member_of(body)
     top = body.layers[-1]
     lid_layer = dataclasses.replace(top, id="lithosphere", role="lid", thermal="conductive",
@@ -150,7 +156,7 @@ class LidOnlyBody(unittest.TestCase):
     """G2-C-04 (note 13 §4): a body whose only layer is a conductive lid is refused by name."""
 
     def test_refused(self):
-        e = _earth()
+        e = _crustless("earth")                                    # crust step 5: the body file declares the crust; this fixture is its crust-free form
         lid_only = dataclasses.replace(e, layers=(e.layers[-1],))
         got, _w = sv.solve(lid_only, OPT)
         self.assertIsInstance(got, result.Refusal)

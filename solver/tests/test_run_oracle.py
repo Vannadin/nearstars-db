@@ -388,7 +388,10 @@ class BulkRecord(unittest.TestCase):
         self.assertAlmostEqual(fe["misfit"], plan["x_Fe"] * 0.001, places=12)    # declared = x_Fe × 0.250
         earth = from_v1_body("earth")
         self.assertIsNone(ro.fe_budget_record(earth, ans))           # no bulk_plan: nothing written
-        venus = from_v1_body("venus")                                # boundary_mass, no bulk_plan: nothing read
+        # crust step 5: venus.yaml declares the crust (closure → mantle density_factor); the subject here is a
+        # boundary_mass body without a bulk_plan, so the fixture is Venus without its crust keys
+        from solver import crust_x0
+        venus = crust_x0.load_file_without_crust(Path(ro.REPO) / "engine" / "bodies" / "venus.yaml")   # boundary_mass, no bulk_plan: nothing read
         self.assertEqual(venus.closure.kind, "boundary_mass")
         unreadable = types.SimpleNamespace(quantities=[types.SimpleNamespace(key="core_mass_fraction")])
         self.assertIsNone(ro.fe_budget_record(venus, unreadable))   # the plan check comes before the answer's read

@@ -8,7 +8,7 @@ import math
 import statistics
 import unittest
 
-from solver import body as bd, context, events, from_v1, result, rhs, solve as sv
+from solver import body as bd, context, crust_x0, events, from_v1, result, rhs, solve as sv
 from solver import legacy_materials as lm
 from solver import stepper as st
 from solver.tests.test_events import M as M_SYN, Synthetic
@@ -20,6 +20,12 @@ T_KEYS = ("core_temperature", "cmb_temperature")      # the temperatures a lid's
 
 def _q(a):
     return {q.key: q.point for q in a.quantities}
+
+
+def _crustless(name):
+    """crust step 5: engine/bodies/<name>.yaml without its crust keys — the fixture for tests whose subject is not the
+    shipped crust (their subject and tolerances are unchanged)."""
+    return crust_x0.load_file_without_crust(f"engine/bodies/{name}.yaml")
 
 
 def _earth():
@@ -67,7 +73,7 @@ class SplitInvariance(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        e = _earth()
+        e = _crustless("earth")       # crust step 5: the body file declares the crust; this fixture is its crust-free form
         ans, x = sv.solve(e, OPT)
         cls.base = _q(ans)
         sigma = cls._pass_noise(e, x)

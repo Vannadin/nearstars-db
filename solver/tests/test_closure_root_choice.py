@@ -12,7 +12,7 @@ Run from the worktree root:  <solver venv>/python -m unittest solver.tests.test_
 import dataclasses
 import unittest
 
-from solver import context, from_v1, refusals, result
+from solver import context, crust_x0, refusals, result
 from solver import solve as sv
 
 
@@ -66,8 +66,9 @@ class EndToEnd(unittest.TestCase):
     """`solve` with `_solve` replaced by a synthetic closure on Mars's body file (no real integration)."""
 
     def setUp(self):
-        got = from_v1.load_v1("engine/bodies/mars.yaml")
-        self.body = got[0] if isinstance(got, tuple) else got
+        # crust step 5: mars.yaml declares the crust, which moves its closure to the mantle density factor; this fixture
+        # needs the core-S closure, so it loads Mars without its crust keys (crust_x0.load_without_crust)
+        self.body = crust_x0.load_file_without_crust("engine/bodies/mars.yaml")
         self.real = sv._solve
         self.calls = []
 
