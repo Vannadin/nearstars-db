@@ -1356,6 +1356,10 @@ step "test_lid.py" bash -c 'exec python3 -m unittest solver/tests/test_lid.py'
 step "test_validate.py" bash -c 'exec python3 -m unittest solver/tests/test_validate.py'
 step "test_solve.py" bash -c 'exec python3 -m unittest solver/tests/test_solve.py'
 step "test_from_v1.py" bash -c 'exec python3 -m unittest solver/tests/test_from_v1.py'
+# 지각 5단계 G6 — 역산 천체(화성·금성)가 선언한 지각 없는 닫힘 값 x₀ 를 이 트리의 solve (i) 로 비트까지 다시 냄. 선언한 플랫폼에서만
+#   판정(다르면 DIFFER rc 1), 다른 플랫폼은 SKIP 줄 rc 0. 맥 각 ~1 분
+step "solver/crust_x0.py --check mars" bash -c 'exec python3 -m solver.crust_x0 --check engine/bodies/mars.yaml'
+step "solver/crust_x0.py --check venus" bash -c 'exec python3 -m solver.crust_x0 --check engine/bodies/venus.yaml'
 step "test_answer_verdict.py" bash -c 'cd engine && exec python3 test_answer_verdict.py'
 step "test_convergence_meaning.py" bash -c 'cd engine && exec python3 test_convergence_meaning.py'
 step "test_rootfind.py" bash -c 'cd engine && exec python3 test_rootfind.py'

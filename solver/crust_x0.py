@@ -33,17 +33,28 @@ def this_platform() -> str:
     return f"{platform.system()}-{platform.machine()}"
 
 
-def solve_i(doc: dict, where: str = "crust_x0"):
-    """(x0, Answer) of the body without its crust, or (None, the Refusal / NoAnswer)."""
+def load_without_crust(doc: dict, where: str = "crust_x0"):
+    """The v1 body document `doc` loaded through load_v1, as every body file is read, with its crust keys removed: the
+    body's no-crust form (solve (i); also the fixture for tests whose subject is not the crust). Body or Refusal."""
     d = copy.deepcopy(doc)
     for k in CRUST_KEYS:
         d.get("inputs", {}).pop(k, None)
         d.get("units", {}).pop(k, None)
-    with tempfile.TemporaryDirectory() as td:            # through load_v1, as every body file is read
+    with tempfile.TemporaryDirectory() as td:
         f = Path(td) / Path(where).name
         f.write_text(yaml.safe_dump(d, allow_unicode=True, sort_keys=False), encoding="utf-8")
         got = from_v1.load_v1(str(f))
-    body = got[0] if isinstance(got, tuple) else got
+    return got[0] if isinstance(got, tuple) else got
+
+
+def load_file_without_crust(path) -> object:
+    """load_without_crust on the v1 body file at `path` (its basename kept for the load's notes)."""
+    return load_without_crust(yaml.safe_load(Path(path).read_text(encoding="utf-8")), Path(path).name)
+
+
+def solve_i(doc: dict, where: str = "crust_x0"):
+    """(x0, Answer) of the body without its crust, or (None, the Refusal / NoAnswer)."""
+    body = load_without_crust(doc, where)
     if isinstance(body, result.Refusal):
         return None, body
     out = sv.solve(body, context.Options())
