@@ -107,7 +107,10 @@ ORACLE_TREE = "097a8aa3cfaf0b42f0b8c3a451a391095cc5c6cc"
 #: E-steps on the landed PROTO (directing 11-10): engine/ changes only in test_esteps_step_edge.py, whose row 7b reads
 #: the answer by interior.is_answer instead of `.applicable` (check_verdict_reads). No solve reads it. Re-declared at
 #: this engine/ tree.
-ORACLE_ENGINE_TREE = "a8939ce0ecc748dfb3a247fdbfd86b22a8217218"
+#: Crust step 5 (owner 12-04): engine/ changes only in bodies/earth.yaml, mars.yaml and venus.yaml, which gain
+#: crust_thickness_km, crust_density (and, on Mars and Venus, crust_inversion_x0). The old engine reads none of them
+#: (no crust key in engine/; step 5 G4: run.py prints the same number fields). Re-declared at this engine/ tree.
+ORACLE_ENGINE_TREE = "9e8e9f99dc71ee07e3c9c830b85af912fd1f3f37"
 REPO = Path(lm._ENGINE).parent
 
 
