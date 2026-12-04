@@ -1349,6 +1349,13 @@ step "test_silicate_source.py" bash -c 'exec python3 -m unittest solver/tests/te
 step "test_run_oracle.py" bash -c 'exec python3 -m unittest solver/tests/test_run_oracle.py'
 # D2 저장소 적재 검사(D2 읽기 사후 노트 2 의 잠든 조각) — 적재 거절 이름·edges 검사·공유 고정 입력의 STOP 집합·핀 시험. 맥 ~10 초
 step "test_d2_store.py" bash -c 'exec python3 -m unittest solver/tests/test_d2_store.py'
+# 지각층 단계들이 건드린 다섯 묶음(지휘석 12-04 (c), 오너 12-04 게이트 정책: 단계마다 전체 게이트 대신 착지 전 한 번) — 엮기 전
+#   UNWIRED 였다. 맥 실측(_surveys/crust-s4/suite_walls.log): s10 157 초 · solve 219 초 · lid 0 · validate 1 · from_v1 1
+step "test_s10.py" bash -c 'exec python3 -m unittest solver/tests/test_s10.py'
+step "test_lid.py" bash -c 'exec python3 -m unittest solver/tests/test_lid.py'
+step "test_validate.py" bash -c 'exec python3 -m unittest solver/tests/test_validate.py'
+step "test_solve.py" bash -c 'exec python3 -m unittest solver/tests/test_solve.py'
+step "test_from_v1.py" bash -c 'exec python3 -m unittest solver/tests/test_from_v1.py'
 step "test_answer_verdict.py" bash -c 'cd engine && exec python3 test_answer_verdict.py'
 step "test_convergence_meaning.py" bash -c 'cd engine && exec python3 test_convergence_meaning.py'
 step "test_rootfind.py" bash -c 'cd engine && exec python3 test_rootfind.py'

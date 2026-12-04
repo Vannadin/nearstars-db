@@ -36,6 +36,8 @@
   # E-steps (bebb1aee, note 6 §7 rows; directing 11-10) wires engine/test_esteps_t_state.py: removed here, 99 files.
   # post-S1/S2 stack (directing 11-13): wires solver/tests/test_run_oracle.py, whose UNWIRED state let S1's run_oracle
   #   regression on boundary_mass bodies (9c4ea96b) land with a green gate: removed here, 98 files.
+  # crust steps (directing 12-04 (c)): wires solver/tests/test_s10, test_lid, test_validate, test_solve and
+  #   test_from_v1 before the one full gate (owner 12-04 gate policy): removed here, 93 files.
   step: "scripts/check_unwired_tests.py"
   paths:
     - engine/test_d2_nan.py
@@ -78,10 +80,8 @@
     - solver/tests/test_fix_a6.py
     - solver/tests/test_fix_a6_b3.py
     - solver/tests/test_fixed_grid.py
-    - solver/tests/test_from_v1.py
     - solver/tests/test_gap_wall.py
     - solver/tests/test_legacy_view.py
-    - solver/tests/test_lid.py
     - solver/tests/test_material_assemblage.py
     - solver/tests/test_material_checks.py
     - solver/tests/test_material_evaluators.py
@@ -120,13 +120,11 @@
     - solver/tests/test_rho_row_steps.py
     - solver/tests/test_rho_zero_height.py
     - solver/tests/test_rowblend.py
-    - solver/tests/test_s10.py
     - solver/tests/test_s2.py
     - solver/tests/test_s_read.py
     - solver/tests/test_s_read_band.py
     - solver/tests/test_silicate_routes.py
     - solver/tests/test_skip_guards.py
-    - solver/tests/test_solve.py
     - solver/tests/test_sr1.py
     - solver/tests/test_stepper.py
     - solver/tests/test_swap_extension.py
@@ -135,7 +133,6 @@
     - solver/tests/test_t_physics.py
     - solver/tests/test_transition_check.py
     - solver/tests/test_types.py
-    - solver/tests/test_validate.py
   registered: "directing 2026-11-08 ruling 3 on the go-live s4r rerun (go-live README blob 757913f5 S4: every FAIL claimed)"
 - id: HOBBY-CEILING
   kind: pool_deadline           # s4r ruling 3/4 (directing 11-08): until the slow lane lands (SLOW-LANE-HOBBY), not a widened ceiling

@@ -339,6 +339,21 @@
 "test_d2_store.py":  # pool step (test_*); D2-read note 2's view piece: registry load (fall_sets.check_stamp hashes its solver/engine closure as text), fall_sets.closure walks solver/*.py, and the pin test reads material_assemblage.py's bytes; by hand at landing, the next census confirms
   globs: ["solver/*.py", "engine/*.py"]
   hand: true
+"test_s10.py":  # pool step (test_*); crust steps (directing 12-04 (c)): solves the shipped bodies through the registry (fall_sets.check_stamp hashes its solver/engine closure as text) and loads engine/bodies/*.yaml; by hand at wiring, the next census measures
+  globs: ["solver/*.py", "engine/*.py", "engine/bodies/*.yaml"]
+  hand: true
+"test_lid.py":  # pool step (test_*); crust steps: lid unit tests on synthetic profiles, no tracked data file; by hand at wiring
+  globs: []
+  hand: true
+"test_validate.py":  # pool step (test_*); crust steps: validate on in-test documents and the production material table (solver/*.py); by hand at wiring
+  globs: ["solver/*.py"]
+  hand: true
+"test_solve.py":  # pool step (test_*); crust steps: solves the shipped bodies through the registry (as test_s10) and loads engine/bodies/*.yaml; by hand at wiring
+  globs: ["solver/*.py", "engine/*.py", "engine/bodies/*.yaml"]
+  hand: true
+"test_from_v1.py":  # pool step (test_*); crust steps: loads every engine/bodies/*.yaml through from_v1; by hand at wiring
+  globs: ["engine/bodies/*.yaml", "solver/*.py"]
+  hand: true
 "solver/tests/test_env_tiers.py":  # HEAVY-onctl P2 census: reads every engine/, solver/, scripts/ and derived/ .py as text (env names, tier sites); measured with sg-gate trace_reads on the Mac
   globs: ["engine/**.py", "solver/**.py", "scripts/**.py", "derived/**.py"]   # s4r l.5735–5736: derived/census_site/ too
   hand: true
