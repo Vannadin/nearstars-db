@@ -276,25 +276,42 @@ class MaterialBytes(unittest.TestCase):
     them, and the process's history (what was solved before) does not."""
 
     def test_changed_engine_byte_changes_digest(self):
-        """A tracked engine data file modified in the working tree moves the digest; an untracked file does not."""
+        """A tracked engine data file modified in the working tree moves the digest; an untracked file does not.
+
+        Run on a throwaway git repository with the engine layout, never on this tree: the gate runs this suite as a pool
+        step beside other solves, and material_bytes reads `git diff` over engine/, so rewriting a tracked file here
+        gave any concurrent solve a dirty-tree solve_id (r2 H2 on gate 6baf63f3; check.sh's post-flush write rule)."""
         import os
+        import subprocess
+        import tempfile
+        from unittest import mock
         from solver import legacy_materials as lm
-        tracked = os.path.join(lm._ENGINE, "ice_giant_anchor.json")
-        untracked = os.path.join(lm._ENGINE, "zz_material_bytes_probe.json")
-        original = open(tracked, "rb").read()
-        a = lm.material_bytes()
-        try:
-            with open(untracked, "w") as fh:
-                fh.write('{"rho": 1.0}')
-            self.assertEqual(lm.material_bytes(), a)            # untracked: no effect (r2)
-            with open(tracked, "wb") as fh:
-                fh.write(original + b" ")
-            self.assertNotEqual(lm.material_bytes(), a)         # a tracked byte changed: a new digest
-        finally:
+        git = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.hooksPath=/dev/null",
+               "-c", "commit.gpgsign=false"]
+        with tempfile.TemporaryDirectory() as repo:
+            engine = os.path.join(repo, "engine")
+            os.mkdir(engine)
+            tracked = os.path.join(engine, "ice_giant_anchor.json")      # a counted engine data path (lm._counts)
+            untracked = os.path.join(engine, "zz_material_bytes_probe.json")
+            original = b'{"rho": 2.0}\n'
             with open(tracked, "wb") as fh:
                 fh.write(original)
-            os.remove(untracked)
-        self.assertEqual(lm.material_bytes(), a)                # control: restored, the same digest
+            for cmd in (["init", "-q"], ["add", "engine/ice_giant_anchor.json"], ["commit", "-q", "-m", "fixture"]):
+                subprocess.run(git + ["-C", repo] + cmd, check=True, capture_output=True,
+                               env={**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"})
+            self.assertTrue(lm._counts("engine/ice_giant_anchor.json"))
+            with mock.patch.object(lm, "_ENGINE", engine):
+                a = lm.material_bytes()
+                with open(untracked, "w") as fh:
+                    fh.write('{"rho": 1.0}')
+                self.assertEqual(lm.material_bytes(), a)            # untracked: no effect (r2)
+                with open(tracked, "wb") as fh:
+                    fh.write(original + b" ")
+                self.assertNotEqual(lm.material_bytes(), a)         # a tracked byte changed: a new digest
+                with open(tracked, "wb") as fh:
+                    fh.write(original)
+                self.assertEqual(lm.material_bytes(), a)            # control: restored, the same digest
+            self.assertNotEqual(lm.material_bytes(), a)             # control: the patch reached material_bytes
 
     def test_history_does_not_move_solve_id(self):
         """Earth alone vs Earth after Venus in one process: the same solve_id."""
