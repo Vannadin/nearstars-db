@@ -383,8 +383,10 @@ class X0Readers(unittest.TestCase):
         ("solver/solve.py", "_silicate_route"): PRE_GUARD,
         ("solver/solve.py", "_view_for"): PRE_GUARD,
         ("solver/solve.py", "_solve"): POST_GUARD,
-        ("solver/solve.py", "inward"): POST_GUARD,
-        ("solver/solve.py", "_top_of"): POST_GUARD + " (called from inward)",
+        ("solver/solve.py", "_inward"): POST_GUARD + (" (inward's body, moved unchanged by the read-view landing 8eec8c0a: the "
+                                                     "same 24 statements by ast.dump; inward now only resets the read "
+                                                     "views' counters and calls it)"),
+        ("solver/solve.py", "_top_of"): POST_GUARD + " (called from _inward)",
         ("solver/solve.py", "_fractions"): POST_GUARD + " (called from _top_of)",
         ("solver/solve.py", "_canonical"): "a helper hashing the body: its callers are listed below",
         ("solver/crust_x0_mid.py", "free_body"): "the x₀ machinery: frees x₀ back to solve (i)'s closure",
@@ -394,6 +396,10 @@ class X0Readers(unittest.TestCase):
         ("solver/crust_x0_mid.py", "answered_body"): "the x₀ machinery: sets the Answer's recomputed x₀ (with_x0)",
         ("solver/member.py", "forward_member"): "member_of hands it crust_x0_mid.answered_body (68 H1, 5b8d80ab)",
         ("solver/member.py", "member_of"): "reads the member built on the answered body",
+        ("solver/crust_ground.py", "solve_id_now"): ("hashes the body (_canonical) for a crust card's solve_id only, never "
+                                                     "the x₀ value; crust_ground solves with the default Options (the "
+                                                     "legacy route and the body file's block), and a placeholder's marker "
+                                                     "is in the canonical bytes, as for run_oracle._sid"),
         ("solver/run_oracle.py", "fe_budget_record"): "reads composition.extra['bulk_plan'] only, never the x₀ value",
         ("solver/run_oracle.py", "_sid"): ("hashes a non-Answer record's body for its id only; the marker without "
                                            "x0_views is in the canonical bytes, so it never equals a block body's id"),
@@ -402,6 +408,10 @@ class X0Readers(unittest.TestCase):
     }
     #: sha256[:16] of each reviewed function's ast.dump, pinned at 7ad8af2d after each was checked against its reason
     #: (_solve's four reads all after `_x0_guard`)
+    #: Re-reviewed and re-pinned at the integration tip 8a011986 (ea 12-06, step 2 + crust-ground + R-mid): _inward is
+    #: inward's reviewed body moved unchanged (inward dropped: it no longer reads); _crust_record_view (a read-served
+    #: layer's table view swap), _silicate_route (k_axis from the closure name) and _solve (the read_counts and
+    #: *_over_table_view notes) gained no read of extent or composition; solve_id_now is new (crust grounding)
     PINS = {
         ("scripts/refs/emit_atmosphere_color.py", "main"): "6e952bddf8353785",
         ("scripts/refs/reentry_color.py", "main"): "92020d242d6e021c",
@@ -412,22 +422,23 @@ class X0Readers(unittest.TestCase):
         ("solver/crust_x0_mid.py", "key_terms"): "699d70e9188eafdb",
         ("solver/crust_x0_mid.py", "recompute"): "94192c32377031ea",
         ("solver/crust_x0_mid.py", "with_x0"): "2c75660573bd618d",
+        ("solver/crust_ground.py", "solve_id_now"): "f9a01e1e41582b2f",
         ("solver/member.py", "forward_member"): "1b8ff080740af700",
         ("solver/member.py", "member_of"): "079d22d46af29824",
         ("solver/run_oracle.py", "_sid"): "d0d331fe7fb26eec",
         ("solver/run_oracle.py", "fe_budget_record"): "175a4c5530361873",
         ("solver/solve.py", "_canonical"): "6312d7da81be1bf1",
         ("solver/solve.py", "_comp"): "01f7fbe50fc691bf",
-        ("solver/solve.py", "_crust_record_view"): "3cc6d5ac5c89af17",
+        ("solver/solve.py", "_crust_record_view"): "70bfbddf20d3c627",
         ("solver/solve.py", "_crust_view"): "7c81772f48b8a57a",
         ("solver/solve.py", "_fractions"): "b32b53281ab6265d",
         ("solver/solve.py", "_not_yet"): "1ee6d08377be7aa4",
         ("solver/solve.py", "_record_view"): "74723b57f510c17a",
-        ("solver/solve.py", "_silicate_route"): "703985dd9e37dccd",
-        ("solver/solve.py", "_solve"): "7fea45314314a24a",
+        ("solver/solve.py", "_silicate_route"): "bd006903bdde33d8",
+        ("solver/solve.py", "_solve"): "92123b6192ef6552",
         ("solver/solve.py", "_top_of"): "213a28b28dc80094",
         ("solver/solve.py", "_view_for"): "a089ffdfee903d1e",
-        ("solver/solve.py", "inward"): "9499a4b2675e1ad7",
+        ("solver/solve.py", "_inward"): "b55d07f89923bd9b",
         ("solver/solve.py", "solve"): "a1cf352d62128289",
         ("solver/validate.py", "_closure"): "8d1684376e556ea8",
         ("solver/validate.py", "_crust_card_rules"): "a6630576a34a3d3c",
