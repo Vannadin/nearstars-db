@@ -48,6 +48,9 @@ OWN_THERMAL_FORMS = ("library", "evaluator", "table", "assemblage", "layer_densi
 #: forms whose view needs context outside the record (a compact table; a layer param and the overlying view): P4's
 #: walkers and the materials CLI list such records by name and leave them to their own suites (silicate Q6)
 CONTEXT_FORMS = ("assemblage", "layer_density", "handover")
+#: where a layer_density phase takes dT/dP: the overlying assemblage view (the basal record, silicate Q6) or the next
+#: layer inward's view (the crust record, crust record-route registration §1 (a1), D2-b)
+LAYER_DENSITY_FROM = ("overlying_assemblage", "underlying_layer")
 _EDGES = (("p_min", "p_min", "lower"), ("p_max", "p_max", "upper"), ("t_min", "t_min", "lower"),
           ("t_max", "t_max", "upper"))
 
@@ -829,10 +832,10 @@ def _kind(rec: Mapping, file):
     for ph in rec["phases"]:
         if ph["eos"]["form"] == "layer_density":         # silicate registration Q6: the basal record's shape
             if kind != "single" or ph["eos"].get("layer_param") != "density" or \
-                    ph["thermal"].get("from_layer") != "overlying_assemblage":
+                    ph["thermal"].get("from_layer") not in LAYER_DENSITY_FROM:
                 raise _Stop("material.kind_rule", file=file, why="a layer_density phase is a single record's, reads "
                                                                   "layer_param density, and takes dT/dP from_layer "
-                                                                  "overlying_assemblage")
+                                                                  f"{' or '.join(LAYER_DENSITY_FROM)}")
         elif "layer_param" in ph["eos"] or "from_layer" in ph["thermal"]:
             raise _Stop("material.kind_rule", file=file, why="layer_param and from_layer belong to a layer_density phase")
         if ph["eos"]["form"] == "handover":              # silicate registration §3.4, note 7 §3: the hand-over's shape

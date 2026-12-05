@@ -200,7 +200,8 @@ thermal:
   gamma_window:       {shape: record, of: box}             # required except for a library-form phase (registry)
   phase_constants:    {shape: record, of: constants_span}    # where the phase's own constants give γ (68 N19)
   grade:              {shape: text}                           # e.g. «solid hcp constants on a liquid-fit phase»
-  from_layer:         {shape: enum, values: [overlying_assemblage]}   # form layer_density: dT/dP from the overlying
+  from_layer:         {shape: enum, values: [overlying_assemblage, underlying_layer]}   # form layer_density: dT/dP from
+                                                           # the overlying (basal) or the next inward (crust, D2-b)
   from_assemblage:    {shape: enum, values: [handover_table]}  # form handover: dT/dP and c_P from the record's
                                                            # handover_table block of the tapering SLB record (note 7 §3)
                                                            # layer's assemblage view at the same (P, T) (registration Q6)

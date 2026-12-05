@@ -265,6 +265,10 @@ def _one(body_yaml: str, state, options, chain: bool, member=None, registry=None
         if got_m is not None:
             fb, info = got_m
             rec["member"] = result.plain(info)
+            if fb is None and info.get("member_refusal") is not None:   # 68 N2: the member's own named refusal
+                rec.update(header=_header(options, _sid(body, options)), outcome_kind="refusal",
+                           refusal=info["member_refusal"])
+                return rec
             if fb is None:
                 rec.update(header=_header(options, _sid(body, options)), outcome_kind="refusal",
                            refusal={"id": "input.cross_field", "evidence": {

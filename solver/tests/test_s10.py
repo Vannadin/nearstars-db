@@ -283,26 +283,32 @@ class RulingsA3A7(unittest.TestCase):
 
 
 class ShippedCrustRecordRoute(unittest.TestCase):
-    """Crust step 5 note 3 (owner/directing 12-04, option (b)): the shipped bodies that declare the crust refuse on the
-    record route by name. Earth: crust step 1's rule crust_card_record_route (no record card yet). Mars and Venus refuse
-    first on closure_axis: their closure is the mantle density factor k (crust step 3), and an assemblage view has no fit
-    axis (solve._silicate_route). Both are named preconditions of the formal light-grid switch (formal step 6 and step
-    8): a crust record card, and k on the record route. Control: Pandora (no crust) builds."""
+    """Crust step 5 note 3 pinned the shipped crusted bodies' refusal on the record route (crust_card_record_route for
+    Earth, closure_axis for Mars and Venus). Re-pinned by the crust record-route step (registration 6508139b G2, note
+    1): the three build on the record route (the crust record card over the next layer inward; the mantle a KView,
+    numeric or axis k), and neither rule name occurs. A crusted inversion body loaded for the record route without its
+    record-route x₀ block refuses crust_x0_route. Control: Pandora (no crust) builds."""
 
-    RULE = {"earth": "crust_card_record_route", "mars": "closure_axis", "venus": "closure_axis"}
-
-    def test_crusted_bodies_refuse_by_name(self):
-        for stem, rule in self.RULE.items():
+    def test_crusted_bodies_build(self):
+        from solver import crust_view, kview
+        for stem in ("earth", "mars", "venus"):
             with self.subTest(body=stem):
                 body, _ = from_v1.load_v1(f"engine/bodies/{stem}.yaml")
                 self.assertTrue(any(l.role == "crust" for l in body.layers))
                 reg = sv.registry_for(body, context.Options(silicate_records=True), None)
                 self.assertNotIsInstance(reg, result.Refusal)
                 got = sv._views(body, registry=reg, silicate=True)
-                self.assertIsInstance(got, result.Refusal)
-                self.assertEqual((got.id, got.evidence["rule"]), ("input.cross_field", rule))
+                self.assertIsInstance(got, dict)
+                self.assertIsInstance(got["crust"], crust_view.CrustView)
+                self.assertIsInstance(got["mantle"], kview.KView)
                 self.assertNotIsInstance(sv._views(body, registry=sv.registry_for(body, context.Options(), None)),
                                          result.Refusal)                       # the default route reads the crust
+
+    def test_inversion_body_without_its_record_block_refuses_crust_x0_route(self):
+        for stem in ("mars", "venus"):
+            got, _ = from_v1.load_v1(f"engine/bodies/{stem}.yaml", silicate_records=True)
+            self.assertIsInstance(got, result.Refusal, stem)
+            self.assertEqual(got.evidence["rule"], "crust_x0_route")
 
     def test_control_crust_free_body_builds(self):
         body, _ = from_v1.load_v1("engine/bodies/pandora.yaml")
@@ -331,11 +337,14 @@ class CrustMemberAndNumericK(unittest.TestCase):
         plain = sv._views(_crustless("venus"), registry=None)
         self.assertNotIsInstance(plain["mantle"].mat, sv.DensityFactor)          # control: no k, no wrapper
 
-    def test_numeric_k_refused_on_the_record_route(self):
+    def test_numeric_k_on_the_record_route_is_the_kviews_field(self):
+        """Re-pinned by the crust record-route step (registration 6508139b G2, note 1 A): a numeric k builds on the record
+        route as the KView's own density_factor (it refused closure_axis before)."""
+        from solver import kview
         body = self._venus_k(1.001)
         got = sv._views(body, registry=sv.registry_for(body, context.Options(silicate_records=True), None), silicate=True)
-        self.assertIsInstance(got, result.Refusal)
-        self.assertEqual(got.evidence["rule"], "closure_axis")
+        self.assertIsInstance(got["mantle"], kview.KView)
+        self.assertEqual(got["mantle"].density_factor, 1.001)
 
     @staticmethod
     def _answer(body, masses, radius):
@@ -443,11 +452,14 @@ class CrustCard(unittest.TestCase):
         plain = lm.LegacyView(sv.CRUST_CONST, sv.CrustConstDensity(2900.0, base=I.MATERIALS["silicate"]), 1600.0, 0.0)
         self.assertNotEqual([view.state(p, t)[:2] for p, t in self.PTS], [plain.state(p, t)[:2] for p, t in self.PTS])
 
-    def test_record_route_refused(self):
+    def test_record_route_single_layer_call_refuses(self):
+        """Re-pinned by the crust record-route step (6508139b §1 (a1)): with the switch on the crust record card is built
+        by _views after its inward neighbour, so a single-layer _view_for call refuses record_context (it was
+        crust_card_record_route, the rule this step removes)."""
         body = self._mars_with_crust()
         view, why = sv._view_for(body, body.layers[-1], None, 0.0, registry=object(), silicate=True)
         self.assertIsNone(view)
-        self.assertEqual(why[0], "crust_card_record_route")
+        self.assertEqual(why[0], "record_context")
 
     def test_base_refusals(self):
         body = self._mars_with_crust()
@@ -771,12 +783,19 @@ class CrustInversion(unittest.TestCase):
                 self.assertEqual(c[0], k * a[0])
                 self.assertEqual(c[1], a[1])                              # dT/dP untouched
 
-    def test_record_route_refused(self):
+    def test_record_route_takes_the_k_axis(self):
+        """Re-pinned by the crust record-route step (6508139b G2): the closure-axis k builds on the record route, at the
+        closure value passed (closure.lo before the closure), instead of refusing closure_axis."""
+        from solver import kview
+        from solver.tests import test_crust_rr as T
         b_ = self._load(self._doc(x0=0.1473))
         mantle = next(l for l in b_.layers if l.id == "mantle")
-        got = sv._silicate_route(b_, mantle, True, 0.0, object())
-        self.assertEqual(got[1][0], "closure_axis")
-        self.assertIn("legacy-route only", got[1][1])
+        v, why = sv._silicate_route(b_, mantle, True, 0.0, T._registry(), 0.99)
+        self.assertIsNone(why)
+        self.assertIsInstance(v, kview.KView)
+        self.assertEqual(v.density_factor, 0.99)
+        v, why = sv._silicate_route(b_, mantle, True, 0.0, T._registry())
+        self.assertEqual(v.density_factor, b_.closure.lo)
 
     def test_x0_binds_the_solve_id(self):                                # G7 (unit): x₀'s last digit moves the identity
         a = sv._canonical(self._load(self._doc(x0=0.1473127111806394)))
@@ -804,7 +823,7 @@ class CrustX0Tool(unittest.TestCase):
         from solver import crust_x0 as cx
         calls = []
 
-        def fake(d, where="x"):
+        def fake(d, where="x", route="legacy"):
             calls.append(where)
             return (self.X0 if solved is None else solved), None
         orig, cx.solve_i = cx.solve_i, fake

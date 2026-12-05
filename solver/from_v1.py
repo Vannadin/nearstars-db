@@ -57,11 +57,12 @@ CRUST_MATERIAL = "silicate_crust_const"     # crust step 1 (rewrite/layers/crust
 LAYER_KEYS = ("composition_intent", "core_mass_fraction", "core_material", "ice_mass_fraction",
               "lithosphere_thickness_km", "mantle_composition", "core_light_elements", "light_element_fixing",
               "core_plus_layer_radius_km", "basal_layer_thickness_km", "basal_layer_density",
-              "crust_thickness_km", "crust_density", "crust_inversion_x0")
+              "crust_thickness_km", "crust_density", "crust_inversion_x0", "crust_inversion_x0_records")
 #: Units of the layer-forming v1 keys (their v2 home is a layer, not the schema's inputs table).
 LAYER_UNITS = freeze({"core_mass_fraction": "1", "ice_mass_fraction": "1", "lithosphere_thickness_km": "km",
                       "core_plus_layer_radius_km": "km", "basal_layer_thickness_km": "km", "basal_layer_density": "kg/m3",
-                      "crust_thickness_km": "km", "crust_density": "kg/m3", "crust_inversion_x0": "1"})
+                      "crust_thickness_km": "km", "crust_density": "kg/m3", "crust_inversion_x0": "1",
+                      "crust_inversion_x0_records": "1"})
 #: v1 unit spellings mapped to the schema's (D-A2-7). The prose unit is matched exactly, never by pattern.
 UNIT_ALIASES = freeze({"dimensionless": "1",
                        "Fe#(=100·Fe/(Fe+Mg), 몰비) — 0–100 이지 0–1 이 아니다": "Fe#, molar, 0–100"})
@@ -183,11 +184,29 @@ def _crust(inp, layers, where, notes):
                       {"material": CRUST_MATERIAL, "thermal": "conductive" if lid_below else "adiabatic"}))
 
 
-def _crust_x0(name, inp, layers, where, notes):
+#: the record-route x₀ block (crust record-route registration D1-a, §1.1; note 1 B): the record route's own crust-free
+#: closure value, with the view stamp of the solve (i) it came from
+X0_RECORDS = "crust_inversion_x0_records"
+
+
+def _crust_x0(name, inp, layers, where, notes, silicate_records=False):
     """Crust step 3 Part B (crust-s3-prereg.frozen.md): x₀, the body's no-crust closure value from solver/crust_x0.py,
     becomes the core's declared value (Mars: composition S; Venus: the core's mass_fraction), and the closure moves to
-    the mantle's density factor k (`params.density_factor: fit`). from_v1 stays a loader: it runs no solve."""
+    the mantle's density factor k (`params.density_factor: fit`). from_v1 stays a loader: it runs no solve.
+    With `silicate_records` (crust record-route D1-a, note 1 B) the record route's block `crust_inversion_x0_records`
+    is mapped instead, or the load refuses `crust_x0_route`; the mantle's fit marker then carries the route and the
+    block's view stamp as structured fields, which the solve's entry guard compares with the loaded registry."""
     blk = inp["crust_inversion_x0"]
+    marker = "fit"
+    if silicate_records:
+        blk = inp.get(X0_RECORDS)
+        views = blk.get("views") if isinstance(blk, Mapping) else None
+        if not isinstance(views, Mapping) or not views or \
+                not all(isinstance(k, str) and isinstance(v, str) for k, v in views.items()):
+            _no("input.cross_field", where, rule="crust_x0_route",
+                detail=f"a record-route load of a crusted inversion body needs {X0_RECORDS} with its view stamp "
+                       "(`views`), printed by `python -m solver.crust_x0 --route records` (crust record-route D1-a)")
+        marker = {"value": "fit", "x0_route": "records", "x0_views": dict(views)}
     x0 = _val(blk)
     if not isinstance(x0, (int, float)) or isinstance(x0, bool):
         _no("input.cross_field", where, rule="crust_inversion_x0 is a number (crust step 3)", detail=repr(x0))
@@ -208,11 +227,12 @@ def _crust_x0(name, inp, layers, where, notes):
     else:
         _no("input.v1_unmapped", where, key="crust_inversion_x0",
             detail="crust step 3 maps x₀ for Mars and Venus only")
-    mantle.setdefault("params", {})["density_factor"] = "fit"
+    mantle.setdefault("params", {})["density_factor"] = marker
     src = blk.get("source") if isinstance(blk, Mapping) else None
-    notes.append(Note("v1_crust_x0", f"crust_inversion_x0 {x0!r} becomes the declared {axis}; the closure moves to "
+    key = X0_RECORDS if silicate_records else "crust_inversion_x0"
+    notes.append(Note("v1_crust_x0", f"{key} {x0!r} becomes the declared {axis}; the closure moves to "
                       "mantle.density_factor (crust step 3: the mantle absorbs the crust's deficit)",
-                      {"x0": x0, "axis": axis, "source": src}))
+                      {"x0": x0, "axis": axis, "source": src, "route": "records" if silicate_records else "legacy"}))
     return {"kind": "composition", "layer": "mantle", "name": "density_factor"}
 
 
@@ -281,11 +301,12 @@ def _mars(inp, where, notes):
 BRANCH_KEYS = freeze({
     "declared": ("composition_intent", "core_mass_fraction", "core_material", "ice_mass_fraction",
                  "lithosphere_thickness_km", "crust_thickness_km", "crust_density"),
-    "Venus": ("lithosphere_thickness_km", "crust_thickness_km", "crust_density", "crust_inversion_x0"),
+    "Venus": ("lithosphere_thickness_km", "crust_thickness_km", "crust_density", "crust_inversion_x0",
+              "crust_inversion_x0_records"),
     "Dante (fixture)": ("ice_mass_fraction", "lithosphere_thickness_km", "crust_thickness_km", "crust_density"),
     "Mars": ("mantle_composition", "core_light_elements", "light_element_fixing", "core_plus_layer_radius_km",
              "basal_layer_thickness_km", "basal_layer_density", "lithosphere_thickness_km", "crust_thickness_km",
-             "crust_density", "crust_inversion_x0"),
+             "crust_density", "crust_inversion_x0", "crust_inversion_x0_records"),
 })
 
 #: The old engine's inversion axis per v1 body, from the Mac run at 097a8aa3 (c8 note 1 §2). Re-checked against
@@ -293,17 +314,18 @@ BRANCH_KEYS = freeze({
 INVERSION_TABLE = MappingProxyType({"Venus": _venus, "Dante (fixture)": _dante, "Mars": _mars})
 
 
-def from_v1(doc, where: str = "<v1>"):
-    """A v1 document → (v2 raw document, notes, aside), or a Refusal. Never raises on input."""
+def from_v1(doc, where: str = "<v1>", silicate_records: bool = False):
+    """A v1 document → (v2 raw document, notes, aside), or a Refusal. Never raises on input. `silicate_records`: map
+    the record route's x₀ block on a crusted inversion body (crust record-route D1-a); a no-op on every other body."""
     try:
-        return _from_v1(doc, where)
+        return _from_v1(doc, where, silicate_records)
     except _Refuse as r:
         return r.refusal
     except (TypeError, AttributeError, KeyError, ValueError) as e:     # a malformed v1 shape (r2 fix-s3 non-blocking)
         return rf.make("input.v1_unmapped", where, key="<document>", detail=f"{type(e).__name__}: {str(e)[:120]}")
 
 
-def _from_v1(doc, where):
+def _from_v1(doc, where, silicate_records=False):
     if doc is None:
         _no("input.empty", where, path=where)
     if not isinstance(doc, Mapping):
@@ -357,8 +379,11 @@ def _from_v1(doc, where):
         _lid(inp, layers, notes)
     if "crust_thickness_km" in inp or "crust_density" in inp:
         _crust(inp, layers, where, notes)
+    if X0_RECORDS in inp and "crust_inversion_x0" not in inp:   # the record block rides beside the legacy one
+        _no("input.cross_field", where, rule=f"{X0_RECORDS} needs crust_inversion_x0 (crust record-route D1-a)",
+            detail="the record-route block is declared beside the legacy block, never alone")
     if "crust_inversion_x0" in inp:
-        closure = _crust_x0(doc.get("name"), inp, layers, where, notes)
+        closure = _crust_x0(doc.get("name"), inp, layers, where, notes, silicate_records)
     raw = {"name": doc.get("name"), "kind": doc.get("kind"),
            "inputs": {k: v for k, v in inp.items() if k not in LAYER_KEYS},
            "layers": layers, "closure": closure}
@@ -396,9 +421,11 @@ class _V1Loader(yaml.SafeLoader):
         return super().construct_mapping(node, deep=deep)
 
 
-def load_v1(path, materials=vd.PRODUCTION, registry=None):
+def load_v1(path, materials=vd.PRODUCTION, registry=None, silicate_records=False):
     """Read a v1 body file, convert it and validate it: `(Body | Refusal, aside)`. `materials` defaults to the legacy
-    adapter's, reading record ids from `registry` when the run has loaded one (phase-1 design note 14 item 4)."""
+    adapter's, reading record ids from `registry` when the run has loaded one (phase-1 design note 14 item 4).
+    `silicate_records`: the solve's route (crust record-route D1-a, note 1 B): on, a crusted inversion body maps its
+    record-route x₀ block; off, byte-identical to before. The view stamp is compared at solve entry, not here."""
     materials = vd.production_materials(materials, registry)
     where = Path(path).name
     try:
@@ -414,7 +441,7 @@ def load_v1(path, materials=vd.PRODUCTION, registry=None):
     except (RecursionError, ValueError, TypeError) as e:
         return rf.make("input.unreadable", where, path=str(path), error=f"{type(e).__name__}: {str(e)[:120]}"), {}
     try:
-        out = from_v1(doc, where)
+        out = from_v1(doc, where, silicate_records)
     except RecursionError:
         return rf.make("input.unreadable", where, path=str(path), error="nesting too deep"), {}
     if isinstance(out, Refusal):

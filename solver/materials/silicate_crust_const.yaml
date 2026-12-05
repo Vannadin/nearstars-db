@@ -1,0 +1,63 @@
+# silicate_crust_const — 지각 카드의 기록: 밀도는 층 선언값, dT/dP·용융 창·시작 곡선은 바로 안쪽 층의 뷰 (지각 기록 경로 등록 §1 (a1), D2-b)
+id: silicate_crust_const
+label: Crust card — declared density, the next layer inward's dT/dP
+kind: single
+system: silicate
+fit_composition: the next layer inward's (the layer reads no composition of its own)
+role_hint: mantle
+requires_switch: silicate_records
+primary_family:
+  name: the layer's own declaration (the body file carries its grade, source and counter-evidence)
+  sources:
+  - 1981PEPI...25..297D
+  - 2023Natur.622..718K
+  - 2025NatCo..16.2905S
+  reason: >-
+    crust record-route registration §1 (a1), D2-b (directing 12-04 night): the density is the layer's declared value,
+    graded «declared», with no thermal block of its own; dT/dP, the onset curves and the melt window are the next layer
+    inward's view at the same (P, T), by position, as the legacy crust card reads its base. The sources are the shipped
+    bodies' crust declarations (Earth PREM, Mars Khan 2023, Venus Semprich 2025); each body names its own
+phases:
+- id: crust
+  label: crust card (declared density)
+  state: solid
+  eos:
+    form: layer_density
+    layer_param: density
+    reference:
+      kind: path
+      path: the layer's declared density
+  thermal:
+    source_state: solid
+    source_composition: the next layer inward's record composition
+    from_layer: underlying_layer
+    grade: >-
+      dT/dP of the next layer inward's view at the same (P, T); no thermal constants of the layer's own. ρ is the
+      layer's declared constant; that view's solid–solid boundaries are not this rock's and are not exported
+  field:
+    kind: declared
+    box:
+      p_min: 0.0
+      p_max: .inf
+    reason: the layer's extent is declared by the body; the record answers wherever the next layer inward's view answers
+  window:
+    p_min: 0.0
+    p_max: .inf
+  edges: {}
+formula_checks:
+- quantity: density
+  state:
+    p: 3.0e+8
+    t: 1600.0
+    layer_density: 2715.3
+  expected: 2715.3
+  unit: kg/m3
+  tolerance: 0.0
+  tolerance_reason: an identity, ρ = the layer's declared density (band origin «the declared layer density»; no band value)
+  expression: layer_density
+  source:
+    formula: ρ = the layer's declared `density` param, read as declared (crust record-route registration §1 (a1))
+note: >-
+  Read only with the Option silicate_records on (requires_switch); its view needs the layer's density and the next
+  layer inward's view, so P4's walkers list it as a context record (CONTEXT_FORMS). With the switch off the legacy crust
+  card (solve.CrustConstDensity) reads the same declaration.

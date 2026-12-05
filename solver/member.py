@@ -44,12 +44,15 @@ def member_of(body, materials: str = "registry", registry=None, silicate_records
     if not isinstance(a, result.Answer):
         return None, {"declared_outcome": type(a).__name__, "x": None}
     fb = forward_member(body, a, x)
+    if isinstance(fb, result.Refusal):               # 68 N2: a named refusal, never an AttributeError
+        return None, {"declared_outcome": "Answer", "x": x, "member_refusal": result.plain(fb)}
     return fb, {"x": x, "closure": body.closure.kind, "R_range": [fb.closure.lo, fb.closure.hi],
                 "fractions": {l.id: l.extent.value for l in fb.layers if l.extent is not None}}
 
 
 def forward_member(body, answer, x):
-    """The forward body at the declared answer (an Answer of `body`, closure root `x`)."""
+    """The forward body at the declared answer (an Answer of `body`, closure root `x`), or a Refusal `member_axis` when
+    the closure axis lives in neither the layer's params nor its composition (68 N2 on crust step 5 note 3)."""
     top_mass = {}
     for b in answer.boundaries:                      # LocatedBoundary(name «lower/upper», kind, m, r, p, t)
         lower = b.name.split("/")[0]
@@ -66,8 +69,14 @@ def forward_member(body, answer, x):
         if body.closure.kind == "composition" and body.closure.layer == l.id:
             if body.closure.name in params:          # the axis is written where it lives (a param: Mars/Venus k)
                 params[body.closure.name] = float(x)
-            else:                                    # a composition axis (Mars without a crust: S)
+            elif comp is not None:                   # a composition axis (Mars without a crust: S)
                 comp = dataclasses.replace(comp, value={**dict(comp.value), body.closure.name: float(x)})
+            else:
+                from solver import refusals
+                return refusals.make("input.cross_field", f"{body.name}.layers.{l.id}", rule="member_axis",
+                                     detail=f"the closure axis {body.closure.name!r} is in neither layer {l.id!r}'s "
+                                            "params nor a composition, so the forward member has nowhere to write "
+                                            "the declared answer's root")
         if l.id in depth:
             layers.append(dataclasses.replace(l, composition=comp, params=params))
             continue

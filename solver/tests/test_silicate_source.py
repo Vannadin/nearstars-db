@@ -72,7 +72,7 @@ class Resolve(unittest.TestCase):
         b = vd.validate(bv.mars_doc(), "bulk_mars", bv.mats())
         mantle = next(l for l in b.layers if l.material == "silicate_decl")
         seen, real = [], sv._assemblage_view
-        sv._assemblage_view = lambda body, layer, rid, p_stop, reg: (seen.append(rid), ("view", rid))[1]
+        sv._assemblage_view = lambda body, layer, rid, p_stop, reg, k=1.0: (seen.append(rid), ("view", rid))[1]   # k: crust record-route (a2)
         try:
             got = sv._silicate_route(b, mantle, False, 0.0, self.reg)
         finally:

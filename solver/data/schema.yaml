@@ -276,3 +276,4 @@ v1_layer_keys:
   crust_thickness_km:        "crust layer (silicate_crust_const, role crust) extent depth_from_surface (block kept); needs crust_density"
   crust_density:             "crust layer params.density; needs crust_thickness_km"
   crust_inversion_x0:        "an inversion body's no-crust closure value (solver/crust_x0.py): the core's declared S (Mars) or mass_fraction (Venus); the closure moves to mantle.density_factor (crust step 3); needs the crust keys"
+  crust_inversion_x0_records: "the record route's no-crust closure value with its view stamp (solver/crust_x0.py --route records), mapped instead of crust_inversion_x0 when the body is loaded for the record route (crust record-route D1-a); needs crust_inversion_x0"

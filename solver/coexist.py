@@ -229,8 +229,11 @@ def side_rho(v, p, t, force):
         return st.Stop("coexist_side_read", {"p": p, "t": t, "field": "rho"})
     if isinstance(got, st.Stop):
         return got
-    r = got["rho"]
-    return float(getattr(r, "v", r))
+    r = float(getattr(got["rho"], "v", got["rho"]))
+    k = getattr(v, "density_factor", 1.0)
+    if k != 1.0:                         # crust record-route (a2) site 4: the one ρ read that bypasses state (r2 H1)
+        r = k * r
+    return r
 
 
 def side_s(v, p, t, force):

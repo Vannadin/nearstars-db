@@ -398,15 +398,16 @@ SILICATE_ROUTES = MappingProxyType({
 #: The basal record's id (silicate registration §4 route 3, Q6): with the switch on its layer is built after the loop,
 #: over the next layer outward. Whether a record is read at all with the switch off is the record's own
 #: `requires_switch` field (68 on the Q6 proposal), read by `_view_for`.
-SILICATE_SWITCHED_RECORDS = ("silicate_basal_const",)
+SILICATE_SWITCHED_RECORDS = ("silicate_basal_const", "silicate_crust_const")   # the crust: record-route §1 (a1)
 #: the layer params the basal record reads (the record_params lift, for this record only; registration §4)
 BASAL_PARAMS = ("density", "thickness_km")
 #: §4's named legacy line: Dante's porosity fit axis (Q5) keeps legacy silicate until the porosity modifier record.
 SILICATE_LEGACY_AXES = ("initial_porosity",)
 
 
-def _assemblage_view(body, layer, rid, p_stop, registry):
-    """(AssemblageView, None) or (None, why) for record `rid` (silicate registration §3; 68 S1–S3)."""
+def _assemblage_view(body, layer, rid, p_stop, registry, density_factor=1.0):
+    """(AssemblageView, None) or (None, why) for record `rid` (silicate registration §3; 68 S1–S3), at mantle density
+    factor `density_factor` (crust record-route §1 (a2); the default 1.0 takes no branch)."""
     from solver import material_assemblage as ma
     got = registry.get(rid)
     if got is None or isinstance(got, mr.LoadStop):
@@ -423,35 +424,37 @@ def _assemblage_view(body, layer, rid, p_stop, registry):
     hrec = registry.get(hid) if hid else None
     if hrec is not None and not isinstance(hrec, mr.LoadStop) and rid in registry.tables.get(hid, {}).get("blocks", {}):
         ho = ma.HandOver(thaw(hrec), registry.tables[hid], rid, 1.5 * float(got["assemblage"]["p_dataset"]))
-    return ma.view(thaw(got), table, body.surface.t_pot or 0.0, p_stop, floor, ho), None
+    from solver import kview                     # crust record-route (a2), amended (ii): the record route builds KView
+    return kview.view(thaw(got), table, body.surface.t_pot or 0.0, p_stop, floor, ho, density_factor), None
 
 
-def _silicate_route(body, layer, on_me, p_stop, registry):
+def _silicate_route(body, layer, on_me, p_stop, registry, x=None):
     """Silicate registration §4 with the switch on: the assemblage view of a silicate layer, (None, why), or None for
-    a layer the routes leave to legacy (Dante's porosity axis; any other material)."""
+    a layer the routes leave to legacy (Dante's porosity axis; any other material). The mantle density factor k
+    (crust record-route §1 (a2)) is the view's own field: the closure value `x` when k is this layer's closure axis
+    (`_views` passes closure.lo before the closure, `_views_at` rebuilds each trial fresh), else a numeric
+    `params.density_factor`, else 1.0."""
     if layer.material not in SILICATE_ROUTES:
         return None
     if on_me and body.closure.name in SILICATE_LEGACY_AXES:
         return None
     if layer.material == "silicate" and layer.composition is not None:
         return None                                 # not routed: legacy refuses it first, as when switched off (68 NB)
-    if on_me and body.closure.name == DENSITY_FACTOR:    # crust step 3 Part B: the legacy route only
-        return None, ("closure_axis", "density_factor is legacy-route only (crust step 3); silicate_records is on")
-    if _density_factor(body, layer, False, None) is not None:   # crust step 5 note 3: a numeric k too (the member)
-        return None, ("closure_axis", "density_factor is legacy-route only (crust step 3); silicate_records is on")
-    if on_me:                                       # an assemblage view has no fit axis: refuse as legacy does (68 B1)
+    if on_me and body.closure.name != DENSITY_FACTOR:   # an assemblage view fits k only: refuse as legacy does (68 B1)
         if layer.material == "silicate_decl":
             return None, ("closure_axis", "silicate_decl has no fit axis in phase 1")
         return None, ("closure_axis", f"no fit axis {body.closure.name!r} on material {layer.material!r}")
+    k = _density_factor(body, layer, on_me, body.closure.lo if (on_me and x is None) else x)   # crust record-route (a2)
+    k = 1.0 if k is None else k
     if layer.material == "silicate":
-        return _assemblage_view(body, layer, SILICATE_ROUTES["silicate"], p_stop, registry)
+        return _assemblage_view(body, layer, SILICATE_ROUTES["silicate"], p_stop, registry, k)
     from solver import silicate_source as ss       # layers S2 (106041ab): the match and the build request moved there
     c = layer.composition
     rid, why = ss.resolve(_comp(layer), registry, source_kind=c.extra.get("source_kind") if c is not None else None,
                           grade=c.grade if c is not None else None, requested_by=f"{body.name}.{layer.id}")
     if rid is None:
         return None, why
-    return _assemblage_view(body, layer, rid, p_stop, registry)
+    return _assemblage_view(body, layer, rid, p_stop, registry, k)
 
 
 def _record_view(body, layer, on_me, p_stop, registry):
@@ -465,9 +468,9 @@ def _record_view(body, layer, on_me, p_stop, registry):
     if on_me:
         return None, ("closure_axis", f"the record {rid!r} has no fit axis {body.closure.name!r}")
     forms = {ph["eos"]["form"] for ph in got["phases"]}
-    if "layer_density" in forms:                              # built only by the basal route (Q6)
-        return None, ("record_context", f"the record {rid!r} reads the layer above it; it is built by the silicate "
-                                        "basal route only")
+    if "layer_density" in forms:                              # built only by the basal and crust routes
+        return None, ("record_context", f"the record {rid!r} reads a neighbouring layer's view; it is built by the "
+                                        "silicate basal route or the record-route crust card only")
     if forms & (set(mr.CONTEXT_FORMS) - {"layer_density", "assemblage"}):   # review 2 R-M-02: every context form
         return None, ("record_context", f"the record {rid!r} is a context record (form {sorted(forms)}): it is read "
                                         "only through the record that names it (the hand-over: an assemblage record "
@@ -504,10 +507,15 @@ def _view_for(body, layer, x, p_stop, registry=None, silicate=False):
     (switch-over §1)."""
     t_pot = body.surface.t_pot or 0.0
     on_me = body.closure.kind == "composition" and body.closure.layer == layer.id
+    if layer.material not in DENSITY_FACTOR_MATERIALS and (
+            (on_me and body.closure.name == DENSITY_FACTOR) or _density_factor(body, layer, False, None) is not None):
+        return None, ("density_factor_material", f"layer {layer.id!r} carries a mantle density factor k on material "
+                                                 f"{layer.material!r}; k is read on {list(DENSITY_FACTOR_MATERIALS)} "
+                                                 "only (solver/data/schema.yaml; 68 N1 on crust step 5 note 3)")
     if layer.material == CRUST_CONST:                       # crust step 1 (crust-s1-prereg.frozen.md §1, §3)
         return _crust_view(body, layer, silicate, t_pot, p_stop)
     if registry is not None and silicate:             # silicate registration §4, before every other route
-        got = _silicate_route(body, layer, on_me, p_stop, registry)
+        got = _silicate_route(body, layer, on_me, p_stop, registry, x)
         if got is not None:
             return got
     if registry is not None and (silicate or not _requires_switch(registry, layer.material)):
@@ -598,6 +606,8 @@ class BasalBaseGradient(lm.interior.BasalConstDensity):
 
 #: Crust step 3 Part B: the closure axis on an inversion body that declares a crust and its no-crust x₀.
 DENSITY_FACTOR = "density_factor"
+#: the materials k is read on (solver/data/schema.yaml `density_factor.materials`); any other refuses by name (68 N1)
+DENSITY_FACTOR_MATERIALS = ("silicate_decl", "silicate")
 
 
 class DensityFactor:
@@ -631,11 +641,12 @@ class CrustConstDensity(BasalBaseGradient):
 
 def _crust_view(body, layer, silicate, t_pot, p_stop):
     """The crust card's view (crust-s1-prereg.frozen.md §1): ρ the layer's declared density, every other property the
-    legacy material of the next layer inward, by position (not the basal branch's first silicate_decl anywhere). Legacy
-    route only: with silicate_records on it is refused by name (no record card in step 1)."""
+    legacy material of the next layer inward, by position (not the basal branch's first silicate_decl anywhere). With
+    silicate_records on, the record card is built by `_views` after its inward neighbour (`_crust_record_view`, crust
+    record-route §1 (a1)); a single-layer call cannot see that neighbour and refuses by name."""
     if silicate:
-        return None, ("crust_card_record_route", f"layer {layer.id!r} reads {CRUST_CONST!r}, which has no record "
-                                                 "card (crust step 1 is legacy-route only); silicate_records is on")
+        return None, ("record_context", f"layer {layer.id!r} reads {CRUST_CONST!r}; with silicate_records on its record "
+                                        "card is built after the next layer inward, by the solve's view build")
     if layer.composition is not None:                          # P1R-G4-C-01's class: the card reads no composition
         return None, ("composition_not_consumed", f"layer '{layer.id}' declares a composition on material "
                                                   f"{layer.material!r}, which reads none (its ρ is declared)")
@@ -658,6 +669,41 @@ def _crust_view(body, layer, silicate, t_pot, p_stop):
         return None, ("crust_base", f"layer {layer.id!r} reads {CRUST_CONST!r}, whose thermal gradient comes from "
                                     f"the next layer inward's legacy material; {what}")
     return lm.LegacyView(CRUST_CONST, CrustConstDensity(float(rho), base=base), t_pot, p_stop), None
+
+
+def _crust_record_view(body, layer, views, registry, p_stop):
+    """(CrustView, None) or (None, why): the crust record over the next layer inward's assemblage view (crust record-route
+    registration §1 (a1), D2-b). body.layers runs from the centre outward, so the next layer inward is the previous
+    entry; a missing one, or one that is not an assemblage view (with or without k), refuses `crust_base` as on legacy."""
+    from solver import crust_view as cv
+    from solver import material_assemblage as ma
+    from solver.from_v1 import thaw
+    if layer.composition is not None:                          # P1R-G4-C-01's class: the card reads no composition
+        return None, ("composition_not_consumed", f"layer '{layer.id}' declares a composition on material "
+                                                  f"{layer.material!r}, which reads none (its ρ is declared)")
+    extra = sorted(k for k in (layer.params or {}) if k != "density")
+    if extra:
+        return None, ("record_params", f"layer {layer.id!r} declares {extra} on the record {layer.material!r}, which "
+                                       "reads only ['density']")
+    rho = _param(layer, "density")
+    if rho is None:
+        return None, ("unknown_material", f"{CRUST_CONST} needs params.density")
+    rec = registry.get(layer.material)
+    if rec is None or isinstance(rec, mr.LoadStop):
+        return None, ("record_unavailable", (layer.material, rec if rec is not None else mr.LoadStop(
+            "material.kind_rule", MappingProxyType({"file": f"{layer.material}.yaml", "why": "no such record"}))))
+    src = rec["phases"][0]["thermal"].get("from_layer")
+    if src != "underlying_layer":                              # N16: the crust reads inward, never the layer above
+        return None, ("crust_record_from_layer", f"the record {layer.material!r} takes dT/dP from_layer {src!r}; the "
+                                                 "crust card reads the next layer inward (underlying_layer)")
+    ids = [l.id for l in body.layers]
+    i = ids.index(layer.id)
+    below = views.get(ids[i - 1]) if i > 0 else None
+    if not isinstance(below, ma.AssemblageView):
+        what = "there is no layer below" if i == 0 else f"layer {ids[i - 1]!r} is {type(below).__name__}"
+        return None, ("crust_base", f"layer {layer.id!r} reads {CRUST_CONST!r}, whose thermal gradient comes from the "
+                                    f"next layer inward's assemblage view on the record route; {what}")
+    return cv.CrustView(thaw(rec), float(rho), below, body.surface.t_pot or 0.0, p_stop), None
 
 
 def _p_stop(body) -> float:
@@ -716,6 +762,59 @@ def _requires_switch(registry, rid) -> bool:
     return isinstance(rec, Mapping) and rec.get("requires_switch") == "silicate_records"
 
 
+def views_stamp(views) -> dict:
+    """The record-family views' identity, {layer id: stamp} (crust record-route §1.1, note 1 B; one function for the
+    `crust_x0 --route records` block and the solve's entry guard, r2 R2/R3): an assemblage record is «id@its table
+    sha256», with «+handover id@its table sha256» when the view holds one; any other record view is «id@sha256 of the
+    record's canonical JSON» (as _material_bytes hashes it). The crust card is left out: solve (i) has no crust.
+    Legacy views carry no record and are left out (solver-code drift is G6's --check)."""
+    import hashlib
+    import json
+    out = {}
+    for lid in sorted(views):
+        v = views[lid]
+        rec = getattr(v, "record", None)
+        if rec is None or getattr(v, "material_id", None) == CRUST_CONST:
+            continue
+        asm = rec.get("assemblage") if hasattr(rec, "get") else None
+        if asm is not None:
+            stamp = f"{rec['id']}@{asm['sha256']}"
+        else:
+            canon = json.dumps(result.plain(rec), sort_keys=True, separators=(",", ":")).encode()
+            stamp = f"{rec['id']}@{hashlib.sha256(canon).hexdigest()}"
+        ho = getattr(v, "handover", None)
+        if ho is not None:
+            stamp += f"+{ho.record['id']}@{ho.record['handover_table']['sha256']}"
+        out[lid] = stamp
+    return out
+
+
+def _x0_route_guard(body, options, views):
+    """The record-route x₀ guard at solve entry, before the closure (crust record-route D1-a, §1.1 as amended by note 1
+    B): on a crust-k closure, the route from_v1 loaded the x₀ block for must be this solve's route (no marker counts as
+    legacy), and on the record route the block's view stamp must equal the loaded views'. A Refusal or None. Zero
+    solves. This is the one site where §1.2's refuse-or-recompute choice will switch; today it refuses (§1.1)."""
+    if body.closure.kind != "composition" or body.closure.name != DENSITY_FACTOR:
+        return None
+    layer = next(l for l in body.layers if l.id == body.closure.layer)
+    d = (layer.params or {}).get(DENSITY_FACTOR)
+    extra = dict(getattr(d, "extra", None) or {})
+    route = extra.get("x0_route", "legacy")
+    where = f"{body.name}.layers.{layer.id}"
+    if (route == "records") != bool(options.silicate_records):
+        return refusals.make("input.cross_field", where, rule="crust_x0_route",
+                             detail=f"the crust x₀ block was loaded for the {route} route and this solve runs the "
+                                    f"{'records' if options.silicate_records else 'legacy'} route; load the body with "
+                                    "the matching from_v1 silicate_records (crust record-route D1-a)")
+    if route == "records":
+        want, got = dict(extra.get("x0_views") or {}), views_stamp(views)
+        if want != got:
+            return refusals.make("input.cross_field", where, rule="crust_x0_stale",
+                                 detail=f"the record-route x₀ block was computed on views {want}; this solve loads "
+                                        f"{got}; reprint it with `python -m solver.crust_x0 --route records` (§1.1)")
+    return None
+
+
 def _view_refusal(body, l, fail):
     """The Refusal for a layer whose view failed: fail = (typed kind, detail); only the kind is read."""
     kind_, detail = fail
@@ -746,8 +845,11 @@ def _views(body, x=None, registry=None, silicate=False):
         if v is None:
             return _view_refusal(body, l, fail)
         out[l.id] = v
-    for l in deferred:
-        v, fail = _basal_view(body, l, out, registry)
+    for l in deferred:                               # in layer order: the basal over the next layer out, the crust over in
+        if l.material == CRUST_CONST:
+            v, fail = _crust_record_view(body, l, out, registry, p_stop)
+        else:
+            v, fail = _basal_view(body, l, out, registry)
         if v is None:
             return _view_refusal(body, l, fail)
         out[l.id] = v
@@ -755,22 +857,35 @@ def _views(body, x=None, registry=None, silicate=False):
 
 
 def _views_at(body, views, x):
-    """The views for trial x: only the closure's own layer is rebuilt (composition closure). It rebuilds through the
-    legacy path (no registry, no silicate switch): safe because no record or assemblage route takes a fit axis —
-    `_record_view` and `_silicate_route` refuse one (68 on aa48d1bf). A future route with a fit axis must pass both."""
+    """The views for trial x: only the closure's own layer is rebuilt (composition closure).
+    - An assemblage view (the record route; its one fit axis is the density factor k, crust record-route §1 (a2)) is
+      rebuilt as `view.fresh(density_factor=x)`: a pristine view of its own record, table, T_pot and hand-over, so a
+      trial never carries another trial's per-view state (r2 H9/H10) and keeps the route it was built on.
+    - Any other view rebuilds through the legacy path (no registry, no silicate switch): no record route other than
+      the assemblage one takes a fit axis — `_record_view` and `_silicate_route` refuse one (68 on aa48d1bf).
+    The assemblage branch comes before the fixture hook, so a record-family view never reaches `at` with x (r2 H3).
+    A basal or crust view over the rebuilt layer is rebuilt over the new view, as its own type (68; §1 (a1))."""
     if body.closure.kind != "composition":
         return views
+    from solver import kview
+    from solver import material_assemblage as ma
     layer = next(l for l in body.layers if l.id == body.closure.layer)
-    if hasattr(views.get(layer.id), "at"):           # a fixture view that knows its own x-dependence
-        return {**views, layer.id: views[layer.id].at(x)}
-    v, why = _view_for(body, layer, x, _p_stop(body))
-    if v is None:
-        raise RuntimeError(f"closure layer view failed at trial {x!r} after it built at lo: {why}")
+    old = views.get(layer.id)
+    if isinstance(old, ma.AssemblageView):
+        if body.closure.name != DENSITY_FACTOR or not isinstance(old, kview.KView):
+            raise RuntimeError(f"closure layer {layer.id!r}: an assemblage view fits only density_factor, on a KView "
+                               f"(got axis {body.closure.name!r} on {type(old).__name__}); _silicate_route builds KView")
+        v = old.fresh(density_factor=float(x))
+    elif hasattr(old, "at"):                         # a fixture view that knows its own x-dependence
+        return {**views, layer.id: old.at(x)}
+    else:
+        v, why = _view_for(body, layer, x, _p_stop(body))
+        if v is None:
+            raise RuntimeError(f"closure layer view failed at trial {x!r} after it built at lo: {why}")
     out = {**views, layer.id: v}
-    from solver import material_assemblage as ma            # a basal view over the rebuilt layer is rebuilt too (68)
     for lid, bv in views.items():
-        if isinstance(bv, ma.BasalView) and bv.overlying is views.get(layer.id):
-            out[lid] = ma.BasalView(bv.record, bv.density_declared, v, bv.t_pot, bv.p_stop)
+        if isinstance(bv, ma.BasalView) and bv.overlying is old:
+            out[lid] = type(bv)(bv.record, bv.density_declared, v, bv.t_pot, bv.p_stop)
     return out
 
 
@@ -1027,6 +1142,9 @@ def _material_bytes(views) -> bytes:
             if ho is not None:                          # a hand-over without its record is not hashable: fail loudly
                 h.update(b"handover")
                 h.update(json.dumps(result.plain(ho.record), sort_keys=True, separators=(",", ":")).encode())
+            k = getattr(v, "density_factor", 1.0)
+            if k != 1.0:                                # crust record-route (a2): only ≠ 1.0, so every k-free id stays
+                h.update(b"density_factor" + repr(float(k)).encode())
         elif getattr(v, "mat", None) is None:
             h.update(repr(vars(v)).encode())
     return h.digest()
@@ -1521,6 +1639,9 @@ def _solve(body, options, warm, views, registry, _first=None, _id_options=None):
         views = dict(views)
     if isinstance(views, result.Refusal):
         return views, warm
+    stale = _x0_route_guard(body, options, views)     # crust record-route D1-a: before the closure, zero solves
+    if stale is not None:
+        return stale, warm
     for l in body.layers:                             # switch-over note 3: no ungraded declared value ships
         v = views.get(l.id)
         if hasattr(v, "record") and mr.has_user_declared(v.record):

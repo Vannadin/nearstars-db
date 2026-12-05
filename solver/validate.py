@@ -384,6 +384,11 @@ def _layers(raw, where, materials: Materials | None) -> tuple:
                     _no("input.cross_field", w, rule=f"params.{pk} has no fit axis", detail=lid)
                 params[pk] = bd.Declared(value="fit")
                 continue
+            if pk == "density_factor" and isinstance(pv, Mapping) and pv.get("value") == "fit" and \
+                    set(pv) == {"value", "x0_route", "x0_views"}:   # crust record-route D1-a (note 1 B): from_v1's
+                params[pk] = bd.Declared(value="fit", extra={"x0_route": pv["x0_route"],     # route marker, structured
+                                                              "x0_views": dict(pv["x0_views"])})
+                continue
             params[pk] = _input(f"{lid}.params.{pk}", pv,
                                 {"shape": "block", "provenance": True, "unit": ps["unit"], "domain": ps["domain"]}, w)
         if mat in ("silicate_basal_const", CRUST_CARD) and "density" not in params:   # note 14 item 2 (68 N72); crust s1

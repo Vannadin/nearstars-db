@@ -393,18 +393,26 @@ class BasalRecord(unittest.TestCase):
         v2 = sv._views(b2, registry=self.reg, silicate=True)
         self.assertIs(v2[self.basal.id].overlying, v2["mantle"])
         self.assertEqual(v2["mantle"].t_pot, b2.surface.t_pot)
-        views = sv._views(self.mars, registry=self.reg, silicate=True)
-        new_mantle = ma.view(result.plain(views["mantle"].record), self.reg.tables[views["mantle"].material_id],
-                             1700.0)
-        real = sv._view_for
-        try:
-            sv._view_for = lambda *a, **k: (new_mantle, None)
-            b3 = closure_on(self.mars, "mantle", "fe_number")
-            got = sv._views_at(b3, views, 0.5)
-        finally:
-            sv._view_for = real
-        self.assertIs(got["mantle"], new_mantle)
-        self.assertIs(got[self.basal.id].overlying, new_mantle)
+        # re-pinned by the crust record-route step (6508139b §1 (a2), note 1 A.2): an assemblage view on the closure
+        # layer is a KView and its one fit axis is density_factor; _views_at rebuilds it fresh at x, and the basal view
+        # over it is rebuilt over the new view (it went through a planted legacy _view_for with axis fe_number before;
+        # that axis now refuses by name)
+        from solver import kview
+        core = next(l for l in self.mars.layers if l.id == "core")       # the core keeps a declared S off the S axis
+        core = dataclasses.replace(core, composition=dataclasses.replace(
+            core.composition, value={**dict(core.composition.value), "S": 0.15}))
+        b3 = closure_on(dataclasses.replace(self.mars, layers=tuple(core if l.id == "core" else l
+                                                                    for l in self.mars.layers)), "mantle",
+                        "density_factor")
+        views = sv._views(b3, registry=self.reg, silicate=True)
+        got = sv._views_at(b3, views, 1.01)
+        self.assertIsInstance(got["mantle"], kview.KView)
+        self.assertEqual(got["mantle"].density_factor, 1.01)
+        self.assertIsNot(got["mantle"], views["mantle"])
+        self.assertIs(type(got[self.basal.id]), ma.BasalView)
+        self.assertIs(got[self.basal.id].overlying, got["mantle"])
+        with self.assertRaisesRegex(RuntimeError, "fits only density_factor"):
+            sv._views_at(closure_on(self.mars, "mantle", "fe_number"), views, 0.5)
 
     def test_registry_walkers_never_meet_a_context_record(self):
         """68: the registry's own RecordView builds (triple points, blend conflicts) return before a context record."""
