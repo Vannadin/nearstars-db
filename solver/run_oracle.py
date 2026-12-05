@@ -110,7 +110,12 @@ ORACLE_TREE = "097a8aa3cfaf0b42f0b8c3a451a391095cc5c6cc"
 #: Crust step 5 (owner 12-04): engine/ changes only in bodies/earth.yaml, mars.yaml and venus.yaml, which gain
 #: crust_thickness_km, crust_density (and, on Mars and Venus, crust_inversion_x0). The old engine reads none of them
 #: (no crust key in engine/; step 5 G4: run.py prints the same number fields). Re-declared at this engine/ tree.
-ORACLE_ENGINE_TREE = "9e8e9f99dc71ee07e3c9c830b85af912fd1f3f37"
+#: Crust record-route D1-a (12-05): engine/ changes only in bodies/mars.yaml and venus.yaml, which gain
+#: crust_inversion_x0_records (and Mars's crust counter-evidence prose names Samuel+ 2023). The old engine counts the key
+#: as a declared input (25 → 26, 15 → 16) and reads it nowhere: run.py prints the same number fields, line for line, as
+#: at the step-5 tip (artifacts _surveys/crust-rr/G4old, g4_cmp: Mars 403 and Venus 344 numbers, Earth's lines alike; 0 lines
+#: differing). Re-declared at this engine/ tree.
+ORACLE_ENGINE_TREE = "dc51a8a588274fcbb2aa487871482bf835c58365"
 REPO = Path(lm._ENGINE).parent
 
 
