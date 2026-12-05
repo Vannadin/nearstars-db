@@ -337,6 +337,17 @@ class Ordinary(_Cache):
         self.assertFalse((HERE / "solver" / "nearstars").exists())
 
 
+class SolveIdMode(unittest.TestCase):
+    """Note 4 §2: «The Option enters every solve_id, as all Options do» (r2 HOLD H3 on 7f78dc2b; code note 1 had left
+    it out). A strict and an ordinary solve of one canonical body get two ids."""
+
+    def test_x0_strict_enters_solve_id(self):
+        canon = {"x": 1}
+        self.assertNotIn("x0_strict", context.UNHASHED_OPTIONS)
+        self.assertNotEqual(context.solve_id_of(canon, b"m", context.Options(x0_strict=True)),
+                            context.solve_id_of(canon, b"m", context.Options(x0_strict=False)))
+
+
 class Key(_Cache):
     """G-R4: each term, changed alone, keeps a primed wrong x₀ from being served (a mutant dropping that term serves
     it); an unkeyable env refuses instead of being keyed by its value."""

@@ -48,8 +48,8 @@ class Options:
     x0_strict: bool = False            # crust record-route note 4 (R-mid): True refuses a stale or missing record-route
                                        # x₀ block (crust_x0_stale / crust_x0_route); False recomputes it (solve (i), the
                                        # out-of-tree cache) unless the gate runs (GATE_RUNNING=1 is strict whatever this
-                                       # says). Not hashed into solve_id: an Answer is the same computation either way, and
-                                       # a recomputed x₀ enters the id through the body it is set into
+                                       # says). Hashed into solve_id, as note 4 says of every Option; a recomputed x₀
+                                       # also enters the id through the body it is set into
 
 
 @dataclass(frozen=True)
@@ -64,9 +64,9 @@ class SolveContext:
         self.trace.append({"kind": kind, **data})
 
 
-#: Options whose effect solve_id already holds elsewhere (materials: the material bytes name every view's record;
-#: x0_strict: it only chooses refusal or recompute, and the recomputed x₀ is in the canonical body).
-UNHASHED_OPTIONS = ("materials", "x0_strict")
+#: Options whose effect solve_id already holds elsewhere (materials: the material bytes name every view's record).
+#: x0_strict is hashed, as crust record-route note 4 says («The Option enters every solve_id, as all Options do»).
+UNHASHED_OPTIONS = ("materials",)
 
 
 def require_git_tree() -> None:
