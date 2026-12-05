@@ -212,11 +212,13 @@ def write_request(rec, stem: str, tmp: Path):
     return f
 
 
-def load_body(body_yaml: str, registry=None):
-    """The body of a run: v2 `bulk:` documents through validate.load, every other file through from_v1.load_v1."""
+def load_body(body_yaml: str, registry=None, silicate_records=False):
+    """The body of a run: v2 `bulk:` documents through validate.load, every other file through from_v1.load_v1, loaded
+    for the run's route (`silicate_records`: a crusted inversion body maps its record-route x₀ block; crust record-route
+    D1-a, note 1 B)."""
     if is_bulk_v2(body_yaml):
         return vd.load(body_yaml, vd.production_materials(vd.PRODUCTION, registry))
-    got = from_v1.load_v1(body_yaml, registry=registry)
+    got = from_v1.load_v1(body_yaml, registry=registry, silicate_records=silicate_records)
     return got[0] if isinstance(got, tuple) else got
 
 
@@ -241,7 +243,7 @@ def _one(body_yaml: str, state, options, chain: bool, member=None, registry=None
     v2 = is_bulk_v2(body_yaml)
     if v2:                                             # layers S1 §2.5: no v1 file, so no legacy chain to run
         chain = False
-    body = load_body(body_yaml, registry)
+    body = load_body(body_yaml, registry, options.silicate_records)
     rec = {"header": None, "body": stem, "state": state, "outcome_kind": None, "quantities": [], "boundaries": [],
            "refusal": None, "no_answer": None, "legacy_nodes": {}, "table_read": False, "notes": []}
     if v2:
@@ -358,7 +360,7 @@ def main(argv=None) -> int:
         states = states_for(stem, points_json)
         member = None
         if len(states) > 1:                          # one declared solve per body for all its T_pot states
-            body = load_body(body_yaml, registry)
+            body = load_body(body_yaml, registry, options.silicate_records)
             if not isinstance(body, result.Refusal):
                 member = mb.member_of(body, options.materials, registry, options.silicate_records)
         for state in states:

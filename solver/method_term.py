@@ -93,7 +93,7 @@ def _registry(registry=None):
 def _body_at(body_yaml, t_pot, member=None, registry=None, silicate_records=False):
     """(body at the state, member record or None, materials); an inverse body's T_pot state is its forward member
     (run_oracle's rule). The body is None when the declared state has no answer, so there is no member."""
-    got = from_v1.load_v1(body_yaml, registry=registry)
+    got = from_v1.load_v1(body_yaml, registry=registry, silicate_records=silicate_records)   # the run's route (D1-a)
     body = got[0] if isinstance(got, tuple) else got
     if isinstance(body, result.Refusal):
         return body, None, "registry"

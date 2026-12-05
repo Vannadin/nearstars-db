@@ -384,10 +384,17 @@ def _layers(raw, where, materials: Materials | None) -> tuple:
                     _no("input.cross_field", w, rule=f"params.{pk} has no fit axis", detail=lid)
                 params[pk] = bd.Declared(value="fit")
                 continue
-            if pk == "density_factor" and isinstance(pv, Mapping) and pv.get("value") == "fit" and \
-                    set(pv) == {"value", "x0_route", "x0_views"}:   # crust record-route D1-a (note 1 B): from_v1's
-                params[pk] = bd.Declared(value="fit", extra={"x0_route": pv["x0_route"],     # route marker, structured
-                                                              "x0_views": dict(pv["x0_views"])})
+            if pk == "density_factor" and isinstance(pv, Mapping) and pv.get("value") == "fit":
+                # crust record-route D1-a (note 1 B): from_v1's route marker, structured, exact (r2 R1 on code note 1):
+                # exactly these keys, x0_route «records», x0_views a non-empty str → str mapping; anything else refuses
+                views = pv.get("x0_views")
+                if set(pv) != {"value", "x0_route", "x0_views"} or pv.get("x0_route") != "records" or \
+                        not isinstance(views, Mapping) or not views or \
+                        not all(isinstance(k, str) and isinstance(v, str) for k, v in views.items()):
+                    _no("input.cross_field", w, rule="crust_x0_marker",
+                        detail=f"{lid}.params.{pk}: a fit marker carries exactly value «fit», x0_route «records» and a "
+                               "non-empty x0_views mapping (from_v1 writes it; crust record-route D1-a)")
+                params[pk] = bd.Declared(value="fit", extra={"x0_route": "records", "x0_views": dict(views)})
                 continue
             params[pk] = _input(f"{lid}.params.{pk}", pv,
                                 {"shape": "block", "provenance": True, "unit": ps["unit"], "domain": ps["domain"]}, w)

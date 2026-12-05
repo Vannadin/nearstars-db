@@ -297,7 +297,11 @@ class SilicateFlag(unittest.TestCase):
         p.write_text(json.dumps([["mars", 1800.0, "node"]] if inverse else []))
         ro.one, ro.mb.member_of = one, member_of
         try:
-            rc = ro.main([f"engine/bodies/{'mars' if inverse else 'earth'}.yaml", str(p), tempfile.mkdtemp(), *flag])
+            # crust record-route D1-a: run_oracle loads the body for the run's route, and mars.yaml has no record-route
+            # x₀ block until the blocks are printed on the rebuilt sets, so the inverse case runs the crust-free form
+            from solver.tests.test_silicate_routes import _crustless_mars
+            path = str(_crustless_mars(tempfile.mkdtemp())) if inverse else "engine/bodies/earth.yaml"
+            rc = ro.main([path, str(p), tempfile.mkdtemp(), *flag])
         finally:
             ro.one, ro.mb.member_of = real_one, real_member
         return rc, seen
@@ -355,8 +359,10 @@ class SilicateFlag(unittest.TestCase):
             return None, {"declared_outcome": "Refusal", "x": None}
         ro.mb.member_of = member_of
         try:
+            from solver.tests.test_silicate_routes import _crustless_mars     # D1-a: as _main_options
+            mars = str(_crustless_mars(tempfile.mkdtemp()))
             for want in (True, False):
-                ro.one("engine/bodies/mars.yaml", 1800.0, context.Options(sensitivity_dt=0.0, silicate_records=want),
+                ro.one(mars, 1800.0, context.Options(sensitivity_dt=0.0, silicate_records=want),
                        chain=False, member=None)
         finally:
             ro.mb.member_of = real

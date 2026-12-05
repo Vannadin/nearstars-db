@@ -128,7 +128,10 @@ class KViewIdentity(unittest.TestCase):
 class KViewScaling(unittest.TestCase):
     """Note 1 A.4 (b): at k = 1.01 the ρ family is ×k exactly once; every other output is bit-equal."""
 
-    def _notes_scaled_once(self, na, nb, seen=None, key=None):
+    def _notes_scaled_once(self, na, nb, seen=None, key=None, view=None):
+        """Each note bit-equal apart from its scale's ρ entry, which is exactly k × the k = 1 entry for every term note
+        (`_term_notes` / `_taper_term_notes`), the floor regime included: k·max(ρ_s, F_ρ) (frozen §1 (a2) site 3;
+        directing's ruling on 68's H2). The closure note's constant 1.0 stays 1.0."""
         self.assertEqual(len(na), len(nb))
         for x, y in zip(na, nb):
             sx, sy = getattr(x, "scale", None), getattr(y, "scale", None)
@@ -137,30 +140,46 @@ class KViewScaling(unittest.TestCase):
                 continue
             self.assertEqual(dataclasses.replace(x, scale=None), dataclasses.replace(y, scale=None))
             self.assertEqual(sx[1:], sy[1:])                 # dT/dP and c_P scales unchanged
-            self.assertIn(sy[0], (sx[0], K * sx[0]) if sy[0] <= K * sx[0] else (), (sx, sy))
-            self.assertNotEqual(sy[0], K * K * sx[0])          # never k²
-            if seen is not None and sy[0] == K * sx[0] != sx[0]:
+            if x.edge == ma.CLOSURE_NOTE[0]:
+                self.assertEqual(sy[0], sx[0])
+                continue
+            self.assertEqual(sy[0], K * sx[0], (x.edge, sx, sy))   # exactly ×k, once
+            if seen is not None:
                 seen.add(key)
+
+    #: (record, P, T) in the floor-crossing regime 68 measured (code note 1 H2): default_bse's k = 1 ρ scale is the
+    #: term block's floor F_ρ there, with ρ_s just under it
+    FLOOR_PTS = (("silicate_slb_default_bse", 1.418e8, 1894.3), ("silicate_slb_default_bse", 2.7e6, 1778.0),
+                 ("silicate_slb_default_bse", 5.0e7, 1943.0))
 
     def test_rho_family_scaled_once(self):
         seen = set()
         for rid in RECORDS:
             plain, kv = _pair(rid, K)
-            for p in PS:
-                for t in TS:
-                    a = plain.state(p, t)
-                    b = kv.state(p, t)
-                    with self.subTest(rid=rid, p=p, t=t):
-                        if isinstance(a, st.Stop):
-                            self.assertEqual(repr(a), repr(b))
-                            continue
-                        self.assertEqual(b[0], K * a[0])
-                        self.assertEqual(b[1], a[1])
-                        self._notes_scaled_once(a[2], b[2], seen, "taper" if p > plain.p_dataset else "table")
-                        self.assertEqual(kv.density(p, t), K * plain.density(p, t))
-                        self.assertEqual(kv.dtdp(p, t), plain.dtdp(p, t))
+            extra = [(p, t) for r, p, t in self.FLOOR_PTS if r == rid]
+            for p, t in [(p, t) for p in PS for t in TS] + extra:
+                a = plain.state(p, t)
+                b = kv.state(p, t)
+                with self.subTest(rid=rid, p=p, t=t):
+                    if isinstance(a, st.Stop):
+                        self.assertEqual(repr(a), repr(b))
+                        continue
+                    self.assertEqual(b[0], K * a[0])
+                    self.assertEqual(b[1], a[1])
+                    self._notes_scaled_once(a[2], b[2], seen, "taper" if p > plain.p_dataset else "table", plain)
+                    self.assertEqual(kv.density(p, t), K * plain.density(p, t))
+                    self.assertEqual(kv.dtdp(p, t), plain.dtdp(p, t))
         # sites 3 and 3b are exercised: a BandNote ρ scale scaled by k was seen below and above p_dataset (N9, N9b)
         self.assertEqual(seen, {"table", "taper"})
+
+    def test_floor_regime_is_on_the_grid(self):
+        """The floor-crossing points do reach the floor regime: a term note's k = 1 ρ scale equals its block's F_ρ
+        (68 H2's crossover), so the exact-×k assertion covers k·max(ρ_s, F_ρ) there."""
+        plain, _kv = _pair("silicate_slb_default_bse", K)
+        floors = {plain._terms[k][1][0] for k in ma.TERM_NOTES if plain._terms[k][1]}
+        hit = [n.scale[0] for r, p, t in self.FLOOR_PTS for n in plain.state(p, t)[2]
+               if getattr(n, "scale", None) is not None and n.edge != ma.CLOSURE_NOTE[0] and n.scale[0] in floors]
+        self.assertTrue(hit)
 
     def test_melt_return_scaled_once(self):
         plain, kv = _pair(RECORDS[0], K)
@@ -589,6 +608,88 @@ class X0Route(unittest.TestCase):
         reg = sv.registry_for(good, context.Options(silicate_records=True))
         self.assertIsNone(sv._x0_route_guard(good, context.Options(silicate_records=True),
                                              sv._views(good, registry=reg, silicate=True)))
+
+    def test_stamp_parts_are_pinned(self):
+        """68 H1 on code note 1: the stamp names every record-family view solve (i) reads, with the hand-over part:
+        Venus {core: fe_prem@sha256(record), mantle: default_bse@table sha + hand-over}; Mars {basal, mantle + hand-over}."""
+        import hashlib
+        import json
+        from solver import crust_x0
+        reg = mr.load()
+        for name, keys in (("venus", {"core", "mantle"}), ("mars", {"basal", "mantle"})):
+            views = crust_x0.views_of(self._doc(name))
+            self.assertEqual(set(views), keys, name)
+            ho = reg.get("silicate_prem_zeng2016")
+            self.assertTrue(views["mantle"].endswith(f"+silicate_prem_zeng2016@{ho['handover_table']['sha256']}"), name)
+            other = "core" if name == "venus" else "basal"
+            rid = "fe_prem" if name == "venus" else "silicate_basal_const"
+            canon = json.dumps(result.plain(reg.get(rid)), sort_keys=True, separators=(",", ":")).encode()
+            self.assertEqual(views[other], f"{rid}@{hashlib.sha256(canon).hexdigest()}", name)
+
+    def test_each_stamp_part_is_guarded(self):
+        """68 H1: one digit changed in the hand-over part, and in the core (Venus) / basal (Mars) part, each refuses
+        crust_x0_stale with zero solves."""
+        from solver import crust_x0
+        for name, part in (("venus", "core"), ("mars", "basal"), ("venus", "handover"), ("mars", "handover")):
+            views = crust_x0.views_of(self._doc(name))
+            bad = dict(views)
+            if part == "handover":
+                s0 = bad["mantle"]
+                i = s0.rindex("@") + 1
+            else:
+                s0 = bad[part]
+                i = s0.index("@") + 1
+            changed = s0[:i] + ("0" if s0[i] != "0" else "1") + s0[i + 1:]
+            bad["mantle" if part == "handover" else part] = changed
+            body = self._load_doc(self._records_doc(name, bad), True)
+            p1, p2 = self._no_solve()
+            with p1, p2, self.subTest(body=name, part=part):
+                out, _w = sv.solve(body, context.Options(silicate_records=True))
+                self.assertIsInstance(out, result.Refusal)
+                self.assertEqual(out.evidence["rule"], "crust_x0_stale")
+
+    def test_marker_must_be_exact(self):
+        """r2 R1 on code note 1: a marker whose route is not «records», or whose views are empty or not str → str,
+        refuses crust_x0_marker at validation."""
+        doc = self._records_doc("venus", {"mantle": "x@0"})
+        raw = from_v1.from_v1(doc, "venus.yaml", True)
+        self.assertNotIsInstance(raw, result.Refusal)
+        from solver import validate as vd
+        for bad in ({"x0_route": "legacy"}, {"x0_views": {}}, {"x0_views": {"mantle": 1}}, {"extra": 1}):
+            r = dict(raw[0])
+            layers = [dict(l) for l in r["layers"]]
+            m = next(l for l in layers if l["id"] == "mantle")
+            m["params"] = {**m["params"], "density_factor": {**m["params"]["density_factor"], **bad}}
+            r["layers"] = layers
+            got = vd.validate(r, "venus.yaml", vd.production_materials(vd.PRODUCTION, None))
+            with self.subTest(bad=bad):
+                self.assertIsInstance(got, result.Refusal)
+                self.assertEqual(got.evidence["rule"], "crust_x0_marker")
+
+    def test_drivers_load_for_the_record_route(self):
+        """r2 H1 on code note 1: run_oracle and method_term load the body for the run's route, so a crusted inversion
+        body with its record block passes the guard on silicate_records (reaching the integration, stubbed here)."""
+        import yaml
+        from solver import crust_x0, method_term as mt, run_oracle as ro
+        doc = self._records_doc("venus", crust_x0.views_of(self._doc("venus")))
+
+        class Reached(Exception):
+            pass
+
+        def reached(*a, **k):
+            raise Reached()
+        reg = mr.load()      # the full registry, as the drivers load it (a subset without fe_prem builds a legacy core,
+        with tempfile.TemporaryDirectory() as td:            # and then the stamp differs: crust_x0_stale, correctly)
+            f = Path(td) / "venus.yaml"
+            f.write_text(yaml.safe_dump(doc, allow_unicode=True, sort_keys=False), encoding="utf-8")
+            body = ro.load_body(str(f), reg, True)
+            d = body.layers[[l.id for l in body.layers].index("mantle")].params["density_factor"]
+            self.assertEqual(d.extra["x0_route"], "records")
+            with unittest.mock.patch.object(sv, "inward", reached):
+                with self.assertRaises(Reached):
+                    ro._one(str(f), "declared", context.Options(silicate_records=True), False, None, reg)
+                with self.assertRaises(Reached):
+                    mt.one_state(str(f), "declared", "O1", registry=reg, silicate_records=True)
 
     def test_marker_is_structured_and_exact(self):
         """r2 pin 3: the marker is Declared.extra; a hand-edited marker shape is not read as a marker."""

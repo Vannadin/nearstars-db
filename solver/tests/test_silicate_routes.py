@@ -145,6 +145,21 @@ def with_layer(b, lid, **over):
     return dataclasses.replace(b, layers=tuple(dataclasses.replace(l, **over) if l.id == lid else l for l in b.layers))
 
 
+def _crustless_mars(d):
+    """mars.yaml without its crust keys, in directory `d`. The drivers load a body for the run's route (crust
+    record-route D1-a), and mars.yaml has no record-route x₀ block until the blocks are printed on the rebuilt sets, so
+    a switch-passing test runs on the crust-free form."""
+    import yaml
+    from solver import crust_x0
+    doc = yaml.safe_load((ROOT / "engine/bodies/mars.yaml").read_text(encoding="utf-8"))
+    for k in crust_x0.CRUST_KEYS:
+        doc["inputs"].pop(k, None)
+        (doc.get("units") or {}).pop(k, None)
+    f = Path(d) / "mars.yaml"
+    f.write_text(yaml.safe_dump(doc, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    return f
+
+
 def closure_on(b, lid, name):
     return dataclasses.replace(b, closure=dataclasses.replace(b.closure, kind="composition", layer=lid, name=name,
                                                               lo=0.1, hi=0.9))
@@ -503,14 +518,17 @@ class MethodTerm(unittest.TestCase):
             raise _Stop()
         try:
             mb.member_of, sv.solve = spy_member, spy_solve
+            td = tempfile.TemporaryDirectory()
+            mars = _crustless_mars(td.name)
             for on in (True, False):
                 with self.assertRaises(_Stop):
-                    mt._body_at(str(ROOT / "engine/bodies/mars.yaml"), 1600.0, None, mr.load(), on)
+                    mt._body_at(str(mars), 1600.0, None, mr.load(), on)
                 with self.assertRaises(_Stop):
                     mt.one_state(str(ROOT / "engine/bodies/earth.yaml"), "declared", "O1", registry=mr.load(),
                                  silicate_records=on)
         finally:
             mb.member_of, sv.solve = real_m, real_s
+            td.cleanup()
         self.assertEqual(seen, {"member": [True, False], "solve": [True, False]})
 
     def test_run_passes_the_switch_to_its_shared_member(self):
@@ -528,10 +546,11 @@ class MethodTerm(unittest.TestCase):
             return {"body": "mars", "state": state}
         p = Path(tempfile.mkdtemp(), "pts.json")
         p.write_text(json.dumps([["mars", 1800.0, "node"]]))
+        mars = _crustless_mars(tempfile.mkdtemp())
         try:
             mb.member_of, mt.one_state = spy_member, stub_one
             for on in (True, False):
-                self.assertEqual(mt.run(str(ROOT / "engine/bodies/mars.yaml"), str(p),
+                self.assertEqual(mt.run(str(mars), str(p),
                                         str(Path(tempfile.mkdtemp(), "o.jsonl")), silicate_records=on), 0)
         finally:
             mb.member_of, mt.one_state = real_m, real_one
