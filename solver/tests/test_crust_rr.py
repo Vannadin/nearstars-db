@@ -598,7 +598,9 @@ class X0Route(unittest.TestCase):
             f.write_text(yaml.safe_dump(doc, allow_unicode=True, sort_keys=False), encoding="utf-8")
             x0 = doc["inputs"]["crust_inversion_x0_records"]["value"]
             buf = io.StringIO()
-            with unittest.mock.patch.object(crust_x0, "solve_i", lambda d, w, r: (float(x0), None)), \
+            def no_solve(d, w, r):
+                raise AssertionError("solve (i) ran before the stamp was compared")
+            with unittest.mock.patch.object(crust_x0, "solve_i", no_solve), \
                     unittest.mock.patch.object(crust_x0, "views_of", lambda d, w: {"mantle": "fresh@1"}), \
                     contextlib.redirect_stdout(buf):
                 rc = crust_x0.main(["--check", "--route", "records", str(f)])

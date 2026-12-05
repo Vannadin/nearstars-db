@@ -129,19 +129,19 @@ def main(argv=None) -> int:
             print(f"SKIP: x0 was declared on {m.group(1)}; this is {this_platform()}; the bit-exact check binds the "
                   "declaring platform")
             return 0
-    x0, ans = solve_i(doc, str(path), route)
-    if x0 is None:
-        print(f"STOP: solve (i) gave no Answer: {getattr(ans, 'id', type(ans).__name__)} {getattr(ans, 'text', '')}"[:400])
-        return 1
     views = views_of(doc, str(path)) if route == "records" else None
-    if not check:
-        print(block(x0, ans, route, views), end="")
-        return 0
-    if route == "records":
+    if check and route == "records":           # the stamp first, zero-solve: a stale block is DIFFER before any solve
         dviews = declared.get("views") if isinstance(declared, dict) else None
         if dviews != views:
             print(f"DIFFER: declared views {dviews!r} vs this tree's {views!r} (the block is stale; reprint it)")
             return 1
+    x0, ans = solve_i(doc, str(path), route)
+    if x0 is None:
+        print(f"STOP: solve (i) gave no Answer: {getattr(ans, 'id', type(ans).__name__)} {getattr(ans, 'text', '')}"[:400])
+        return 1
+    if not check:
+        print(block(x0, ans, route, views), end="")
+        return 0
     if float(dv) == x0:
         print(f"OK: declared x0 {dv!r} == solve (i) {x0!r}" + (" · views equal" if route == "records" else ""))
         return 0
