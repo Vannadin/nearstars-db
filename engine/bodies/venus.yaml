@@ -67,6 +67,12 @@ inputs:
     grade: derived
     source: "COMBINED cross-source pair (density here, thickness from James 2013 / Broquet 2025). Semprich+ 2025 (2025NatCo..16.2905S) Supplementary Data 1 (P:2025NatCo..16.2905S.SD1.xlsx, sheet «Density on gradient (Fig. 2)», basalt = the Venera 14 dry basalt): the arithmetic mean of the tabulated points from the surface to 15 km on the 5 °C/km geotherm. The rule (mean of the points down to the first one at or below H) reproduces the paper's three printed column averages (p. 2: 2993 and 2963 at 20 km on 5 and 25 °C/km, 3085 at 40 km on 5 °C/km; tool NearStars-artifacts _surveys/crust-s4/semprich-sd1/column_avg.py). 5 °C/km is Semprich's stagnant-lid case and the nearest computed gradient to this body's declared lid (300 km, 737 → 1600 K, mean ≈ 2.9 K/km). Gradient sensitivity: 2962.3–2975.2 kg/m³ across 5–25 °C/km (13 kg/m³, 0.44 %); a steeper top 15 km (radiogenic crust) would sit lower in that range"
     counter_evidence_searched: "Semprich's densities are Perple_X mineral-assemblage densities, so they carry no pore space (inferred from the method; the paper does not state it) (its «Densities were calculated for the solid rock only» refers to excluding melt, p. 2), and Semprich p. 4: «there are currently no constraints on subsurface porosity although metamorphic pressure and temperature conditions should enhance compaction in the crust»; Venus's crustal porosity is unknown at depth and pyroclastics could make it locally high (Broquet 2025 pp. 5–6), so a porous bulk would sit nearer the assumed model values: James 2013 2800 (Table 4, «neither … well-constrained», §3) and Broquet 2025 2700 (nominal, p. 13). Broquet p. 5: tholeiitic grain densities «about 2,900 to 3,000 kg m−3». Semprich calls 2800 and 2900 «significantly» lower than its petrological densities (p. 2)"
+  crust_grounding:            # 지각 근거 1단계 도구만 읽음 (crust-ground-s1 §1; 풀이는 읽지 않음)
+    density_kind: rock
+    crust_class: mafic
+    origin: {thickness: declared, density: declared}
+    grade: declared
+    source: "crust grounding stage 1 registration §1 (directing 12-05 rulings (1)–(2)): crust_density 2975.2 is already a pore-free rock density (Semprich dry Venera-14 basalt, this file's crust_density source)"
   crust_inversion_x0:
     value: 0.3086718579109874
     grade: derived

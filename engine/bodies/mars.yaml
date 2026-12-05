@@ -230,6 +230,17 @@ inputs:
     grade: derived
     source: "2023Natur.622..718K (Khan+ 2023) — derived from its IPGP 1000-model ensemble (P:ipgp-2023-llxn7e6d/LSL_Models.zip): the median Moho depth and the median mass-equivalent column density (2292.18; mean 2281.72; range 1991–2579 kg/m³), including the porous top layer (~11 km, ~1654 kg/m³ median); equals the median crust mass (1.4755e22 vs 1.4770e22 kg). A column average, not a rock density"
     counter_evidence_searched: "Knapmeyer-Endrun+ 2021 (P:2021Sci...373..438K.txt ll.205–209): «If the thin crust seismic model is used as a constraint, the global mean crustal thickness is predicted to lie between 24 and 38 km and the maximum permissible density of the crust is 2850 kg m-3»; «For the thick crust seismic model, the average crustal thickness lies between 39 and 72 km and the maximum permissible crustal density is 3100 kg m-3» (upper bounds; Khan's pair sits in the thick-crust range, under both bounds). Samuel+ 2023 (Nature 622, 712) Extended Data Table 1, BML main set, D_cr 67 ± 2 km (relay; the earlier «Samuel 2019 EDT1» was a mislabel, r2 12-05). Yoshizaki & McDonough 2020, 50 km at 3010 kg/m³ (P:2020GeCoA.273..137Y.txt ll.584–587). Gravity-based bulk densities, all above 2292: Broquet, Maia & Wieczorek 2025 (P:2025JGRE..13009139B.txt ll.339–342) «<3,100 kg m− 3, Wieczorek et al., 2022 … ∼2,600 kg m− 3, Goossens et al., 2017», and its nominal model (l.864) «a bulk crustal density of 2,900 kg m− 3 and a mean thickness of 60 km»"
+  crust_grounding:            # 지각 근거 1단계 도구만 읽음 (crust-ground-s1 §1; 풀이는 읽지 않음)
+    density_kind: column_average
+    crust_class: mafic
+    origin: {thickness: declared, density: declared}
+    rock_density:
+      band: [3250.0, 3450.0]
+      grade: literature
+      source: "Broquet 2025 (P:2025JGRE..13009139B) l.333–334: «a thick secondary basaltic crust with grain densities ranging from 3,250 to 3,450 kg m−3, higher than that found on Earth (Baratoux et al., 2014)» (relay); a pore-free grain density, not the 2292 column average; no point value until the owner picks one"
+      counter_evidence_searched: "Broquet 2025 l.376: tholeiitic basalt grain densities «about 2,900 to 3,000 kg m−3» — terrestrial basalt; Mars basalt is FeO-rich (l.333–334), so the two do not contradict"
+    grade: declared
+    source: "crust grounding stage 1 registration §1 (directing 12-05 rulings (1)–(2))"
   crust_inversion_x0:
     value: 0.1473127111806394
     grade: derived

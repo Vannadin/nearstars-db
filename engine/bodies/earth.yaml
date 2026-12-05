@@ -73,6 +73,17 @@ inputs:
     grade: derived
     source: "1981PEPI...25..297D (PREM) — the volume-weighted mean of 0–15 km at 2600 and 15–24.4 km at 2900 kg/m³, at R 6371 km"
     counter_evidence_searched: "Šrámek+ 2013 Table 3 crust mass 2.77e22 kg (0.464 % of M⊕) against PREM's 0.563 % (P:2013E_PSL.361..356S.txt ll.517–546; the superscript is lost in the text layer, «2.77 1022»; the exponent is fixed by the table's own sums)"
+  crust_grounding:            # 지각 근거 1단계 도구만 읽음 (crust-ground-s1 §1; 풀이는 읽지 않음)
+    density_kind: column_average
+    crust_class: other
+    origin: {thickness: declared, density: declared}
+    rock_density:
+      band: [2700.0, 2800.0]
+      grade: literature
+      source: "Broquet 2025 (P:2025JGRE..13009139B) l.294: «Earth's granitic continental crust is thought to have a density of about 2,700–2,800 kg m− 3» (relay); a field exercise only: Earth is a validation body"
+      counter_evidence_searched: "Broquet 2025 l.376: tholeiitic (oceanic) basalt grain densities 2,900–3,000 kg m−3; Earth's crust mixes continental and oceanic (crust_class other)"
+    grade: declared
+    source: "crust grounding stage 1 registration §1 (directing 12-05 ruling (2)): continental and oceanic mixed"
   # 핵 **쪽** 핵-맨틀 경계 온도. 이것도 선언이고, D″ 열경계층을 가로지르는 열류가
   # 정하는 값이라 이 엔진이 도출하지 않는다. Sinmyo+ 2019 (2019E&PSL.510...45S) 의
   # 3760 ± 290 K 다. 맨틀 쪽 값(이 적분이 내는 ~2530 K)보다 1200 K 넘게 높다.
