@@ -150,10 +150,11 @@ class ReadView:
     def __init__(self, read, p_stop: float, record_id: str, stamp: str | None = None, handover=None, p_dataset=None):
         self.read, self.p_stop, self.material_id, self.stamp = PinGuard(read), p_stop, record_id, stamp
         # light-grid formal step 2, input item 2 (option (a)): the record's hand-over above its declared dataset top,
-        # the read as the SLB side of the table's 136 → 1.5·p_dataset fade; None keeps the read alone (f9d731a1)
+        # the read as the SLB side of the table's 136 → 1.5·p_dataset fade. A record that declares p_dataset with no
+        # usable hand-over refuses above it, as the table does (r2 H1 on 4c973aab); no p_dataset: the read alone
         self.handover, self.p_dataset = handover, (None if p_dataset is None else float(p_dataset))
-        if (handover is None) != (p_dataset is None):
-            raise ValueError("a hand-over needs its p_dataset, and p_dataset its hand-over")
+        if handover is not None and p_dataset is None:
+            raise ValueError("a hand-over needs its p_dataset")
         self._rise_rows = {}
         self.pins = {}                      # curve name → field label (§4.5; filled by the T-jump hook, C3)
         self.reset_pass()
@@ -213,6 +214,9 @@ class ReadView:
         return got
 
     def props(self, p, t):
+        if self.handover is None and self.p_dataset is not None and p > self.p_dataset:
+            return self._out_of_data(p, t, f"above the SLB dataset top {self.p_dataset / 1e9:g} GPa (declaration §4); "
+                                           "the taper to the hand-over is not built yet (registration §3.4, note 2)")
         if self.handover is not None and p >= 1.5 * self.p_dataset:
             return self._handover_only(p, t)                    # above the fade: the hand-over alone, the read not called
         if self.handover is not None and p > self.p_dataset:

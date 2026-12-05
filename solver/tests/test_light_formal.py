@@ -269,6 +269,28 @@ class R5FloorAndFade(unittest.TestCase):
         self.assertIn("does not rise", got.record.why)
         self.assertNotIsInstance(_rview().props(160e9, float(FakeRead().T[2]) + 1.0), st.Stop)
 
+    def test_no_handover_refuses_above_the_dataset_top(self):
+        """r2 H1 on 4c973aab: a record declaring p_dataset with no usable hand-over is never served unblended above it
+        (that would be option (b)); it refuses by the table's name and text."""
+        self.check_no_handover(rv.ReadView.props)
+
+    def check_no_handover(self, props):
+        with mock.patch.object(rv.ReadView, "props", props):
+            v = rv.ReadView(FakeRead(), 0.0, "r_x", "s", p_dataset=PD)
+            self.assertNotIsInstance(v.props(PD, 1500.0), st.Stop)
+            for p in (137e9, 170e9, 204e9):
+                got = v.props(p, 1500.0)
+                self.assertIsInstance(got, st.Stop, p)
+                self.assertEqual(got.record.refusal, "input.material_out_of_data")
+                self.assertIn("the taper to the hand-over is not built yet", got.record.why)
+
+    def test_no_handover_mutant_serves_unblended_and_is_red(self):
+        self.check_no_handover(variant(rv.ReadView.props))
+        mut = variant(rv.ReadView.props, "    if self.handover is None and self.p_dataset is not None and p > self.p_dataset:\n",
+                      "    if False:\n")
+        with self.assertRaises(AssertionError):
+            self.check_no_handover(mut)
+
     def test_mutants(self):
         ident = variant(rv.ReadView._fade)
         with mock.patch.object(rv.ReadView, "_fade", ident):

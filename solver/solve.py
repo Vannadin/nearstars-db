@@ -516,8 +516,9 @@ def _assemblage_view(body, layer, rid, p_stop, registry, density_factor=1.0, k_a
             read = rv.load(rd_decl["files"], rd_decl["stamp"], REPO_ROOT, registry=registry)   # the solve's own (11-21)
         except rv.ReadUnavailable as e:                 # never a silent fallback to the table (A7)
             return None, ("read_unavailable", (rid, e.reason, e.detail))
+        pd_ = got["assemblage"].get("p_dataset")          # no usable hand-over: the read refuses above it (r2 H1)
         return rv.ReadView(read, p_stop, rid, rd_decl["stamp"], handover=ho,
-                           p_dataset=None if ho is None else float(got["assemblage"]["p_dataset"])), None
+                           p_dataset=None if pd_ is None else float(pd_)), None
     floor = getattr(lm.interior.MATERIALS.get(layer.material), "p_floor", 0.0) or 0.0    # legacy's, by name (§3.1)
     from solver import kview                     # crust record-route (a2), amended (ii): the record route builds KView
     return kview.view(thaw(got), table, body.surface.t_pot or 0.0, p_stop, floor, ho, density_factor), None
