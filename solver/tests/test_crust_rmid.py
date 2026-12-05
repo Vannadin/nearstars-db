@@ -356,7 +356,11 @@ class X0Readers(unittest.TestCase):
     `composition` in tracked non-test code, and every caller of the solver helpers that hand such a value on, is
     listed here with the reason it cannot use a placeholder x₀. A new reader fails until it is reviewed. If it reads x₀
     off a Body without solving, it must check the placeholder (the mantle's density_factor marker without `x0_views`)
-    or build on `crust_x0_mid.answered_body`."""
+    or build on `crust_x0_mid.answered_body`.
+    Each reviewed function is also pinned at source level (PINS: the hash of its normalised AST), so any edit to one
+    fails too. A re-pin is a re-review: re-check that every read in the edited function still meets its reason (after
+    the guard, before it for the stamp only, on the answered body, ...), that is, that no read can take a placeholder
+    x₀ as a value, and only then update the hash."""
 
     LOADER = "loader / validation, before any solve: checks form and legality, computes nothing from the value"
     PRE_GUARD = ("before the solve-entry guard: builds views or checks kinds; on a placeholder body the views serve only "
@@ -396,40 +400,40 @@ class X0Readers(unittest.TestCase):
         ("scripts/refs/emit_atmosphere_color.py", "main"): "an atmosphere's composition, not a Body layer",
         ("scripts/refs/reentry_color.py", "main"): "an atmosphere's composition, not a Body layer",
     }
-    #: reads per reviewed function (attribute reads, getattr reads and, in solver/, helper calls), each checked against
-    #: its reason when pinned (68 R1: _solve's 4 are all after the guard, at 7bb3717e)
-    READS = {
-        ("scripts/refs/emit_atmosphere_color.py", "main"): 2,
-        ("scripts/refs/reentry_color.py", "main"): 1,
-        ("solver/body.py", "Body.__post_init__"): 1,
-        ("solver/body.py", "Layer.__post_init__"): 1,
-        ("solver/crust_x0_mid.py", "answered_body"): 1,
-        ("solver/crust_x0_mid.py", "free_body"): 2,
-        ("solver/crust_x0_mid.py", "key_terms"): 1,
-        ("solver/crust_x0_mid.py", "recompute"): 1,
-        ("solver/crust_x0_mid.py", "with_x0"): 2,
-        ("solver/member.py", "forward_member"): 3,
-        ("solver/member.py", "member_of"): 3,
-        ("solver/run_oracle.py", "_sid"): 1,
-        ("solver/run_oracle.py", "fe_budget_record"): 3,
-        ("solver/solve.py", "_canonical"): 5,
-        ("solver/solve.py", "_comp"): 2,
-        ("solver/solve.py", "_crust_record_view"): 1,
-        ("solver/solve.py", "_crust_view"): 3,
-        ("solver/solve.py", "_fractions"): 3,
-        ("solver/solve.py", "_not_yet"): 8,
-        ("solver/solve.py", "_record_view"): 3,
-        ("solver/solve.py", "_silicate_route"): 3,
-        ("solver/solve.py", "_solve"): 4,
-        ("solver/solve.py", "_top_of"): 7,
-        ("solver/solve.py", "_view_for"): 4,
-        ("solver/solve.py", "inward"): 3,
-        ("solver/solve.py", "solve"): 2,
-        ("solver/validate.py", "_closure"): 2,
-        ("solver/validate.py", "_crust_card_rules"): 6,
-        ("solver/validate.py", "_extent_rules"): 26,
-        ("solver/validate.py", "_fits"): 2,
-        ("solver/validate.py", "_remainders"): 4,
+    #: sha256[:16] of each reviewed function's ast.dump, pinned at 7ad8af2d after each was checked against its reason
+    #: (_solve's four reads all after `_x0_guard`)
+    PINS = {
+        ("scripts/refs/emit_atmosphere_color.py", "main"): "6e952bddf8353785",
+        ("scripts/refs/reentry_color.py", "main"): "92020d242d6e021c",
+        ("solver/body.py", "Body.__post_init__"): "0b2d65783ae24412",
+        ("solver/body.py", "Layer.__post_init__"): "69437c826fa72c6a",
+        ("solver/crust_x0_mid.py", "answered_body"): "3ba4c3027f1ab615",
+        ("solver/crust_x0_mid.py", "free_body"): "b9d23692a917ae60",
+        ("solver/crust_x0_mid.py", "key_terms"): "699d70e9188eafdb",
+        ("solver/crust_x0_mid.py", "recompute"): "94192c32377031ea",
+        ("solver/crust_x0_mid.py", "with_x0"): "2c75660573bd618d",
+        ("solver/member.py", "forward_member"): "1b8ff080740af700",
+        ("solver/member.py", "member_of"): "079d22d46af29824",
+        ("solver/run_oracle.py", "_sid"): "d0d331fe7fb26eec",
+        ("solver/run_oracle.py", "fe_budget_record"): "175a4c5530361873",
+        ("solver/solve.py", "_canonical"): "6312d7da81be1bf1",
+        ("solver/solve.py", "_comp"): "01f7fbe50fc691bf",
+        ("solver/solve.py", "_crust_record_view"): "3cc6d5ac5c89af17",
+        ("solver/solve.py", "_crust_view"): "7c81772f48b8a57a",
+        ("solver/solve.py", "_fractions"): "b32b53281ab6265d",
+        ("solver/solve.py", "_not_yet"): "1ee6d08377be7aa4",
+        ("solver/solve.py", "_record_view"): "74723b57f510c17a",
+        ("solver/solve.py", "_silicate_route"): "703985dd9e37dccd",
+        ("solver/solve.py", "_solve"): "7fea45314314a24a",
+        ("solver/solve.py", "_top_of"): "213a28b28dc80094",
+        ("solver/solve.py", "_view_for"): "a089ffdfee903d1e",
+        ("solver/solve.py", "inward"): "9499a4b2675e1ad7",
+        ("solver/solve.py", "solve"): "a1cf352d62128289",
+        ("solver/validate.py", "_closure"): "8d1684376e556ea8",
+        ("solver/validate.py", "_crust_card_rules"): "a6630576a34a3d3c",
+        ("solver/validate.py", "_extent_rules"): "c5b7e4b0e5394e94",
+        ("solver/validate.py", "_fits"): "cef77799b85edcd9",
+        ("solver/validate.py", "_remainders"): "577ca4b65198ed4e",
     }
     #: solver helpers that hand a layer's value on; their callers are readers too (solver/ only: phase3 and the
     #: pipeline have their own unrelated `_canonical`, engine/ its own `_fractions`)
@@ -440,7 +444,7 @@ class X0Readers(unittest.TestCase):
         import subprocess
         files = subprocess.run(["git", "ls-files", "*.py"], cwd=HERE, capture_output=True, text=True,
                                check=True).stdout.split()
-        found = {}
+        found, defs = {}, {}
         for rel in files:
             if "/tests/" in rel or rel.rsplit("/", 1)[-1].startswith("test_"):
                 continue
@@ -453,6 +457,8 @@ class X0Readers(unittest.TestCase):
                 for c in ast.iter_child_nodes(node):
                     st = stack + [c.name] if isinstance(c, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) \
                         else stack
+                    if st is not stack:
+                        defs[(rel, ".".join(st))] = c
                     hit = isinstance(c, ast.Attribute) and c.attr in ("extent", "composition") and \
                         isinstance(c.ctx, ast.Load)
                     hit = hit or (isinstance(c, ast.Call) and getattr(c.func, "id", None) == "getattr" and
@@ -469,10 +475,14 @@ class X0Readers(unittest.TestCase):
         gone = sorted(k for k in self.REVIEWED if k not in found)
         self.assertEqual(new, [], "unreviewed readers of a layer's extent/composition (see the class docstring)")
         self.assertEqual(gone, [], "reviewed readers no longer found: drop them from REVIEWED")
-        # 68 R1 on 7bb3717e: pinned per read, not per function, so a new read inside a reviewed function (a pre-guard
-        # read in _solve, say) fails too; a changed count means re-reviewing that function's reason
-        self.assertEqual({k: len(v) for k, v in found.items()}, self.READS,
-                         "the number of reads in a reviewed function changed: re-review it, then update READS")
+        # r2 HOLD H2 on note 5 f32b3eb0 / directing 12-06: each reviewed function is pinned at source level, by the
+        # sha256 of its normalised AST (ast.dump: no line numbers, no comments). Any edit to a reviewed reader, a read
+        # added, removed or moved (before the guard inside _solve, say), fails until it is re-reviewed and re-pinned
+        import hashlib
+        got = {k: hashlib.sha256(ast.dump(defs[k]).encode()).hexdigest()[:16] for k in found if k in defs}
+        self.assertEqual(sorted(k for k in found if k not in defs), [], "a read outside any function")
+        self.assertEqual(got, self.PINS, "a reviewed reader changed: re-check its placeholder path (class docstring), "
+                                         "then re-pin PINS")
 
 
 class Key(_Cache):
