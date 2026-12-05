@@ -312,6 +312,7 @@ class OffUnchanged(unittest.TestCase):
         for stem, t in (("earth", None), ("earth", 2083.0), ("venus", None), ("venus", 2284.29), ("mars", None),
                         ("mars", 2075.0)):
             a, b = self._solve(stem, t, False, True), self._solve(stem, t, False, False)
+            self.assertEqual(a["outcome_kind"], "answer", (stem, t, a.get("refusal")))   # equal refusals are no identity
             self.assertEqual(a, b, (stem, t))
 
     def _solve_planted(self, stem, t_pot, on, term):
