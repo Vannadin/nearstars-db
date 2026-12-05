@@ -349,6 +349,93 @@ class SolveIdMode(unittest.TestCase):
                             context.solve_id_of(canon, b"m", context.Options(x0_strict=False)))
 
 
+class X0Readers(unittest.TestCase):
+    """Note 5 §2.1 (directing 12-06 (b), on r2 HOLD H3): a block-less record load puts the legacy x₀ in the core as a
+    placeholder (marker without `x0_views`; from_v1's note `placeholder: true`). A reader that took x₀ off such a Body
+    without solving would see the legacy value (68 H1 found member_of doing so). Every read of a layer's `extent` or
+    `composition` in tracked non-test code, and every caller of the solver helpers that hand such a value on, is
+    listed here with the reason it cannot use a placeholder x₀. A new reader fails until it is reviewed. If it reads x₀
+    off a Body without solving, it must check the placeholder (the mantle's density_factor marker without `x0_views`)
+    or build on `crust_x0_mid.answered_body`."""
+
+    LOADER = "loader / validation, before any solve: checks form and legality, computes nothing from the value"
+    PRE_GUARD = ("before the solve-entry guard: builds views or checks kinds; on a placeholder body the views serve only "
+                 "the guard's stamp, and the re-entry rebuilds them on the x₀-set body")
+    POST_GUARD = "after the solve-entry guard (inside _solve's integration or Answer): the body is the x₀-set one"
+    REVIEWED = {
+        ("solver/body.py", "Body.__post_init__"): LOADER,
+        ("solver/body.py", "Layer.__post_init__"): LOADER,
+        ("solver/validate.py", "_closure"): LOADER,
+        ("solver/validate.py", "_crust_card_rules"): LOADER,
+        ("solver/validate.py", "_extent_rules"): LOADER,
+        ("solver/validate.py", "_fits"): LOADER,
+        ("solver/validate.py", "_remainders"): LOADER,
+        ("solver/solve.py", "solve"): "reads composition.extra['bulk_plan'] only, never the x₀ value",
+        ("solver/solve.py", "_not_yet"): "reads extent kinds only (phase-1 refusals), never the x₀ value",
+        ("solver/solve.py", "_comp"): "a helper: its callers are listed below",
+        ("solver/solve.py", "_crust_record_view"): PRE_GUARD,
+        ("solver/solve.py", "_crust_view"): PRE_GUARD,
+        ("solver/solve.py", "_record_view"): PRE_GUARD,
+        ("solver/solve.py", "_silicate_route"): PRE_GUARD,
+        ("solver/solve.py", "_view_for"): PRE_GUARD,
+        ("solver/solve.py", "_solve"): POST_GUARD,
+        ("solver/solve.py", "inward"): POST_GUARD,
+        ("solver/solve.py", "_top_of"): POST_GUARD + " (called from inward)",
+        ("solver/solve.py", "_fractions"): POST_GUARD + " (called from _top_of)",
+        ("solver/solve.py", "_canonical"): "a helper hashing the body: its callers are listed below",
+        ("solver/crust_x0_mid.py", "free_body"): "the x₀ machinery: frees x₀ back to solve (i)'s closure",
+        ("solver/crust_x0_mid.py", "with_x0"): "the x₀ machinery: sets x₀",
+        ("solver/crust_x0_mid.py", "key_terms"): "hashes solve (i)'s free body, whose x₀ is freed (no placeholder)",
+        ("solver/crust_x0_mid.py", "recompute"): "the x₀ machinery: frees the body for solve (i) (free_body)",
+        ("solver/crust_x0_mid.py", "answered_body"): "the x₀ machinery: sets the Answer's recomputed x₀ (with_x0)",
+        ("solver/member.py", "forward_member"): "member_of hands it crust_x0_mid.answered_body (68 H1, 5b8d80ab)",
+        ("solver/member.py", "member_of"): "reads the member built on the answered body",
+        ("solver/run_oracle.py", "fe_budget_record"): "reads composition.extra['bulk_plan'] only, never the x₀ value",
+        ("solver/run_oracle.py", "_sid"): ("hashes a non-Answer record's body for its id only; the marker without "
+                                           "x0_views is in the canonical bytes, so it never equals a block body's id"),
+        ("scripts/refs/emit_atmosphere_color.py", "main"): "an atmosphere's composition, not a Body layer",
+        ("scripts/refs/reentry_color.py", "main"): "an atmosphere's composition, not a Body layer",
+    }
+    #: solver helpers that hand a layer's value on; their callers are readers too (solver/ only: phase3 and the
+    #: pipeline have their own unrelated `_canonical`, engine/ its own `_fractions`)
+    HELPERS = ("_comp", "_canonical", "_fractions", "_top_of", "forward_member", "free_body", "with_x0")
+
+    def test_every_core_x0_reader_is_reviewed(self):
+        import ast
+        import subprocess
+        files = subprocess.run(["git", "ls-files", "*.py"], cwd=HERE, capture_output=True, text=True,
+                               check=True).stdout.split()
+        found = {}
+        for rel in files:
+            if "/tests/" in rel or rel.rsplit("/", 1)[-1].startswith("test_"):
+                continue
+            try:
+                tree = ast.parse((HERE / rel).read_text(encoding="utf-8"))
+            except (SyntaxError, UnicodeDecodeError, FileNotFoundError):
+                continue
+
+            def walk(node, stack):
+                for c in ast.iter_child_nodes(node):
+                    st = stack + [c.name] if isinstance(c, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) \
+                        else stack
+                    hit = isinstance(c, ast.Attribute) and c.attr in ("extent", "composition") and \
+                        isinstance(c.ctx, ast.Load)
+                    hit = hit or (isinstance(c, ast.Call) and getattr(c.func, "id", None) == "getattr" and
+                                  len(c.args) >= 2 and isinstance(c.args[1], ast.Constant) and
+                                  c.args[1].value in ("extent", "composition"))
+                    if isinstance(c, ast.Call) and rel.startswith("solver/"):
+                        name = c.func.attr if isinstance(c.func, ast.Attribute) else getattr(c.func, "id", None)
+                        hit = hit or name in self.HELPERS
+                    if hit:
+                        found.setdefault((rel, ".".join(stack) or "<module>"), c.lineno)
+                    walk(c, st)
+            walk(tree, [])
+        new = sorted(k for k in found if k not in self.REVIEWED)
+        gone = sorted(k for k in self.REVIEWED if k not in found)
+        self.assertEqual(new, [], "unreviewed readers of a layer's extent/composition (see the class docstring)")
+        self.assertEqual(gone, [], "reviewed readers no longer found: drop them from REVIEWED")
+
+
 class Key(_Cache):
     """G-R4: each term, changed alone, keeps a primed wrong x₀ from being served (a mutant dropping that term serves
     it); an unkeyable env refuses instead of being keyed by its value."""
