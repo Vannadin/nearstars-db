@@ -74,17 +74,17 @@ inputs:
     grade: declared
     source: "crust grounding stage 1 registration §1 (directing 12-05 rulings (1)–(2)): crust_density 2975.2 is already a pore-free rock density (Semprich dry Venera-14 basalt, this file's crust_density source)"
   crust_inversion_x0:
-    value: 0.3086718579109874
+    value: 0.30867185780999623
     grade: derived
-    source: solver/crust_x0.py solve (i) solve_id 4ce9ba13ba70ace8f7725ca9ed7f37355d0604199f33233b7fb0dac59e9f91f6
-      · tree ded95861 · Options default (crust step 3) · platform Darwin-arm64
+    source: solver/crust_x0.py solve (i) solve_id 882e216ab756194c6b65a9a0e37674c5a8f67e3c7eed5978dd68854aa7a6ffa3
+      · tree 8a011986 · Options default (crust step 3) · platform Darwin-arm64
     counter_evidence_searched: 'none: x0 is this body''s own no-crust closure value,
       computed from its declarations'
   crust_inversion_x0_records:
-    value: 0.29335151743070864
+    value: 0.2933515140904228
     grade: derived
-    source: solver/crust_x0.py solve (i) solve_id a500f5a705ca31cab739720b96644953c57e7788805dc46e25d27968271a9577
-      · tree 5de0d85d · Options silicate_records on (crust record-route D1-a) · platform
+    source: solver/crust_x0.py solve (i) solve_id 6b5a50e839cd6fd42e36fc597621eb5365bda6aa796b1867a3b1b650c39ec64b
+      · tree 2406435c · Options silicate_records on (crust record-route D1-a) · platform
       Darwin-arm64
     counter_evidence_searched: 'none: x0 is this body''s own no-crust closure value,
       computed from its declarations'
