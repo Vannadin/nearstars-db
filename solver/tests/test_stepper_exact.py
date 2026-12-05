@@ -257,7 +257,8 @@ class FsalReread(unittest.TestCase):
     TPS = (1700.0, 1725.0, 1750.0, 1775.0, 1790.0, 1800.0, 1810.0, 1825.0, 1850.0, 1875.0, 1900.0)
     ULPS = (-2, -1, 1, 2)
     F_LEG = 1800.0
-    F_PIN = {"Darwin-arm64": 0.0966013118349986}       # identity copy on bc71db0a + C1/C2 (68's figure); Mac at 45a7d396
+    F_PIN = {"Darwin-arm64": 0.0966013118349986,       # identity copy on bc71db0a + C1/C2 (68's figure); Mac at 45a7d396
+             "Linux-x86_64": 0.09660131145368116}      # PC measure at a8964731 (python 3.12.3, numpy 1.26.4), 12-06
     REL_K1, REL_F = 1e-9, 1e-12                         # identity max |k1 − f|/|f| 1.5e-11 (68)
     FAMILY_WALL_MAX = 600.0                             # s; the family takes ≈ 30 s on the Mac
     K7_OLD = "                    h, out = x_e - x, (o2[0], o2[1], k7n)\n"
