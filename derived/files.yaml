@@ -247,6 +247,7 @@ exempt:
   'solver/materials/sources\.yaml': authored
   'solver/materials/schema\.yaml': authored
   'solver/materials/silicate_basal_const\.yaml': authored, no generator line (68 B2)
+  'solver/materials/silicate_crust_const\.yaml': authored crust card, no generator line (crust record-route registration 6508139b §1 (a1); added by 6f9a496f)
   'solver/tests/fixtures/.*': test fixtures
   'solver/tests/env_tiers\.yaml': authored test tier list (HEAVY-onctl P2)
   '(engine|solver)/requirements(-burnman)?\.txt': requirements files
