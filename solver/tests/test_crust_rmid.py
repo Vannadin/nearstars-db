@@ -298,7 +298,8 @@ class Ordinary(_Cache):
         other = {**now, lid: now[lid][:i] + ("0" if now[lid][i] != "0" else "1") + now[lid][i + 1:]}
         note = result.Note("crust_x0_recomputed", "planted", {"x0": 0.3, "terms": {"views": other}})
         p1, p2 = _no_solve()
-        with p1, p2, mock.patch.object(xm, "recompute", return_value=(0.3, other, note)) as rc:
+        with p1, p2, mock.patch.object(xm, "recompute",           # a second call fails at once, where B would recurse
+                                       side_effect=[(0.3, other, note), AssertionError("recomputed again")]) as rc:
             out, _w = sv.solve(body, context.Options(silicate_records=True))
         self.assertIsInstance(out, result.Refusal)
         self.assertEqual(out.evidence["rule"], "crust_x0_stale")
