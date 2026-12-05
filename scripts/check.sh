@@ -1362,6 +1362,10 @@ step "test_from_v1.py" bash -c 'exec python3 -m unittest solver/tests/test_from_
 #   판정(다르면 DIFFER rc 1), 다른 플랫폼은 SKIP 줄 rc 0. 맥 각 ~1 분
 step "solver/crust_x0.py --check mars" bash -c 'exec python3 -m solver.crust_x0 --check engine/bodies/mars.yaml'
 step "solver/crust_x0.py --check venus" bash -c 'exec python3 -m solver.crust_x0 --check engine/bodies/venus.yaml'
+# 지각 기록 경로 D1-a — 기록 경로 x₀ 블록(crust_inversion_x0_records)을 이 트리의 기록 경로 solve (i) 로 비트까지 다시 내고, 블록의 뷰 도장을
+#   먼저 견줌(낡으면 풀이 없이 DIFFER). 선언 플랫폼에서만 판정, 다른 플랫폼은 SKIP. 맥 금성 ~3 분 · 화성 ~6 분
+step "solver/crust_x0.py --check --route records mars" bash -c 'exec python3 -m solver.crust_x0 --check --route records engine/bodies/mars.yaml'
+step "solver/crust_x0.py --check --route records venus" bash -c 'exec python3 -m solver.crust_x0 --check --route records engine/bodies/venus.yaml'
 step "test_answer_verdict.py" bash -c 'cd engine && exec python3 test_answer_verdict.py'
 step "test_convergence_meaning.py" bash -c 'cd engine && exec python3 test_convergence_meaning.py'
 step "test_rootfind.py" bash -c 'cd engine && exec python3 test_rootfind.py'

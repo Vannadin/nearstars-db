@@ -45,6 +45,8 @@ NO_WRITE = {
     "dynamo_table",                                 # --check
     "solver/crust_x0.py --check mars",             # solve (i) in memory; its no-crust body file goes in a tempfile dir
     "solver/crust_x0.py --check venus",            # as mars
+    "solver/crust_x0.py --check --route records mars",   # as mars: solve (i) and views_of in memory, the tempfile body
+    "solver/crust_x0.py --check --route records venus",  # as mars
 }
 
 
