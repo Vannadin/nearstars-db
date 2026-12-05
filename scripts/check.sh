@@ -1358,6 +1358,16 @@ step "test_lid.py" bash -c 'exec python3 -m unittest solver/tests/test_lid.py'
 step "test_validate.py" bash -c 'exec python3 -m unittest solver/tests/test_validate.py'
 step "test_solve.py" bash -c 'exec python3 -m unittest solver/tests/test_solve.py'
 step "test_from_v1.py" bash -c 'exec python3 -m unittest solver/tests/test_from_v1.py'
+# 통합 끝이 엮는 일곱(지휘석 12-06, a6 엮기 등록 3판 7c5c0394) — 엮기 전 test_a6_state 는 UNWIRED 줄에, 나머지 여섯은 어느 줄에도 없었다
+#   (2단계·read-view 착지·지각 근거가 더한 시험; test_crust_rmid 는 R-mid 병합이 엮어 들여옴). 맥 실측: a6_state 0.5 초 · light_formal 3.8 ·
+#   read_conformance 0.1 · read_view 2.1 · stepper_exact 0.6(FsalReread 고침 뒤 ~26) · tjump 11.6 · crust_ground 2.6
+step "test_a6_state.py" bash -c 'exec python3 -m unittest solver/tests/test_a6_state.py'
+step "test_light_formal.py" bash -c 'exec python3 -m unittest solver/tests/test_light_formal.py'
+step "test_read_conformance.py" bash -c 'exec python3 -m unittest solver/tests/test_read_conformance.py'
+step "test_read_view.py" bash -c 'exec python3 -m unittest solver/tests/test_read_view.py'
+step "test_stepper_exact.py" bash -c 'exec python3 -m unittest solver/tests/test_stepper_exact.py'
+step "test_tjump.py" bash -c 'exec python3 -m unittest solver/tests/test_tjump.py'
+step "test_crust_ground.py" bash -c 'exec python3 -m unittest solver/tests/test_crust_ground.py'
 # 지각 5단계 G6 — 역산 천체(화성·금성)가 선언한 지각 없는 닫힘 값 x₀ 를 이 트리의 solve (i) 로 비트까지 다시 냄. 선언한 플랫폼에서만
 #   판정(다르면 DIFFER rc 1), 다른 플랫폼은 SKIP 줄 rc 0. 맥 각 ~1 분
 step "solver/crust_x0.py --check mars" bash -c 'exec python3 -m solver.crust_x0 --check engine/bodies/mars.yaml'
