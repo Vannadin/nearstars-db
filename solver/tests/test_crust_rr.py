@@ -489,6 +489,23 @@ class CrustCard(unittest.TestCase):
         got = sv._crust_record_view(body, layer, views, fake, 0.0)
         self.assertEqual(got[1][0], "crust_record_from_layer")
 
+    def test_record_card_equals_route_only_card(self):
+        """G8 (zero-solve): the D2-b record card's view is bit-equal to a route-only card (D2-a: the same CrustView over
+        the same inward view, built from a minimal record with no registry entry) over a (P, T) grid: ρ, dT/dP and the
+        notes; only the record mapping differs."""
+        for name in ("earth", "mars", "venus"):
+            body, views = self._crust(name)
+            card = views["crust"]
+            bare = {"id": card.material_id, "kind": "single",
+                    "phases": [{"id": "crust", "eos": {"form": "layer_density", "layer_param": "density"},
+                                "thermal": {"from_layer": "underlying_layer"}}]}
+            route_only = crust_view.CrustView(bare, card.density_declared, card.overlying, card.t_pot, card.p_stop)
+            for p in (1.0e6, 1.0e8, 4.0e8):
+                for t in (300.0, 600.0, 1600.0):
+                    with self.subTest(body=name, p=p, t=t):
+                        self.assertEqual(repr(card.state(p, t)), repr(route_only.state(p, t)))
+            self.assertEqual(card.transitions(), route_only.transitions())
+
     def test_crust_base_refuses_without_an_inward_assemblage_view(self):
         body, views = self._crust("venus")
         rec_layer = next(l for l in body.layers if l.id == "crust")
