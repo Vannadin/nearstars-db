@@ -511,7 +511,8 @@ def _view_for(body, layer, x, p_stop, registry=None, silicate=False):
             (on_me and body.closure.name == DENSITY_FACTOR) or _density_factor(body, layer, False, None) is not None):
         return None, ("density_factor_material", f"layer {layer.id!r} carries a mantle density factor k on material "
                                                  f"{layer.material!r}; k is read on {list(DENSITY_FACTOR_MATERIALS)} "
-                                                 "only (solver/data/schema.yaml; 68 N1 on crust step 5 note 3)")
+                                                 "only (the body schema's density_factor.materials; 68 N1 on crust "
+                                                 "step 5 note 3)")
     if layer.material == CRUST_CONST:                       # crust step 1 (crust-s1-prereg.frozen.md §1, §3)
         return _crust_view(body, layer, silicate, t_pot, p_stop)
     if registry is not None and silicate:             # silicate registration §4, before every other route
@@ -606,7 +607,7 @@ class BasalBaseGradient(lm.interior.BasalConstDensity):
 
 #: Crust step 3 Part B: the closure axis on an inversion body that declares a crust and its no-crust x₀.
 DENSITY_FACTOR = "density_factor"
-#: the materials k is read on (solver/data/schema.yaml `density_factor.materials`); any other refuses by name (68 N1)
+#: the materials k is read on (the body schema's `density_factor.materials`); any other refuses by name (68 N1)
 DENSITY_FACTOR_MATERIALS = ("silicate_decl", "silicate")
 
 
