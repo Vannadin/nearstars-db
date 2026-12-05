@@ -78,6 +78,7 @@ names:
   NEARSTARS_PAPERS_ABSENT: {class: path, why: «declared» makes material_p4's missing-paper case a declared absence}
   NEARSTARS_ARTIFACTS: {class: path, why: the artifacts tree some tests read; derived/check.py's out-of-tree builders}
   NEARSTARS_EXTERNAL: {class: path, why: derived/check.py's external data for row 9 (sg-gate note 1 §4)}
+  NEARSTARS_C8_PROTO: {class: path, why: a checkout of c8's pc/c8-part2/proto (test_read_conformance's final and kept reads, test_tjump's committed Pandora read); unset, those tests skip by name (test_skip_guards); came with the read-view landing f9d731a1}
   MANTLE_TABLE_DIR: {class: path, why: an override of engine/mantle_tables}
   STRUCTURE_GRID_DIR: {class: path, why: an override of engine/structure_grid tables}
   NS_FALL_SETS: {class: path, why: an override of the shipped fall sets}
