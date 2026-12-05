@@ -52,6 +52,8 @@ inputs:
   crust_grounding:       {shape: record, consumer: later-tools, leaf_provenance: true,                    # crust grounding stage 1 §1
                           fields: {density_kind: {shape: enum, values: [rock, column_average]},
                                    crust_class: {shape: enum, values: [mafic, felsic, anorthositic, other]},
+                                   # origin: {thickness, density}, each declared | derived:thermal_history | derived:scaling |
+                                   #   derived:<cell> (ridge_plate, heat_pipe; regime-cells note); stage 1 accepts declared only
                                    origin: {shape: any}, rock_density: {shape: any}, porosity: {shape: any},
                                    pore_fill: {shape: enum, values: [none, water, ice, other]}},
                           meta: [grade, source, note, counter_evidence_searched]}                        # read by solver/crust_ground.py only

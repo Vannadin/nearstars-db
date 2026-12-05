@@ -101,6 +101,22 @@ class G3AnalogRows(unittest.TestCase):
             return cg.analog_rows(a, {"Venus": path})
 
 
+class G11CardLocation(unittest.TestCase):
+    """r2 rule 3: the card basenames are unique repo-wide, so check_refs' basename index (engine/check_refs.py l.196,
+    `ROOT.rglob("*")`, and l.228, `ROOT.rglob(bare)`) finds each at most once, the card itself."""
+
+    def test_card_basenames_unique_repo_wide(self):
+        import subprocess
+        names = subprocess.run(["git", "-C", str(ROOT), "ls-files"], capture_output=True, text=True,
+                               check=True).stdout.split()
+        for stem in ("earth", "mars", "venus"):
+            card = f"{stem}.crust-card.yaml"
+            with self.subTest(card=card):
+                others = [n for n in names if Path(n).name == card and n != f"solver/cards/crust/{card}"]
+                self.assertEqual(others, [])
+        self.assertEqual(len({f"{s}.crust-card.yaml" for s in ("earth", "mars", "venus")}), 3)
+
+
 class G5G6Arithmetic(unittest.TestCase):
     def test_shell_estimate_at_s2rs_inputs(self):
         se = cg.shell_estimate(2715.30, 3229.78, 6.371e6, 24.4e3)
