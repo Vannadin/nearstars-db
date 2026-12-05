@@ -124,18 +124,27 @@ def _git(*args) -> str:
     return r.stdout.strip() if r.returncode == 0 else ""
 
 
+def _engine_unchanged(repo) -> bool:
+    """No engine/ change against HEAD in the work tree, read-only (68 N1, light-grid formal step 2): `git diff --quiet
+    HEAD` refreshes the stat cache and rewrites .git/index; the same verdict is the index against HEAD (diff-index
+    --cached) plus no unstaged modification (ls-files -m, which checks content where the stat differs)."""
+    staged = subprocess.run(["git", "-C", str(repo), "diff-index", "--cached", "--quiet", "HEAD", "--", "engine"]).returncode
+    unstaged = subprocess.run(["git", "-C", str(repo), "ls-files", "-m", "--", "engine"], capture_output=True, text=True,
+                              check=True).stdout.strip()
+    return staged == 0 and not unstaged
+
+
 def _header(options, solve_id):
     import numpy
     import scipy
     # identical: HEAD's engine/ is the declared tree and the working tree has no engine/ changes against HEAD
-    engine_same = (_git("rev-parse", "HEAD:engine") == ORACLE_ENGINE_TREE
-                   and subprocess.run(["git", "-C", str(REPO), "diff", "--quiet", "HEAD", "--", "engine"]).returncode == 0)
+    engine_same = _git("rev-parse", "HEAD:engine") == ORACLE_ENGINE_TREE and _engine_unchanged(REPO)
     return {"tree": _git("rev-parse", "HEAD"), "venv": sys.prefix, "python": sys.version.split()[0],
             "numpy": numpy.__version__, "scipy": scipy.__version__,
             "options": result.plain(dataclasses.asdict(options)), "solve_id": solve_id,
             "engine_identical_to_oracle_tree": engine_same, "oracle_tree": ORACLE_TREE,
             "oracle_engine_tree": ORACLE_ENGINE_TREE,
-            "dirty": bool(_git("status", "--porcelain", "--", "solver", "engine"))}
+            "dirty": context.tree_dirty(REPO)}               # read-only (68 N1): status rewrote .git/index
 
 
 #: R7b (E-steps landing, esteps-prereg §5.1 R7b and note 3): table_read's pin, the commit whose structure tables count as

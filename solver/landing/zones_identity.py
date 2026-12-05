@@ -139,7 +139,8 @@ def _tree() -> dict:
     from pathlib import Path
     root = Path(__file__).resolve().parents[2]
     git = lambda *a: subprocess.run(["git", "-C", str(root), *a], capture_output=True, text=True).stdout.strip()
-    return {"head": git("rev-parse", "HEAD"), "dirty": bool(git("status", "--porcelain", "--", "solver", "engine"))}
+    from solver import context                    # read-only (68 N1, light-grid formal step 2): status rewrote .git/index
+    return {"head": git("rev-parse", "HEAD"), "dirty": context.tree_dirty(root)}
 
 
 def record(path_out, names=None) -> int:

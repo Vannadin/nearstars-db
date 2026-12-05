@@ -80,6 +80,17 @@ def require_git_tree() -> None:
                            "from git (design §A6; P1R-G2-R-07)")
 
 
+def tree_dirty(repo, paths=("solver", "engine")) -> bool:
+    """`git status --porcelain -- paths` is non-empty, read-only (68 N1, light-grid formal step 2): status and porcelain
+    diff refresh the stat cache and rewrite .git/index. Dirty is what status listed: a staged change (the index against
+    HEAD), an unstaged one (ls-files -m, content-checked where the stat differs), or an untracked, not ignored file."""
+    import subprocess
+    run = lambda *a: subprocess.run(["git", "-C", str(repo), *a, "--", *paths], capture_output=True, text=True)
+    if run("diff-index", "--cached", "--quiet", "HEAD").returncode != 0:
+        return True
+    return bool(run("ls-files", "-m").stdout.strip() or run("ls-files", "-o", "--exclude-standard").stdout.strip())
+
+
 def solver_code_bytes() -> bytes:
     """Phase-1 design note 17 §5 (G2-R-06): the solver's own code, as material_bytes binds engine/ (G3-T-08's pattern):
     git's blob ids of the tracked solver/*.py files outside solver/tests/, plus the content hash of each such file that
@@ -96,8 +107,9 @@ def solver_code_bytes() -> bytes:
         meta, path = line.split("\t", 1)
         if counts(path):
             h.update(f"{path} {meta.split()[1]}\n".encode())
-    # --relative: diff names paths from the top level otherwise, ls-files from -C's directory (68 on f9fdc396)
-    changed = set(git("diff", "--name-only", "--relative").split()) | set(git("ls-files", "--others",
+    # ls-files -m, not diff --name-only --relative: porcelain diff rewrites .git/index (68 N1, light-grid formal step 2);
+    # ls-files names paths from -C's directory, as ls-files -s above does (68 on f9fdc396)
+    changed = set(git("ls-files", "-m").split()) | set(git("ls-files", "--others",
                                                                                "--exclude-standard").split())
     for path in sorted(p for p in changed if counts(p)):
         full = os.path.join(repo, path)

@@ -57,7 +57,9 @@ def material_bytes() -> bytes:
         meta, path = line.split("\t", 1)
         if _counts(path):
             h.update(f"{path} {meta.split()[1]}\n".encode())
-    dirty = subprocess.run(["git", "-C", repo, "diff", "--name-only", "--", "engine"], capture_output=True, text=True,
+    # ls-files -m, not diff: porcelain diff refreshes the index's stat cache and rewrites .git/index (68 N1, light-grid
+    # formal step 2); ls-files reads it only, and checks content where the stat differs, so the dirty set is the same
+    dirty = subprocess.run(["git", "-C", repo, "ls-files", "-m", "--", "engine"], capture_output=True, text=True,
                            check=True).stdout.split()
     for path in sorted(p for p in dirty if _counts(p)):
         full = os.path.join(repo, path)
