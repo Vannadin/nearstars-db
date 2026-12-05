@@ -235,70 +235,216 @@ class StagesOneSided(unittest.TestCase):
 
 
 # ── note 9 §1: the replacement's FSAL k7 is re-read unclamped at the root (68 on e0fb28eb) ────────────────────────────
+# FsalReread fix registration (ea 12-06, artifacts ea-kernel-fix formal/fsal-fix-registration.md, r2 CLEAR 31e8dfc3): a
+# family of legs instead of one leg on a knife edge, the design's new-side reference at g = 0 seam landings computed by the
+# test itself, the k7 mutant killed or bit-identical on every leg, and F pinned per platform.
 class FsalReread(unittest.TestCase):
-    """On the legacy silicate table leg: every path node off the seams carries k1 = f(x, y) as read unclamped (the
-    structural check), and F is pinned to the identity copy's value (the answer check). A mutant that keeps the
-    replacement's old-side k7 fails."""
-    F_BASE = 0.0966013118349986                          # identity copy on bc71db0a + C1/C2 (68's figure)
+    """On the legacy silicate table leg (shipped leg T_pot 1800 K, M = 3 Earth masses, ρ = 4500 kg/m³) and a family of
+    143 legs around it (11 T_pot values, each also with T_pot, M or ρ moved by ±1 and ±2 ulp):
 
-    def leg(self):
+    - structural: every path node's k1 equals the test's reference within REL_K1. The reference is f(x, y), except at a
+      landing of a seam event with g == 0.0 exactly where f jumps across the seam: there the design starts the next step
+      on the new side (A1 impl §A1.3 «the step restarts on the new side»; P1R-G1-C-01 «k1 re-read one ulp past the
+      seam»), so the reference is the test's own read one ulp past the seam (never stepper._new_side_k1 itself);
+    - the replacement's old-side-k7 mutant is, on every leg, either killed or bit-identical to the identity copy (same
+      counters, every path node, F): «not killed and different» fails by name; the family holds at least one kill;
+    - two mutants of stepper._new_side_k1 (k1 left as landed; read at the seam value) each turn the structural check red
+      on at least one leg;
+    - F on the shipped leg is pinned per platform at REL_F; a platform with no pin fails by name.
+    A `toward` flipped in _new_side_k1 would not terminate (its nudge loop has no bound; carried to formal step 3), so it
+    is not a case here; the gate has no per-step timeout, only its barrier deadline (4553 s), and FAMILY_WALL_MAX below."""
+    M, RHO = 3.0 * 5.972e24, 4500.0
+    TPS = (1700.0, 1725.0, 1750.0, 1775.0, 1790.0, 1800.0, 1810.0, 1825.0, 1850.0, 1875.0, 1900.0)
+    ULPS = (-2, -1, 1, 2)
+    F_LEG = 1800.0
+    F_PIN = {"Darwin-arm64": 0.0966013118349986}       # identity copy on bc71db0a + C1/C2 (68's figure); Mac at 45a7d396
+    REL_K1, REL_F = 1e-9, 1e-12                         # identity max |k1 − f|/|f| 1.5e-11 (68)
+    FAMILY_WALL_MAX = 600.0                             # s; the family takes ≈ 30 s on the Mac
+    K7_OLD = "                    h, out = x_e - x, (o2[0], o2[1], k7n)\n"
+    K7_NEW = "                    h, out = x_e - x, o2\n"
+
+    @staticmethod
+    def platform_key():
+        import platform
+        return f"{platform.system()}-{platform.machine()}"
+
+    @staticmethod
+    def nudge(v, k):
+        for _ in range(abs(k)):
+            v = math.nextafter(v, math.inf if k > 0 else -math.inf)
+        return v
+
+    @classmethod
+    def _leg(cls, tp, M, rho, runner):
         mat = lm.interior.MATERIALS["silicate"]
-        tp, M = 1800.0, 3.0 * 5.972e24
-        R = (3 * M / (4 * math.pi * 4500.0)) ** (1 / 3)
+        R = (3 * M / (4 * math.pi * rho)) ** (1 / 3)
         evs = events.layer_events(mat)
         view = lm.LegacyView("silicate", mat, tp)
-        res = rhs.inward_pass(view, M, R, 0.0, tp, 4500.0, events=evs)
+        with mock.patch.object(st, "run", runner):
+            res = rhs.inward_pass(view, M, R, 0.0, tp, rho, events=evs)
         return res, rhs.make_rhs(view), evs
 
-    REL_K1, REL_F = 1e-9, 1e-12                       # identity max |k1 − f|/|f| 1.5e-11 (68); F: Mac pin, Linux
+    @classmethod
+    def leg_at(cls, tp):
+        """The shipped leg at T_pot `tp` on the real stepper.run (the PC's «measure» run prints its F)."""
+        return cls._leg(tp, cls.M, cls.RHO, st.run)[0]
 
-    def k1_mismatch(self, res, f):
-        """The largest per-component |k1 − f(x, y)| / |f| over every path node (none skipped: 68 on a5de93a4, the mutant moves a
-        node at |g|/scale 4.8e-16)."""
-        worst = 0.0
-        for x, y, k1 in res.path:
-            k = f(x, y)
-            if isinstance(k, st.Stop):
+    @classmethod
+    def family(cls):
+        out = []
+        for tp in cls.TPS:
+            out.append((tp, cls.M, cls.RHO))
+            for which in range(3):
+                for k in cls.ULPS:
+                    a = [tp, cls.M, cls.RHO]
+                    a[which] = cls.nudge(a[which], k)
+                    out.append(tuple(a))
+        return out
+
+    @staticmethod
+    def past(ev, x, y, g0):
+        """The design's new-side point: component c set to the seam value, then moved one ulp at a time away from g0's
+        side until g changes sign (at most 64 ulp)."""
+        c = ev.component
+        toward = math.inf if g0 < 0.0 else -math.inf
+        v = y[c] - ev.g(x, y)
+        yy = tuple(v if j == c else w for j, w in enumerate(y))
+        for _ in range(64):
+            yy = tuple(math.nextafter(w, toward) if j == c else w for j, w in enumerate(yy))
+            g = ev.g(x, yy)
+            if g is not None and g * g0 < 0.0:
+                return yy
+        raise AssertionError(f"no new-side point within 64 ulp of seam {ev.name} at x = {x!r}")
+
+    @classmethod
+    def check(cls, res, f, evs, design_reference=True):
+        """(worst |k1 − ref|/|ref| over every path node, the number of nodes that took the new-side reference)."""
+        seams = {e.name: e for e in evs if e.seam and e.component is not None}
+        landed = {}
+        for name, x, _y in res.events:
+            landed.setdefault(x, []).append(name)
+        worst, alt = 0.0, 0
+        for i, (x, y, k1) in enumerate(res.path):
+            ref = f(x, y)
+            if isinstance(ref, st.Stop):
                 continue
-            for a, b in zip(k1, k):                    # per component: a large component must not mask a small one
+            for name in landed.get(x, ()):
+                ev = seams.get(name)
+                if ev is None or i == 0:
+                    continue
+                g, g0 = ev.g(x, y), ev.g(*res.path[i - 1][:2])
+                if g is None or not g0:
+                    continue
+                if g * g0 > 0.0:                        # _land returns only g·g0 ≤ 0: an old-side landing is a defect
+                    raise AssertionError(f"old-side landing on seam {name} at node {i} (g = {g!r}, g0 = {g0!r})")
+                if g == 0.0 and design_reference:
+                    new = f(x, cls.past(ev, x, y, g0))
+                    if max(abs(a - b) / abs(b) if b != 0.0 else 0.0 for a, b in zip(new, ref)) > cls.REL_K1:
+                        ref, alt = new, alt + 1
+            for a, b in zip(k1, ref):
                 worst = max(worst, abs(a - b) / abs(b) if b != 0.0 else (0.0 if a == 0.0 else math.inf))
-        return worst
+        return worst, alt
 
-    def case(self, check_f=True):
-        res, f, evs = self.leg()
-        self.assertGreater(res.counters.exact_replaced, 0)
-        self.assertLessEqual(self.k1_mismatch(res, f), self.REL_K1)
-        if check_f:
-            self.assertLessEqual(abs(res.F - self.F_BASE), self.REL_F * abs(self.F_BASE))
+    @staticmethod
+    def same(r1, r2):
+        c1, c2 = r1.counters, r2.counters
+        return (r1.F == r2.F and r1.path == r2.path
+                and (c1.accepted, c1.rejected, c1.exact_replaced) == (c2.accepted, c2.rejected, c2.exact_replaced))
 
-    def test_fsal_reread(self):
-        self.case()
+    @classmethod
+    def classify(cls, worst_mut, r_ident, r_mut):
+        if worst_mut > cls.REL_K1:
+            return "killed"
+        return "inert" if cls.same(r_ident, r_mut) else "live"
 
-    def test_mutant_keeping_the_old_side_k7_fails(self):
-        with mock.patch.object(st, "run", variant(st.run)):
-            self.case()
-        mut = variant(st.run, "                    h, out = x_e - x, (o2[0], o2[1], k7n)\n",
-                      "                    h, out = x_e - x, o2\n")
-        with mock.patch.object(st, "run", mut):
-            with self.assertRaises(AssertionError):
-                self.case()
+    @classmethod
+    def setUpClass(cls):
+        import time
+        t0 = time.time()
+        ident, k7 = variant(st.run), variant(st.run, cls.K7_OLD, cls.K7_NEW)
 
-    def test_structural_check_alone_kills_the_mutant(self):
-        """68 on a5de93a4: the pair with the F check off — identity passes, the mutant fails on k1 alone."""
-        with mock.patch.object(st, "run", variant(st.run)):
-            self.case(check_f=False)
-        mut = variant(st.run, "                    h, out = x_e - x, (o2[0], o2[1], k7n)\n",
-                      "                    h, out = x_e - x, o2\n")
-        with mock.patch.object(st, "run", mut):
+        def nsk_unchanged(f, ev, x, y, k1, g0):
+            return k1
+
+        def nsk_at_seam(f, ev, x, y, k1, g0):
+            g = ev.g(x, y)
+            if g is None or g * g0 < 0.0:
+                return k1
+            c = ev.component
+            v = y[c] - g
+            return f(x, tuple(v if j == c else w for j, w in enumerate(y)))
+
+        cls.rows = []
+        for a in cls.family():
+            ri, f, evs = cls._leg(*a, ident)
+            wi, alt = cls.check(ri, f, evs)
+            w_old, _ = cls.check(ri, f, evs, design_reference=False)
+            rm, fm, evm = cls._leg(*a, k7)
+            wm, _ = cls.check(rm, fm, evm)
+            red = {}
+            for name, fn in (("unchanged", nsk_unchanged), ("at_seam", nsk_at_seam)):
+                with mock.patch.object(st, "_new_side_k1", fn):
+                    rx, fx, evx = cls._leg(*a, ident)
+                red[name] = cls.check(rx, fx, evx)[0] > cls.REL_K1
+            cls.rows.append({"leg": a, "ident": ri, "worst": wi, "alt": alt, "worst_old_ref": w_old,
+                             "k7": cls.classify(wm, ri, rm), "replaced": ri.counters.exact_replaced, "nsk": red})
+        cls.wall = time.time() - t0
+        kinds = {}
+        for r in cls.rows:
+            kinds.setdefault(r["replaced"], {"killed": 0, "inert": 0, "live": 0})[r["k7"]] += 1
+        print(f"\nFsalReread family on {cls.platform_key()}: {len(cls.rows)} legs in {cls.wall:.0f} s; identity worst "
+              f"{max(r['worst'] for r in cls.rows):.3g}; new-side reference nodes "
+              f"{sum(r['alt'] for r in cls.rows)} on {sum(1 for r in cls.rows if r['alt'])} legs; k7 mutant by "
+              f"exact_replaced {dict(sorted(kinds.items()))}; _new_side_k1 mutants red on "
+              f"{sum(r['nsk']['unchanged'] for r in cls.rows)} / {sum(r['nsk']['at_seam'] for r in cls.rows)} legs")
+
+    def test_family_wall(self):
+        self.assertLessEqual(self.wall, self.FAMILY_WALL_MAX, "the FsalReread family ran past its wall guard")
+
+    def test_structural_on_every_leg(self):
+        bad = [(r["leg"], r["worst"]) for r in self.rows if r["worst"] > self.REL_K1]
+        self.assertEqual(bad, [], "identity k1 off the design reference")
+        self.assertGreaterEqual(sum(r["alt"] for r in self.rows), 1, "no g = 0 seam landing in the family: the "
+                                                                      "new-side reference is never exercised")
+        self.assertTrue(all(r["alt"] <= 1 for r in self.rows))
+
+    def test_reference_rule_mutant_is_red(self):
+        """Negative control: f(x, y) at every node (the old branch at g = 0) turns the identity red exactly on the legs
+        that took the new-side reference."""
+        red = {r["leg"] for r in self.rows if r["worst_old_ref"] > self.REL_K1}
+        self.assertEqual(red, {r["leg"] for r in self.rows if r["alt"]})
+        self.assertTrue(red)
+
+    def test_k7_mutant_killed_or_inert_on_every_leg(self):
+        live = [r["leg"] for r in self.rows if r["k7"] == "live"]
+        self.assertEqual(live, [], "the old-side-k7 mutant is neither killed nor bit-identical on these legs")
+        self.assertGreaterEqual(sum(r["k7"] == "killed" for r in self.rows), 1, "the k7 mutant is killed on no leg")
+
+    def test_classify_names_a_live_mutant(self):
+        """Planted: a mutant result identical but for F × (1 + 1e-12) on an inert leg is «live», not «inert»."""
+        import dataclasses
+        r = next(r for r in self.rows if r["k7"] == "inert")["ident"]
+        moved = dataclasses.replace(r, F=r.F * (1.0 + 1e-12))
+        self.assertEqual(self.classify(0.0, r, r), "inert")
+        self.assertEqual(self.classify(0.0, r, moved), "live")
+
+    def test_new_side_k1_mutants_are_red(self):
+        for name in ("unchanged", "at_seam"):
+            with self.subTest(mutant=name):
+                self.assertGreaterEqual(sum(r["nsk"][name] for r in self.rows), 1)
+
+    def test_f_pinned_per_platform(self):
+        key = self.platform_key()
+        if key not in self.F_PIN:
+            self.fail(f"no F pin for platform {key}: measure it on that machine and register it")
+        F = self.leg_at(self.F_LEG).F
+        self.assertLessEqual(abs(F - self.F_PIN[key]), self.REL_F * abs(self.F_PIN[key]), f"F on {key}: {F!r}")
+
+    def test_unknown_platform_fails_by_name(self):
+        with mock.patch.object(FsalReread, "platform_key", staticmethod(lambda: "Plan9-mips")):
             with self.assertRaises(AssertionError) as cm:
-                self.case(check_f=False)
-        print(f"\nFsalReread structural pair: identity max {self._identity_max():.3g}; mutant {cm.exception}")
-
-    def _identity_max(self):
-        with mock.patch.object(st, "run", variant(st.run)):
-            res, f, _ = self.leg()
-        return self.k1_mismatch(res, f)
-
+                self.test_f_pinned_per_platform()
+        self.assertIn("no F pin for platform Plan9-mips", str(cm.exception))
 
 if __name__ == "__main__":
     unittest.main()
