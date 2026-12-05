@@ -115,7 +115,12 @@ ORACLE_TREE = "097a8aa3cfaf0b42f0b8c3a451a391095cc5c6cc"
 #: as a declared input (25 → 26, 15 → 16) and reads it nowhere: run.py prints the same number fields, line for line, as
 #: at the step-5 tip (artifacts _surveys/crust-rr/G4old, g4_cmp: Mars 403 and Venus 344 numbers, Earth's lines alike; 0 lines
 #: differing). Re-declared at this engine/ tree.
-ORACLE_ENGINE_TREE = "dc51a8a588274fcbb2aa487871482bf835c58365"
+#: Crust grounding stage 1 (12-05, G1a): engine/ changes only in bodies/earth.yaml, mars.yaml and venus.yaml, which gain
+#: the later-tools record crust_grounding (no solver reads it). The old engine counts it as one more declared input
+#: (Earth 19 → 20, Mars 26 → 27, Venus 16 → 17) and reads it nowhere: run.py prints the same number fields, line for
+#: line, at d880682a and at this tip (artifacts-wt ea-crust-s1/runs/G4old, crust-s5 g4_cmp.py: Earth 189, Mars 403,
+#: Venus 344 numbers, 0 lines differing). Re-declared at this engine/ tree.
+ORACLE_ENGINE_TREE = "47ef39cd8059bd0d83b46fb0c67f59c8d1089591"
 REPO = Path(lm._ENGINE).parent
 
 
