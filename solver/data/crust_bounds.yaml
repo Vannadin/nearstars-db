@@ -1,0 +1,27 @@
+# 지각 근거 1단계 도구(solver/crust_ground.py)가 읽는 경계 자료 — 논문이 인쇄한 값만: Semprich 2025 표 1(현무암), 공극 닫힘 두 가장자리(각자의 등급), Broquet 2025 가 전하는 암석 밀도 (crust-ground-s1 등록 §2.2, 사후 노트 1)
+semprich_2025:
+  source: "Semprich et al. 2025, Nat. Commun. 16, 2905 (P:2025NatCo..16.2905S) Table 1, basalt column (txt l.351–389); mechanisms: Results p. 2 (txt l.140); conversion: Methods p. 7 (txt l.1900–1910)"
+  conversion: {rho_kg_m3: 3000.0, g_m_s2: 8.87, t_surface_c: 450.0}
+  conditions: "dry Venera-14 basalt over Kilbourne Hole lherzolite; the five rows are not interpolated"
+  rows:
+    - {gradient_c_per_km: 5, h_max_km: 39.0, pm_km: 4.0, mechanism: overturn}
+    - {gradient_c_per_km: 10, h_max_km: 65.0, pm_km: 7.0, mechanism: solidus}
+    - {gradient_c_per_km: 15, h_max_km: 44.0, pm_km: 4.0, mechanism: solidus}
+    - {gradient_c_per_km: 20, h_max_km: 30.0, pm_km: 3.0, mechanism: solidus}
+    - {gradient_c_per_km: 25, h_max_km: 23.0, pm_km: 2.0, mechanism: solidus}
+porosity_closure:
+  # post-freeze note 1 item A: per-edge grades
+  edges:
+    - {p_gpa: 0.25, grade: relay, source: "Kern 1990 (Terra Nova 2, 617) via Vance 2018 (P:2018JGRE..123..180V ll. 771–772)"}
+    - {p_gpa: 0.6, grade: printed, source: "Saito et al. 2016 (P:2016Tectp.677..218S): velocities intrinsic at ~0.60 GPa; Table 2 φ"}
+  condition: "elastic (pressure) closure only. 0.25 GPa: relay, Kern 1990 via Vance 2018. ~0.6 GPa: printed, Saito 2016 — dry thermally cracked gabbro at room temperature; velocities intrinsic at ~0.60 GPa; crack porosity (Table 2, φ %) 0.023 at 0.25 GPa, 0.000 from 0.75 GPa; closure ~0.60–1.00 GPa. Bulk-pore elastic closure pressure: not in a held paper. Viscous closure not computed: Gyalay 2020 finds it controls Mars and the Moon, at a depth set by the maximum heat flux after pore generation (wet diabase: >50 km at ~20 mW m−2, ~10 km above 120 mW m−2). Direction of bias relative to the true porous-layer base: not established."
+rock_densities_relay:
+  source: "Broquet 2025 (P:2025JGRE..13009139B), relayed rock grain densities"
+  rows:
+    - {name: "tholeiitic basalt (terrestrial)", band: [2900.0, 3000.0], anchor: "l.376 (p. 5)"}
+    - {name: "Mars basalt (FeO-rich)", band: [3250.0, 3450.0], anchor: "l.333–334 (p. 5), citing Baratoux 2014"}
+    - {name: "anorthosite", band: [2900.0, 2900.0], anchor: "p. 4 («~2900»)"}
+    - {name: "granitic continental crust", band: [2700.0, 2800.0], anchor: "p. 4"}
+porosity_relay:
+  - {name: "Moon bulk crust", value: 0.12, anchor: "Broquet 2025 p. 4 («∼12%»)"}
+  - {name: "Earth upper crust", band: [0.05, 0.10], anchor: "Vance 2018, relaying Carlson 2014"}

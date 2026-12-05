@@ -49,6 +49,12 @@ inputs:
   thermal_evolution:     {shape: record, consumer: history, fields: {mantle: {shape: any}, crust: {shape: any}, core: {shape: any}, melting: {shape: any}},
                           leaf_provenance: true}                            # R-A1-1: every leaf block carries the trio
   # later-tools keys (D-A2-7 reader table): carried through, never read by the solver
+  crust_grounding:       {shape: record, consumer: later-tools, leaf_provenance: true,                    # crust grounding stage 1 §1
+                          fields: {density_kind: {shape: enum, values: [rock, column_average]},
+                                   crust_class: {shape: enum, values: [mafic, felsic, anorthositic, other]},
+                                   origin: {shape: any}, rock_density: {shape: any}, porosity: {shape: any},
+                                   pore_fill: {shape: enum, values: [none, water, ice, other]}},
+                          meta: [grade, source, note, counter_evidence_searched]}                        # read by solver/crust_ground.py only
   k2_over_q:             {shape: number_or_block, unit: "1", domain: {gt: 0}, consumer: later-tools}          # tidal_heating, tidal_locking → power → IHN
   perturber_mass_earth:  {shape: number_or_block, unit: M_earth, domain: {gt: 0}, consumer: later-tools}
   semi_major_axis_km:    {shape: number_or_block, unit: km, domain: {gt: 0}, consumer: later-tools}
