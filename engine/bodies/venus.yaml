@@ -74,6 +74,17 @@ inputs:
       · tree ded95861 · Options default (crust step 3) · platform Darwin-arm64
     counter_evidence_searched: 'none: x0 is this body''s own no-crust closure value,
       computed from its declarations'
+  crust_inversion_x0_records:
+    value: 0.29335151743070864
+    grade: derived
+    source: solver/crust_x0.py solve (i) solve_id a500f5a705ca31cab739720b96644953c57e7788805dc46e25d27968271a9577
+      · tree 5de0d85d · Options silicate_records on (crust record-route D1-a) · platform
+      Darwin-arm64
+    counter_evidence_searched: 'none: x0 is this body''s own no-crust closure value,
+      computed from its declarations'
+    views:
+      core: fe_prem@ef2a403b76b13370d5685fe082a1d6baeeb95a392f2b7ac404f4a9b5322d4abd
+      mantle: silicate_slb_default_bse@9afe83cb29d0c2569ee84794e00be8d3f53f6a4755444062ae72787379e0078c+silicate_prem_zeng2016@358a72975bc7225e284be5e1a5b009b6f20e4f3396e40dd0b81795ddc373924d
   # C20 열진화의 초기온도 — 화성 파일과 같은 전이: Nimmo+ 2004 Fig. 2 캡션의 «starting temperature of both mantle and
   # core was 4800 K», 실온도로 읽음. 맨틀 퍼텐셜은 이 바디의 r_b 로 나눈다: 초안 판 구조(T_pot 1600 K)의
   # cmb_temperature 2446.741515761152 K → r_b = 1.5292134473507202 → 4800 / r_b = 3138.87 K.
@@ -114,6 +125,7 @@ units:
   crust_thickness_km: km
   crust_density: kg/m3
   crust_inversion_x0: "1"
+  crust_inversion_x0_records: "1"
   core_initial_temperature: K
   mantle_initial_potential_temperature: K
 
