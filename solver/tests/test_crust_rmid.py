@@ -288,6 +288,42 @@ class Ordinary(_Cache):
         note = next(n for n in out.notes if n.kind == "crust_x0_recomputed")
         self.assertEqual(note.fields["x0"], 0.3)
 
+    def test_a_recompute_whose_stamp_misses_refuses_instead_of_looping(self):
+        """68 H2 (B): the re-entered solve never recomputes again. A recompute whose stamp is not this solve's views
+        (stubbed) leaves the re-entered body stale: it refuses crust_x0_stale after one recompute."""
+        body = _load(_stale_doc("venus"), "venus")
+        now = _views_now(body)
+        lid = sorted(now)[0]
+        i = now[lid].index("@") + 1
+        other = {**now, lid: now[lid][:i] + ("0" if now[lid][i] != "0" else "1") + now[lid][i + 1:]}
+        note = result.Note("crust_x0_recomputed", "planted", {"x0": 0.3, "terms": {"views": other}})
+        p1, p2 = _no_solve()
+        with p1, p2, mock.patch.object(xm, "recompute", return_value=(0.3, other, note)) as rc:
+            out, _w = sv.solve(body, context.Options(silicate_records=True))
+        self.assertIsInstance(out, result.Refusal)
+        self.assertEqual(out.evidence["rule"], "crust_x0_stale")
+        self.assertEqual(rc.call_count, 1)
+
+    def test_solve_i_views_differing_from_this_solve_refuses(self):
+        """68 H2 (A): recompute refuses crust_x0_unsolved, before any cache read or solve, when solve (i)'s view stamp
+        (stubbed one digit off) is not the crusted solve's."""
+        body = _load(_stale_doc("venus"), "venus")
+        real = xm.key_terms
+
+        def off(free):
+            t = real(free)
+            lid = sorted(t["views"])[0]
+            v = t["views"][lid]
+            i = v.index("@") + 1
+            return {**t, "views": {**t["views"], lid: v[:i] + ("0" if v[i] != "0" else "1") + v[i + 1:]}}
+        with mock.patch.object(xm, "key_terms", off), \
+                mock.patch.object(xm, "read", side_effect=AssertionError("cache read")), \
+                mock.patch.object(sv, "solve", side_effect=AssertionError("solve (i) ran")):
+            got = xm.recompute(body, _views_now(body), "stale")
+        self.assertIsInstance(got, result.Refusal)
+        self.assertEqual(got.evidence["rule"], "crust_x0_unsolved")
+        self.assertIn("differ from this solve's", got.evidence["detail"])
+
     def test_cache_inside_a_repository_refuses(self):
         """This tree, and any other git work tree (a directory holding .git), is refused before any key or solve."""
         body = _load(_stale_doc("venus"), "venus")
