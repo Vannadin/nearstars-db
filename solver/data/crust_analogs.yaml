@@ -1,0 +1,18 @@
+# 지각 근거 1단계 도구의 비교 천체 행 — 엔진이 선언하지 않은 달·수성, Broquet 2025 가 인쇄한 값(VC §8a); 지구·화성·금성 행은 몸 파일에서 실행 때 읽음 (crust-ground-s1 등록 §2.2 (i))
+source: "Broquet 2025 (P:2025JGRE..13009139B), as S:venus-crust-2026-12-04.md §8a gives it; not engine-declared"
+rows:
+  - name: Moon
+    thickness_km: 40.0
+    thickness_range_km: [34.0, 43.0]
+    density_kg_m3: 2550.0
+    density_kind: column_average
+    rho_mantle_top_kg_m3: 3220.0
+    note: "nominal model: 2550 highland crust, 3220 mantle, 40 km average (Broquet txt l.814–815); GRAIL bulk 2550 implies ~12 % porosity (l.295–296); 34–43 km range as VC §8a gives it"
+  - name: Mercury
+    thickness_km: 35.0
+    thickness_range_km: [10.0, 60.0]
+    density_kg_m3: 2800.0
+    density_kind: assumed_model_input
+    rho_mantle_top_kg_m3: 3200.0
+    note: "nominal model inputs: 35 km average, 2800 crust, 3200 mantle (Broquet txt l.906–908); the map ranges 10–60 km (l.909)"
+# M and R of the Moon and Mercury: no cached source is held, so the scaled columns print «no source held» (§2.2 (i))
