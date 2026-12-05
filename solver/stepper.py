@@ -8,6 +8,8 @@ The stepper knows nothing about planets. It integrates dy/dx = f(x, y) for a tup
 and stops at the end point, at an event, or with a typed stop record. It never raises for a physical reason:
 - `f` may return a `Stop` (e.g. a material refusal from the adapter) instead of a derivative tuple. The step is
   then rejected and h shrinks; if it still refuses at h_min, the run stops with that record (kind "refused").
+  One exception (read-view §4.4, C4): a Stop whose record is a dict with `retryable: False` (a read refusal of a
+  kind other than extent / past_deepest) stops the run at once, unretried.
 - Exceptions mean bugs only (design A3).
 
 Coefficients: Dormand & Prince 1980, J. Comput. Appl. Math. 6, 19–26, Table 2 «RK5(4)7M», as carried by
@@ -38,6 +40,11 @@ _B5 = tuple(float(b) for b in B5)
 _E = tuple(float(b5 - b4) for b5, b4 in zip(B5, B4))   # 5th − 4th order weights: err = h Σ E_i k_i
 
 Vec = tuple
+
+
+class TJumpRefusal(ValueError):
+    """A T-jump hook's named refusal (reg-coexistence note 6): the stepper turns it into Stop("tjump_refused"). The
+    only exception the stepper catches around a hook's t_jump; anything else propagates (read-view §4.4)."""
 
 
 @dataclass(frozen=True)
@@ -78,6 +85,10 @@ class Event:
     coexist: object = None        # coexistence segment (reg-coexistence §3.1, note 4 S1): the view's hook for a cut
                                   # curve — enter(x, y) → CoexistToken | CoexistRecord | None; rhs(token, f), exit_g(token), exit_scale(token), row_events(token),
                                   # project(token, y). None: today's behaviour, bit for bit
+    t_index: int = 2              # reg-coexistence note 6 step 1b: the state component T the curve reads (3: a
+                                  # conductive layer's own T); a tagged crossing at 3 is the named Stop tjump_in_conductive_T
+    tag: object = None            # read-view registration §4.3: {curve, zone, tagged} from a read; None for table events
+
 
 
 @dataclass(frozen=True)
@@ -113,6 +124,14 @@ class Counters:
     events: int = 0
     band_halved: int = 0          # notes 13 §1 / 13a: steps retried at h/2 by step_check (not error rejections)
     rewalks: int = 0
+    # A1 impl note 9 (EXACT) E7: rejected trials whose end shows a live seam's sign change (tried); of them, no root
+    # found by _land (unlanded), the old-side replacement refused or above the error test (failed), accepted
+    # (replaced); of those, accepted with no event firing on the accurate end (no_landing: the crossing was the error)
+    exact_tried: int = 0
+    exact_unlanded: int = 0
+    exact_failed: int = 0
+    exact_replaced: int = 0
+    exact_no_landing: int = 0
 
 
 @dataclass(frozen=True)
@@ -321,6 +340,12 @@ def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] 
     stepf = _stepper(opt)
     live = list(events)                             # note 4 S2: the events in force (a segment swaps its curve's out)
     seg = None                                      # (curve event, token, material f, exit name, old-side g sign)
+    h_restart = None                                # A1 impl note 9: the rejected trial's h, used after the landing
+    retired = {}                                    # note 6: name → (event, P_m, band_pa, hook, new-side sign of g)
+    for ev in events:                               # note 6 step 5: one stepper run = one mantle pass; no pin carries
+        rs_ = getattr(ev.coexist, "run_start", None)
+        if rs_ is not None:
+            rs_()
     reenter = None                                  # (curve name, x of its exit): a re-fire before min progress refuses
     segs = []                                       # the segments' tokens, for Result.coexist
     direction = 1.0 if x1 >= x0 else -1.0
@@ -346,6 +371,30 @@ def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] 
         return Result(x, y, Stop(kind, record), h_last=h, path=tuple(path), events=tuple(landed), counters=cnt,
                       band_grazes=tuple(grazes), coexist=tuple(segs))
 
+    def check_retired(xa, ya):
+        """note 6 step 4, at every accepted node, a landed one included (68 B1 on C3): a retired curve is released
+        once the state is on the new side by the curve's own g; another event never releases; g None (the curve
+        ended inside the band) stops at once; past 2 × band on the old side stops. Returns the stop, or None."""
+        for name in list(retired):
+            rev, pm, b_, hk, sg = retired[name]
+            gv = rev.g(xa, ya)
+            if gv is None:                              # note 7 item 1: a curve end only inside 2 × band
+                return stop("refused", Stop("tjump_not_cleared", {"curve": name, "m": xa, "P": ya[1], "T": ya[3],
+                                                                  "P_m": pm, "band_pa": b_, "g": None,
+                                                                  "reason": "curve_ended"
+                                                                  if abs(ya[1] - pm) <= 2.0 * b_ else "not_cleared"}))
+            if gv * sg > 0.0:
+                del retired[name]
+                hk.release()
+                if seg is None:
+                    live.append(rev)
+                    g_prev[name] = gv
+            elif abs(ya[1] - pm) > 2.0 * b_:
+                return stop("refused", Stop("tjump_not_cleared", {"curve": name, "m": xa, "P": ya[1], "T": ya[3],
+                                                                  "P_m": pm, "band_pa": b_, "g": gv,
+                                                                  "reason": "not_cleared"}))
+        return None
+
     while True:
         if cnt.accepted + cnt.rejected >= opt.max_steps:
             return stop("max_steps", {"budget": opt.max_steps})
@@ -353,6 +402,10 @@ def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] 
             cap = opt.h_cap(x, y, k1)
             if cap is not None and abs(h) > cap:
                 h = direction * max(cap, opt.h_min)
+        if retired and not opt.fixed and k1[1] != 0.0:   # reg-coexistence note 7 item 1: from a jump to its release
+            capj = min(r_[2] for r_ in retired.values()) / abs(k1[1])     # each trial advances |ΔP| ≤ band (the
+            if abs(h) > capj:                                               # smallest band), before event location,
+                h = direction * max(capj, opt.h_min)                        # EXACT's h_restart included
         if direction * (x + h - x1) > 0.0:
             h = x1 - x
         out = stepf(f, x, y, h, k1)
@@ -360,6 +413,8 @@ def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] 
             cnt.refused_stage += 1
             if opt.fixed or abs(h) <= opt.h_min:
                 return stop("refused", out)
+            if isinstance(out.record, dict) and out.record.get("retryable") is False:
+                return stop("refused", out)             # read-view §4.4 (C4): the read said invalid, not unbuilt
             h = direction * max(abs(h) * 0.25, opt.h_min)
             continue
         y_new, err, k7 = out
@@ -373,6 +428,41 @@ def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] 
             h = direction * max(abs(h) * 0.25, opt.h_min)
             continue
         en = 0.0 if opt.fixed else err_norm(err, y, y_new, opt.rtol, opt.floors)
+        if en > 1.0 and not opt.fixed and seg is None and h_restart is None:
+            # A1 impl note 9 (EXACT): a rejected trial whose end shows a live seam's sign change. The seam's root on
+            # that trial (the engine's own _land) is the target; the step to it, every stage (k7 included) read on the
+            # old side, replaces the trial if it passes the error test, and goes through the ordinary accepted-step
+            # path (events, guards, landing, coexist). After a landing the run restarts at the rejected trial's h; a
+            # replacement that lands nothing is a plain step, its own error norm feeding the controller (68 n1)
+            best_l, tried = None, False
+            for ev in live:
+                if ev.seam and _crossed(g_prev[ev.name], ev.g(x + h, y_new)):
+                    tried = True
+                    got = _land(f, ev, x, y, k1, h, out, g_prev[ev.name], opt, cnt)
+                    if not isinstance(got, Stop) and (best_l is None or abs(got[0][0] - x) < abs(best_l[1] - x)):
+                        best_l = (ev, got[0][0])
+            if tried:
+                cnt.exact_tried += 1
+                if best_l is None:
+                    cnt.exact_unlanded += 1
+            if best_l is not None:
+                ev, x_e = best_l
+                g0e = g_prev[ev.name]                   # every stage, k7 included, on the old side (note 9 §1),
+                fo = _old_side(f, ev, g0e) if ev.component is not None and g0e else f    # under _land's guard (68 n1)
+                o2 = _stepper(opt, None)(fo, x, y, x_e - x, k1)
+                en2 = None if isinstance(o2, Stop) else err_norm(o2[1], y, o2[0], opt.rtol, opt.floors)
+                if en2 is None or en2 > 1.0:
+                    cnt.exact_failed += 1
+                else:
+                    cnt.exact_replaced += 1
+                    cnt.rejected += 1                   # the replaced trial
+                    h_restart = h
+                    k7n = f(x_e, o2[0])                 # the FSAL k7 re-read unclamped at the root
+                    if isinstance(k7n, Stop):
+                        return stop("refused", k7n)
+                    h, out = x_e - x, (o2[0], o2[1], k7n)
+                    y_new, err, k7 = out
+                    en = en2
         if en > 1.0:
             cnt.rejected += 1
             rejected_in_row += 1
@@ -387,7 +477,8 @@ def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] 
         if chk is not None and chk.verdict(x, y, x_new, y_new, k1, k7) == "halve":
             cnt.band_halved += 1
             h = h * 0.5
-            continue
+            h_restart = None                          # 68 B2 on C2: a halved replacement is abandoned (counted
+            continue                                  # replaced and band_halved); the next trial is a plain one
         g_new = {ev.name: ev.g(x_new, y_new) for ev in live}
         crossing = [ev for ev in live if _crossed(g_prev[ev.name], g_new[ev.name])]
         if crossing:
@@ -478,6 +569,10 @@ def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] 
             if on_accept is not None:
                 on_accept(x, y)
             last_fire[fired.name] = x
+            if retired:                                 # 68 B1 on C3: the landed node too, before a terminal return
+                got = check_retired(x, y)
+                if got is not None:
+                    return got
             if fired.terminal:
                 return Result(x, y, Stop("event"), event=fired.name, h_last=h, path=tuple(path),
                               events=tuple(landed), counters=cnt, band_grazes=tuple(grazes), coexist=tuple(segs))
@@ -489,7 +584,7 @@ def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] 
                 landed[-1] = (f"coexist-out:{cev.name}", x, y)
                 y = cev.coexist.project(tok, y)
                 f = f_mat
-                live = list(events)
+                live = [ev for ev in events if ev.name not in retired]     # note 6 step 3: a retired curve stays out
                 c = cev.component
                 toward = math.inf if g0c < 0.0 else -math.inf
                 yy = y
@@ -515,7 +610,32 @@ def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] 
                 seg = None
                 h = direction * min(abs(h), opt.h_max)
                 continue
-            if seg is None and fired.coexist is not None:
+            tj = getattr(fired.coexist, "t_jump", None) if seg is None and fired.coexist is not None else None
+            if tj is not None and fired.t_index == 3:  # note 6 step 1b: the conductive T crossing a wedge tip
+                return stop("refused", Stop("tjump_in_conductive_T", {"curve": fired.name, "m": x, "P": y[1],
+                                                                       "T": y[3]}))
+            if tj is not None:                         # note 6 §1: the fourth outcome, before enter: an s-conserving
+                try:                                   # T jump at the landed node, no segment, the curve retired
+                    jmp = tj(x, y, g0_fired < 0.0)
+                except TJumpRefusal as e:              # the hook's named refusals only (q ≥ 0.9, reach short, no fold,
+                    # a ReadRefusal the hook classified by kind); any other exception is an engine error (68 B2 on C3)
+                    return stop("refused", Stop("tjump_refused", {"curve": fired.name, "m": x, "why": str(e)}))
+                b_ = jmp.get("band_pa")
+                if not (b_ is not None and math.isfinite(b_)):
+                    return stop("refused", Stop("tjump_no_band", {"curve": fired.name, "m": x}))
+                d_t, t_old = jmp["dT"], y[3]
+                shift = tuple(jmp.get("shift", (2, 3)))    # (2, 3) adiabatic; (2,) a lid «:ad» crossing (step 1b)
+                y = tuple(w + d_t if j in shift else w for j, w in enumerate(y))
+                retired[fired.name] = (fired, y[1], b_, fired.coexist, 1.0 if g0_fired < 0.0 else -1.0)
+                live = [ev for ev in live if ev.name != fired.name]
+                landed.append((f"coexist-tjump:{fired.name}", x, y))
+                segs.append({"kind": "tjump", "curve": fired.name, "m": x, "P": y[1], "T": t_old,
+                             **{k: v for k, v in jmp.items() if k != "shift"}})
+                k1 = f(x, y)
+                if isinstance(k1, Stop):
+                    return stop("refused", k1)
+                path.append((x, y, k1))                # the jump's second node, same m (note 6 step 2)
+            elif seg is None and fired.coexist is not None:
                 got = fired.coexist.enter(x, y)
                 if isinstance(got, CoexistToken):
                     tok = got
@@ -526,7 +646,7 @@ def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] 
                     if hasattr(fired.coexist, "note_entry"):
                         fired.coexist.note_entry(tok, x, y, k1)     # the material's own k1 at the landed node
                     f = fired.coexist.rhs(tok, f)
-                    live = [ev for ev in events if ev.name != fired.name] + \
+                    live = [ev for ev in events if ev.name != fired.name and ev.name not in retired] + \
                         [Event(exit_name, fired.coexist.exit_g(tok), scale=fired.coexist.exit_scale(tok), terminal=False,
                                seam=True)] + list(fired.coexist.row_events(tok))
                     landed[-1] = (f"coexist-in:{fired.name}", x, y)
@@ -538,9 +658,13 @@ def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] 
                     landed.append((f"coexist-{got.kind}:{fired.name}", x, y))     # 68 B2: a fixed name; values below
                     segs.append({"kind": got.kind, "curve": fired.name, "m": x, "P": y[1], "T": y[3], **got.values})
             g_prev = {ev.name: ev.g(x, y) for ev in live}
-            h = direction * min(abs(h), opt.h_max)
+            h = direction * min(abs(h_restart if h_restart is not None else h), opt.h_max)    # A1 impl note 9
+            h_restart = None
             continue
         in_row.clear()
+        if h_restart is not None:                     # A1 impl note 9: a replacement accepted with nothing landed
+            cnt.exact_no_landing += 1
+        h_restart = None
         cnt.accepted += 1
         if chk is not None:
             got = chk.commit(x, y, x_new, y_new)
@@ -551,6 +675,10 @@ def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] 
         if on_accept is not None:
             on_accept(x, y)
         g_prev = g_new
+        if retired:
+            got = check_retired(x, y)
+            if got is not None:
+                return got
         if reenter is not None:                         # 68 B1: re-entry = the curve's g back on the old side at an
             rc, rx, rg0 = reenter                       # accepted node before |x − x_exit| ≥ event_min_progress
             if abs(x - rx) >= opt.event_min_progress:

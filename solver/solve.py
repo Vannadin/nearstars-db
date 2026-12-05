@@ -28,6 +28,9 @@ from solver import closure as cl
 from solver import context, events, legacy_materials as lm, lid, material_notes, phase_zones, refusals, result, rhs
 from solver import material_registry as mr, material_view as mv
 from solver import fixed_grid
+from solver import read_view as rv
+
+REPO_ROOT = mr.MATERIALS_DIR.parent.parent       # read-view registration §1: assemblage.read paths are repo-relative
 from solver import stepper as st
 
 
@@ -51,6 +54,7 @@ class PassOut:
     counters: dict = field(default_factory=dict)
     R: float = 0.0
     r_scale: float = 0.0
+    read_counts: dict | None = None                     # read-view §1: read_retried, curve_end_steps; note 3: pinned_*
 
 
 def _value(d):
@@ -104,6 +108,9 @@ def _plan(view):
     per solve (or per trial on a composition closure), so nothing outlives the solve that owns it. Events are frozen
     and their g functions pure; the cap's table constant is per phase. A view that takes no attribute is rebuilt."""
     got = getattr(view, "_s1_plan", None)
+    if got is None and rv.is_read_view(view):         # read-view registration §1: the read's own events, no table cap
+        got = (view.events(), None)
+        view._s1_plan = got
     if got is None:
         got = (tuple(events.layer_events(view, getattr(view, "p_stop", 0.0))),
                events.step_cap(getattr(view, "mat", None) or view))
@@ -116,7 +123,9 @@ def _plan(view):
 
 def _band(view):
     """Notes 13 §1 / 13a / 13b: the view's band test factory (None without a legacy table phase), kept on the view as
-    _plan; each stepper run takes a fresh test from it."""
+    _plan; each stepper run takes a fresh test from it. A read view has none (read-view registration §1)."""
+    if rv.is_read_view(view):
+        return None
     got = getattr(view, "_a4_band", None)
     if got is None:
         got = (events.band_check(getattr(view, "mat", None) or view),)
@@ -137,6 +146,8 @@ def _segment(view, mass, m0, y0, end, r_scale, opt, monitor, extra_events=()):
         m_end = end[1]
     layer_evs, h_cap = _plan(view)
     evs += list(layer_evs) + list(extra_events)
+    if rv.is_read_view(view):                           # §4.8: steps with a curve's g None at one end, counted per pass
+        monitor = _curve_end_monitor(view, layer_evs, monitor)
     if opt.fixed_dr > 0.0:
         r_end, name = (end[1], "layer_end") if end is not None and end[0] == "r" else \
             (opt.r_floor_frac * r_scale, "r_floor")
@@ -154,11 +165,46 @@ def _segment(view, mass, m0, y0, end, r_scale, opt, monitor, extra_events=()):
     return st.run(rhs.make_rhs(view), m0, y0, m_end, sopt, evs, on_accept=monitor)
 
 
+def _curve_end_monitor(view, evs, inner):
+    """§4.8: an on_accept that records, per accepted step, a read event whose g is None at exactly one end, then calls
+    the inner monitor (the graze monitor, whose `best` solve reads from the monitor object itself)."""
+    prev = {}
+
+    def mon(x, y):
+        if "xy" in prev:
+            view.note_step(evs, *prev["xy"], x, y)
+        prev["xy"] = (x, y)
+        if inner is not None:
+            inner(x, y)
+    return mon
+
+
+class _LidCurveEnds:
+    """§4.8 in the lid: the curve-end count per accepted step; no graze (a read's onset curves are its events), so the
+    pass's graze record and the mantle's monitor hand-over see none (best None, no material)."""
+    best, mat, t_index = None, None, 2
+
+    def __init__(self, view, evs):
+        self.view, self.evs, self.prev = view, evs, None
+
+    def __call__(self, x, y):
+        if self.prev is not None:
+            self.view.note_step(self.evs, *self.prev, x, y)
+        self.prev = (x, y)
+
+
 def _lid_wiring(lv_, want_graze: bool = True) -> dict:
     """The lid pass's events, step cap, band test and graze monitor for its view `lv_` (G1-C-04: the lid is the
     mantle material, with the same note-12 step cap and band test read at the lid's own T, y[3], note 13a item 4;
     G1-R-02 = G2-R-01: its landed events and its graze reach the pass record; the monitor reads T_ad, y[2], which the
     lid's onset events watch)."""
+    if rv.is_read_view(lv_):
+        # read-view registration §1, r2 B2: the lid reads ρ at its own T (y[3]) and dT/dP_ad at T_ad (y[2]) every
+        # stage, so both event sets are live; the T_ad set is renamed «:ad». No table cap, no band test, no graze
+        ad = tuple(dataclasses.replace(e, name=f"{e.name}:ad") for e in lv_.events(t_index=2, conductive=True))
+        evs = tuple(lv_.events(t_index=3)) + ad
+        return {"events": evs, "h_cap": None, "step_check": None,
+                "monitor": lambda: _LidCurveEnds(lv_, evs)}     # 68 n2 on C1: lid steps are counted too
     mat = getattr(lv_, "mat", None) or lv_      # review 2 S-C-02: a record view (no .mat) is its own source, as in _plan
     return {"events": events.layer_events(lv_, getattr(lv_, "p_stop", 0.0), t_index=3),
             "h_cap": events.step_cap(mat, t_index=3),
@@ -189,6 +235,15 @@ def surface_floor(body, top_view) -> float:
 
 
 def inward(body, views, x, opt: context.Options, want_graze: bool = True) -> PassOut | st.Stop:
+    """One pass at closure value x (see _inward). Read views' per-pass counters are reset before it and carried on its
+    PassOut or its Stop after it (read-view registration §1, r2 B3/B6)."""
+    for v in views.values():
+        if rv.is_read_view(v):
+            v.reset_pass()
+    return rv.with_counts(_inward(body, views, x, opt, want_graze), views)
+
+
+def _inward(body, views, x, opt: context.Options, want_graze: bool = True) -> PassOut | st.Stop:
     """One pass at closure value x. `want_graze` False skips the graze monitor: a trial pass whose graze record no
     one reads (S1: G2-SP-02, G1-SP-03); the accepted and the sensitivity pass keep it."""
     M = body.mass
@@ -417,6 +472,13 @@ def _assemblage_view(body, layer, rid, p_stop, registry, density_factor=1.0):
     if table["boundaries"]["status"] == "pending" and not registry.development:    # 68 S3
         return None, ("record_boundaries_pending", f"the assemblage record {rid!r} has its phase boundaries pending "
                                                    "(registration §3.3); it is read only in development")
+    rd_decl = got["assemblage"].get("read")
+    if rd_decl is not None:                             # read-view registration §1: the record names its smooth read
+        try:                                            # (after the pending guard, 68 B3 on C1)
+            read = rv.load(rd_decl["files"], rd_decl["stamp"], REPO_ROOT, registry=registry)   # the solve's own (11-21)
+        except rv.ReadUnavailable as e:                 # never a silent fallback to the table (A7)
+            return None, ("read_unavailable", (rid, e.reason, e.detail))
+        return rv.ReadView(read, p_stop, rid, rd_decl["stamp"]), None
     from solver.from_v1 import thaw
     floor = getattr(lm.interior.MATERIALS.get(layer.material), "p_floor", 0.0) or 0.0    # legacy's, by name (§3.1)
     ho = None                                     # §3.4, note 7: the hand-over above p_dataset, where its record loads
@@ -823,6 +885,10 @@ def _view_refusal(body, l, fail):
         rid, stop = detail
         return refusals.make("input.material_record_unavailable", where, layer_id=l.id, material_id=rid,
                              load_stop=stop.id, detail=result.plain(dict(stop.evidence)))
+    if kind_ == "read_unavailable":                    # read-view registration §1, A7: material.read_unavailable
+        rid, why, det = detail
+        return refusals.make("input.material_read_unavailable", where, layer_id=l.id, material_id=rid, reason=why,
+                             detail=det)
     if kind_ == "unknown_material":
         return refusals.make("input.unknown_material", where, layer_id=l.id, material=l.material)
     if kind_ == "no_table_for_composition":          # layers S2 §2.1: the detail carries the build request third
@@ -907,6 +973,24 @@ def _to_refusal(stop: st.Stop, where: str, x, kind: str, pass_kind: str, scan=No
     rec = stop.record
     if stop.kind == "refused" and isinstance(rec, st.Stop):
         stop, rec = rec, rec.record
+    if stop.kind in ("tjump_refused", "tjump_no_band"):     # reg-coexistence note 6
+        return refusals.make("solve.tjump_refused", where, curve=rec.get("curve"), m=rec.get("m"),
+                             why=rec.get("why", "the hook returned no finite band (an engine bug made visible)"),
+                             **common)
+    if stop.kind == "tjump_not_cleared":
+        return refusals.make("solve.tjump_not_cleared", where, **{k: rec.get(k) for k in (
+            "curve", "m", "P", "T", "P_m", "band_pa", "g", "reason")}, **common)
+    if stop.kind == "tjump_in_conductive_T":
+        return refusals.make("solve.tjump_in_conductive_T", where, curve=rec["curve"], m=rec["m"], P=rec["P"],
+                             T=rec["T"], **common)
+    if stop.kind == "read_refusal":                   # read-view registration §1, §4.4
+        cnt = common.get("state") or {}
+        return refusals.make("solve.read_refusal", where, material_id=rec.get("material_id"), p=rec.get("p"),
+                             t=rec.get("t"), kind=rec.get("kind"), why=rec.get("why"),
+                             read_retried=dict(cnt.get("read_retried", {})),
+                             curve_end_steps=list(cnt.get("curve_end_steps", [])),
+                             pinned_reads=cnt.get("pinned_reads", 0), pinned_continued=cnt.get("pinned_continued", 0),
+                             **common)
     if type(rec).__name__ == "RecordRefusal":            # switch-over §2: a phase-2 record view refuses by its id
         return refusals.make("solve.material_record", where, material_id=rec.material_id, p=rec.p, t=rec.t,
                              refusal=rec.refusal, why=rec.why, **common)
@@ -1136,7 +1220,9 @@ def _material_bytes(views) -> bytes:
     for lid in sorted(views):
         v = views[lid]
         h.update(lid.encode())
-        if getattr(v, "record", None) is not None:      # a record view: its record, canonical (never a repr: addresses)
+        if rv.is_read_view(v):                          # 68 B1 on C1: a read view is its record id and its read's stamp
+            h.update(b"read\0" + str(v.material_id).encode() + b"\0" + str(v.stamp).encode())
+        elif getattr(v, "record", None) is not None:    # a record view: its record, canonical (never a repr: addresses)
             h.update(json.dumps(result.plain(v.record), sort_keys=True, separators=(",", ":")).encode())
             ho = getattr(v, "handover", None)
             if ho is not None:                          # a hand-over without its record is not hashable: fail loudly
@@ -1785,6 +1871,14 @@ def _solve(body, options, warm, views, registry, _first=None, _id_options=None):
                                      "still near a band edge: accepted there, the band's entry or exit may be a graze "
                                      "(phase-1 design notes 13 §1, 13a)", dict(bg)))
         notes += material_notes.collect(body, views, acc)   # switch-over §4: after every value, accepted pass only
+        if acc.read_counts is not None:                  # read-view registration §1, A9 (68 B2 on C1): the accepted
+            notes.append(result.Note("read_counts", "the read view's retried refusals by kind, curve-end steps and "
+                                     "pinned reads (all, and those served by a declared T continuation) of the "
+                                     "accepted pass", {"read_retried": dict(acc.read_counts["read_retried"]),
+                                                       "curve_end_steps": [list(c) for c in
+                                                                           acc.read_counts["curve_end_steps"]],
+                                                       "pinned_reads": acc.read_counts["pinned_reads"],
+                                                       "pinned_continued": acc.read_counts["pinned_continued"]}))
         if acc.coexist:                                  # coexistence note 4 S6: segments, findings, restarts; a walked
             from solver import coexist as cx             # curve's SWAP_NOTE dropped (68 B4, keyed by curve)
             notes = cx.filter_notes(list(notes), acc.coexist, views)
