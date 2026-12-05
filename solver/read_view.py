@@ -329,8 +329,11 @@ class ReadView:
         return tuple(out)
 
     def note_step(self, live, x0, y0, x1, y1):
-        """§4.8: an accepted step at which a live curve's g is None at exactly one end."""
+        """§4.8: an accepted step at which a live curve's g is None at exactly one end. A read's side events (tag «side»,
+        light-grid formal step 2) are band-cell edge lines, not curves, so their g None off the edges is no curve end."""
         for ev in live:
+            if (ev.tag or {}).get("side"):
+                continue
             g0, g1 = ev.g(x0, y0), ev.g(x1, y1)
             if (g0 is None) != (g1 is None):
                 self.curve_end_steps.append((ev.name, y1[1]))

@@ -475,9 +475,10 @@ class GridRead:
             def g(m, y):
                 j = _col(y[1]); return None if j is None or not re_[j] else y[2] - ti
             return g
-        return tuple([st.Event(f"lgside:c{j}", _gcol(j), scale=PL[j], terminal=False, seam=True, component=1)
+        side = {"side": True}                       # not a curve: read_view.note_step (§4.8 curve ends) skips it
+        return tuple([st.Event(f"lgside:c{j}", _gcol(j), scale=PL[j], terminal=False, seam=True, component=1, tag=side)
                       for j in range(1, nP_ - 1) if cole[:, j].any()] +
-                     [st.Event(f"lgside:r{i}", _grow(i), scale=TL[i], terminal=False, seam=True, component=2)
+                     [st.Event(f"lgside:r{i}", _grow(i), scale=TL[i], terminal=False, seam=True, component=2, tag=side)
                       for i in range(1, nT_ - 1) if rowe[i, :].any()])
 
 

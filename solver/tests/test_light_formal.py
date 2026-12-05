@@ -589,6 +589,23 @@ class R12SideEvents(unittest.TestCase):
                       "    keep = tuple(evs)")
         self.assertIn("lgside:c3", [e[0] for e in mut(rv.ReadView(FakeRead(), 0.0, "r_x", "s"), self.res()).events])
 
+    def test_side_events_are_not_curve_ends(self):
+        """S1 at 23:34 (12-05): the formal route's read_counts listed 3 561 «curve ends» that were all lgside lines; the
+        driver injected the same events outside the plan, so it listed none. Side lines are not curves (§4.8)."""
+        g = _grid(field_check=9, frozen_fill="held")
+        v = rv.ReadView(g, 0.0, "r_x", "s")
+        evs = v.events()
+        self.assertTrue(evs and all((e.tag or {}).get("side") for e in evs))
+        pj = math.exp(float(g.x[len(g.x) // 2]))                            # the two-field boundary column: band cells
+        far = (0.0, pj, 200.0, 200.0)                                       # T below the grid: every side g is None
+        on = (0.0, pj, 1000.0, 1000.0)                                      # inside: the column line's g is 0, not None
+        v.note_step(evs, 0.0, far, 1.0, on)
+        self.assertEqual(v.curve_end_steps, [])
+        mut = variant(rv.ReadView.note_step, "        if (ev.tag or {}).get(\"side\"):\n            continue\n", "")
+        v2 = rv.ReadView(g, 0.0, "r_x", "s")
+        mut(v2, evs, 0.0, far, 1.0, on)
+        self.assertTrue(v2.curve_end_steps)                                 # without the skip they are counted: red
+
     def test_the_lids_t_ad_set_takes_no_side_events(self):
         g = _grid(field_check=9, frozen_fill="held")
         v = rv.ReadView(g, 0.0, "r_x", "s")
