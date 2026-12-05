@@ -170,7 +170,8 @@ class TCrust(unittest.TestCase):
 
     def load(self, stem, **keys):
         doc = yaml.safe_load((BODIES / f"{stem}.yaml").read_text(encoding="utf-8"))
-        for k in ("crust_thickness_km", "crust_density", "crust_inversion_x0"):   # crust step 5: earth/mars/venus.yaml declare the crust: start from the crust-free body
+        from solver import crust_x0                              # every crust key, the record-route x₀ block included
+        for k in crust_x0.CRUST_KEYS:   # crust step 5 / record-route D1-a: earth/mars/venus.yaml declare the crust: start from the crust-free body
             doc["inputs"].pop(k, None)
             doc.get("units", {}).pop(k, None)
         for k, v in keys.items():

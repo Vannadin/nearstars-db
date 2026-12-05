@@ -614,11 +614,20 @@ class X0Route(unittest.TestCase):
                 if isinstance(a, bd.Body):
                     self.assertEqual(sv._canonical(a), sv._canonical(b))
 
+    def _without_records_block(self, name):
+        """The shipped body document with its record-route x₀ block removed (mars.yaml and venus.yaml carry one since
+        03501f5d), so a block-absent case is tested on a scratch copy, not on the shipped file."""
+        doc = self._doc(name)
+        doc["inputs"].pop("crust_inversion_x0_records", None)
+        doc.get("units", {}).pop("crust_inversion_x0_records", None)
+        return doc
+
     def test_record_load_without_its_block_refuses_crust_x0_route(self):
         for name in ("mars", "venus"):
-            got, _ = from_v1.load_v1(f"engine/bodies/{name}.yaml", silicate_records=True)
+            got = self._load_doc(self._without_records_block(name), True)
             self.assertIsInstance(got, result.Refusal, name)
             self.assertEqual(got.evidence["rule"], "crust_x0_route")
+            self.assertIsInstance(from_v1.load_v1(f"engine/bodies/{name}.yaml", silicate_records=True)[0], bd.Body)
 
     def test_legacy_loaded_body_on_the_record_route_refuses_with_zero_solves(self):
         """r2 pin 1, direction 1: no marker counts as legacy; on silicate_records it refuses crust_x0_route."""
@@ -754,8 +763,7 @@ class X0Route(unittest.TestCase):
         d = body.layers[[l.id for l in body.layers].index("mantle")].params["density_factor"]
         self.assertEqual(d.value, "fit")
         self.assertEqual(d.extra["x0_route"], "records")
-        doc = self._doc("venus")
-        raw = from_v1.from_v1(doc, "venus.yaml", True)
+        raw = from_v1.from_v1(self._without_records_block("venus"), "venus.yaml", True)
         self.assertIsInstance(raw, result.Refusal)            # no records block: refused, never a legacy fall-back
 
     def test_crust_x0_first_print_load_does_not_trip_the_guard(self):

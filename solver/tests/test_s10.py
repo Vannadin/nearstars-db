@@ -305,10 +305,22 @@ class ShippedCrustRecordRoute(unittest.TestCase):
                                          result.Refusal)                       # the default route reads the crust
 
     def test_inversion_body_without_its_record_block_refuses_crust_x0_route(self):
+        """On a scratch copy without crust_inversion_x0_records (the shipped files carry the block since 03501f5d); the
+        shipped files themselves load for the record route."""
+        import tempfile, yaml
+        from pathlib import Path
         for stem in ("mars", "venus"):
-            got, _ = from_v1.load_v1(f"engine/bodies/{stem}.yaml", silicate_records=True)
+            doc = yaml.safe_load(Path(f"engine/bodies/{stem}.yaml").read_text(encoding="utf-8"))
+            doc["inputs"].pop("crust_inversion_x0_records", None)
+            doc.get("units", {}).pop("crust_inversion_x0_records", None)
+            with tempfile.TemporaryDirectory() as td:
+                f = Path(td) / f"{stem}.yaml"
+                f.write_text(yaml.safe_dump(doc, allow_unicode=True, sort_keys=False), encoding="utf-8")
+                got, _ = from_v1.load_v1(str(f), silicate_records=True)
             self.assertIsInstance(got, result.Refusal, stem)
             self.assertEqual(got.evidence["rule"], "crust_x0_route")
+            self.assertNotIsInstance(from_v1.load_v1(f"engine/bodies/{stem}.yaml", silicate_records=True)[0],
+                                     result.Refusal)
 
     def test_control_crust_free_body_builds(self):
         body, _ = from_v1.load_v1("engine/bodies/pandora.yaml")
