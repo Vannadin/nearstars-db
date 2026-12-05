@@ -102,12 +102,23 @@ ASSEMBLAGE_WHY = "the table's one id; crossings not chained"
 
 
 def _assemblage_family(view) -> bool:
-    from solver import material_assemblage as ma
-    return isinstance(view, (ma.AssemblageView, ma.BasalView))
+    from solver import material_assemblage as ma, read_view as rv
+    # light-grid formal step 2, input item 4: a read-served layer is an assemblage too, labelled by the read's fields
+    return isinstance(view, (ma.AssemblageView, ma.BasalView)) or rv.is_read_view(view)
 
 
 def _read(view, material_id, p, t) -> str:
     """The phase label the view gives at (p, t): the one read function of this module (§4.3 (e))."""
+    from solver import read_view as rv
+    if rv.is_read_view(view):                     # light-grid formal step 2, input item 4: the read's field label
+        if view.handover is not None and p >= 1.5 * view.p_dataset:
+            return f"handover:{view.handover.material_id}"
+        try:                                      # the read itself: no pass counter or pin moves after the pass
+            return str(view.read.state(p, t).get("field"))
+        except Exception as e:                    # noqa: BLE001 — a refusal is a label, anything else an engine error
+            if rv._kind(e) is None:
+                raise
+            return f"stop:read_refusal:{rv._kind(e)}"
     if isinstance(view, mv.RecordView):
         got = view.phase_read(p, t)
         return f"stop:{got.kind}" if isinstance(got, st.Stop) else str(got)
@@ -123,8 +134,9 @@ def _read(view, material_id, p, t) -> str:
 
 
 def _has_read(view) -> bool:
-    """True when _read can read this view: a RecordView, or a view whose mat has phase_at."""
-    if isinstance(view, mv.RecordView):
+    """True when _read can read this view: a RecordView, a read view, or a view whose mat has phase_at."""
+    from solver import read_view as rv
+    if isinstance(view, mv.RecordView) or rv.is_read_view(view):
         return True
     mat = getattr(view, "mat", None)
     return mat is not None and hasattr(mat, "phase_at")

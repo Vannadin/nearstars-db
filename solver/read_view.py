@@ -147,8 +147,14 @@ def _kind(e) -> str | None:
 class ReadView:
     """A record's read as the engine's view (registration §1). Built per solve; its counters and pins are per pass."""
 
-    def __init__(self, read, p_stop: float, record_id: str, stamp: str | None = None):
+    def __init__(self, read, p_stop: float, record_id: str, stamp: str | None = None, handover=None, p_dataset=None):
         self.read, self.p_stop, self.material_id, self.stamp = PinGuard(read), p_stop, record_id, stamp
+        # light-grid formal step 2, input item 2 (option (a)): the record's hand-over above its declared dataset top,
+        # the read as the SLB side of the table's 136 → 1.5·p_dataset fade; None keeps the read alone (f9d731a1)
+        self.handover, self.p_dataset = handover, (None if p_dataset is None else float(p_dataset))
+        if (handover is None) != (p_dataset is None):
+            raise ValueError("a hand-over needs its p_dataset, and p_dataset its hand-over")
+        self._rise_rows = {}
         self.pins = {}                      # curve name → field label (§4.5; filled by the T-jump hook, C3)
         self.reset_pass()
 
@@ -158,11 +164,13 @@ class ReadView:
         self.curve_end_steps = []           # (curve, P) of accepted steps with g None at exactly one end (§4.8)
         self.pinned_reads = 0               # note 3/4: forced-field reads served (every stage, trial ones included)
         self.pinned_continued = 0           # of them, served by the to-field's declared T continuation (t_continuation)
+        self.side_events_landed = 0         # light-grid formal step 2 (d): the read's «lgside:» seam events landed
         self.pins = {}
 
     def counts(self) -> dict:
         return {"read_retried": dict(self.read_retried), "curve_end_steps": list(self.curve_end_steps),
-                "pinned_reads": self.pinned_reads, "pinned_continued": self.pinned_continued}
+                "pinned_reads": self.pinned_reads, "pinned_continued": self.pinned_continued,
+                "side_events_landed": self.side_events_landed}
 
     # ── the read, as the engine's view ──────────────────────────────────────────────────────────────────────────
     def _refusal(self, p, t, e, kind):
@@ -205,14 +213,85 @@ class ReadView:
         return got
 
     def props(self, p, t):
+        if self.handover is not None and p >= 1.5 * self.p_dataset:
+            return self._handover_only(p, t)                    # above the fade: the hand-over alone, the read not called
+        if self.handover is not None and p > self.p_dataset:
+            why = self._rise_check(t)
+            if why is not None:
+                return self._out_of_data(p, t, why)
         try:
             d = self.read.state(p, t)
-            return self._pinned(p, t, d) if self.pins else d
+            d = self._pinned(p, t, d) if self.pins else d
         except Exception as e:                                  # noqa: BLE001 — classified below, others re-raised
             kind = _kind(e)
             if kind is None:
                 raise
             return self._refusal(p, t, e, kind)
+        if self.handover is not None and p > self.p_dataset and not isinstance(d, st.Stop):
+            return self._fade(p, t, d)
+        return d
+
+    # ── light-grid formal step 2, input item 2, option (a): the hand-over above the declared dataset top ──────────
+    def _out_of_data(self, p, t, why):
+        from solver import material_view as mv
+        return st.Stop("refused", mv.RecordRefusal(self.material_id, p, t, "input.material_out_of_data", why))
+
+    def _handover_only(self, p, t):
+        th, why = self.handover.thermal(p, t)
+        if th is None:
+            return self._out_of_data(p, t, f"{self.handover.material_id}: {why}")
+        return {"rho": self.handover.rho(p), "dtdp": th[0], "c_p": th[1], "alpha": None, "K_T": None,
+                "field": f"handover:{self.handover.material_id}", "grade": "handover", "taper_w": 1.0}
+
+    def _fade(self, p, t, d):
+        """material_assemblage `_blend`'s forms with the read as the SLB side: w the same smoothstep in P, ρ by the
+        V-blend, dT/dP and c_P linear; no 136 GPa match shift (both sides of the match are the read)."""
+        from solver import material_assemblage as ma
+        p_end = 1.5 * self.p_dataset
+        w = ma._smoothstep((p - self.p_dataset) / (p_end - self.p_dataset))
+        rho_h = self.handover.rho(p)
+        th, why = self.handover.thermal(p, t)
+        if th is None:
+            return self._out_of_data(p, t, f"{self.handover.material_id}: {why}")
+        dtdp_h, cp_h, _band = th
+        rho = 1.0 / ((1.0 - w) / d["rho"] + w / rho_h)
+        cp = d.get("c_p")
+        return {**d, "rho": rho, "dtdp": (1.0 - w) * d["dtdp"] + w * dtdp_h,
+                "c_p": None if cp is None else (1.0 - w) * cp + w * cp_h, "alpha": None, "K_T": None, "taper_w": w}
+
+    def _rise_check(self, t):
+        """Note 7 §5 on the read: None if the zone's blended ρ rises with P along the read's two T rows around t, at the
+        read's own P nodes in [p_dataset, 1.5·p_dataset] and their geometric midpoints; else the table's refusal text.
+        Found once per row; the zone's internal reads leave no count or pin behind."""
+        import bisect
+        import math
+        ts = [float(v) for v in self.read.T]
+        ps = [math.exp(float(v)) for v in self.read.x]
+        ib = min(max(bisect.bisect_right(ts, t) - 1, 0), len(ts) - 2)
+        for kb in (ib, ib + 1):
+            if kb not in self._rise_rows:
+                row = ts[kb]
+                nodes = [q for q in ps if self.p_dataset <= q <= 1.5 * self.p_dataset]
+                xs = sorted(set(nodes) | {math.sqrt(a * b) for a, b in zip(nodes, nodes[1:])})
+                why, last = None, None
+                for q in xs[1:]:
+                    try:
+                        got = self._fade(q, row, self.read.state(q, row))
+                    except Exception as e:                      # noqa: BLE001 — a refusal there is the read's own
+                        if _kind(e) is None:
+                            raise
+                        continue
+                    if isinstance(got, st.Stop):
+                        continue
+                    if last is not None and not got["rho"] > last:
+                        why = (f"ρ does not rise with P across the taper zone (§3.4's load check) at T row {row:g} K "
+                               f"(note 7 §5)")
+                        break
+                    last = got["rho"]
+                self._rise_rows[kb] = why
+            if self._rise_rows[kb] is not None:
+                return self._rise_rows[kb]
+        return None
 
     def state(self, p, t, guess_rho=None):
         d = self.props(p, t)
@@ -230,7 +309,10 @@ class ReadView:
         Event.tag {curve, zone, tagged: True}) gets the engine's T-jump hook, built here from the tag and rd.folds
         (§4.5): the read constructs no protocol object. `conductive`: the lid's T_ad set (renamed «:ad» by the caller),
         whose jump shifts T_ad only."""
-        evs = list(self.read.events(t_index=t_index)) if t_index != 2 else list(self.read.events())
+        if conductive and "conductive" in inspect.signature(self.read.events).parameters:
+            evs = list(self.read.events(t_index=t_index, conductive=True))   # light-grid formal step 2: the lid's T_ad
+        else:                                                                # set takes no side events (block 6)
+            evs = list(self.read.events(t_index=t_index)) if t_index != 2 else list(self.read.events())
         out = []
         for ev in evs:
             ev = dataclasses.replace(ev, t_index=t_index)
@@ -321,8 +403,9 @@ def with_counts(out_or_stop, views):
     rvs = [v for v in views.values() if isinstance(v, ReadView)]
     if not rvs:
         return out_or_stop
-    tot = {"read_retried": {}, "curve_end_steps": [], "pinned_reads": 0, "pinned_continued": 0}
+    tot = {"read_retried": {}, "curve_end_steps": [], "pinned_reads": 0, "pinned_continued": 0, "side_events_landed": 0}
     for v in rvs:
+        tot["side_events_landed"] += v.side_events_landed
         tot["pinned_reads"] += v.pinned_reads
         tot["pinned_continued"] += v.pinned_continued
         for k, n in v.read_retried.items():

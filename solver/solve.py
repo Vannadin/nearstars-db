@@ -136,7 +136,30 @@ def _band(view):
     return got[0]
 
 
+SIDE_PREFIX = "lgside:"     # light-grid formal step 2 (d): the light read's band-cell edge seam events
+
+
+def _drop_side_events(view, res):
+    """Light-grid formal step 2 (d): a read view's landed «lgside:» seam events are removed from the run's events and
+    counted on the view (its read counts), as c8's lg_solve_side did under LG_SIDE=1 (block 6), so the boundary sets,
+    the T_pot + δ compare and the output see what they see without them."""
+    evs = getattr(res, "events", None)
+    if not evs or not rv.is_read_view(view):
+        return res
+    keep = tuple(e for e in evs if not str(e[0]).startswith(SIDE_PREFIX))   # x3-ok: an event name, not a refusal
+    if len(keep) == len(evs):
+        return res
+    view.side_events_landed += len(evs) - len(keep)
+    return dataclasses.replace(res, events=keep)
+
+
 def _segment(view, mass, m0, y0, end, r_scale, opt, monitor, extra_events=()):
+    """One adiabatic layer from (m0, y0) down to `end` (('m', m) | ('r', r) | None for the centre); a read view's
+    side events are dropped from its result (light-grid formal step 2 (d))."""
+    return _drop_side_events(view, _segment_run(view, mass, m0, y0, end, r_scale, opt, monitor, extra_events))
+
+
+def _segment_run(view, mass, m0, y0, end, r_scale, opt, monitor, extra_events=()):
     """One adiabatic layer from (m0, y0) down to `end` (('m', m) | ('r', r) | None for the centre)."""
     evs = [st.Event("r_floor", lambda m, y: y[0] - opt.r_floor_frac * r_scale, scale=r_scale)]
     m_end = opt.eps * mass
@@ -460,9 +483,14 @@ BASAL_PARAMS = ("density", "thickness_km")
 SILICATE_LEGACY_AXES = ("initial_porosity",)
 
 
-def _assemblage_view(body, layer, rid, p_stop, registry, density_factor=1.0):
+def _assemblage_view(body, layer, rid, p_stop, registry, density_factor=1.0, k_axis=False, table_only=False):
     """(AssemblageView, None) or (None, why) for record `rid` (silicate registration §3; 68 S1–S3), at mantle density
-    factor `density_factor` (crust record-route §1 (a2); the default 1.0 takes no branch)."""
+    factor `density_factor` (crust record-route §1 (a2); the default 1.0 takes no branch).
+
+    Light-grid formal step 2: a record naming its read gives a ReadView carrying the record's hand-over (option (a):
+    the read is the SLB side of the 136 → 1.5·p_dataset fade); a ReadView has no density factor until formal step 6,
+    so k ≠ 1.0, or k as this layer's closure axis (`k_axis`), refuses `read_density_factor`. `table_only` builds the
+    record's table view even when it names a read: the source a basal layer or a crust card reads (§1.3 (c), (f))."""
     from solver import material_assemblage as ma
     got = registry.get(rid)
     if got is None or isinstance(got, mr.LoadStop):
@@ -472,20 +500,25 @@ def _assemblage_view(body, layer, rid, p_stop, registry, density_factor=1.0):
     if table["boundaries"]["status"] == "pending" and not registry.development:    # 68 S3
         return None, ("record_boundaries_pending", f"the assemblage record {rid!r} has its phase boundaries pending "
                                                    "(registration §3.3); it is read only in development")
-    rd_decl = got["assemblage"].get("read")
-    if rd_decl is not None:                             # read-view registration §1: the record names its smooth read
-        try:                                            # (after the pending guard, 68 B3 on C1)
-            read = rv.load(rd_decl["files"], rd_decl["stamp"], REPO_ROOT, registry=registry)   # the solve's own (11-21)
-        except rv.ReadUnavailable as e:                 # never a silent fallback to the table (A7)
-            return None, ("read_unavailable", (rid, e.reason, e.detail))
-        return rv.ReadView(read, p_stop, rid, rd_decl["stamp"]), None
     from solver.from_v1 import thaw
-    floor = getattr(lm.interior.MATERIALS.get(layer.material), "p_floor", 0.0) or 0.0    # legacy's, by name (§3.1)
     ho = None                                     # §3.4, note 7: the hand-over above p_dataset, where its record loads
     hid = got["assemblage"].get("handover")
     hrec = registry.get(hid) if hid else None
     if hrec is not None and not isinstance(hrec, mr.LoadStop) and rid in registry.tables.get(hid, {}).get("blocks", {}):
         ho = ma.HandOver(thaw(hrec), registry.tables[hid], rid, 1.5 * float(got["assemblage"]["p_dataset"]))
+    rd_decl = None if table_only else got["assemblage"].get("read")
+    if rd_decl is not None:                             # read-view registration §1: the record names its smooth read
+        if density_factor != 1.0 or k_axis:             # light-grid formal step 2: k on a ReadView is step 6's
+            return None, ("read_density_factor", f"the record {rid!r} is served by its read, which takes no mantle "
+                                                 f"density factor before light-grid formal step 6 (k = "
+                                                 f"{'the closure axis' if k_axis else density_factor})")
+        try:                                            # (after the pending guard, 68 B3 on C1)
+            read = rv.load(rd_decl["files"], rd_decl["stamp"], REPO_ROOT, registry=registry)   # the solve's own (11-21)
+        except rv.ReadUnavailable as e:                 # never a silent fallback to the table (A7)
+            return None, ("read_unavailable", (rid, e.reason, e.detail))
+        return rv.ReadView(read, p_stop, rid, rd_decl["stamp"], handover=ho,
+                           p_dataset=None if ho is None else float(got["assemblage"]["p_dataset"])), None
+    floor = getattr(lm.interior.MATERIALS.get(layer.material), "p_floor", 0.0) or 0.0    # legacy's, by name (§3.1)
     from solver import kview                     # crust record-route (a2), amended (ii): the record route builds KView
     return kview.view(thaw(got), table, body.surface.t_pot or 0.0, p_stop, floor, ho, density_factor), None
 
@@ -508,15 +541,16 @@ def _silicate_route(body, layer, on_me, p_stop, registry, x=None):
         return None, ("closure_axis", f"no fit axis {body.closure.name!r} on material {layer.material!r}")
     k = _density_factor(body, layer, on_me, body.closure.lo if (on_me and x is None) else x)   # crust record-route (a2)
     k = 1.0 if k is None else k
+    k_axis = on_me and body.closure.name == DENSITY_FACTOR        # light-grid formal step 2: a read refuses it
     if layer.material == "silicate":
-        return _assemblage_view(body, layer, SILICATE_ROUTES["silicate"], p_stop, registry, k)
+        return _assemblage_view(body, layer, SILICATE_ROUTES["silicate"], p_stop, registry, k, k_axis)
     from solver import silicate_source as ss       # layers S2 (106041ab): the match and the build request moved there
     c = layer.composition
     rid, why = ss.resolve(_comp(layer), registry, source_kind=c.extra.get("source_kind") if c is not None else None,
                           grade=c.grade if c is not None else None, requested_by=f"{body.name}.{layer.id}")
     if rid is None:
         return None, why
-    return _assemblage_view(body, layer, rid, p_stop, registry, k)
+    return _assemblage_view(body, layer, rid, p_stop, registry, k, k_axis)
 
 
 def _record_view(body, layer, on_me, p_stop, registry):
@@ -761,11 +795,20 @@ def _crust_record_view(body, layer, views, registry, p_stop):
     ids = [l.id for l in body.layers]
     i = ids.index(layer.id)
     below = views.get(ids[i - 1]) if i > 0 else None
+    over_table = None
+    if rv.is_read_view(below):                    # light-grid formal step 2 (f): over the record's table view (k = 1.0)
+        below, why = _table_view_of(body, ids[i - 1], below, registry)
+        if below is None:
+            return None, why
+        over_table = below.material_id
     if not isinstance(below, ma.AssemblageView):
         what = "there is no layer below" if i == 0 else f"layer {ids[i - 1]!r} is {type(below).__name__}"
         return None, ("crust_base", f"layer {layer.id!r} reads {CRUST_CONST!r}, whose thermal gradient comes from the "
                                     f"next layer inward's assemblage view on the record route; {what}")
-    return cv.CrustView(thaw(rec), float(rho), below, body.surface.t_pot or 0.0, p_stop), None
+    crv = cv.CrustView(thaw(rec), float(rho), below, body.surface.t_pot or 0.0, p_stop)
+    if over_table is not None:
+        crv.over_table_view = over_table          # named in the Answer: crust_over_table_view
+    return crv, None
 
 
 def _p_stop(body) -> float:
@@ -795,11 +838,27 @@ def _basal_view(body, layer, views, registry):
     ids = [l.id for l in body.layers]
     i = ids.index(layer.id)
     above = views.get(ids[i + 1]) if i + 1 < len(ids) else None
+    over_table = None
+    if rv.is_read_view(above):                    # light-grid formal step 2 (c): over the record's table view (k = 1.0)
+        above, why = _table_view_of(body, ids[i + 1], above, registry)
+        if above is None:
+            return None, why
+        over_table = above.material_id
     if not isinstance(above, ma.AssemblageView):
         return None, ("basal_without_assemblage", f"layer {layer.id!r} reads {layer.material!r}, whose dT/dP comes "
                                                   "from the overlying layer's assemblage record, and the layer above "
                                                   f"is {type(above).__name__ if above is not None else 'absent'}")
-    return ma.BasalView(thaw(rec), float(rho), above, body.surface.t_pot or 0.0, above.p_stop), None
+    bv = ma.BasalView(thaw(rec), float(rho), above, body.surface.t_pot or 0.0, above.p_stop)
+    if over_table is not None:
+        bv.over_table_view = over_table           # named in the Answer: basal_over_table_view
+    return bv, None
+
+
+def _table_view_of(body, layer_id, read_view, registry):
+    """(view, None) or (None, why): the table view of the record a ReadView serves, for the layer `layer_id`, at
+    k = 1.0 (light-grid formal step 2, §1.3 (c) and (f)): what a basal layer or a crust card reads in its place."""
+    layer = next(l for l in body.layers if l.id == layer_id)
+    return _assemblage_view(body, layer, read_view.material_id, read_view.p_stop, registry, table_only=True)
 
 
 def _file_requires_switch(path) -> bool:
@@ -1878,7 +1937,15 @@ def _solve(body, options, warm, views, registry, _first=None, _id_options=None):
                                                        "curve_end_steps": [list(c) for c in
                                                                            acc.read_counts["curve_end_steps"]],
                                                        "pinned_reads": acc.read_counts["pinned_reads"],
-                                                       "pinned_continued": acc.read_counts["pinned_continued"]}))
+                                                       "pinned_continued": acc.read_counts["pinned_continued"],
+                                                       "side_events_landed": acc.read_counts.get("side_events_landed", 0)}))
+        for lid_, v_ in views.items():                   # light-grid formal step 2 (c), (f): a basal layer or crust card
+            src = getattr(v_, "over_table_view", None)    # reading a read-served layer's table view (recorded limit)
+            if src is not None:
+                kind_ = "crust_over_table_view" if v_.__class__.__name__ == "CrustView" else "basal_over_table_view"
+                notes.append(result.Note(kind_, f"layer {lid_!r} takes its dT/dP from the table view of {src!r}, not "
+                                         "from its read (light-grid formal step 2, a recorded limit)",
+                                         {"layer": lid_, "record": src}))
         if acc.coexist:                                  # coexistence note 4 S6: segments, findings, restarts; a walked
             from solver import coexist as cx             # curve's SWAP_NOTE dropped (68 B4, keyed by curve)
             notes = cx.filter_notes(list(notes), acc.coexist, views)

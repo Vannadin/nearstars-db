@@ -453,9 +453,9 @@ class SelectorEndToEnd(unittest.TestCase):
             self.test_stale_and_missing_refuse_with_the_record_id()
         mut = variant(sv._assemblage_view, '            return None, ("read_unavailable", (rid, e.reason, e.detail))\n',
                       "            rd_decl = None\n",
-                      more=[("        return rv.ReadView(read, p_stop, rid, rd_decl[\"stamp\"]), None\n",
+                      more=[("        return rv.ReadView(read, p_stop, rid, rd_decl[\"stamp\"], handover=ho,\n",
                              "        if rd_decl is not None:\n"
-                             "            return rv.ReadView(read, p_stop, rid, rd_decl[\"stamp\"]), None\n")])
+                             "            return rv.ReadView(read, p_stop, rid, rd_decl[\"stamp\"], handover=ho,\n")])
         with mock.patch.object(sv, "_assemblage_view", mut), patches[0], patches[1]:
             with self.assertRaises(AssertionError):
                 self.test_stale_and_missing_refuse_with_the_record_id()
