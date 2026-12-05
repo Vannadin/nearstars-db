@@ -435,8 +435,8 @@ class X0Readers(unittest.TestCase):
         ("solver/validate.py", "_fits"): "cef77799b85edcd9",
         ("solver/validate.py", "_remainders"): "577ca4b65198ed4e",
     }
-    #: solver helpers that hand a layer's value on; their callers are readers too (solver/ only: phase3 and the
-    #: pipeline have their own unrelated `_canonical`, engine/ its own `_fractions`)
+    #: solver helpers that hand a layer's value on; their callers are readers too (in solver/ and in files importing
+    #: solver: phase3 and the pipeline have their own unrelated `_canonical`, engine/ its own `_fractions`)
     HELPERS = ("_comp", "_canonical", "_fractions", "_top_of", "forward_member", "free_body", "with_x0")
 
     def test_every_core_x0_reader_is_reviewed(self):
@@ -452,6 +452,12 @@ class X0Readers(unittest.TestCase):
                 tree = ast.parse((HERE / rel).read_text(encoding="utf-8"))
             except (SyntaxError, UnicodeDecodeError, FileNotFoundError):
                 continue
+            # helper calls count in solver/ and in any file importing solver (nodes/, derived/, scripts/ that use it);
+            # phase3 and the pipeline have an unrelated `_canonical` and import no solver module
+            uses_solver = rel.startswith("solver/") or any(
+                (isinstance(n, ast.ImportFrom) and (n.module or "").split(".")[0] == "solver") or
+                (isinstance(n, ast.Import) and any(a.name.split(".")[0] == "solver" for a in n.names))
+                for n in ast.walk(tree))
 
             def walk(node, stack):
                 for c in ast.iter_child_nodes(node):
@@ -464,7 +470,7 @@ class X0Readers(unittest.TestCase):
                     hit = hit or (isinstance(c, ast.Call) and getattr(c.func, "id", None) == "getattr" and
                                   len(c.args) >= 2 and isinstance(c.args[1], ast.Constant) and
                                   c.args[1].value in ("extent", "composition"))
-                    if isinstance(c, ast.Call) and rel.startswith("solver/"):
+                    if isinstance(c, ast.Call) and uses_solver:
                         name = c.func.attr if isinstance(c.func, ast.Attribute) else getattr(c.func, "id", None)
                         hit = hit or name in self.HELPERS
                     if hit:
