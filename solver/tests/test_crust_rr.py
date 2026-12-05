@@ -436,6 +436,16 @@ class CrustCard(unittest.TestCase):
             self.assertTrue(any(c[1] == "solid_solid" for c in views["mantle"].transitions()), name)
             self.assertEqual(views["crust"].transitions(), ())
 
+    def test_formula_check_identity(self):
+        """The crust record's one formula check (ρ = the layer's declared density, tolerance 0), run here because P4
+        lists the record as a context record (as test_silicate_routes runs the basal record's; N17)."""
+        _body, views = self._crust("venus")
+        rec = result.plain(_registry().records["silicate_crust_const"])
+        fc = rec["formula_checks"][0]
+        cv = crust_view.CrustView(rec, fc["state"]["layer_density"], views["mantle"], 1600.0)
+        got = cv.state(fc["state"]["p"], fc["state"]["t"])[0]
+        self.assertLessEqual(abs(got - fc["expected"]), fc["tolerance"])
+
     def test_crust_record_reading_the_layer_above_refuses(self):
         """N16: a crust record declaring from_layer overlying_assemblage refuses by name."""
         body, views = self._crust("venus")
