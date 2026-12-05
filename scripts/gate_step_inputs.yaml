@@ -342,6 +342,9 @@
 "test_s10.py":  # pool step (test_*); crust steps (directing 12-04 (c)): solves the shipped bodies through the registry (fall_sets.check_stamp hashes its solver/engine closure as text) and loads engine/bodies/*.yaml; by hand at wiring, the next census measures
   globs: ["solver/*.py", "engine/*.py", "engine/bodies/*.yaml"]
   hand: true
+"test_crust_rr.py":  # pool step (test_*); crust record-route step (6508139b + note 1): builds record-route views of the shipped bodies through the registry, loads engine/bodies/*.yaml, and reads material_assemblage.py / coexist.py / context.py / kview.py as text (AST pins, the provenance copy); by hand at wiring, the next census measures
+  globs: ["solver/*.py", "engine/*.py", "engine/bodies/*.yaml"]
+  hand: true
 "test_lid.py":  # pool step (test_*); crust steps: lid unit tests on synthetic profiles, no tracked data file; by hand at wiring
   globs: []
   hand: true

@@ -1352,6 +1352,8 @@ step "test_d2_store.py" bash -c 'exec python3 -m unittest solver/tests/test_d2_s
 # 지각층 단계들이 건드린 다섯 묶음(지휘석 12-04 (c), 오너 12-04 게이트 정책: 단계마다 전체 게이트 대신 착지 전 한 번) — 엮기 전
 #   UNWIRED 였다. 맥 실측(_surveys/crust-s4/suite_walls.log): s10 157 초 · solve 219 초 · lid 0 · validate 1 · from_v1 1
 step "test_s10.py" bash -c 'exec python3 -m unittest solver/tests/test_s10.py'
+# 지각 기록 경로(등록 6508139b + 사후 노트 1) — KView·지각 카드·x₀ 경로 가드, 영 풀이 시험. 기록 적재는 그 tip 의 떨어짐 집합(G7) 위에서
+step "test_crust_rr.py" bash -c 'exec python3 -m unittest solver/tests/test_crust_rr.py'
 step "test_lid.py" bash -c 'exec python3 -m unittest solver/tests/test_lid.py'
 step "test_validate.py" bash -c 'exec python3 -m unittest solver/tests/test_validate.py'
 step "test_solve.py" bash -c 'exec python3 -m unittest solver/tests/test_solve.py'
