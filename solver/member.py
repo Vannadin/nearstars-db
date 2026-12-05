@@ -47,7 +47,8 @@ def member_of(body, materials: str = "registry", registry=None, silicate_records
     if not isinstance(a, result.Answer):
         why = {"declared_refusal": {"id": a.id, "rule": a.evidence.get("rule")}} if isinstance(a, result.Refusal) else {}
         return None, {"declared_outcome": type(a).__name__, "x": None, **why}
-    fb = forward_member(body, a, x)
+    from solver import crust_x0_mid as xm
+    fb = forward_member(xm.answered_body(body, a), a, x)   # the body the Answer was computed on (R-mid; 68 H1)
     if isinstance(fb, result.Refusal):               # 68 N2: a named refusal, never an AttributeError
         return None, {"declared_outcome": "Answer", "x": x, "member_refusal": result.plain(fb)}
     return fb, {"x": x, "closure": body.closure.kind, "R_range": [fb.closure.lo, fb.closure.hi],

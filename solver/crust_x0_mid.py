@@ -216,6 +216,15 @@ class CrustX0Recomputed(UserWarning):
     """Ordinary mode recomputed a record-route x₀ (R-mid warns; the Answer's Note `crust_x0_recomputed` holds the key)."""
 
 
+def answered_body(body, answer):
+    """The body `answer` (an outcome of solving `body`) was computed on. In ordinary mode a stale or missing block makes
+    solve re-enter with the x₀-set body, whose x₀ and stamp the Answer's `crust_x0_recomputed` Note carries; that body
+    is rebuilt here. Otherwise `body` itself. A caller pairing the body it holds with an Answer (member_of's forward
+    member) builds on this one (68 H1 on 7f78dc2b: Mars's placeholder S survived into the member)."""
+    n = next((n for n in getattr(answer, "notes", ()) if n.kind == "crust_x0_recomputed"), None)
+    return body if n is None else with_x0(body, n.fields["x0"], dict(n.fields["terms"]["views"]))
+
+
 def recompute(body, views_now: dict, reason: str):
     """Ordinary mode's x₀ for the crusted `body` whose block is `reason` («stale» or «missing»): (x0, solve (i)'s view
     stamp, the Note), or a Refusal (`crust_x0_unkeyable`, `crust_x0_cache_in_tree`, `crust_x0_unsolved`).

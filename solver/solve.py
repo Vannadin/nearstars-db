@@ -1508,10 +1508,16 @@ def solve(body, options: context.Options = context.Options(), warm=None, views=N
     for lay in body.layers:          # layers S1 §2.4 (design §3, 68 n5): a bulk mantle needs the silicate records
         if lay.composition is not None and "bulk_plan" in lay.composition.extra and not options.silicate_records:
             return refusals.make("input.bulk_needs_silicate_records", "solve", layer_id=lay.id), warm
-    out, w = _solve(body, options, warm, views, registry)
+    resolved = []                    # R-mid: the x₀-set body (and its Note) _solve re-entered with, when it recomputed
+    out, w = _solve(body, options, warm, views, registry, _resolved=resolved)
     if isinstance(out, result.Refusal) and out.id == "solve.two_roots" and views is None \
             and body.surface.t_pot is not None:
-        ans, x = _warm_root(body, options, registry, out)
+        # 68 H1 on 7f78dc2b: the sweep and the half solve run on the body the refusal was computed on, so x₀ stays the
+        # declared state's (a placeholder body would recompute solve (i) at every sweep T_pot)
+        rb, rnote = resolved[0] if resolved else (body, None)
+        ans, x = _warm_root(rb, options, registry, out)
+        if isinstance(ans, result.Answer) and rnote is not None:
+            ans = dataclasses.replace(ans, notes=tuple(ans.notes) + (rnote,))
         return (ans, x) if isinstance(ans, result.Answer) else (ans, w)   # an Answer's second value is its root (68)
     return out, w
 
@@ -1625,10 +1631,11 @@ class _quiet_views:
         return False
 
 
-def _solve(body, options, warm, views, registry, _first=None, _id_options=None, _recomputed=False):
+def _solve(body, options, warm, views, registry, _first=None, _id_options=None, _recomputed=False, _resolved=None):
     """solve()'s body. `_first` / `_id_options` are note 18's retry: the first attempt's residual-check record, and
     the caller's options, which keep the solve_id the request's. The retry calls _solve, not the module's `solve`, so
-    a patched solve never sees it (68 N2)."""
+    a patched solve never sees it (68 N2). `_resolved`: a list that receives (the x₀-set body, its Note) when R-mid
+    recomputes x₀, for solve()'s two-roots path (68 H1)."""
     registry_arg = registry
     views_arg = views
     context.require_git_tree()                        # P1R-G2-R-07: before any pass, not after the accepted one
@@ -1663,8 +1670,10 @@ def _solve(body, options, warm, views, registry, _first=None, _id_options=None, 
         if isinstance(got, result.Refusal):
             return got, warm
         x0, stamp, note = got                         # the x₀-set body is solved from the top, so solve_id hashes it
-        out, w = _solve(xm.with_x0(body, x0, stamp), options, warm, views_arg, registry_arg, _first, _id_options,
-                        _recomputed=True)
+        xb = xm.with_x0(body, x0, stamp)
+        if _resolved is not None:                     # solve()'s two-roots path continues on this body (68 H1)
+            _resolved.append((xb, note))
+        out, w = _solve(xb, options, warm, views_arg, registry_arg, _first, _id_options, _recomputed=True)
         if isinstance(out, result.Answer):
             out = dataclasses.replace(out, notes=tuple(out.notes) + (note,))
         return out, w

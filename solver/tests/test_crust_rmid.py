@@ -197,14 +197,16 @@ class Ordinary(_Cache):
         p = _ordinary()
         self.addCleanup(p.stop)
 
+    reentry_outcome = (result.Answer(quantities=()), 1.0)
+
     def _reentry(self):
         seen, real = [], sv._solve
 
-        def fake(body, options, warm, views, registry, _first=None, _id_options=None, _recomputed=False):
+        def fake(body, options, warm, views, registry, _first=None, _id_options=None, _recomputed=False, _resolved=None):
             if _recomputed:
                 seen.append(body)
-                return result.Answer(quantities=()), 1.0
-            return real(body, options, warm, views, registry, _first, _id_options, _recomputed)
+                return self.reentry_outcome
+            return real(body, options, warm, views, registry, _first, _id_options, _recomputed, _resolved)
         return seen, mock.patch.object(sv, "_solve", fake)
 
     def test_stale_and_missing_recompute_and_reenter_with_the_x0_set_body(self):
@@ -238,6 +240,53 @@ class Ordinary(_Cache):
         self.assertEqual(out.evidence["rule"], "crust_x0_unsolved")
         self.assertIn("planted_inner", out.evidence["detail"])
         self.assertFalse(xm.cache_dir().exists() and any(xm.cache_dir().iterdir()))
+
+    def test_member_of_builds_the_member_on_the_x0_set_body(self):
+        """68 H1 on 7f78dc2b: member_of's forward member is built on the body the declared Answer was computed on (the
+        recomputed x₀ and its stamp), not on the placeholder or stale body it was handed (Mars kept its legacy S)."""
+        from solver import member as mb
+        for name in ("mars", "venus"):
+            for doc, reason in ((_stale_doc(name), "stale"), (_missing_doc(name), "missing")):
+                body = _load(doc, name)
+                planted = 0.2 if name == "mars" else 0.3
+                self.prime(body, planted)
+                seen, p = self._reentry()
+                held = []
+                planted_refusal = refusals.make("input.cross_field", "planted", rule="planted_member", detail="planted")
+                with p, self.subTest(body=name, reason=reason), self.assertWarns(xm.CrustX0Recomputed), \
+                        mock.patch.object(mb, "forward_member", lambda b, a, x: held.append(b) or planted_refusal):
+                    got = mb.member_of(body, silicate_records=True)
+                    self.assertEqual(got[1]["member_refusal"]["evidence"]["rule"], "planted_member")
+                    self.assertEqual(len(held), 1)
+                    self.assertEqual(_core_x0(held[0]), planted)
+                    self.assertEqual(sv._canonical(held[0]), sv._canonical(seen[0]))
+                    self.assertNotEqual(sv._canonical(held[0]), sv._canonical(body))
+
+    def test_two_roots_sweep_runs_on_the_x0_set_body(self):
+        """68 H1: when the re-entered solve refuses two roots, solve()'s warm-side sweep gets the x₀-set body (x₀ held at
+        the declared state's, no solve (i) per sweep step), and its Answer carries the recompute Note."""
+        body = _load(_stale_doc("venus"), "venus")
+        self.prime(body, 0.3)
+        self.reentry_outcome = (refusals.make("solve.two_roots", "planted", roots=[0.4, 0.6], F_scan=[], n_scan=0, x=None,
+                                               closure_kind="composition", pass_kind="scan"),
+                                None)
+        seen, p = self._reentry()
+        swept = []
+
+        def warm_root(b, options, registry, refusal):
+            swept.append(b)
+            return result.Answer(quantities=()), 0.5
+        with p, self.assertWarns(xm.CrustX0Recomputed), mock.patch.object(sv, "_warm_root", warm_root), \
+                mock.patch.object(xm, "recompute", wraps=xm.recompute) as rc:
+            out, x = sv.solve(body, context.Options(silicate_records=True))
+        self.assertIsInstance(out, result.Answer)
+        self.assertEqual(x, 0.5)
+        self.assertEqual(rc.call_count, 1)
+        self.assertEqual(len(swept), 1)
+        self.assertEqual(_core_x0(swept[0]), 0.3)
+        self.assertEqual(sv._canonical(swept[0]), sv._canonical(seen[0]))
+        note = next(n for n in out.notes if n.kind == "crust_x0_recomputed")
+        self.assertEqual(note.fields["x0"], 0.3)
 
     def test_cache_inside_a_repository_refuses(self):
         """This tree, and any other git work tree (a directory holding .git), is refused before any key or solve."""
