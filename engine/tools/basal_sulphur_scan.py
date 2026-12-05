@@ -1,8 +1,9 @@
 # 기저층 두께 훑기 — 층을 쌓은 화성에서 황 맞춤이 오너 상자 13–19 wt% 에 드는가 (구조 기저층 사전등록 §1)
 """The first question of `prereg-structure-basal-layer.md` (frozen `c2221c9c`): with a basal layer of
 density 4050 kg/m³ (Khan+ 2023, grade analog) and thickness `D_d`, and the core target reduced to
-1845 − D_d km (⚠ the apparent core + layer radius held at 1845 km — an assumption; Samuel 2019 has
-R_l 1780 ± 20), does the sulphur fit land in the owner's box 13–19 wt%? A report, not a verdict.
+1845 − D_d km (⚠ the apparent core + layer radius held at 1845 km — an assumption; Samuel+ 2023 has
+R_l 1780 ± 20, main text 2023Natur.622..712S.txt l.808), does the sulphur fit land in the owner's box
+13–19 wt%? A report, not a verdict.
 
     python3 engine/tools/basal_sulphur_scan.py [--jobs N] [--halvings N]
 
@@ -76,7 +77,7 @@ def main() -> int:
     with ProcessPoolExecutor(jobs) as ex:
         rows = list(ex.map(_one, [(d, halvings) for d in D_DS]))
     print("기저층 두께 훑기 — 보고(판정 아님). 층 밀도 4050 kg/m³ (Khan+ 2023, analog) · 핵 목표 1845 − D_d km "
-          "(⚠ 겉보기 핵 + 층 반지름을 1845 로 두는 가정; Samuel 2019 R_l 1780 ± 20)")
+          "(⚠ 겉보기 핵 + 층 반지름을 1845 로 두는 가정; Samuel+ 2023 본문 R_l 1780 ± 20)")
     print(f"  황 괄호 {interior.SULPHUR_FIT_BRACKET} · 오너 상자 {BOX} · 보드 nmoi {NMOI_BOARD}\n")
     print("  D_d km | 목표 핵 | 맞춘 S wt% | 상자 | 핵 km | 층 두께 | 꼭대기 | nmoi (대 보드) | 층 밑 P GPa · 상태 | "
           "축: S 13 · 24.5 · 25 → 핵 km")
