@@ -58,6 +58,12 @@ def load_file_without_crust(path) -> object:
     return load_without_crust(yaml.safe_load(Path(path).read_text(encoding="utf-8")), Path(path).name)
 
 
+def solve_i_options(route: str = "legacy"):
+    """Solve (i)'s frozen Options: default, with silicate_records on for the record route (D1-a). One source for this
+    tool and for R-mid's recompute (crust_x0_mid, note 4)."""
+    return context.Options(silicate_records=route == "records")
+
+
 def solve_i(doc: dict, where: str = "crust_x0", route: str = "legacy"):
     """(x0, Answer) of the body without its crust, or (None, the Refusal / NoAnswer); `route` «records» solves with
     silicate_records on (crust record-route D1-a). The crust-free body has no x₀ block, so the solve's x₀ route guard
@@ -65,7 +71,7 @@ def solve_i(doc: dict, where: str = "crust_x0", route: str = "legacy"):
     body = load_without_crust(doc, where)
     if isinstance(body, result.Refusal):
         return None, body
-    out = sv.solve(body, context.Options(silicate_records=route == "records"))
+    out = sv.solve(body, solve_i_options(route))
     ans, x = out if isinstance(out, tuple) else (out, None)
     if not isinstance(ans, result.Answer):
         return None, ans
@@ -77,7 +83,7 @@ def views_of(doc: dict, where: str = "crust_x0") -> dict:
     body = load_without_crust(doc, where)
     if isinstance(body, result.Refusal):
         return {}
-    opt = context.Options(silicate_records=True)
+    opt = solve_i_options("records")
     reg = sv.registry_for(body, opt)
     views = sv._views(body, registry=reg if not isinstance(reg, result.Refusal) else None, silicate=True)
     return sv.views_stamp(views) if isinstance(views, dict) else {}

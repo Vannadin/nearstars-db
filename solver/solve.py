@@ -792,27 +792,41 @@ def views_stamp(views) -> dict:
 def _x0_route_guard(body, options, views):
     """The record-route x₀ guard at solve entry, before the closure (crust record-route D1-a, §1.1 as amended by note 1
     B): on a crust-k closure, the route from_v1 loaded the x₀ block for must be this solve's route (no marker counts as
-    legacy), and on the record route the block's view stamp must equal the loaded views'. A Refusal or None. Zero
-    solves. This is the one site where §1.2's refuse-or-recompute choice will switch; today it refuses (§1.1)."""
+    legacy), and on the record route the block must be there (the marker holds its view stamp) and its stamp must equal
+    the loaded views'. A Refusal or None. Zero solves. `_x0_guard` also says which case refused; `_solve` switches on it
+    (§1.2 = R-mid, note 4)."""
+    return _x0_guard(body, options, views)[1]
+
+
+def _x0_guard(body, options, views):
+    """(case, Refusal) or (None, None); case is «route» (never recomputed), «missing» or «stale» (R-mid recomputes these
+    in ordinary mode, crust_x0_mid)."""
     if body.closure.kind != "composition" or body.closure.name != DENSITY_FACTOR:
-        return None
+        return None, None
     layer = next(l for l in body.layers if l.id == body.closure.layer)
     d = (layer.params or {}).get(DENSITY_FACTOR)
     extra = dict(getattr(d, "extra", None) or {})
     route = extra.get("x0_route", "legacy")
     where = f"{body.name}.layers.{layer.id}"
     if (route == "records") != bool(options.silicate_records):
-        return refusals.make("input.cross_field", where, rule="crust_x0_route",
-                             detail=f"the crust x₀ block was loaded for the {route} route and this solve runs the "
-                                    f"{'records' if options.silicate_records else 'legacy'} route; load the body with "
-                                    "the matching from_v1 silicate_records (crust record-route D1-a)")
+        return "route", refusals.make(
+            "input.cross_field", where, rule="crust_x0_route",
+            detail=f"the crust x₀ block was loaded for the {route} route and this solve runs the "
+                   f"{'records' if options.silicate_records else 'legacy'} route; load the body with the matching "
+                   "from_v1 silicate_records (crust record-route D1-a)")
+    if route == "records" and "x0_views" not in extra:
+        return "missing", refusals.make(
+            "input.cross_field", where, rule="crust_x0_route",
+            detail="the body has no crust_inversion_x0_records block with a view stamp, and this solve is strict "
+                   "(x0_strict, or the gate); print it with `python -m solver.crust_x0 --route records` (D1-a, note 4)")
     if route == "records":
         want, got = dict(extra.get("x0_views") or {}), views_stamp(views)
         if want != got:
-            return refusals.make("input.cross_field", where, rule="crust_x0_stale",
-                                 detail=f"the record-route x₀ block was computed on views {want}; this solve loads "
-                                        f"{got}; reprint it with `python -m solver.crust_x0 --route records` (§1.1)")
-    return None
+            return "stale", refusals.make(
+                "input.cross_field", where, rule="crust_x0_stale",
+                detail=f"the record-route x₀ block was computed on views {want}; this solve loads {got}; reprint it "
+                       "with `python -m solver.crust_x0 --route records` (§1.1)")
+    return None, None
 
 
 def _view_refusal(body, l, fail):
@@ -1610,7 +1624,7 @@ class _quiet_views:
         return False
 
 
-def _solve(body, options, warm, views, registry, _first=None, _id_options=None):
+def _solve(body, options, warm, views, registry, _first=None, _id_options=None, _recomputed=False):
     """solve()'s body. `_first` / `_id_options` are note 18's retry: the first attempt's residual-check record, and
     the caller's options, which keep the solve_id the request's. The retry calls _solve, not the module's `solve`, so
     a patched solve never sees it (68 N2)."""
@@ -1639,9 +1653,20 @@ def _solve(body, options, warm, views, registry, _first=None, _id_options=None):
         views = dict(views)
     if isinstance(views, result.Refusal):
         return views, warm
-    stale = _x0_route_guard(body, options, views)     # crust record-route D1-a: before the closure, zero solves
+    case, stale = _x0_guard(body, options, views)    # crust record-route D1-a: before the closure, zero solves
     if stale is not None:
-        return stale, warm
+        from solver import crust_x0_mid as xm
+        if case == "route" or _recomputed or xm.strict(options):
+            return stale, warm
+        got = xm.recompute(body, views_stamp(views), case)   # R-mid (note 4): ordinary mode recomputes x₀
+        if isinstance(got, result.Refusal):
+            return got, warm
+        x0, stamp, note = got                         # the x₀-set body is solved from the top, so solve_id hashes it
+        out, w = _solve(xm.with_x0(body, x0, stamp), options, warm, views_arg, registry_arg, _first, _id_options,
+                        _recomputed=True)
+        if isinstance(out, result.Answer):
+            out = dataclasses.replace(out, notes=tuple(out.notes) + (note,))
+        return out, w
     for l in body.layers:                             # switch-over note 3: no ungraded declared value ships
         v = views.get(l.id)
         if hasattr(v, "record") and mr.has_user_declared(v.record):

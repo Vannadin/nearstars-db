@@ -189,24 +189,34 @@ def _crust(inp, layers, where, notes):
 X0_RECORDS = "crust_inversion_x0_records"
 
 
-def _crust_x0(name, inp, layers, where, notes, silicate_records=False):
+def _crust_x0(name, inp, layers, where, notes, silicate_records=False, axis=None):
     """Crust step 3 Part B (crust-s3-prereg.frozen.md): x₀, the body's no-crust closure value from solver/crust_x0.py,
     becomes the core's declared value (Mars: composition S; Venus: the core's mass_fraction), and the closure moves to
     the mantle's density factor k (`params.density_factor: fit`). from_v1 stays a loader: it runs no solve.
     With `silicate_records` (crust record-route D1-a, note 1 B) the record route's block `crust_inversion_x0_records`
-    is mapped instead, or the load refuses `crust_x0_route`; the mantle's fit marker then carries the route and the
-    block's view stamp as structured fields, which the solve's entry guard compares with the loaded registry."""
+    is mapped instead; the mantle's fit marker then carries the route and the block's view stamp as structured fields,
+    which the solve's entry guard compares with the loaded registry.
+    R-mid (crust record-route note 4): the marker also carries solve (i)'s closure, `x0_axis` (the inversion row's
+    closure, `axis`) and `x0_axis_range` (its schema range), so the guard can rebuild solve (i)'s body. A record-route
+    block that is absent, or has no view stamp, no longer refuses here (a malformed stamp still does): the marker then
+    has no `x0_views`, the core holds the legacy block's x₀ as a placeholder, and the guard refuses (strict) or
+    recomputes (ordinary) before any solve reads it. (Leaving the core unset would refuse Venus at validation, two
+    remainder layers, and would leave Mars a valid body at its composition's default S.)"""
     blk = inp["crust_inversion_x0"]
     marker = "fit"
     if silicate_records:
-        blk = inp.get(X0_RECORDS)
-        views = blk.get("views") if isinstance(blk, Mapping) else None
-        if not isinstance(views, Mapping) or not views or \
-                not all(isinstance(k, str) and isinstance(v, str) for k, v in views.items()):
-            _no("input.cross_field", where, rule="crust_x0_route",
-                detail=f"a record-route load of a crusted inversion body needs {X0_RECORDS} with its view stamp "
-                       "(`views`), printed by `python -m solver.crust_x0 --route records` (crust record-route D1-a)")
-        marker = {"value": "fit", "x0_route": "records", "x0_views": dict(views)}
+        rec = inp.get(X0_RECORDS)
+        views = rec.get("views") if isinstance(rec, Mapping) else None
+        marker = {"value": "fit", "x0_route": "records", "x0_axis": dict(axis),
+                  "x0_axis_range": vd.closure_default(axis["kind"], axis.get("name"))}
+        if views is not None:                   # a stamp that is there must be well formed; an absent one is missing
+            if not isinstance(views, Mapping) or not views or \
+                    not all(isinstance(k, str) and isinstance(v, str) for k, v in views.items()):
+                _no("input.cross_field", where, rule="crust_x0_route",
+                    detail=f"{X0_RECORDS}.views is a non-empty str → str mapping, as `python -m solver.crust_x0 "
+                           "--route records` prints it (crust record-route D1-a)")
+            blk = rec
+            marker["x0_views"] = dict(views)
     x0 = _val(blk)
     if not isinstance(x0, (int, float)) or isinstance(x0, bool):
         _no("input.cross_field", where, rule="crust_inversion_x0 is a number (crust step 3)", detail=repr(x0))
@@ -220,19 +230,23 @@ def _crust_x0(name, inp, layers, where, notes, silicate_records=False):
             comp["value"] = val
         else:
             core["composition"] = val
-        axis = "core composition S"
+        where_x0 = "core composition S"
     elif name == "Venus":
         core["extent"] = {"mass_fraction": float(x0)}
-        axis = "core mass_fraction"
+        where_x0 = "core mass_fraction"
     else:
         _no("input.v1_unmapped", where, key="crust_inversion_x0",
             detail="crust step 3 maps x₀ for Mars and Venus only")
     mantle.setdefault("params", {})["density_factor"] = marker
     src = blk.get("source") if isinstance(blk, Mapping) else None
-    key = X0_RECORDS if silicate_records else "crust_inversion_x0"
-    notes.append(Note("v1_crust_x0", f"{key} {x0!r} becomes the declared {axis}; the closure moves to "
-                      "mantle.density_factor (crust step 3: the mantle absorbs the crust's deficit)",
-                      {"x0": x0, "axis": axis, "source": src, "route": "records" if silicate_records else "legacy"}))
+    placeholder = silicate_records and "x0_views" not in marker
+    key = X0_RECORDS if silicate_records and not placeholder else "crust_inversion_x0"
+    notes.append(Note("v1_crust_x0", f"{key} {x0!r} becomes the declared {where_x0}; the closure moves to "
+                      "mantle.density_factor (crust step 3: the mantle absorbs the crust's deficit)"
+                      + (f"; {X0_RECORDS} is absent or has no view stamp, so this is a placeholder the solve's "
+                         "x₀ guard refuses (strict) or replaces (R-mid, crust record-route note 4)" if placeholder else ""),
+                      {"x0": x0, "axis": where_x0, "source": src, "route": "records" if silicate_records else "legacy",
+                       **({"placeholder": True} if placeholder else {})}))
     return {"kind": "composition", "layer": "mantle", "name": "density_factor"}
 
 
@@ -383,7 +397,7 @@ def _from_v1(doc, where, silicate_records=False):
         _no("input.cross_field", where, rule=f"{X0_RECORDS} needs crust_inversion_x0 (crust record-route D1-a)",
             detail="the record-route block is declared beside the legacy block, never alone")
     if "crust_inversion_x0" in inp:
-        closure = _crust_x0(doc.get("name"), inp, layers, where, notes, silicate_records)
+        closure = _crust_x0(doc.get("name"), inp, layers, where, notes, silicate_records, closure)
     raw = {"name": doc.get("name"), "kind": doc.get("kind"),
            "inputs": {k: v for k, v in inp.items() if k not in LAYER_KEYS},
            "layers": layers, "closure": closure}

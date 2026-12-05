@@ -622,11 +622,23 @@ class X0Route(unittest.TestCase):
         doc.get("units", {}).pop("crust_inversion_x0_records", None)
         return doc
 
-    def test_record_load_without_its_block_refuses_crust_x0_route(self):
+    def test_record_load_without_its_block_loads_and_strict_refuses_crust_x0_route(self):
+        """Note 4 (R-mid) re-pins the block-absent case (72883d3e): the load succeeds, the marker has no x0_views and
+        the core holds the legacy x₀ as a named placeholder; a strict solve refuses crust_x0_route with zero solves."""
         for name in ("mars", "venus"):
             got = self._load_doc(self._without_records_block(name), True)
-            self.assertIsInstance(got, result.Refusal, name)
-            self.assertEqual(got.evidence["rule"], "crust_x0_route")
+            self.assertIsInstance(got, bd.Body, name)
+            extra = dict(got.layers[[l.id for l in got.layers].index("mantle")].params["density_factor"].extra)
+            self.assertNotIn("x0_views", extra)
+            self.assertEqual(extra["x0_route"], "records")
+            note = next(n for n in got.notes if n.kind == "v1_crust_x0")
+            self.assertIs(note.fields.get("placeholder"), True)
+            self.assertEqual(note.fields["x0"], self._doc(name)["inputs"]["crust_inversion_x0"]["value"])
+            p1, p2 = self._no_solve()
+            with p1, p2:
+                out, _w = sv.solve(got, context.Options(silicate_records=True, x0_strict=True))
+            self.assertIsInstance(out, result.Refusal, name)
+            self.assertEqual(out.evidence["rule"], "crust_x0_route")
             self.assertIsInstance(from_v1.load_v1(f"engine/bodies/{name}.yaml", silicate_records=True)[0], bd.Body)
 
     def test_legacy_loaded_body_on_the_record_route_refuses_with_zero_solves(self):
@@ -667,8 +679,8 @@ class X0Route(unittest.TestCase):
         bad_views["mantle"] = s0[:i] + ("0" if s0[i] != "0" else "1") + s0[i + 1:]
         bad = self._load_doc(self._records_doc("venus", bad_views), True)
         p1, p2 = self._no_solve()
-        with p1, p2:
-            out, _w = sv.solve(bad, context.Options(silicate_records=True))
+        with p1, p2:                                   # strict: note 4 inverts N7 (ordinary recomputes, RMid below)
+            out, _w = sv.solve(bad, context.Options(silicate_records=True, x0_strict=True))
         self.assertIsInstance(out, result.Refusal)
         self.assertEqual(out.evidence["rule"], "crust_x0_stale")
         reg = sv.registry_for(good, context.Options(silicate_records=True))
@@ -710,7 +722,7 @@ class X0Route(unittest.TestCase):
             body = self._load_doc(self._records_doc(name, bad), True)
             p1, p2 = self._no_solve()
             with p1, p2, self.subTest(body=name, part=part):
-                out, _w = sv.solve(body, context.Options(silicate_records=True))
+                out, _w = sv.solve(body, context.Options(silicate_records=True, x0_strict=True))
                 self.assertIsInstance(out, result.Refusal)
                 self.assertEqual(out.evidence["rule"], "crust_x0_stale")
 
@@ -721,7 +733,10 @@ class X0Route(unittest.TestCase):
         raw = from_v1.from_v1(doc, "venus.yaml", True)
         self.assertNotIsInstance(raw, result.Refusal)
         from solver import validate as vd
-        for bad in ({"x0_route": "legacy"}, {"x0_views": {}}, {"x0_views": {"mantle": 1}}, {"extra": 1}):
+        for bad in ({"x0_route": "legacy"}, {"x0_views": {}}, {"x0_views": {"mantle": 1}}, {"extra": 1},
+                    {"x0_axis": {"kind": "boundary_mass", "layer": "core", "name": "S"}},   # note 4: axis exact
+                    {"x0_axis": {"kind": "R", "layer": "core"}}, {"x0_axis": {"kind": "boundary_mass", "layer": 1}},
+                    {"x0_axis_range": [0.001, 0.5]}, {"x0_axis_range": None}):
             r = dict(raw[0])
             layers = [dict(l) for l in r["layers"]]
             m = next(l for l in layers if l["id"] == "mantle")
@@ -762,9 +777,17 @@ class X0Route(unittest.TestCase):
         body = self._load_doc(self._records_doc("venus", {"mantle": "x@0"}), True)
         d = body.layers[[l.id for l in body.layers].index("mantle")].params["density_factor"]
         self.assertEqual(d.value, "fit")
-        self.assertEqual(d.extra["x0_route"], "records")
+        self.assertEqual(dict(d.extra), {"x0_route": "records", "x0_views": {"mantle": "x@0"},
+                                         "x0_axis": {"kind": "boundary_mass", "layer": "core"},
+                                         "x0_axis_range": (0.001, 0.999)})
+        # note 4: no records block loads without x0_views (the guard refuses it strict, recomputes it ordinary)
         raw = from_v1.from_v1(self._without_records_block("venus"), "venus.yaml", True)
-        self.assertIsInstance(raw, result.Refusal)            # no records block: refused, never a legacy fall-back
+        self.assertNotIsInstance(raw, result.Refusal)
+        m = next(l for l in raw[0]["layers"] if l["id"] == "mantle")["params"]["density_factor"]
+        self.assertEqual(set(m), {"value", "x0_route", "x0_axis", "x0_axis_range"})
+        raw = from_v1.from_v1(self._records_doc("venus", {"mantle": 5}), "venus.yaml", True)
+        self.assertIsInstance(raw, result.Refusal)            # a stamp that is there but malformed still refuses
+        self.assertEqual(raw.evidence["rule"], "crust_x0_route")
 
     def test_crust_x0_first_print_load_does_not_trip_the_guard(self):
         """r2 pin 7: the crust-free load drops both blocks, so solve (i) has no crust-k closure."""

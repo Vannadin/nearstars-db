@@ -25,6 +25,8 @@ tiers:
       - solver.tests.test_t_mars.MeltWindow.test_control_planted_sawtooth_fails
       - solver.tests.test_crust_rr.ProfileMass.test_venus
       - solver.tests.test_crust_rr.ProfileMass.test_mars
+      - solver.tests.test_crust_rmid.RMidSolves.test_g_r1_recomputed_x0_equals_the_block
+      - solver.tests.test_crust_rmid.RMidSolves.test_g_r3_stale_venus_solves_in_ordinary_mode
   slow:
     env: {NS_SLOW_TESTS: "1"}
     gated_by: NS_SLOW_TESTS
@@ -62,6 +64,8 @@ tiers:
       engine/test_ammonia.py: 1      # §6's generator-input check: a missing PDF or pdftotext is a FAIL in the gate (47b361fe, AMMONIA-path)
       derived/check.py: 4            # its own in_gate() (a direct GATE_RUNNING read), the B2 call, and the load census's B2 lane (2)
       derived/test_derived.py: 2     # the B2 lane control sets and clears it (a planted lane, no tier read)
+      solver/crust_x0_mid.py: 1      # strict(): the gate is R-mid's strict mode, whatever x0_strict says (crust record-route note 4)
+      solver/tests/test_crust_rmid.py: 1   # _ordinary() clears it inside a test so ordinary mode is reachable under the gate (a planted mode, no tier read)
 
 # Every env name that code under engine/, solver/ and scripts/ reads or writes. class: tier (a test runs or skips),
 # gate (a SKIP becomes a FAIL), machine (per-machine baseline row or pool size), path (which data is read), behaviour
@@ -81,6 +85,7 @@ names:
   MANTLE_TABLE_DIR: {class: path, why: an override of engine/mantle_tables}
   STRUCTURE_GRID_DIR: {class: path, why: an override of engine/structure_grid tables}
   NS_FALL_SETS: {class: path, why: an override of the shipped fall sets}
+  XDG_CACHE_HOME: {class: path, why: the base of R-mid's out-of-tree x₀ cache (solver/crust_x0_mid.py, crust record-route note 4); a landing runs it unset, so the cache is ~/.cache/nearstars/crust-x0}
   NS_BUILD_ASSEMBLAGE: {class: path, why: the builder file rho_fall_build loads}
   NS_RHO_BRIDGE: {class: behaviour, why: the ρ bridge, default on; a PROTOTYPE switch for paired measurements}
   NS_FREE_SOLVE_CONTRACT: {class: behaviour, why: the free-solve contract, default on; the census's FLAG-off run}

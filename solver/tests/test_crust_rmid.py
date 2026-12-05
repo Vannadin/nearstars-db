@@ -1,0 +1,417 @@
+# 지각 x₀ R-mid 시험 — 엄격 모드 거절·캐시 무접촉, 평소 모드 재계산 배선, 지각 뺀 몸 재구성(G-R0), 키 다섯 항목마다 캐시가 안 새는지, 동시 쓰기, 무거운 쪽은 solve (i) 비트 동일(G-R1)과 평소 풀이(G-R3) (지각 기록 경로 사후 노트 4)
+"""Crust record-route post-freeze note 4 (§1.2 = R-mid): acceptance G-R0 … G-R6 and N7 inverted.
+
+Light (zero-solve: registries and views are built, `inward` and the closure are stubbed to fail):
+- G-R0: `crust_x0_mid.free_body` of the crusted Body equals `crust_x0.load_without_crust` of its file;
+- G-R2 / G-R6: a stale stamp refuses crust_x0_stale and a missing block crust_x0_route, under x0_strict=True and
+  separately under GATE_RUNNING=1, and a primed cache is neither read nor written;
+- G-R3's wiring: ordinary mode recomputes (a cache hit here), re-enters with the x₀-set body and adds the Note; a
+  solve (i) without an Answer refuses crust_x0_unsolved;
+- G-R4: each of the key's five terms, changed alone, keeps a primed wrong x₀ from being served; a set unkeyable env
+  refuses; the env lists equal env_tiers.yaml's path and behaviour classes;
+- G-R5: two processes writing one key leave one whole file, and a reader polling meanwhile never sees half of one.
+Heavy (NEARSTARS_HEAVY=1): G-R1 (solve (i) recomputed equals the body-file block bit for bit, Mars and Venus) and
+G-R3 (a stale Venus solves in ordinary mode, carries the Note with G-R1's x₀; two cache values give two solve_ids).
+Every test points XDG_CACHE_HOME at its own temporary directory."""
+import dataclasses
+import json
+import multiprocessing
+import os
+import tempfile
+import unittest
+import unittest.mock as mock
+import warnings
+from pathlib import Path
+
+import yaml
+
+from solver import context, crust_x0, from_v1, refusals, result
+from solver import crust_x0_mid as xm
+from solver import material_assemblage as ma
+from solver import solve as sv
+
+HERE = Path(__file__).resolve().parent.parent.parent
+REC = "crust_inversion_x0_records"
+
+
+def _doc(name):
+    return yaml.safe_load((HERE / "engine" / "bodies" / f"{name}.yaml").read_text(encoding="utf-8"))
+
+
+def _write(doc, td, name):
+    f = Path(td) / f"{name}.yaml"
+    f.write_text(yaml.safe_dump(doc, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    return f
+
+
+def _load(doc, name):
+    with tempfile.TemporaryDirectory() as td:
+        got = from_v1.load_v1(str(_write(doc, td, name)), silicate_records=True)
+    return got[0]
+
+
+def _stale_doc(name):
+    """The shipped document with one digit of its record-route stamp changed (the block is stale)."""
+    doc = _doc(name)
+    views = doc["inputs"][REC]["views"]
+    lid = sorted(views)[0]
+    s0 = views[lid]
+    i = s0.index("@") + 1
+    views[lid] = s0[:i] + ("0" if s0[i] != "0" else "1") + s0[i + 1:]
+    return doc
+
+
+def _missing_doc(name):
+    doc = _doc(name)
+    doc["inputs"].pop(REC)
+    doc.get("units", {}).pop(REC, None)
+    return doc
+
+
+def _views_now(body):
+    opt = context.Options(silicate_records=True)
+    return sv.views_stamp(sv._views(body, registry=sv.registry_for(body, opt), silicate=True))
+
+
+def _no_solve():
+    def boom(*a, **k):
+        raise AssertionError("an integration or closure call ran")
+    return mock.patch.multiple(sv, inward=boom), mock.patch("solver.closure.solve_scalar", boom)
+
+
+def _ordinary():
+    """os.environ without the gate switch (restored after): ordinary mode is reachable in a test under the gate."""
+    p = mock.patch.dict(os.environ)
+    p.start()
+    os.environ.pop("GATE_RUNNING", None)
+    return p
+
+
+def _core_x0(body):
+    core = next(l for l in body.layers if l.id == "core")
+    return core.extent.value if body.name == "Venus" else core.composition.value["S"]
+
+
+class _Cache(unittest.TestCase):
+    def setUp(self):
+        self.td = tempfile.TemporaryDirectory()
+        self.addCleanup(self.td.cleanup)
+        p = mock.patch.dict(os.environ, {"XDG_CACHE_HOME": self.td.name})
+        p.start()
+        self.addCleanup(p.stop)
+
+    def prime(self, body, x0):
+        """A cache file under `body`'s real key, holding `x0`: (key, path, bytes, mtime_ns)."""
+        terms = xm.key_terms(xm.free_body(body))
+        key = xm.key_of(terms)
+        xm.write(key, x0, terms)
+        f = xm.cache_dir() / f"{key}.json"
+        return key, f, f.read_bytes(), f.stat().st_mtime_ns
+
+
+class FreeBody(unittest.TestCase):
+    """G-R0: one crust-free body. Key term 1 and G-R1 stand on it."""
+
+    def test_rebuild_equals_load_without_crust(self):
+        for name in ("mars", "venus"):
+            body, _ = from_v1.load_v1(f"engine/bodies/{name}.yaml", silicate_records=True)
+            free = xm.free_body(body)
+            want = crust_x0.load_file_without_crust(f"engine/bodies/{name}.yaml")
+            with self.subTest(body=name):
+                self.assertEqual(sv._canonical(free), sv._canonical(want))
+                for f in dataclasses.fields(want):
+                    if f.name != "notes":                   # from_v1's notes are the only difference, and no solve reads them
+                        self.assertEqual(getattr(free, f.name), getattr(want, f.name), f.name)
+
+    def test_missing_block_with_x0_equals_the_block_body(self):
+        """The x₀-set body of a block-less load, at the block's value and stamp, is the body the block loads as (so
+        an ordinary recompute's solve_id is the block's when x₀ is equal)."""
+        for name in ("mars", "venus"):
+            blk = _doc(name)["inputs"][REC]
+            got = xm.with_x0(_load(_missing_doc(name), name), blk["value"], blk["views"])
+            want, _ = from_v1.load_v1(f"engine/bodies/{name}.yaml", silicate_records=True)
+            with self.subTest(body=name):
+                self.assertEqual(got.layers, want.layers)
+                self.assertEqual(sv._canonical(got), sv._canonical(want))
+
+    def test_marker_names_solve_i_closure(self):
+        for name, axis, rng in (("mars", {"kind": "composition", "layer": "core", "name": "S"}, (0.13, 0.25)),
+                                ("venus", {"kind": "boundary_mass", "layer": "core"}, (0.001, 0.999))):
+            body, _ = from_v1.load_v1(f"engine/bodies/{name}.yaml", silicate_records=True)
+            extra = dict(next(l for l in body.layers if l.id == "mantle").params["density_factor"].extra)
+            self.assertEqual(dict(extra["x0_axis"]), axis, name)
+            self.assertEqual(tuple(extra["x0_axis_range"]), rng, name)
+
+
+class Strict(_Cache):
+    """G-R2 / G-R6 and N7's strict side: zero solves, the cache untouched."""
+
+    def _check(self, body, rule, opts, env):
+        _k, f, raw, mt = self.prime(body, 0.123)            # solve (i)'s key: the same for a stale or a missing block
+        before = sorted(p.name for p in f.parent.iterdir())
+        p1, p2 = _no_solve()
+        with p1, p2, mock.patch.dict(os.environ, env), \
+                mock.patch.object(xm, "read", side_effect=AssertionError("cache read")), \
+                mock.patch.object(xm, "write", side_effect=AssertionError("cache write")):
+            out, _w = sv.solve(body, opts)
+        self.assertIsInstance(out, result.Refusal)
+        self.assertEqual(out.evidence["rule"], rule)
+        self.assertEqual((f.read_bytes(), f.stat().st_mtime_ns), (raw, mt))
+        self.assertEqual(sorted(p.name for p in f.parent.iterdir()), before)
+
+    def test_x0_strict_refuses_stale_and_missing(self):
+        p = _ordinary()
+        self.addCleanup(p.stop)
+        for name in ("mars", "venus"):
+            for doc, rule in ((_stale_doc(name), "crust_x0_stale"), (_missing_doc(name), "crust_x0_route")):
+                with self.subTest(body=name, rule=rule):
+                    self._check(_load(doc, name), rule, context.Options(silicate_records=True, x0_strict=True), {})
+
+    def test_the_gate_is_strict_whatever_the_option(self):
+        for name in ("venus",):
+            for doc, rule in ((_stale_doc(name), "crust_x0_stale"), (_missing_doc(name), "crust_x0_route")):
+                with self.subTest(body=name, rule=rule):
+                    self._check(_load(doc, name), rule, context.Options(silicate_records=True),
+                                {"GATE_RUNNING": "1"})
+
+    def test_route_mismatch_is_never_recomputed(self):
+        """A body loaded for the other route refuses crust_x0_route in ordinary mode too (only stale or missing is
+        recomputed)."""
+        p = _ordinary()
+        self.addCleanup(p.stop)
+        body, _ = from_v1.load_v1("engine/bodies/venus.yaml")
+        p1, p2 = _no_solve()
+        with p1, p2, mock.patch.object(xm, "recompute", side_effect=AssertionError("recomputed")):
+            out, _w = sv.solve(body, context.Options(silicate_records=True))
+        self.assertEqual(out.evidence["rule"], "crust_x0_route")
+
+
+class Ordinary(_Cache):
+    """G-R3's wiring and N7's ordinary side, on a cache hit (the solve after re-entry is stubbed to an empty Answer)."""
+
+    def setUp(self):
+        super().setUp()
+        p = _ordinary()
+        self.addCleanup(p.stop)
+
+    def _reentry(self):
+        seen, real = [], sv._solve
+
+        def fake(body, options, warm, views, registry, _first=None, _id_options=None, _recomputed=False):
+            if _recomputed:
+                seen.append(body)
+                return result.Answer(quantities=()), 1.0
+            return real(body, options, warm, views, registry, _first, _id_options, _recomputed)
+        return seen, mock.patch.object(sv, "_solve", fake)
+
+    def test_stale_and_missing_recompute_and_reenter_with_the_x0_set_body(self):
+        for name in ("mars", "venus"):
+            for doc, reason in ((_stale_doc(name), "stale"), (_missing_doc(name), "missing")):
+                body = _load(doc, name)
+                planted = 0.2 if name == "mars" else 0.3
+                self.prime(body, planted)
+                seen, p = self._reentry()
+                with p, self.subTest(body=name, reason=reason), \
+                        self.assertWarns(xm.CrustX0Recomputed), \
+                        mock.patch.object(sv, "inward", side_effect=AssertionError("integrated before re-entry")):
+                    out, _w = sv.solve(body, context.Options(silicate_records=True))
+                    self.assertIsInstance(out, result.Answer)
+                    note = next(n for n in out.notes if n.kind == "crust_x0_recomputed")
+                    self.assertEqual(note.fields["x0"], planted)
+                    self.assertEqual((note.fields["reason"], note.fields["cache"]), (reason, "hit"))
+                    self.assertEqual(len(seen), 1)
+                    self.assertEqual(_core_x0(seen[0]), planted)          # the body re-entered is the x₀-set one
+                    stamp = dict(next(l for l in seen[0].layers if l.id == "mantle").params["density_factor"]
+                                 .extra["x0_views"])
+                    self.assertEqual(stamp, _views_now(body))
+                    self.assertNotEqual(sv._canonical(seen[0]), sv._canonical(body))
+
+    def test_unsolved_solve_i_refuses_by_name_and_writes_nothing(self):
+        body = _load(_stale_doc("venus"), "venus")
+        planted = refusals.make("input.cross_field", "planted", rule="planted_inner", detail="planted")
+        with mock.patch.object(sv, "solve", return_value=(planted, None)):
+            out, _w = sv._solve(body, context.Options(silicate_records=True), None, None, None)
+        self.assertIsInstance(out, result.Refusal)
+        self.assertEqual(out.evidence["rule"], "crust_x0_unsolved")
+        self.assertIn("planted_inner", out.evidence["detail"])
+        self.assertFalse(xm.cache_dir().exists() and any(xm.cache_dir().iterdir()))
+
+    def test_cache_inside_a_repository_refuses(self):
+        """This tree, and any other git work tree (a directory holding .git), is refused before any key or solve."""
+        body = _load(_stale_doc("venus"), "venus")
+        other = Path(self.td.name) / "repo"
+        (other / ".git").mkdir(parents=True)
+        for base in (HERE / "solver", other / "sub"):
+            with self.subTest(base=str(base)), mock.patch.dict(os.environ, {"XDG_CACHE_HOME": str(base)}), \
+                    mock.patch.object(xm, "key_terms", side_effect=AssertionError("keyed")):
+                got = xm.recompute(body, _views_now(body), "stale")
+                self.assertEqual(got.evidence["rule"], "crust_x0_cache_in_tree")
+        self.assertFalse((HERE / "solver" / "nearstars").exists())
+
+
+class Key(_Cache):
+    """G-R4: each term, changed alone, keeps a primed wrong x₀ from being served (a mutant dropping that term serves
+    it); an unkeyable env refuses instead of being keyed by its value."""
+
+    def setUp(self):
+        super().setUp()
+        self.body, _ = from_v1.load_v1("engine/bodies/venus.yaml", silicate_records=True)
+
+    def _served_after(self, change, body=None):
+        self.prime(self.body, 0.777)                        # a wrong x₀ under the unchanged key
+        with change():
+            terms = xm.key_terms(xm.free_body(body or self.body))
+        return xm.read(xm.key_of(terms))
+
+    def test_unchanged_key_serves(self):
+        """The control: with nothing changed, the primed value is served."""
+        import contextlib
+        self.assertEqual(self._served_after(contextlib.nullcontext), 0.777)
+
+    def test_term1_solve_i_id(self):
+        import contextlib
+        warm = dataclasses.replace(self.body, surface=dataclasses.replace(self.body.surface,
+                                                                         t_pot=self.body.surface.t_pot + 1.0))
+        self.assertIsNone(self._served_after(contextlib.nullcontext, warm))
+
+    def test_term2_views(self):
+        real = sv.views_stamp
+        self.assertIsNone(self._served_after(
+            lambda: mock.patch.object(sv, "views_stamp", lambda v: {**real(v), "planted": "x@0"})))
+
+    def test_term3_platform(self):
+        self.assertIsNone(self._served_after(lambda: mock.patch.object(crust_x0, "this_platform",
+                                                                       return_value="Planted-cpu")))
+
+    def test_term4_fall_set_bytes(self):
+        """The fall-set directory is the same path before and after; one file's bytes change (term 5 is unmoved)."""
+        import shutil
+        from solver import fall_sets
+        d = Path(self.td.name) / "sets"
+        shutil.copytree(fall_sets.DEFAULT_DIR, d)
+        with mock.patch.object(ma, "FALL_SETS_DIR", str(d)):
+            self.prime(self.body, 0.777)
+            f = sorted(d.iterdir())[0]
+            f.write_bytes(f.read_bytes() + b"\0")
+            terms = xm.key_terms(xm.free_body(self.body))
+        self.assertIsNone(xm.read(xm.key_of(terms)))
+
+    def test_term5_env_state_and_value(self):
+        self.assertIsNone(self._served_after(lambda: mock.patch.object(ma, "RHO_BRIDGE", not ma.RHO_BRIDGE)))
+        self.assertIsNone(self._served_after(lambda: mock.patch.dict(os.environ, {"NS_FREE_SOLVE_CONTRACT": "1"})))
+
+    def test_unkeyable_env_refuses(self):
+        p = _ordinary()
+        self.addCleanup(p.stop)
+        body = _load(_stale_doc("venus"), "venus")
+        for n in xm.ENV_UNKEYABLE:
+            with self.subTest(env=n), mock.patch.dict(os.environ, {n: self.td.name}), \
+                    mock.patch.object(xm, "key_terms", side_effect=AssertionError("keyed")):
+                got = xm.recompute(body, _views_now(body), "stale")
+                self.assertIsInstance(got, result.Refusal)
+                self.assertEqual(got.evidence["rule"], "crust_x0_unkeyable")
+
+    def test_a_file_whose_terms_do_not_hash_to_its_key_is_not_served(self):
+        key, f, _raw, _mt = self.prime(self.body, 0.777)
+        d = json.loads(f.read_text())
+        d["terms"]["platform"] = "edited"
+        f.write_text(json.dumps(d))
+        self.assertIsNone(xm.read(key))
+
+    def test_env_lists_cover_env_tiers_path_and_behaviour(self):
+        names = yaml.safe_load((HERE / "solver" / "tests" / "env_tiers.yaml").read_text())["names"]
+        want = {n for n, v in names.items() if v["class"] in ("path", "behaviour")}
+        self.assertEqual(set(xm.ENV_KEYED) | set(xm.ENV_EXCLUDED), want)
+        self.assertFalse(set(xm.ENV_KEYED) & set(xm.ENV_EXCLUDED))
+        self.assertLessEqual(set(xm.ENV_UNKEYABLE), set(xm.ENV_KEYED))
+        self.assertNotIn("NS_FALL_SETS", xm.ENV_UNKEYABLE)
+
+
+def _writer(args):
+    cache, key, x0, n = args
+    os.environ["XDG_CACHE_HOME"] = cache
+    from solver import crust_x0_mid
+    for _ in range(n):
+        crust_x0_mid.write(key, x0, {"planted": x0})
+    return n
+
+
+class ConcurrentWriters(_Cache):
+    """G-R5: two processes write one key; the file is whole and equal to one of them, and no temp file is left."""
+
+    def test_two_writers(self):
+        """A reader polls the file while both write: every read it makes parses whole (an in-place write would be
+        caught half-written)."""
+        key = "f" * 64
+        f = xm.cache_dir() / f"{key}.json"
+        ctx = multiprocessing.get_context("spawn")
+        reads = partial = 0
+        with ctx.Pool(2) as pool:
+            job = pool.map_async(_writer, [(self.td.name, key, 0.25, 400), (self.td.name, key, 0.75, 400)])
+            while not job.ready():
+                try:
+                    json.loads(f.read_text(encoding="utf-8"))
+                    reads += 1
+                except FileNotFoundError:
+                    pass
+                except ValueError:
+                    partial += 1
+            job.get()
+        self.assertEqual(partial, 0)
+        self.assertGreater(reads, 0)
+        files = sorted(p.name for p in xm.cache_dir().iterdir())
+        self.assertEqual(files, [f"{key}.json"])
+        d = json.loads((xm.cache_dir() / files[0]).read_text())
+        self.assertIn(d["x0"], (repr(0.25), repr(0.75)))
+
+
+@unittest.skipUnless(os.environ.get("NEARSTARS_HEAVY") == "1",
+                     "NEARSTARS_HEAVY=1 (solve (i) per body, minutes; G-R3 two crusted Venus solves)")
+class RMidSolves(_Cache):
+    """G-R1 and G-R3, on the declaring platform (the block's source names it)."""
+
+    def setUp(self):
+        super().setUp()
+        p = _ordinary()
+        self.addCleanup(p.stop)
+
+    def _platform_ok(self, name):
+        src = _doc(name)["inputs"][REC]["source"]
+        if f"platform {crust_x0.this_platform()}" not in src:
+            self.skipTest(f"{name}'s record-route x₀ was declared on another platform: {src}")
+
+    def test_g_r1_recomputed_x0_equals_the_block(self):
+        for name in ("mars", "venus"):
+            self._platform_ok(name)
+            body = _load(_missing_doc(name), name)
+            with self.subTest(body=name), warnings.catch_warnings():
+                warnings.simplefilter("ignore", xm.CrustX0Recomputed)
+                x0, stamp, note = xm.recompute(body, _views_now(body), "missing")
+                self.assertEqual(x0, _doc(name)["inputs"][REC]["value"])          # bit for bit
+                self.assertEqual(stamp, _doc(name)["inputs"][REC]["views"])
+                self.assertEqual(note.fields["cache"], "miss")
+                x1, _s, n1 = xm.recompute(body, _views_now(body), "missing")
+                self.assertEqual((x1, n1.fields["cache"]), (x0, "hit"))
+
+    def test_g_r3_stale_venus_solves_in_ordinary_mode(self):
+        self._platform_ok("venus")
+        body = _load(_stale_doc("venus"), "venus")
+        x_block = _doc("venus")["inputs"][REC]["value"]
+        opt = context.Options(silicate_records=True, sensitivity_dt=0.0)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", xm.CrustX0Recomputed)
+            a1, _x = sv.solve(body, opt)                     # empty cache: solve (i), then the crusted solve
+            self.assertIsInstance(a1, result.Answer)
+            n1 = next(n for n in a1.notes if n.kind == "crust_x0_recomputed")
+            self.assertEqual((n1.fields["x0"], n1.fields["cache"]), (x_block, "miss"))
+            self.prime(body, x_block * (1.0 + 1e-6))         # a different cache value: another body, another id
+            a2, _x = sv.solve(body, opt)
+        self.assertIsInstance(a2, result.Answer)
+        sid = [next(q.provenance.solver.solve_id for q in a.quantities) for a in (a1, a2)]
+        self.assertNotEqual(sid[0], sid[1])
+        shipped, _ = from_v1.load_v1("engine/bodies/venus.yaml", silicate_records=True)   # a1's body is the block's
+        self.assertEqual(sv._canonical(xm.with_x0(body, x_block, _views_now(body))), sv._canonical(shipped))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -45,6 +45,11 @@ class Options:
     silicate_records: bool = False     # silicate record registration §4: the silicate layers read the assemblage
                                        # records (all routes together); a read Option, hashed into solve_id. False
                                        # until the records land (68 S3: not while their boundaries are pending)
+    x0_strict: bool = False            # crust record-route note 4 (R-mid): True refuses a stale or missing record-route
+                                       # x₀ block (crust_x0_stale / crust_x0_route); False recomputes it (solve (i), the
+                                       # out-of-tree cache) unless the gate runs (GATE_RUNNING=1 is strict whatever this
+                                       # says). Not hashed into solve_id: an Answer is the same computation either way, and
+                                       # a recomputed x₀ enters the id through the body it is set into
 
 
 @dataclass(frozen=True)
@@ -59,8 +64,9 @@ class SolveContext:
         self.trace.append({"kind": kind, **data})
 
 
-#: Options whose effect solve_id already holds elsewhere (materials: the material bytes name every view's record).
-UNHASHED_OPTIONS = ("materials",)
+#: Options whose effect solve_id already holds elsewhere (materials: the material bytes name every view's record;
+#: x0_strict: it only chooses refusal or recompute, and the recomputed x₀ is in the canonical body).
+UNHASHED_OPTIONS = ("materials", "x0_strict")
 
 
 def require_git_tree() -> None:
