@@ -17,6 +17,7 @@ is the outcome.
 """
 from __future__ import annotations
 
+import contextvars
 import dataclasses
 from collections.abc import Mapping
 import math
@@ -1499,6 +1500,11 @@ def warm_continuation(solve_at, t0: float, roots0, step: float, n_max: int = WAR
     return None, trace, f"two roots persist over {n_max} warm steps of {step:g} K"
 
 
+#: R-mid (68 H1): solve() sets a list here for one call; _solve's recompute appends (the x₀-set body, its Note). A context
+#: variable rather than a parameter, so hand-written _solve stand-ins keep their signature (test_closure_root_choice).
+_RESOLVED = contextvars.ContextVar("solve_x0_resolved", default=None)
+
+
 def solve(body, options: context.Options = context.Options(), warm=None, views=None, registry=None):
     """Returns (Outcome, warm). Outcome is result.Answer, result.Refusal or result.NoAnswer.
     `views` (layer id → material view) replaces the adapter's resolution; it exists for physics fixtures only and is
@@ -1509,7 +1515,11 @@ def solve(body, options: context.Options = context.Options(), warm=None, views=N
         if lay.composition is not None and "bulk_plan" in lay.composition.extra and not options.silicate_records:
             return refusals.make("input.bulk_needs_silicate_records", "solve", layer_id=lay.id), warm
     resolved = []                    # R-mid: the x₀-set body (and its Note) _solve re-entered with, when it recomputed
-    out, w = _solve(body, options, warm, views, registry, _resolved=resolved)
+    token = _RESOLVED.set(resolved)  # a context variable, so _solve's signature (and its stand-ins') stays as it was
+    try:
+        out, w = _solve(body, options, warm, views, registry)
+    finally:
+        _RESOLVED.reset(token)
     if isinstance(out, result.Refusal) and out.id == "solve.two_roots" and views is None \
             and body.surface.t_pot is not None:
         # 68 H1 on 7f78dc2b: the sweep and the half solve run on the body the refusal was computed on, so x₀ stays the
@@ -1631,11 +1641,11 @@ class _quiet_views:
         return False
 
 
-def _solve(body, options, warm, views, registry, _first=None, _id_options=None, _recomputed=False, _resolved=None):
+def _solve(body, options, warm, views, registry, _first=None, _id_options=None, _recomputed=False):
     """solve()'s body. `_first` / `_id_options` are note 18's retry: the first attempt's residual-check record, and
     the caller's options, which keep the solve_id the request's. The retry calls _solve, not the module's `solve`, so
-    a patched solve never sees it (68 N2). `_resolved`: a list that receives (the x₀-set body, its Note) when R-mid
-    recomputes x₀, for solve()'s two-roots path (68 H1)."""
+    a patched solve never sees it (68 N2). When R-mid recomputes x₀, (the x₀-set body, its Note) go to the list solve()
+    set in `_RESOLVED`, for solve()'s two-roots path (68 H1)."""
     registry_arg = registry
     views_arg = views
     context.require_git_tree()                        # P1R-G2-R-07: before any pass, not after the accepted one
@@ -1671,8 +1681,9 @@ def _solve(body, options, warm, views, registry, _first=None, _id_options=None, 
             return got, warm
         x0, stamp, note = got                         # the x₀-set body is solved from the top, so solve_id hashes it
         xb = xm.with_x0(body, x0, stamp)
-        if _resolved is not None:                     # solve()'s two-roots path continues on this body (68 H1)
-            _resolved.append((xb, note))
+        got_list = _RESOLVED.get()
+        if got_list is not None:                      # solve()'s two-roots path continues on this body (68 H1)
+            got_list.append((xb, note))
         out, w = _solve(xb, options, warm, views_arg, registry_arg, _first, _id_options, _recomputed=True)
         if isinstance(out, result.Answer):
             out = dataclasses.replace(out, notes=tuple(out.notes) + (note,))

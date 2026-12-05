@@ -202,11 +202,11 @@ class Ordinary(_Cache):
     def _reentry(self):
         seen, real = [], sv._solve
 
-        def fake(body, options, warm, views, registry, _first=None, _id_options=None, _recomputed=False, _resolved=None):
+        def fake(body, options, warm, views, registry, _first=None, _id_options=None, _recomputed=False):
             if _recomputed:
                 seen.append(body)
                 return self.reentry_outcome
-            return real(body, options, warm, views, registry, _first, _id_options, _recomputed, _resolved)
+            return real(body, options, warm, views, registry, _first, _id_options, _recomputed)
         return seen, mock.patch.object(sv, "_solve", fake)
 
     def test_stale_and_missing_recompute_and_reenter_with_the_x0_set_body(self):
