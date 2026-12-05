@@ -411,6 +411,46 @@ class RoutePurity(unittest.TestCase):
             self.assertEqual(t_pot, body.surface.t_pot + opt.sensitivity_dt)
 
 
+#: the profile-mass line (post-result note to 6508139b, r2's check): |∫ k·ρ_KView(1) dV / Δm_profile − 1| ≤ PMASS_TOL. The
+#: trapezoid residual measured at 3c017d69 is +1.14e-6 (Venus, 940 nodes) and −4.0e-7 (Mars, 498), so 1e-5 is ≥ 9× it;
+#: an unscaled fraction f of the mantle shows as ≈ −f·(k − 1)/k, so the line catches f ≥ 2.8 % on Venus, ≥ 0.08 % on Mars
+PMASS_TOL = 1.0e-5
+
+
+@unittest.skipUnless(os.environ.get("NEARSTARS_HEAVY") == "1",
+                     "NEARSTARS_HEAVY=1 (a crusted record-route solve per body, minutes)")
+class ProfileMass(unittest.TestCase):
+    """r2's direct check of k's coverage (post-result note to 6508139b, directing 12-05): on a crusted inversion body on
+    the record route, the mantle's mass increment from the Answer's own profile equals ∫ k·ρ_view dV over that profile
+    (the view at k = 1, read at the profile's own (P, T)), to PMASS_TOL; at k = 1 instead it misses by ≈ (k − 1)/k (the
+    control that the line resolves k)."""
+
+    def _check(self, name):
+        import math
+        from solver import material_registry as mreg, run_oracle as ro
+        reg = mreg.load()
+        body = ro.load_body(str(HERE.parent / "engine" / "bodies" / f"{name}.yaml"), reg, True)
+        ans, k = sv.solve(body, context.Options(silicate_records=True, sensitivity_dt=0.0), registry=reg)
+        self.assertIsInstance(ans, result.Answer, name)
+        v1 = sv._views(body, registry=reg, silicate=True)["mantle"].fresh(1.0)
+        pr = ans.profiles["mantle"]
+        m, r, p, t = pr["m"], pr["r"], pr["P"], pr["T"]
+        rho = [float(getattr(g, "v", g)) for g in (v1.density(max(pi, 1e5), ti) for pi, ti in zip(p, t))]
+        dm = m[-1] - m[0]
+        w = sum(0.5 * (4 * math.pi * r[i] ** 2 * rho[i] + 4 * math.pi * r[i + 1] ** 2 * rho[i + 1]) * (r[i + 1] - r[i])
+                for i in range(len(m) - 1))
+        self.assertLessEqual(abs(k * w / dm - 1.0), PMASS_TOL, (name, k, k * w / dm - 1.0))
+        miss = w / dm - 1.0                                   # k = 1: about −(k − 1)/k
+        self.assertGreater(abs(miss), 10 * PMASS_TOL, (name, miss))
+        self.assertLessEqual(abs(miss + (k - 1.0) / k), PMASS_TOL, (name, miss, k))
+
+    def test_venus(self):
+        self._check("venus")
+
+    def test_mars(self):
+        self._check("mars")
+
+
 class Provenance(unittest.TestCase):
     """Note 1 A.5: kview's bytes enter solver_code_bytes (shown on a throwaway repo, never the gate tree)."""
 

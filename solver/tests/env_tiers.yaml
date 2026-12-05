@@ -22,6 +22,8 @@ tiers:
       - solver.tests.test_t_mars.TwoRootsStable.test_same_count
       - solver.tests.test_t_mars.MeltWindow.test_criterion
       - solver.tests.test_t_mars.MeltWindow.test_control_planted_sawtooth_fails
+      - solver.tests.test_crust_rr.ProfileMass.test_venus
+      - solver.tests.test_crust_rr.ProfileMass.test_mars
   slow:
     env: {NS_SLOW_TESTS: "1"}
     gated_by: NS_SLOW_TESTS
