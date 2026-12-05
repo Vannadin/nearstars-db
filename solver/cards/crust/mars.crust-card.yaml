@@ -1,12 +1,12 @@
 crust_grounding_card:
-  tool: solver/crust_ground.py f62d3f95f832f79aff5a3e90b33ca62b4c072b3d
+  tool: solver/crust_ground.py 5727480e29ef7199979b0ebc5e73fe9d1283e69a
   data:
     crust_analogs.yaml: 2d43defe5ccfef2b107f5f98f7a6d9201d89a823
     crust_bounds.yaml: 7b1578a6eb1743b5586322353cc69b16241b228d
-  declaration_hash: a2e59805e7a0a3073813231a2d7d8cc1d949923ce229a05cec64508179d0230b
+  declaration_hash: 956dc481a2cff7eff09b90e8a917e461c057791d1b649026ca014a1fc922b15b
   solve:
-    solve_id: 3b6708153e4283228c85c14f170a54fe470aa28034def8cef95360d9a4576092
-    tree: 5a94c11c1f873279caa28351544e361a15db26ac
+    solve_id: 944e333cdd66d5a05b804e2d917b16fe000df2853904dfd60231c8fc37ae6349
+    tree: 232c206674036c5e9b1dd6a41e08039fc6252098
     platform: Darwin-arm64
   solve_free:
     declared:
@@ -112,7 +112,7 @@ crust_grounding_card:
         grade: printed
         source: 'Saito et al. 2016 (P:2016Tectp.677..218S): velocities intrinsic at ~0.60 GPa; Table 2 φ'
   solve_dependent:
-    solve_id: 3b6708153e4283228c85c14f170a54fe470aa28034def8cef95360d9a4576092
+    solve_id: 944e333cdd66d5a05b804e2d917b16fe000df2853904dfd60231c8fc37ae6349
     radius_m: 3389372.0
     nmoi: 0.36051578009417107
     g_m_s2: 3.7264159434413027
@@ -206,6 +206,7 @@ crust_grounding_card:
           phi_above_z_if_all_pores_there: 0.2947692307692308
           needs_pores_below_z: false
           label: possible only with φ ≤ 1 in the layer above z; printed only, no verdict reads it
+        reading: porosity
       - rock_density: 3450.0
         implied_mean_porosity: 0.3356521739130435
         per_edge:
@@ -217,6 +218,7 @@ crust_grounding_card:
           phi_above_z_if_all_pores_there: 0.3356521739130435
           needs_pores_below_z: false
           label: possible only with φ ≤ 1 in the layer above z; printed only, no verdict reads it
+        reading: porosity
       condition: 'elastic (pressure) closure only. 0.25 GPa: relay, Kern 1990 via Vance 2018. ~0.6 GPa: printed, Saito 2016
         — dry thermally cracked gabbro at room temperature; velocities intrinsic at ~0.60 GPa; crack porosity (Table 2, φ
         %) 0.023 at 0.25 GPa, 0.000 from 0.75 GPa; closure ~0.60–1.00 GPa. Bulk-pore elastic closure pressure: not in a held
@@ -289,7 +291,7 @@ crust_grounding_card:
       (wet diabase: >50 km at ~20 mW m−2, ~10 km above 120 mW m−2). Direction of bias relative to the true porous-layer base:
       not established.'
   grade: authored
-  source: crust_ground stage 1 on solve 3b6708153e4283228c85c14f170a54fe470aa28034def8cef95360d9a4576092; analog rows; bound
+  source: crust_ground stage 1 on solve 944e333cdd66d5a05b804e2d917b16fe000df2853904dfd60231c8fc37ae6349; analog rows; bound
     anchors (crust_bounds.yaml)
   counter_evidence_searched:
   - 'bound b 0.25 GPa (relay): h 45.19 km vs z 29.27 km — Kern 1990 (Terra Nova 2, 617) via Vance 2018 (P:2018JGRE..123..180V
