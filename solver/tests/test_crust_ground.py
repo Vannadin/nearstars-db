@@ -260,6 +260,30 @@ class G8LowerEdge(unittest.TestCase):
         self.assertFalse(any("bound c lower" in x for x in cg.counter_evidence(dec, {}, {"edges": []}, c2)))
 
 
+class NegativePorosityLabel(unittest.TestCase):
+    """r2 on the crust S1 clear: a column average denser than a rock edge (Earth's 2715.30 against the 2700 edge) gives
+    1 − ρ/ρ_rock < 0, which is no porosity; that edge is labelled so, and a lighter column keeps the porosity label."""
+    BOUNDS = {"porosity_closure": {"edges": [{"p_gpa": 0.25, "grade": "g", "source": "s"}], "condition": "c"}}
+
+    def dec(self, rho):
+        return {"density": rho, "thickness_km": 24.4, "density_kind": "column_average",
+                "rock_density": {"band": [2700.0, 2800.0]}}
+
+    def test_denser_column_is_no_porosity(self):
+        got = cg.bound_b(self.BOUNDS, self.dec(2715.30), 9.75)["implied_porosity"]
+        lo, hi = got[0], got[1]
+        self.assertLess(lo["implied_mean_porosity"], 0.0)
+        self.assertEqual(lo["reading"], cg.DENSER_LABEL)
+        self.assertTrue(all(e["label"] == cg.DENSER_LABEL for e in lo["per_edge"]))
+        self.assertGreater(hi["implied_mean_porosity"], 0.0)              # control: the 2800 edge is a porosity
+        self.assertEqual(hi["reading"], "porosity")
+        self.assertTrue(all(e["label"].startswith("possible only with φ ≤ 1") for e in hi["per_edge"]))
+
+    def test_lighter_column_keeps_the_porosity_label(self):
+        got = cg.bound_b(self.BOUNDS, self.dec(2650.0), 9.75)["implied_porosity"]
+        self.assertEqual([r["reading"] for r in got], ["porosity", "porosity"])
+
+
 class G10CheckIsStrict(unittest.TestCase):
     """--check on a card built from the solve-free values and the recomputed solve_id (no solve): rc 0; each of G10's
     mutants turns it rc 1, naming its side."""

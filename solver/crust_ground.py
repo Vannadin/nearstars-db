@@ -180,6 +180,10 @@ def highlighted_row(bounds, rows, lid_gradient: float | None, regime: str | None
 
 
 # ── bound b: porosity closure; bound c: density band ────────────────────────────────────────────────────────────
+#: A declared column average denser than a relayed rock edge gives 1 − ρ/ρ_rock < 0: that is not a porosity (r2 on the
+#: crust S1 clear, carried in _surveys/crust-ground-s1-pending.md); the numbers are still printed, under this label.
+DENSER_LABEL = "column denser than this rock edge: no porosity reading; printed only, no verdict reads it"
+
 def bound_b(bounds, dec, g: float) -> dict:
     pc = bounds["porosity_closure"]
     rho, h = dec["density"], dec["thickness_km"]
@@ -191,14 +195,17 @@ def bound_b(bounds, dec, g: float) -> dict:
     if dec["density_kind"] == "column_average":
         for rr in _rock_edges(dec):
             phi = 1.0 - rho / rr
+            denser = phi < 0.0                                        # the column is denser than this rock edge
+            label = (DENSER_LABEL if denser else
+                     "possible only with φ ≤ 1 in the layer above z; printed only, no verdict reads it")
             per = []
             for e in edges:
                 zz = min(e["z_km"], h)
                 need = phi * h / zz                                   # φ the layer above z needs if all pores sit there
                 per.append({"p_close_gpa": e["p_close_gpa"], "phi_above_z_if_all_pores_there": need,
-                            "needs_pores_below_z": bool(need > 1.0),
-                            "label": "possible only with φ ≤ 1 in the layer above z; printed only, no verdict reads it"})
-            implied.append({"rock_density": rr, "implied_mean_porosity": phi, "per_edge": per})
+                            "needs_pores_below_z": bool(need > 1.0), "label": label})
+            implied.append({"rock_density": rr, "implied_mean_porosity": phi, "per_edge": per,
+                            "reading": DENSER_LABEL if denser else "porosity"})
     return {"edges": edges, "implied_porosity": implied, "condition": pc["condition"]}
 
 
