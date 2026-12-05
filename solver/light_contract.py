@@ -22,24 +22,25 @@ import json
 import math
 import os
 import sys
+from types import MappingProxyType
 
 import numpy as np
 
 CONTRACT = "lg-grid-1"
-WHY = {1: "skipped by the declared mask", 2: "BandNotEvaluable", 3: "NodeStop", 9: "another exception, named in errors.jsonl"}
+WHY = MappingProxyType({1: "skipped by the declared mask", 2: "BandNotEvaluable", 3: "NodeStop", 9: "another exception, named in errors.jsonl"})
 STATUS = range(7)
-SIDE = {-1, 0, 1, 9, 127}
-STEP = {0, 1, 10}
-HELD_FROM = {-2, -1, 1, 4}
-UNITS = {"P": "Pa", "T": "K", "V": "m3/kg", "c_p": "J/kg/K", "alpha": "1/K", "K_T": "Pa", "dtdp": "K/Pa"}
-UNITS_POT = {"G": "J/kg", "s": "J/kg/K"}
+SIDE = frozenset({-1, 0, 1, 9, 127})
+STEP = frozenset({0, 1, 10})
+HELD_FROM = frozenset({-2, -1, 1, 4})
+UNITS = MappingProxyType({"P": "Pa", "T": "K", "V": "m3/kg", "c_p": "J/kg/K", "alpha": "1/K", "K_T": "Pa", "dtdp": "K/Pa"})
+UNITS_POT = MappingProxyType({"G": "J/kg", "s": "J/kg/K"})
 VALUES = ("V", "c_p", "alpha", "K_T", "dtdp")
 POT = ("G", "s")
-HELD_ARR = {"held_src_iT": "i2", "held_from": "i1", **{f"pre_{k}": "f8" for k in ("G", "s", "V", "c_p", "alpha", "K_T")}}
+HELD_ARR = MappingProxyType({"held_src_iT": "i2", "held_from": "i1", **{f"pre_{k}": "f8" for k in ("G", "s", "V", "c_p", "alpha", "K_T")}})
 HELD_COL = ("hold_T", "freeze_T")
 EQ_F = ("eq_dtdp", "eq_c_p", "eq_alpha", "eq_K_T", "eq_band")
 EQ_I = ("eq_side_T", "eq_side_P", "eq_step")
-HALO = {"iT": "i4", "iP": "i4", "key": "i4", "status": "i1", "G": "f8", "s": "f8", "V": "f8"}
+HALO = MappingProxyType({"iT": "i4", "iP": "i4", "key": "i4", "status": "i1", "G": "f8", "s": "f8", "V": "f8"})
 JKEYS = ("record", "tier", "grid", "units", "status_codes", "engine", "tool_sha256", "frozen_state", "held", "skip",
          "orphan_census", "column_sweep", "halo_depth")
 GKEYS = ("dlnP", "dT", "nP", "nT", "lnP0", "T0", "p_range_pa", "t_range_k")

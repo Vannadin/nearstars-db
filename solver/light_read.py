@@ -81,6 +81,7 @@ The switch names in the text below (LG_FIELD_CHECK=9 etc.) are those arguments' 
   ea --held grid every node at or below a column's first frozen node is 5 (former 0, 2 and 4 too); status 4 then does not appear.
 - events() is empty: no curves, no folds, no tagged swap events (the trial has no fold seam)."""
 import bisect, json, math, os
+from types import MappingProxyType
 import numpy as np
 from scipy import ndimage
 from scipy.interpolate import RectBivariateSpline
@@ -88,7 +89,7 @@ from scipy.interpolate import RectBivariateSpline
 HALO = 3
 FROZEN = (1, 4, 5)   # status 1 frozen; status 4 «certified, frozen by note 28 (e)» (ea, PC grids on): measurement only, delegated like 1 (directing (i)); 5 held (below)
 HELD = 5             # ea's held last-good cold state per column (directing 12-02), served only under LG_FROZEN_FILL=held
-FILL_MODES = {"held": (0, HELD), "status4-compare": (0, 4)}
+FILL_MODES = MappingProxyType({"held": (0, HELD), "status4-compare": (0, 4)})
 HELD_PROPS = ("c_p", "alpha", "K_T")   # stored at status 5 by ea's --held build (split.props of the held state)
 EQ_KEYS = ("eq_dtdp", "eq_c_p", "eq_alpha", "eq_K_T")   # ea's status-0 corner values of held cells, the shipped equilibrium ones (same order as a corner's q)
 
@@ -488,7 +489,7 @@ class _Delegating:
     def events(self, t_index=2): return ()
 
 
-ADOPTED = {"band_mode": "bilin-sall", "field_check": 9, "frozen_fill": "held", "v_limit": False, "min_frag": 0}   # block 6 (c8 12-04)
+ADOPTED = MappingProxyType({"band_mode": "bilin-sall", "field_check": 9, "frozen_fill": "held", "v_limit": False, "min_frag": 0})   # block 6 (c8 12-04); a constant, read only by load_read
 DATA_FILES = ("grid.json", "grid.npz", "halo.npz", "read-options.json")
 
 
