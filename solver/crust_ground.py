@@ -471,6 +471,9 @@ def views_at_solution(body, reads, views):
     leave the views as built (an R closure does not rebuild a layer)."""
     if body.closure.kind != "composition":
         return views
+    if body.closure.name != "density_factor":           # r2 rule 3: another composition axis is not k; refuse by name
+        raise Refused("crust_ground.closure_axis", f"composition closure on {body.closure.name!r}: only the mantle "
+                                                   "density factor k is read back from the Answer in stage 1")
     if reads["k"] is None:
         raise Refused("crust_ground.closure_value", "a composition-closure body's Answer carries no solved value "
                                                     "(no crust_mantle_absorbs note)")

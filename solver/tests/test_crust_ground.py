@@ -242,6 +242,14 @@ class H1ViewsAtTheSolvedK(unittest.TestCase):
         with self.assertRaises(cg.Refused):
             cg.views_at_solution(self.Body, {"k": None}, {})
 
+    def test_other_composition_axis_refused(self):
+        class SBody:
+            class closure:
+                kind, name = "composition", "S"
+        with self.assertRaises(cg.Refused) as c:
+            cg.views_at_solution(SBody, {"k": 1.01}, {})
+        self.assertEqual(c.exception.rid, "crust_ground.closure_axis")
+
 
 class G8LowerEdge(unittest.TestCase):
     def test_lower_edge_within_10_percent_is_listed(self):
