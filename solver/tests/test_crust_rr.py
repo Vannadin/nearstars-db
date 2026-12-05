@@ -684,7 +684,7 @@ class X0Route(unittest.TestCase):
             f.write_text(yaml.safe_dump(doc, allow_unicode=True, sort_keys=False), encoding="utf-8")
             body = ro.load_body(str(f), reg, True)
             d = body.layers[[l.id for l in body.layers].index("mantle")].params["density_factor"]
-            self.assertEqual(d.extra["x0_route"], "records")
+            self.assertEqual(d.extra.get("x0_route"), "records")      # .get: a red names the cause (r2 on ed. 2)
             with unittest.mock.patch.object(sv, "inward", reached):
                 with self.assertRaises(Reached):
                     ro._one(str(f), "declared", context.Options(silicate_records=True), False, None, reg)
