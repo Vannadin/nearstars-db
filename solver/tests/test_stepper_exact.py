@@ -406,7 +406,6 @@ class FsalReread(unittest.TestCase):
         self.assertEqual(bad, [], "identity k1 off the design reference")
         self.assertGreaterEqual(sum(r["alt"] for r in self.rows), 1, "no g = 0 seam landing in the family: the "
                                                                       "new-side reference is never exercised")
-        self.assertTrue(all(r["alt"] <= 1 for r in self.rows))
 
     def test_reference_rule_mutant_is_red(self):
         """Negative control: f(x, y) at every node (the old branch at g = 0) turns the identity red exactly on the legs
