@@ -86,7 +86,7 @@ def _outcome(o) -> dict:
 
 def record_state(name, path, state, switch) -> dict:
     from solver import context, from_v1, result, run_oracle, solve as sv
-    opt = dataclasses.replace(context.Options(), silicate_records=switch)
+    opt = dataclasses.replace(context.Options(), silicate_records=switch, x0_strict=True)   # a landing tool: R-mid strict
     got = from_v1.load_v1(path, silicate_records=switch)       # loaded for the state's route (crust record-route D1-a)
     body = got[0] if isinstance(got, tuple) else got
     if isinstance(body, result.Refusal):

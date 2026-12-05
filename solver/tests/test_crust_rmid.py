@@ -5,11 +5,14 @@ Light (zero-solve: registries and views are built, `inward` and the closure are 
 - G-R0: `crust_x0_mid.free_body` of the crusted Body equals `crust_x0.load_without_crust` of its file;
 - G-R2 / G-R6: a stale stamp refuses crust_x0_stale and a missing block crust_x0_route, under x0_strict=True and
   separately under GATE_RUNNING=1, and a primed cache is neither read nor written;
+- G-R2b: run_oracle's member solve meets the guard in the run's mode (member_of passes x0_strict), and its header
+  names the mode; run_oracle is strict by default and ordinary only under --x0 ordinary;
 - G-R3's wiring: ordinary mode recomputes (a cache hit here), re-enters with the x₀-set body and adds the Note; a
   solve (i) without an Answer refuses crust_x0_unsolved;
 - G-R4: each of the key's five terms, changed alone, keeps a primed wrong x₀ from being served; a set unkeyable env
   refuses; the env lists equal env_tiers.yaml's path and behaviour classes;
-- G-R5: two processes writing one key leave one whole file, and a reader polling meanwhile never sees half of one.
+- G-R5: two processes writing one key leave one whole file, and a reader polling meanwhile never sees half of one;
+- r2 on note 4: every member_of call site passes x0_strict, and the measuring and landing tools build strict Options.
 Heavy (NEARSTARS_HEAVY=1): G-R1 (solve (i) recomputed equals the body-file block bit for bit, Mars and Venus) and
 G-R3 (a stale Venus solves in ordinary mode, carries the Note with G-R1's x₀; two cache values give two solve_ids).
 Every test points XDG_CACHE_HOME at its own temporary directory."""
@@ -363,6 +366,83 @@ class ConcurrentWriters(_Cache):
         self.assertEqual(files, [f"{key}.json"])
         d = json.loads((xm.cache_dir() / files[0]).read_text())
         self.assertIn(d["x0"], (repr(0.25), repr(0.75)))
+
+
+class Drivers(unittest.TestCase):
+    """r2 on note 4: every member_of call outside the tests passes x0_strict (run_oracle ×2, method_term ×2), and the
+    measuring and landing tools build their solve Options strict (an Options call with arguments; a bare Options()
+    reads a default and is exempt)."""
+
+    def _calls(self, rel, name):
+        import ast
+        tree = ast.parse((HERE / rel).read_text(encoding="utf-8"))
+        return [n for n in ast.walk(tree) if isinstance(n, ast.Call)
+                and (getattr(n.func, "attr", None) or getattr(n.func, "id", None)) == name]
+
+    def test_every_member_of_call_passes_x0_strict(self):
+        sites = {}
+        for f in sorted((HERE / "solver").rglob("*.py")):
+            rel = f.relative_to(HERE).as_posix()
+            if rel.startswith("solver/tests/") or rel == "solver/member.py":
+                continue
+            for c in self._calls(rel, "member_of"):
+                sites[(rel, c.lineno)] = len(c.args) >= 5 or any(k.arg == "x0_strict" for k in c.keywords)
+        self.assertEqual(sorted(r for r, _ in sites), ["solver/method_term.py"] * 2 + ["solver/run_oracle.py"] * 2)
+        self.assertTrue(all(sites.values()), sites)
+
+    def test_tools_build_strict_options(self):
+        n = 0
+        for rel in ("solver/method_term.py", "solver/landing/zones_identity.py"):
+            for c in self._calls(rel, "Options") + self._calls(rel, "replace"):
+                bare_replace = c.func.attr == "replace" if hasattr(c.func, "attr") else False
+                if bare_replace and not (c.args and getattr(c.args[0], "func", None) is not None
+                                         and getattr(c.args[0].func, "attr", None) == "Options"):
+                    continue                                  # a replace of something else (a body, a surface)
+                if not c.args and not c.keywords:
+                    continue
+                if not bare_replace and not c.keywords:
+                    continue
+                n += 1
+                strict = [k for k in c.keywords if k.arg == "x0_strict"]
+                with self.subTest(file=rel, line=c.lineno):
+                    self.assertEqual(len(strict), 1)
+                    self.assertIs(getattr(strict[0].value, "value", None), True)
+        self.assertEqual(n, 6)                                # method_term ×5, zones_identity ×1
+
+
+class RunOracleMode(_Cache):
+    """G-R2b: run_oracle is strict by default, ordinary only under --x0 ordinary; the header names the mode; the
+    member's declared solve meets the guard in the run's mode."""
+
+    def test_flag_sets_the_mode(self):
+        from solver import run_oracle as ro
+        for argv, want in (([], True), (["--x0", "ordinary"], False), (["--x0", "strict"], True)):
+            seen = []
+
+            def one(body_yaml, state, options, *a, **k):
+                seen.append(options)
+                raise RuntimeError("stop here")
+            with tempfile.TemporaryDirectory() as td, mock.patch.object(ro, "one", one), \
+                    mock.patch.object(ro.mr, "load", return_value=None):
+                rc = ro.main(argv + ["engine/bodies/venus.yaml", "-", str(Path(td) / "out")])
+            with self.subTest(argv=argv):
+                self.assertEqual(rc, 2)                      # the planted stop
+                self.assertIs(seen[0].x0_strict, want)
+                self.assertIs(ro._header(seen[0], "")["options"]["x0_strict"], want)
+        self.assertEqual(ro.main(["--x0", "loose", "engine/bodies/venus.yaml", "-", "x"]), 2)
+
+    def test_member_solve_is_strict_in_a_strict_run(self):
+        from solver import run_oracle as ro
+        p = _ordinary()
+        self.addCleanup(p.stop)
+        with tempfile.TemporaryDirectory() as td:
+            path = _write(_stale_doc("venus"), td, "venus")
+            p1, p2 = _no_solve()
+            with p1, p2, mock.patch.object(xm, "recompute", side_effect=AssertionError("recomputed")):
+                rec = ro.one(str(path), 1700.0, context.Options(silicate_records=True, x0_strict=True), chain=False)
+        self.assertEqual(rec["outcome_kind"], "refusal")
+        self.assertEqual(rec["member"]["declared_refusal"]["rule"], "crust_x0_stale")
+        self.assertIs(rec["header"]["options"]["x0_strict"], True)
 
 
 @unittest.skipUnless(os.environ.get("NEARSTARS_HEAVY") == "1",

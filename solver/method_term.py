@@ -100,7 +100,8 @@ def _body_at(body_yaml, t_pot, member=None, registry=None, silicate_records=Fals
     materials = materials_for(body, registry)
     info = None
     if t_pot is not None:
-        got_m = member if member is not None else mb.member_of(body, materials, registry, silicate_records)
+        got_m = member if member is not None else mb.member_of(body, materials, registry, silicate_records,
+                                                               x0_strict=True)   # a measuring tool: R-mid strict
         if got_m is not None:
             body, info = got_m
             if body is None:
@@ -122,8 +123,8 @@ def one_state(body_yaml: str, state, tag: str, steps: int = STEPS, member=None, 
     if info is not None:
         rec["member"] = result.plain(info)
     c0 = time.process_time()
-    a, _ = sv.solve(body, context.Options(sensitivity_dt=0.0, materials=materials,
-                                          silicate_records=silicate_records), registry=registry)
+    a, _ = sv.solve(body, context.Options(sensitivity_dt=0.0, materials=materials, silicate_records=silicate_records,
+                                          x0_strict=True), registry=registry)
     rec["cpu_adaptive_s"] = time.process_time() - c0
     rec["kind_adaptive"] = _kind(a)
     if not isinstance(a, result.Answer):
@@ -133,7 +134,7 @@ def one_state(body_yaml: str, state, tag: str, steps: int = STEPS, member=None, 
     dr, rho_c = grid_dr(body, a, steps)
     rec.update(dr=dr, rho_c=rho_c)
     if state == "declared":
-        base = context.Options(materials=materials, silicate_records=silicate_records)
+        base = context.Options(materials=materials, silicate_records=silicate_records, x0_strict=True)
         c0 = time.process_time()
         ra = ro.one(body_yaml, "declared", base, registry=registry)
         rf = ro.one(body_yaml, "declared", dataclasses.replace(base, fixed_dr=dr), registry=registry)
@@ -144,7 +145,7 @@ def one_state(body_yaml: str, state, tag: str, steps: int = STEPS, member=None, 
     else:
         c0 = time.process_time()
         f, _ = sv.solve(body, context.Options(sensitivity_dt=0.0, fixed_dr=dr, materials=materials,
-                                              silicate_records=silicate_records), registry=registry)
+                                              silicate_records=silicate_records, x0_strict=True), registry=registry)
         rec["cpu_fixed_s"] = time.process_time() - c0
         rec["kind_fixed"] = _kind(f)
         va = {q.key: q.point for q in a.quantities}
@@ -182,13 +183,14 @@ def run(body_yaml: str, points_json: str, out_jsonl: str, steps: int = STEPS, si
             done.add((r["body"], repr(r["state"])))
     registry = _registry()                           # one load per run (switch-over note 5)
     body0, _i, materials = _body_at(body_yaml, None, registry=registry, silicate_records=silicate_records)
-    header = ro._header(context.Options(sensitivity_dt=0.0, materials=materials, silicate_records=silicate_records), "")
+    header = ro._header(context.Options(sensitivity_dt=0.0, materials=materials, silicate_records=silicate_records,
+                                        x0_strict=True), "")
     stem = Path(body_yaml).stem
     states = [(s, t) for s, t in _states(stem, points_json) if (stem, repr(s)) not in done]
     member = None
     if any(s != "declared" for s, _t in states):     # one declared solve per body for all its T_pot states
         if not isinstance(body0, result.Refusal):
-            member = mb.member_of(body0, materials, registry, silicate_records)
+            member = mb.member_of(body0, materials, registry, silicate_records, x0_strict=True)
     with out.open("a", encoding="utf-8") as fh:
         for state, tag in states:
             rec = one_state(body_yaml, state, tag, steps, member, registry, silicate_records)
@@ -242,7 +244,7 @@ def controls(body_yaml: str, silicate_records: bool = False) -> dict:
     STEPS 2N halves the temperature keys' d (ratio d(N)/d(2N) within ORDER_RANGE: Euler in P, first order)."""
     registry = _registry()
     body, _info, materials = _body_at(body_yaml, None, registry=registry, silicate_records=silicate_records)
-    opt = context.Options(sensitivity_dt=0.0, materials=materials, silicate_records=silicate_records)
+    opt = context.Options(sensitivity_dt=0.0, materials=materials, silicate_records=silicate_records, x0_strict=True)
     a, _ = sv.solve(body, opt, registry=registry)
     va = {q.key: q.point for q in a.quantities}
     dr, rho_c = grid_dr(body, a, STEPS)
