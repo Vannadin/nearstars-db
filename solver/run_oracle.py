@@ -125,7 +125,12 @@ ORACLE_TREE = "097a8aa3cfaf0b42f0b8c3a451a391095cc5c6cc"
 #: (Earth 19 → 20, Mars 26 → 27, Venus 16 → 17) and reads it nowhere: run.py prints the same number fields, line for
 #: line, at d880682a and at this tip (artifacts-wt ea-crust-s1/runs/G4old, crust-s5 g4_cmp.py: Earth 189, Mars 403,
 #: Venus 344 numbers, 0 lines differing). Re-declared at this engine/ tree.
-ORACLE_ENGINE_TREE = "47ef39cd8059bd0d83b46fb0c67f59c8d1089591"
+#: Integration tip, the crust x0 re-declare (12-06, directing): engine/ changes only in bodies/mars.yaml and venus.yaml,
+#: whose crust_inversion_x0 (venus) and crust_inversion_x0_records (mars, venus) values and source prose move. The old
+#: engine reads neither key: run.py prints the same number fields, line for line, as at 47ef39cd (artifacts ea-kernel-fix
+#: formal/integration/G4x0, crust-s5 g4_cmp.py: Earth 189, Mars 403, Venus 344 numbers, 0 lines differing; declared
+#: inputs 20 / 27 / 17 unchanged). Re-declared at this engine/ tree.
+ORACLE_ENGINE_TREE = "40e6c7850f8c22a641ce2bcf95c05336baa43704"
 REPO = Path(lm._ENGINE).parent
 
 
