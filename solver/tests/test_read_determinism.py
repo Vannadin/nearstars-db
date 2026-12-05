@@ -46,11 +46,12 @@ SOLVE = """
 import hashlib, json, sys
 from solver import context, from_v1, material_registry as mr, result, solve as sv
 reg = mr.load()
-got = from_v1.load_v1(f"engine/bodies/{sys.argv[1]}.yaml", registry=reg)
+got = from_v1.load_v1(f"engine/bodies/{sys.argv[1]}.yaml", registry=reg, silicate_records=True)   # loaded for the route
+
 body = got[0] if isinstance(got, tuple) else got
 a = sv.solve(body, context.Options(sensitivity_dt=0.0, silicate_records=True), registry=reg)[0]
 d = {"type": type(a).__name__, "repr": repr(a)}
-print(hashlib.sha256(json.dumps(d, sort_keys=True).encode()).hexdigest())
+print(type(a).__name__, hashlib.sha256(json.dumps(d, sort_keys=True).encode()).hexdigest())
 """
 
 
@@ -122,8 +123,11 @@ class Determinism(unittest.TestCase):
 
     @unittest.skipUnless(HEAVY and _shipped(), "NEARSTARS_HEAVY=1 (two venus solves with the records on, minutes)")
     def test_solve_answer_sha(self):
-        """Two processes solve venus's declared state with the records on and give the same answer."""
-        outs = [_run(SOLVE, "venus")[0] for _ in range(2)]
+        """Two processes solve venus's declared state with the records on and give the same answer. The body is loaded
+        for the record route (crust record-route D1-a: a legacy-loaded crusted inversion body refuses crust_x0_route on
+        it), and the outcome must be an Answer: two equal refusals are not determinism (r2 on results note 2)."""
+        outs = [" ".join(_run(SOLVE, "venus")) for _ in range(2)]        # «<type> <sha>»
+        self.assertTrue(all(o.split()[0] == "Answer" for o in outs), outs)
         self.assertEqual(outs[0], outs[1])
 
 
