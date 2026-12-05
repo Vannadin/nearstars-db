@@ -15,6 +15,7 @@ tiers:
       - solver.tests.test_closure.GapOnMars.test_declared_state_keeps_its_margin_under_the_ceiling
       - solver.tests.test_curve_scale.OffUnchanged.test_off_bit_identical
       - solver.tests.test_curve_scale.OffUnchanged.test_on_control
+      - solver.tests.test_curve_scale.OffUnchanged.test_crusted_venus_puts_the_pocket_curve_in_the_crust
       - solver.tests.test_melt_window.GradeNoteAnswers.test_planted_on_and_off
       - solver.tests.test_melt_window.SeamNoteAnswers.test_planted_on_and_off
       - solver.tests.test_melt_window.SeamNoteAnswers.test_off_declared_notes_unchanged

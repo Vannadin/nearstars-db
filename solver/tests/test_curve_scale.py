@@ -299,14 +299,16 @@ class OffUnchanged(unittest.TestCase):
     term in the pocket curve's ln-linear extension (2384.85 K, 3.2 GPa); today no record curve's scale ratio exceeds 41
     (the pocket curve's), under the ≈ 50 real round-off needs, so the term is a guard on today's records."""
 
-    def _solve(self, stem, t_pot, on, term):
-        """run_oracle's record of (body, state): a T_pot state is solved on the body's member, as the rounds do."""
+    def _solve(self, stem, t_pot, on, term, path=None):
+        """run_oracle's record of (body, state): a T_pot state is solved on the body's member, as the rounds do. `path`:
+        a body file other than engine/bodies/<stem>.yaml (the crust-free Venus of test_on_control)."""
         from solver import run_oracle as ro
         opt = context.Options(sensitivity_dt=0.0, materials="registry", silicate_records=on)
         patch = (contextlib.nullcontext() if term
                  else mock.patch.object(ma.AssemblageView, "curve_slope_points", lambda self, c: ()))
         with patch:
-            return ro.one(f"engine/bodies/{stem}.yaml", "declared" if t_pot is None else t_pot, opt, False, None, _reg())
+            return ro.one(path or f"engine/bodies/{stem}.yaml", "declared" if t_pot is None else t_pot, opt, False, None,
+                          _reg())
 
     def test_off_bit_identical(self):
         for stem, t in (("earth", None), ("earth", 2083.0), ("venus", None), ("venus", 2284.29), ("mars", None),
@@ -315,7 +317,7 @@ class OffUnchanged(unittest.TestCase):
             self.assertEqual(a["outcome_kind"], "answer", (stem, t, a.get("refusal")))   # equal refusals are no identity
             self.assertEqual(a, b, (stem, t))
 
-    def _solve_planted(self, stem, t_pot, on, term):
+    def _solve_planted(self, stem, t_pot, on, term, path=None):
         """_solve with PlantedLanding's re-step round-off in T_ad (±(0.5–1)·JITTER_K, from the step length's bits)."""
         real = st.step
 
@@ -327,12 +329,43 @@ class OffUnchanged(unittest.TestCase):
             d = math.copysign(0.5 + 0.5 * u, u - 0.5) * JITTER_K
             return (tuple(v + (d if j == 2 else 0.0) for j, v in enumerate(out[0])),) + tuple(out[1:])
         with mock.patch.object(st, "step", jittered):
-            return self._solve(stem, t_pot, on, term)
+            return self._solve(stem, t_pot, on, term, path)
+
+    def test_crusted_venus_puts_the_pocket_curve_in_the_crust(self):
+        """Why test_on_control runs on the crust-free Venus (crust record-route step, 12-05; zero-solve): at T_pot
+        2284.29 K the pocket curve ol+opx+plg|plg+ol+opx+cpx lands at 0.063 GPa, inside the shipped Venus crust's
+        0–0.40 GPa, which the record-route crust card covers and whose solid–solid curves it does not export (§1 (a1)).
+        So the crusted member has no such event, and the planted chatter there has no subject."""
+        from solver import from_v1, solve as sv
+        reg = mr.load()
+        body, _ = from_v1.load_v1("engine/bodies/venus.yaml", registry=reg, silicate_records=True)
+        views = sv._views(body, registry=reg, silicate=True)
+        pocket = [c for c in views["mantle"]._events
+                  if f"{c.rows[0]['left_label']}|{c.rows[0]['right_label']}" == "ol+opx+plg|plg+ol+opx+cpx"
+                  and c.t0 <= 2284.29 <= c.t1]
+        self.assertTrue(pocket)
+        self.assertTrue(all(0.0 < c.p_b(2284.29) < 0.40e9 for c in pocket), [c.p_b(2284.29) for c in pocket])
+        self.assertEqual(views["crust"].transitions(), ())
 
     def test_on_control(self):
-        old, new = self._solve("venus", 2284.29, True, False), self._solve("venus", 2284.29, True, True)
+        """On the crust-free Venus (the crusted member covers the pocket curve with its crust card, see the test above):
+        the subject is the term against planted round-off at the pocket curve, unchanged."""
+        import tempfile
+        import yaml
+        from pathlib import Path
+        from solver import crust_x0
+        doc = yaml.safe_load(Path("engine/bodies/venus.yaml").read_text(encoding="utf-8"))
+        for k in crust_x0.CRUST_KEYS:
+            doc["inputs"].pop(k, None)
+            (doc.get("units") or {}).pop(k, None)
+        td = tempfile.TemporaryDirectory()
+        self.addCleanup(td.cleanup)
+        venus = str(Path(td.name) / "venus.yaml")
+        Path(venus).write_text(yaml.safe_dump(doc, allow_unicode=True, sort_keys=False), encoding="utf-8")
+        old, new = self._solve("venus", 2284.29, True, False, venus), self._solve("venus", 2284.29, True, True, venus)
         self.assertEqual([(r["outcome_kind"], (r["refusal"] or {}).get("id")) for r in (old, new)], [("answer", None)] * 2)
-        old, new = self._solve_planted("venus", 2284.29, True, False), self._solve_planted("venus", 2284.29, True, True)
+        old, new = (self._solve_planted("venus", 2284.29, True, False, venus),
+                    self._solve_planted("venus", 2284.29, True, True, venus))
         self.assertEqual((old["outcome_kind"], old["refusal"]["id"]), ("refusal", "solve.event_chatter"))
         self.assertIn("ol+opx+plg|plg+ol+opx+cpx", old["refusal"]["evidence"]["event_name"])   # by labels (ids renumber)
         self.assertEqual(new["outcome_kind"], "answer")
