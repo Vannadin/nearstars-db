@@ -269,10 +269,23 @@ class Construction(unittest.TestCase):
 
     def test_material_bytes_equal_at_k1(self):
         """N13 restated (r2 H2 on note 1), on one tree: _material_bytes of a KView at 1.0 equals a plain view's."""
+        import hashlib
+        import json
+        from solver import legacy_materials as lm
         plain, kv = _pair(RECORDS[0], 1.0)
-        self.assertEqual(sv._material_bytes({"mantle": plain}), sv._material_bytes({"mantle": kv}))
+        # the k-free bytes, recomputed by the pre-step algorithm (engine bytes, layer id, record, hand-over record): a
+        # KView at 1.0 must add nothing to it (a mutant adding k at 1.0 moves both views' bytes alike, so the plain
+        # view alone is not a control)
+        h = hashlib.sha256(lm.material_bytes())
+        h.update(b"mantle")
+        h.update(json.dumps(result.plain(kv.record), sort_keys=True, separators=(",", ":")).encode())
+        if kv.handover is not None:
+            h.update(b"handover")
+            h.update(json.dumps(result.plain(kv.handover.record), sort_keys=True, separators=(",", ":")).encode())
+        self.assertEqual(sv._material_bytes({"mantle": kv}), h.digest())
+        self.assertEqual(sv._material_bytes({"mantle": plain}), h.digest())
         _p, k2 = _pair(RECORDS[0], K)
-        self.assertNotEqual(sv._material_bytes({"mantle": plain}), sv._material_bytes({"mantle": k2}))
+        self.assertNotEqual(sv._material_bytes({"mantle": k2}), h.digest())
 
     def test_rho_scale_sites_are_pinned(self):
         """r2 H1 on note 1: every BandNote built with a scale in material_assemblage.py, by function; _term_notes and
