@@ -1,0 +1,237 @@
+crust_grounding_card:
+  tool: solver/crust_ground.py f62d3f95f832f79aff5a3e90b33ca62b4c072b3d
+  data:
+    crust_analogs.yaml: 2d43defe5ccfef2b107f5f98f7a6d9201d89a823
+    crust_bounds.yaml: 7b1578a6eb1743b5586322353cc69b16241b228d
+  declaration_hash: bfc4c9582248fa21ec1d6da2af8b4a658418e7caec1f8a6f81da54101aafd234
+  solve:
+    solve_id: e2ee9a8e98ca23d8bff45ffe487a1e61e884cb022b9ce105f58eff5ce60f132c
+    tree: 6747f836b82bc4d1f457d26d85377cdb991455da
+    platform: Darwin-arm64
+  solve_free:
+    declared:
+      thickness_km: 24.4
+      density: 2715.3
+      density_kind: column_average
+      crust_class: other
+      origin:
+        thickness: declared
+        density: declared
+    analog_rows:
+    - name: Earth
+      thickness_km: 24.4
+      density_kg_m3: 2715.3
+      engine_declared: true
+      source: engine/bodies/earth.yaml
+    - name: Mars
+      thickness_km: 45.19
+      density_kg_m3: 2292.0
+      engine_declared: true
+      source: engine/bodies/mars.yaml
+    - name: Venus
+      thickness_km: 15.0
+      density_kg_m3: 2975.2
+      engine_declared: true
+      source: engine/bodies/venus.yaml
+    - name: Moon
+      thickness_km: 40.0
+      density_kg_m3: 2550.0
+      engine_declared: false
+      rho_mantle_top: 3220.0
+      scaled: no source held (M and R of this body are not cached)
+      source: Broquet 2025 (P:2025JGRE..13009139B), as S:venus-crust-2026-12-04.md §8a gives it; not engine-declared
+    - name: Mercury
+      thickness_km: 35.0
+      density_kg_m3: 2800.0
+      engine_declared: false
+      rho_mantle_top: 3200.0
+      scaled: no source held (M and R of this body are not cached)
+      source: Broquet 2025 (P:2025JGRE..13009139B), as S:venus-crust-2026-12-04.md §8a gives it; not engine-declared
+    bound_a_p_lim:
+    - gradient_c_per_km: 5
+      mechanism: overturn
+      p_lim_gpa: 1.03779
+      p_lim_lo_gpa: 0.9313499999999999
+      p_lim_hi_gpa: 1.1442299999999999
+    - gradient_c_per_km: 10
+      mechanism: solidus
+      p_lim_gpa: 1.7296499999999997
+      p_lim_lo_gpa: 1.5433799999999998
+      p_lim_hi_gpa: 1.9159199999999998
+    - gradient_c_per_km: 15
+      mechanism: solidus
+      p_lim_gpa: 1.1708399999999997
+      p_lim_lo_gpa: 1.0643999999999998
+      p_lim_hi_gpa: 1.2772799999999997
+    - gradient_c_per_km: 20
+      mechanism: solidus
+      p_lim_gpa: 0.7982999999999999
+      p_lim_lo_gpa: 0.7184699999999998
+      p_lim_hi_gpa: 0.8781299999999999
+    - gradient_c_per_km: 25
+      mechanism: solidus
+      p_lim_gpa: 0.6120299999999999
+      p_lim_lo_gpa: 0.5588099999999999
+      p_lim_hi_gpa: 0.6652499999999999
+    relayed_bands:
+      rock_densities:
+      - name: tholeiitic basalt (terrestrial)
+        band:
+        - 2900.0
+        - 3000.0
+        anchor: l.376 (p. 5)
+      - name: Mars basalt (FeO-rich)
+        band:
+        - 3250.0
+        - 3450.0
+        anchor: l.333–334 (p. 5), citing Baratoux 2014
+      - name: anorthosite
+        band:
+        - 2900.0
+        - 2900.0
+        anchor: p. 4 («~2900»)
+      - name: granitic continental crust
+        band:
+        - 2700.0
+        - 2800.0
+        anchor: p. 4
+      porosity:
+      - name: Moon bulk crust
+        value: 0.12
+        anchor: Broquet 2025 p. 4 («∼12%»)
+      - name: Earth upper crust
+        band:
+        - 0.05
+        - 0.1
+        anchor: Vance 2018, relaying Carlson 2014
+      closure_edges:
+      - p_gpa: 0.25
+        grade: relay
+        source: Kern 1990 (Terra Nova 2, 617) via Vance 2018 (P:2018JGRE..123..180V ll. 771–772)
+      - p_gpa: 0.6
+        grade: printed
+        source: 'Saito et al. 2016 (P:2016Tectp.677..218S): velocities intrinsic at ~0.60 GPa; Table 2 φ'
+  solve_dependent:
+    solve_id: e2ee9a8e98ca23d8bff45ffe487a1e61e884cb022b9ce105f58eff5ce60f132c
+    radius_m: 6393968.824950766
+    nmoi: 0.329320925574853
+    g_m_s2: 9.749548269836042
+    lid_base:
+      p_pa: 4196879396.842442
+      t_k: 1675.797364390647
+      r_m: 6258968.824950766
+    bound_a:
+      verdict: 'unchecked: class other'
+    bound_b:
+      edges:
+      - p_close_gpa: 0.25
+        grade: relay
+        source: Kern 1990 (Terra Nova 2, 617) via Vance 2018 (P:2018JGRE..123..180V ll. 771–772)
+        z_km: 9.443602429967658
+      - p_close_gpa: 0.6
+        grade: printed
+        source: 'Saito et al. 2016 (P:2016Tectp.677..218S): velocities intrinsic at ~0.60 GPa; Table 2 φ'
+        z_km: 22.66464583192238
+      implied_porosity:
+      - rock_density: 2700.0
+        implied_mean_porosity: -0.005666666666666709
+        per_edge:
+        - p_close_gpa: 0.25
+          phi_above_z_if_all_pores_there: -0.014641305337876364
+          needs_pores_below_z: false
+          label: possible only with φ ≤ 1 in the layer above z; printed only, no verdict reads it
+        - p_close_gpa: 0.6
+          phi_above_z_if_all_pores_there: -0.006100543890781819
+          needs_pores_below_z: false
+          label: possible only with φ ≤ 1 in the layer above z; printed only, no verdict reads it
+      - rock_density: 2800.0
+        implied_mean_porosity: 0.030249999999999888
+        per_edge:
+        - p_close_gpa: 0.25
+          phi_above_z_if_all_pores_there: 0.07815873290660384
+          needs_pores_below_z: false
+          label: possible only with φ ≤ 1 in the layer above z; printed only, no verdict reads it
+        - p_close_gpa: 0.6
+          phi_above_z_if_all_pores_there: 0.032566138711084935
+          needs_pores_below_z: false
+          label: possible only with φ ≤ 1 in the layer above z; printed only, no verdict reads it
+      condition: 'elastic (pressure) closure only. 0.25 GPa: relay, Kern 1990 via Vance 2018. ~0.6 GPa: printed, Saito 2016
+        — dry thermally cracked gabbro at room temperature; velocities intrinsic at ~0.60 GPa; crack porosity (Table 2, φ
+        %) 0.023 at 0.25 GPa, 0.000 from 0.75 GPa; closure ~0.60–1.00 GPa. Bulk-pore elastic closure pressure: not in a held
+        paper. Viscous closure not computed: Gyalay 2020 finds it controls Mars and the Moon, at a depth set by the maximum
+        heat flux after pore generation (wet diabase: >50 km at ~20 mW m−2, ~10 km above 120 mW m−2). Direction of bias relative
+        to the true porous-layer base: not established.'
+    bound_c:
+      upper_rho_below_moho: 3236.4863542399003
+      lower: 'unchecked: no porosity declared'
+      verdict_upper: buoyant
+      relayed_rock_densities:
+      - name: tholeiitic basalt (terrestrial)
+        band:
+        - 2900.0
+        - 3000.0
+        anchor: l.376 (p. 5)
+      - name: Mars basalt (FeO-rich)
+        band:
+        - 3250.0
+        - 3450.0
+        anchor: l.333–334 (p. 5), citing Baratoux 2014
+      - name: anorthosite
+        band:
+        - 2900.0
+        - 2900.0
+        anchor: p. 4 («~2900»)
+      - name: granitic continental crust
+        band:
+        - 2700.0
+        - 2800.0
+        anchor: p. 4
+      relay_source: Broquet 2025 (P:2025JGRE..13009139B), relayed rock grain densities
+    consistency:
+      crust_mass_kg: 3.3907843911486682e+22
+      crust_mass_fraction_of_m: 0.005677803736015854
+      crust_mass_fraction_of_silicate: 0.008411561090393857
+      moho:
+        r_m: 6369568.824950766
+        p_pa: 646568876.1723285
+        t_k: 538.5881200817468
+        below_layer: lithosphere
+      buoyancy: buoyant
+      walk:
+        rho_m: 3229.818462450972
+        layer: lithosphere
+        thermal: conductive
+        steps: 200
+        p_at_h_pa: 771261009.8505846
+        t_at_h_k: 538.5881200826625
+      shell_estimate:
+        delta_r_km: 3.899504457480274
+        h_prime_km: 20.500495542519726
+        label: estimate, not a paired solve
+  verdict:
+    a: 'unchecked: class other'
+    b:
+    - - 0.25
+      - relay
+      - 9.444
+    - - 0.6
+      - printed
+      - 22.665
+    c: buoyant
+    d: no transferable bound
+  condition:
+    a: dry Venera-14 basalt over Kilbourne Hole lherzolite; the five rows are not interpolated
+    b: 'elastic (pressure) closure only. 0.25 GPa: relay, Kern 1990 via Vance 2018. ~0.6 GPa: printed, Saito 2016 — dry thermally
+      cracked gabbro at room temperature; velocities intrinsic at ~0.60 GPa; crack porosity (Table 2, φ %) 0.023 at 0.25 GPa,
+      0.000 from 0.75 GPa; closure ~0.60–1.00 GPa. Bulk-pore elastic closure pressure: not in a held paper. Viscous closure
+      not computed: Gyalay 2020 finds it controls Mars and the Moon, at a depth set by the maximum heat flux after pore generation
+      (wet diabase: >50 km at ~20 mW m−2, ~10 km above 120 mW m−2). Direction of bias relative to the true porous-layer base:
+      not established.'
+  grade: authored
+  source: crust_ground stage 1 on solve e2ee9a8e98ca23d8bff45ffe487a1e61e884cb022b9ce105f58eff5ce60f132c; analog rows; bound
+    anchors (crust_bounds.yaml)
+  counter_evidence_searched:
+  - 'bound b 0.25 GPa (relay): h 24.4 km vs z 9.44 km — Kern 1990 (Terra Nova 2, 617) via Vance 2018 (P:2018JGRE..123..180V
+    ll. 771–772)'
+  - 'bound b 0.6 GPa (printed): h 24.4 km vs z 22.66 km — Saito et al. 2016 (P:2016Tectp.677..218S): velocities intrinsic
+    at ~0.60 GPa; Table 2 φ'

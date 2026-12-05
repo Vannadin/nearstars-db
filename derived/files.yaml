@@ -233,6 +233,29 @@ entries:
              tolerance: "exact bytes (G4)",
              reference_machine: "Linux-x86_64 (the PC landing suites, G5)"}
     census: {call: "engine/build_graph_page.py:build", restore: true}   # its check builds in a subprocess, unseen
+  11-crust-cards:
+    row: 11
+    files: [solver/cards/crust/earth.crust-card.yaml, solver/cards/crust/mars.crust-card.yaml,
+            solver/cards/crust/venus.crust-card.yaml]
+    code: [solver/crust_ground.py:main, solver/fall_sets.py]   # fall_sets: solver/__init__'s hook loads it (as 8d)
+    # measured (an «open» audit-hook trace of `crust_ground --check --all`, 12-06, ea): the bodies, the two crust data
+    # files, the schema and solver/data inputs the loader reads, the chain, every material record, and two derived files
+    data: [engine/bodies/earth.yaml, engine/bodies/mars.yaml, engine/bodies/venus.yaml, engine/chain.yaml,
+           solver/data/crust_analogs.yaml, solver/data/crust_bounds.yaml, solver/data/schema.yaml,
+           solver/data/bse_ms95.yaml, solver/data/presets.yaml, solver/data/roles.yaml, solver/materials/schema.yaml,
+           solver/materials/silicate_basal_const.yaml, solver/materials/silicate_crust_const.yaml,
+           solver/materials/sources.yaml]
+    derived: [engine/reference_adiabats.json, engine/mantle_tables/0663e6a031cae4dc.json, solver/materials/fe_prem.yaml,
+              solver/materials/fe_prem_legacy.yaml, solver/materials/h2o.yaml, solver/materials/silicate_prem_zeng2016.yaml,
+              solver/materials/silicate_slb_default_bse.yaml, solver/materials/silicate_slb_earth_dmm_wh2005.yaml,
+              solver/materials/silicate_slb_mars_khan2022.yaml]
+    check: {kind: command, argv: ["{python}", -m, solver.crust_ground, --check, --all],
+             tolerance: "exact declaration_hash, exact solve_id, exact solve-free values",
+             reference_machine: "Darwin-arm64 (the declaring machine; solve_id equality is platform-free)"}
+    # census: the check command (no solve), so no budget. A commit that moves the solver, the material data or a crusted
+    # body file reddens this entry until the three cards are rebuilt (one solve each) and restamped in the same landing
+    # (crust grounding stage 1 §2.4): python -m solver.crust_ground engine/bodies/<b>.yaml, then
+    # derived/check.py --restamp 11-crust-cards --why rebuild:<card blobs>
 
 # tracked files under engine/ and solver/ that are neither source, documents nor listed: regex → reason (prereg §0)
 exempt:
