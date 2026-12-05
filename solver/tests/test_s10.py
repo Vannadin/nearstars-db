@@ -287,7 +287,8 @@ class ShippedCrustRecordRoute(unittest.TestCase):
     Earth, closure_axis for Mars and Venus). Re-pinned by the crust record-route step (registration 6508139b G2, note
     1): the three build on the record route (the crust record card over the next layer inward; the mantle a KView,
     numeric or axis k), and neither rule name occurs. A crusted inversion body loaded for the record route without its
-    record-route x₀ block refuses crust_x0_route. Control: Pandora (no crust) builds."""
+    record-route x₀ block loads (note 4, R-mid) and a strict solve of it refuses crust_x0_route. Control: Pandora (no
+    crust) builds."""
 
     def test_crusted_bodies_build(self):
         from solver import crust_view, kview
@@ -306,7 +307,8 @@ class ShippedCrustRecordRoute(unittest.TestCase):
 
     def test_inversion_body_without_its_record_block_refuses_crust_x0_route(self):
         """On a scratch copy without crust_inversion_x0_records (the shipped files carry the block since 03501f5d); the
-        shipped files themselves load for the record route."""
+        shipped files themselves load for the record route. Note 4 (R-mid): the copy loads, and a strict solve refuses
+        crust_x0_route at the solve-entry guard, before any integration."""
         import tempfile, yaml
         from pathlib import Path
         for stem in ("mars", "venus"):
@@ -317,8 +319,12 @@ class ShippedCrustRecordRoute(unittest.TestCase):
                 f = Path(td) / f"{stem}.yaml"
                 f.write_text(yaml.safe_dump(doc, allow_unicode=True, sort_keys=False), encoding="utf-8")
                 got, _ = from_v1.load_v1(str(f), silicate_records=True)
-            self.assertIsInstance(got, result.Refusal, stem)
-            self.assertEqual(got.evidence["rule"], "crust_x0_route")
+            self.assertNotIsInstance(got, result.Refusal, stem)
+            from unittest import mock
+            with mock.patch.object(sv, "inward", side_effect=AssertionError("integrated")):
+                out, _w = sv.solve(got, context.Options(silicate_records=True, x0_strict=True))
+            self.assertIsInstance(out, result.Refusal, stem)
+            self.assertEqual(out.evidence["rule"], "crust_x0_route")
             self.assertNotIsInstance(from_v1.load_v1(f"engine/bodies/{stem}.yaml", silicate_records=True)[0],
                                      result.Refusal)
 

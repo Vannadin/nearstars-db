@@ -39,6 +39,22 @@ def _mutable(v) -> bool:
     return False
 
 
+#: Module-level ContextVars that are reviewed against §A6 as call-scoped channels (r2 rule 3 on R-mid 7bb3717e): each
+#: `.set()` keeps its token and is reset in a `finally` of the same function, so no state outlives the call. Any
+#: other module-level ContextVar is a finding. (file, name) → reason.
+CONTEXTVARS = {
+    ("solve.py", "_RESOLVED"): "R-mid (68 H1): solve() sets a fresh list for its one call and resets it in finally; "
+                               "_solve's recompute appends the x₀-set body between the two",
+}
+
+
+def _contextvar(v) -> bool:
+    if isinstance(v, ast.Call):
+        f = v.func
+        return (f.id if isinstance(f, ast.Name) else f.attr if isinstance(f, ast.Attribute) else None) == "ContextVar"
+    return False
+
+
 def _target_name(t) -> str:
     return t.id if isinstance(t, ast.Name) else ast.unparse(t)
 
@@ -69,6 +85,9 @@ def findings(source: str, name: str) -> list:
             out.append((name, _target_name(n.target), n.lineno, "mutable module-level assignment"))
         elif isinstance(n, ast.AugAssign):
             out.append((name, _target_name(n.target), n.lineno, "module-level augmented assignment"))
+        elif isinstance(n, (ast.Assign, ast.AnnAssign)) and value is not None and _contextvar(value):
+            targets = n.targets if isinstance(n, ast.Assign) else [n.target]   # r2: state that a set() never resets
+            out += [(name, _target_name(t), n.lineno, "module-level ContextVar") for t in targets]
     for n in ast.walk(tree):
         if isinstance(n, ast.Global):
             out += [(name, g, n.lineno, "global statement") for g in n.names]
@@ -140,13 +159,39 @@ def scan() -> list:
 class NoModuleState(unittest.TestCase):
     def test_solver_has_no_unowned_module_state(self):
         got = scan()
-        new = [f for f in got if (f[0], f[1]) not in KNOWN]
+        new = [f for f in got if (f[0], f[1]) not in KNOWN and (f[0], f[1]) not in CONTEXTVARS]
         self.assertEqual(new, [], "mutable module state or global in solver/ (phase1-design §A6)")
 
     def test_known_entries_still_fire(self):
         """An owned entry that was fixed must leave KNOWN in the same commit (the list only shrinks)."""
         fired = {(f[0], f[1]) for f in scan()}
         self.assertEqual(sorted(k for k in KNOWN if k not in fired), [])
+
+    def test_reviewed_contextvars_fire_and_are_reset_in_finally(self):
+        """Each reviewed ContextVar is still found, and every `<name>.set(...)` in its file binds a token that a
+        `<name>.reset(token)` in a `finally` of the same function releases (r2 rule 3 on R-mid 7bb3717e)."""
+        fired = {(f[0], f[1]) for f in scan() if f[3] == "module-level ContextVar"}
+        self.assertEqual(sorted(k for k in CONTEXTVARS if k not in fired), [])
+        for rel, var in CONTEXTVARS:
+            tree = ast.parse((ROOT / rel).read_text(encoding="utf-8"))
+            sets = 0
+            for fn in ast.walk(tree):
+                if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    continue
+                for st in ast.walk(fn):
+                    if isinstance(st, ast.Call) and isinstance(st.func, ast.Attribute) and st.func.attr == "set" \
+                            and isinstance(st.func.value, ast.Name) and st.func.value.id == var:
+                        sets += 1
+                        tok = next((a.targets[0].id for a in ast.walk(fn) if isinstance(a, ast.Assign)
+                                    and a.value is st and isinstance(a.targets[0], ast.Name)), None)
+                        self.assertIsNotNone(tok, f"{rel}: {var}.set() in {fn.name} keeps no token")
+                        resets = [c for t in ast.walk(fn) if isinstance(t, ast.Try) for b in t.finalbody
+                                  for c in ast.walk(b) if isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute)
+                                  and c.func.attr == "reset" and isinstance(c.func.value, ast.Name)
+                                  and c.func.value.id == var and any(isinstance(x, ast.Name) and x.id == tok
+                                                                     for x in c.args)]
+                        self.assertTrue(resets, f"{rel}: {var}.set() in {fn.name} is not reset in a finally")
+            self.assertGreater(sets, 0, f"{rel}: {var} is never set")
 
     def test_the_scan_reads_files(self):
         self.assertGreater(len(list(ROOT.glob("*.py"))), 10)                 # control: it is looking at solver/
@@ -171,7 +216,9 @@ class PlantedControls(unittest.TestCase):
                           ("class C:\n    table = {}", "mutable class attribute"),
                           ("class C:\n    seen: list = []", "mutable class attribute"),
                           ("def _make():\n    memo = {}\n    return lambda k: memo.setdefault(k, k)\nget = _make()",
-                           "module-level binding of a local function's result")):
+                           "module-level binding of a local function's result"),
+                          ("_V = contextvars.ContextVar('v', default=None)", "module-level ContextVar"),
+                          ("_V: ContextVar = ContextVar('v')", "module-level ContextVar")):
             with self.subTest(src=src):
                 self.assertIn(what, [f[3] for f in findings(src, "planted.py")])
 

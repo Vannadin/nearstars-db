@@ -101,7 +101,7 @@ class Controls(unittest.TestCase):
 
     def test_census_sees_the_known_tiers(self):
         self.assertGreaterEqual(len(NAMES), 20)
-        self.assertEqual(sum(SITES.values()), 19)          # 13 engine sites (test_ammonia's since 47b361fe) + derived/check.py's 4 + test_derived's 2 (sg-gate)
+        self.assertEqual(sum(SITES.values()), 21)          # 13 engine sites (test_ammonia's since 47b361fe) + derived/check.py's 4 + test_derived's 2 (sg-gate) + solver/crust_x0_mid.py's strict() and test_crust_rmid's ordinary-mode clear (R-mid, crust record-route note 4)
         self.assertGreaterEqual(sum(1 for e in GATED.values() if "NEARSTARS_HEAVY" in e), 11)
 
     def test_planted_decorator_gate(self):

@@ -385,16 +385,30 @@ def _layers(raw, where, materials: Materials | None) -> tuple:
                 params[pk] = bd.Declared(value="fit")
                 continue
             if pk == "density_factor" and isinstance(pv, Mapping) and pv.get("value") == "fit":
-                # crust record-route D1-a (note 1 B): from_v1's route marker, structured, exact (r2 R1 on code note 1):
-                # exactly these keys, x0_route «records», x0_views a non-empty str → str mapping; anything else refuses
-                views = pv.get("x0_views")
-                if set(pv) != {"value", "x0_route", "x0_views"} or pv.get("x0_route") != "records" or \
-                        not isinstance(views, Mapping) or not views or \
-                        not all(isinstance(k, str) and isinstance(v, str) for k, v in views.items()):
+                # crust record-route D1-a (note 1 B): from_v1's route marker, structured, exact (r2 R1 on code note 1);
+                # R-mid (note 4) adds solve (i)'s closure: exactly value, x0_route «records», x0_axis (an inverse
+                # closure's kind, layer and, for a composition, name) and x0_axis_range (that axis's schema range), and
+                # x0_views (a non-empty str → str mapping) when the block had a stamp; anything else refuses
+                views, axis = pv.get("x0_views"), pv.get("x0_axis")
+                keys = {"value", "x0_route", "x0_axis", "x0_axis_range"} | ({"x0_views"} if "x0_views" in pv else set())
+                ok = set(pv) == keys and pv.get("x0_route") == "records" and isinstance(axis, Mapping) and \
+                    axis.get("kind") in ("composition", "boundary_mass") and \
+                    set(axis) == ({"kind", "layer", "name"} if axis.get("kind") == "composition" else {"kind", "layer"}) \
+                    and all(isinstance(v, str) for v in axis.values()) and \
+                    closure_default(axis["kind"], axis.get("name")) is not None and \
+                    pv.get("x0_axis_range") == closure_default(axis["kind"], axis.get("name"))
+                if ok and "x0_views" in pv:
+                    ok = isinstance(views, Mapping) and bool(views) and \
+                        all(isinstance(k, str) and isinstance(v, str) for k, v in views.items())
+                if not ok:
                     _no("input.cross_field", w, rule="crust_x0_marker",
-                        detail=f"{lid}.params.{pk}: a fit marker carries exactly value «fit», x0_route «records» and a "
-                               "non-empty x0_views mapping (from_v1 writes it; crust record-route D1-a)")
-                params[pk] = bd.Declared(value="fit", extra={"x0_route": "records", "x0_views": dict(views)})
+                        detail=f"{lid}.params.{pk}: a fit marker carries exactly value «fit», x0_route «records», "
+                               "x0_axis, its schema x0_axis_range and, when stamped, a non-empty x0_views mapping "
+                               "(from_v1 writes it; crust record-route D1-a, note 4)")
+                extra = {"x0_route": "records", "x0_axis": dict(axis), "x0_axis_range": list(pv["x0_axis_range"])}
+                if "x0_views" in pv:
+                    extra["x0_views"] = dict(views)
+                params[pk] = bd.Declared(value="fit", extra=extra)
                 continue
             params[pk] = _input(f"{lid}.params.{pk}", pv,
                                 {"shape": "block", "provenance": True, "unit": ps["unit"], "domain": ps["domain"]}, w)
@@ -518,6 +532,14 @@ def _fits(layers) -> list:
 
 
 # ── closure (D-A2-8) ──────────────────────────────────────────────────────────────────────────────────────────
+def closure_default(kind, name=None):
+    """The schema's default [lo, hi] of a closure axis (a composition axis by its name), or None. One source for
+    `_closure` and for the record-route marker's `x0_axis_range` (from_v1; R-mid, crust record-route note 4)."""
+    spec = SCHEMA["closure"]["kinds"][kind]
+    d = spec.get("defaults", {}).get(name) if kind == "composition" else spec.get("default")
+    return [float(d[0]), float(d[1])] if d else None
+
+
 def _closure(raw, layers, has_radius, where) -> bd.Closure:
     _mapping(raw, "closure", where)
     kinds = SCHEMA["closure"]["kinds"]
@@ -550,7 +572,7 @@ def _closure(raw, layers, has_radius, where) -> bd.Closure:
             # with no other remainder the other layers' extents already fix this layer's mass: nothing is free
             _no("input.closure_count", where, count=0,
                 free=[f"boundary_mass({layer}) needs exactly one other layer without extent, has {others}"])
-    default = spec.get("defaults", {}).get(name) if kind == "composition" else spec.get("default")
+    default = closure_default(kind, name)
     dom = spec.get("domain")
     scale = EARTH_RADIUS_M if kind == "R" else 1.0       # the SI value must stay finite too (r2 fix-s3 B1)
     lo = _number(raw["lo"], "closure.lo", where, dom, scale) if "lo" in raw else (default[0] if default else None)

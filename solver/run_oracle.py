@@ -2,7 +2,7 @@
 """Rewrite side of the regression-oracle comparison (c8's comparator registration §4; b9 registration S10).
 
     solver/.venv/bin/python -m solver.run_oracle BODY_YAML POINTS_JSON OUT_DIR [--sensitivity-dt K] [--legacy-materials]
-        [--silicate-records on|off]
+        [--silicate-records on|off] [--x0 strict|ordinary]
 
 - BODY_YAML: a v1 body file (engine/bodies/<stem>.yaml).
 - POINTS_JSON: rewrite/oracle/points.py's gen() output [[body, t_pot, tag], …], or «-» for the declared state only.
@@ -15,6 +15,11 @@
 - --silicate-records on|off: the silicate switch (silicate record registration §4), stated either way so a round does not
   depend on the Option's default; absent, the default holds. It is in each header's options and in solve_id, and the
   member of an inverse body is solved under it too.
+- --x0 strict|ordinary: R-mid's mode (crust record-route post-freeze note 4). Strict by default: a crusted inversion
+  body whose record-route x₀ block is stale or missing refuses (crust_x0_stale / crust_x0_route), as a shipped record
+  must. «ordinary» is the authoring path: x₀ is recomputed from solve (i) (or the out-of-tree cache) and the Answer
+  carries the Note crust_x0_recomputed. The mode is in each header's options (x0_strict); the gate is strict whatever
+  this says (GATE_RUNNING=1). The member of an inverse body is solved in the same mode.
 - --no-chain-for-points: T_pot states skip the old chain (legacy_nodes {}, table_read false; header «chain» false). The
   O9 comparison reads interior_layers and the verdict only (compare.py judge_point); declared states keep the chain.
 Exit 0 on success; 2 on any STOP (bad arguments, a non-empty OUT_DIR, an exception), with nothing written.
@@ -192,7 +197,8 @@ def _sid(body, options, answer=None) -> str:
     return context.solve_id_of(sv._canonical(body), lm.material_bytes(), options) if body is not None else ""
 
 
-def one(body_yaml: str, state, options=context.Options(), chain: bool = True, member=None, registry=None) -> dict:
+def one(body_yaml: str, state, options=context.Options(x0_strict=True), chain: bool = True, member=None,
+        registry=None) -> dict:
     """The comparator record of one (body, state). `state` is «declared» or a T_pot float. `chain` False skips the old
     chain (legacy_nodes stays {}), for O9 states only (--no-chain-for-points). `member`: member.member_of(body),
     solved once by a caller with many states; None solves it here when the body is inverse."""
@@ -283,7 +289,7 @@ def _one(body_yaml: str, state, options, chain: bool, member=None, registry=None
         return rec
     if t_pot is not None:
         got_m = member if member is not None else mb.member_of(body, options.materials, registry,   # its member
-                                                               options.silicate_records)
+                                                               options.silicate_records, options.x0_strict)
         if got_m is not None:
             fb, info = got_m
             rec["member"] = result.plain(info)
@@ -354,6 +360,15 @@ def main(argv=None) -> int:
             return 2
         silicate = val == "on"
         del argv[i:i + 2]
+    x0_strict = True                                 # R-mid (crust record-route note 4): a record ships, so strict
+    if "--x0" in argv:                               # unless the authoring path asks for ordinary by name
+        i = argv.index("--x0")
+        val = argv[i + 1] if i + 1 < len(argv) else None
+        if val not in ("strict", "ordinary"):
+            print("STOP: --x0 needs strict or ordinary")
+            return 2
+        x0_strict = val == "strict"
+        del argv[i:i + 2]
     materials = "legacy" if "--legacy-materials" in argv else "registry"
     if materials == "legacy":
         argv.remove("--legacy-materials")
@@ -372,7 +387,7 @@ def main(argv=None) -> int:
     if req_out.exists() and any(req_out.iterdir()):
         print(f"STOP: {req_out} is not empty (stale build requests would mix in; layers S2 §3)")
         return 2
-    options = context.Options(sensitivity_dt=dt, materials=materials, silicate_records=silicate)
+    options = context.Options(sensitivity_dt=dt, materials=materials, silicate_records=silicate, x0_strict=x0_strict)
     registry = mr.load() if materials == "registry" else None     # switch-over note 5: one load per run, passed down
     stem = Path(body_yaml).stem
     tmp = Path(tempfile.mkdtemp(prefix=f"run_oracle_{stem}_"))
@@ -382,7 +397,7 @@ def main(argv=None) -> int:
         if len(states) > 1:                          # one declared solve per body for all its T_pot states
             body = load_body(body_yaml, registry, options.silicate_records)
             if not isinstance(body, result.Refusal):
-                member = mb.member_of(body, options.materials, registry, options.silicate_records)
+                member = mb.member_of(body, options.materials, registry, options.silicate_records, options.x0_strict)
         for state in states:
             rec = one(body_yaml, state, options, chain, member, registry)
             name = f"{stem}__{'declared' if state == 'declared' else repr(state)}.json"

@@ -29,21 +29,26 @@ def is_inverse(body) -> bool:
     return body.closure.kind != "R"
 
 
-def member_of(body, materials: str = "registry", registry=None, silicate_records: bool = False):
+def member_of(body, materials: str = "registry", registry=None, silicate_records: bool = False,
+              x0_strict: bool = False):
     """(member body, record) for an inverse body with a temperature path, from a fresh declared-state solve
     (sensitivity off); None for a forward body. A declared state that does not answer gives (None, record): its T_pot
     states are then refused by name (run_oracle). No memo here (§A6, r2): a caller that needs it for many states
     solves once and passes the result in. `materials` / `registry`: the caller's switch-over setting and its loaded
     registry (switch-over §1, note 5), so a baseline run's member solve is a baseline solve too. `silicate_records`: the
-    caller's silicate switch (silicate registration §4), so a switched run's member is solved on the switched mantle."""
+    caller's silicate switch (silicate registration §4), so a switched run's member is solved on the switched mantle.
+    `x0_strict`: the caller's R-mid mode (crust record-route note 4), so a strict run's declared solve refuses a stale
+    or missing record-route x₀ as the run's own solves do; a Refusal's id and rule ride in the record."""
     if not is_inverse(body) or body.surface.t_pot is None:
         return None
     from solver import context, result, solve as sv
-    a, x = sv.solve(body, context.Options(sensitivity_dt=0.0, materials=materials, silicate_records=silicate_records),
-                    registry=registry)
+    a, x = sv.solve(body, context.Options(sensitivity_dt=0.0, materials=materials, silicate_records=silicate_records,
+                                          x0_strict=x0_strict), registry=registry)
     if not isinstance(a, result.Answer):
-        return None, {"declared_outcome": type(a).__name__, "x": None}
-    fb = forward_member(body, a, x)
+        why = {"declared_refusal": {"id": a.id, "rule": a.evidence.get("rule")}} if isinstance(a, result.Refusal) else {}
+        return None, {"declared_outcome": type(a).__name__, "x": None, **why}
+    from solver import crust_x0_mid as xm
+    fb = forward_member(xm.answered_body(body, a), a, x)   # the body the Answer was computed on (R-mid; 68 H1)
     if isinstance(fb, result.Refusal):               # 68 N2: a named refusal, never an AttributeError
         return None, {"declared_outcome": "Answer", "x": x, "member_refusal": result.plain(fb)}
     return fb, {"x": x, "closure": body.closure.kind, "R_range": [fb.closure.lo, fb.closure.hi],

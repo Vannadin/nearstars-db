@@ -290,8 +290,9 @@ class SilicateFlag(unittest.TestCase):
             seen.setdefault("options", options)
             return {"header": {}, "state": state}
 
-        def member_of(body, materials="registry", registry=None, silicate_records=False):
+        def member_of(body, materials="registry", registry=None, silicate_records=False, x0_strict=False):
             seen["member_silicate"] = silicate_records
+            seen["member_x0_strict"] = x0_strict     # R-mid: the run's mode reaches the member solve (r2 HOLD H1)
             return None
         p = Path(tempfile.mkdtemp(), "pts.json")
         p.write_text(json.dumps([["mars", 1800.0, "node"]] if inverse else []))
@@ -322,10 +323,12 @@ class SilicateFlag(unittest.TestCase):
     def test_the_member_is_solved_under_the_switch(self):
         """Mars is inverse with T_pot states: run_oracle.main solves its member once, under the round's switch."""
         for flag, want in ((("--silicate-records", "on"), True), (("--silicate-records", "off"), False)):
-            with self.subTest(flag=flag):
-                rc, seen = self._main_options(*flag, inverse=True)
-                self.assertEqual(rc, 0)
-                self.assertIs(seen["member_silicate"], want)
+            for x0, strict in (((), True), (("--x0", "strict"), True), (("--x0", "ordinary"), False)):
+                with self.subTest(flag=flag, x0=x0):
+                    rc, seen = self._main_options(*flag, *x0, inverse=True)
+                    self.assertEqual(rc, 0)
+                    self.assertIs(seen["member_silicate"], want)
+                    self.assertIs(seen["member_x0_strict"], strict)   # strict unless --x0 ordinary (R-mid)
 
     def test_on_with_legacy_materials_stops(self):
         """68 B2: a legacy solve resolves no record, so «on» there would be a header that lies."""
@@ -354,19 +357,20 @@ class SilicateFlag(unittest.TestCase):
         """68 S1b: one() with member=None solves the member itself, under the options' switch."""
         seen, real = [], ro.mb.member_of
 
-        def member_of(body, materials="registry", registry=None, silicate_records=False):
-            seen.append(silicate_records)
+        def member_of(body, materials="registry", registry=None, silicate_records=False, x0_strict=False):
+            seen.append((silicate_records, x0_strict))
             return None, {"declared_outcome": "Refusal", "x": None}
         ro.mb.member_of = member_of
         try:
             from solver.tests.test_silicate_routes import _crustless_mars     # D1-a: as _main_options
             mars = str(_crustless_mars(tempfile.mkdtemp()))
             for want in (True, False):
-                ro.one(mars, 1800.0, context.Options(sensitivity_dt=0.0, silicate_records=want),
-                       chain=False, member=None)
+                for strict in (True, False):              # R-mid: the options' mode reaches the member too
+                    ro.one(mars, 1800.0, context.Options(sensitivity_dt=0.0, silicate_records=want, x0_strict=strict),
+                           chain=False, member=None)
         finally:
             ro.mb.member_of = real
-        self.assertEqual(seen, [True, False])
+        self.assertEqual(seen, [(True, True), (True, False), (False, True), (False, False)])
 
 
 

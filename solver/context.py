@@ -45,6 +45,11 @@ class Options:
     silicate_records: bool = False     # silicate record registration §4: the silicate layers read the assemblage
                                        # records (all routes together); a read Option, hashed into solve_id. False
                                        # until the records land (68 S3: not while their boundaries are pending)
+    x0_strict: bool = False            # crust record-route note 4 (R-mid): True refuses a stale or missing record-route
+                                       # x₀ block (crust_x0_stale / crust_x0_route); False recomputes it (solve (i), the
+                                       # out-of-tree cache) unless the gate runs (GATE_RUNNING=1 is strict whatever this
+                                       # says). Hashed into solve_id, as note 4 says of every Option; a recomputed x₀
+                                       # also enters the id through the body it is set into
 
 
 @dataclass(frozen=True)
@@ -60,6 +65,7 @@ class SolveContext:
 
 
 #: Options whose effect solve_id already holds elsewhere (materials: the material bytes name every view's record).
+#: x0_strict is hashed, as crust record-route note 4 says («The Option enters every solve_id, as all Options do»).
 UNHASHED_OPTIONS = ("materials",)
 
 

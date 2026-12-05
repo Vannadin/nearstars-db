@@ -509,8 +509,8 @@ class MethodTerm(unittest.TestCase):
         class _Stop(Exception):
             pass
 
-        def spy_member(body, materials="registry", registry=None, silicate_records=False):
-            seen["member"].append(silicate_records)
+        def spy_member(body, materials="registry", registry=None, silicate_records=False, x0_strict=False):
+            seen["member"].append((silicate_records, x0_strict))   # a measuring tool is R-mid strict (r2 HOLD H1)
             raise _Stop()
 
         def spy_solve(body, options=context.Options(), *a, **k):
@@ -529,7 +529,7 @@ class MethodTerm(unittest.TestCase):
         finally:
             mb.member_of, sv.solve = real_m, real_s
             td.cleanup()
-        self.assertEqual(seen, {"member": [True, False], "solve": [True, False]})
+        self.assertEqual(seen, {"member": [(True, True), (False, True)], "solve": [True, False]})
 
     def test_run_passes_the_switch_to_its_shared_member(self):
         """68 K16: run() solves an inverse body's member once for all its T_pot states, under the run's switch."""
@@ -538,8 +538,8 @@ class MethodTerm(unittest.TestCase):
         seen = []
         real_m, real_one = mb.member_of, mt.one_state
 
-        def spy_member(body, materials="registry", registry=None, silicate_records=False):
-            seen.append(silicate_records)
+        def spy_member(body, materials="registry", registry=None, silicate_records=False, x0_strict=False):
+            seen.append((silicate_records, x0_strict))             # strict, as every method_term solve (R-mid)
             return None
 
         def stub_one(body_yaml, state, tag, steps=mt.STEPS, member=None, registry=None, silicate_records=False):
@@ -554,7 +554,7 @@ class MethodTerm(unittest.TestCase):
                                         str(Path(tempfile.mkdtemp(), "o.jsonl")), silicate_records=on), 0)
         finally:
             mb.member_of, mt.one_state = real_m, real_one
-        self.assertEqual(seen, [True, False])
+        self.assertEqual(seen, [(True, True), (False, True)])
 
 
 class SolveId(unittest.TestCase):
