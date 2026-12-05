@@ -518,7 +518,7 @@ def _assemblage_view(body, layer, rid, p_stop, registry, density_factor=1.0, k_a
             return None, ("read_unavailable", (rid, e.reason, e.detail))
         pd_ = got["assemblage"].get("p_dataset")          # no usable hand-over: the read refuses above it (r2 H1)
         return rv.ReadView(read, p_stop, rid, rd_decl["stamp"], handover=ho,
-                           p_dataset=None if pd_ is None else float(pd_)), None
+                           p_dataset=None if pd_ is None else float(pd_), record=thaw(got)), None
     floor = getattr(lm.interior.MATERIALS.get(layer.material), "p_floor", 0.0) or 0.0    # legacy's, by name (§3.1)
     from solver import kview                     # crust record-route (a2), amended (ii): the record route builds KView
     return kview.view(thaw(got), table, body.surface.t_pot or 0.0, p_stop, floor, ho, density_factor), None
@@ -1280,8 +1280,17 @@ def _material_bytes(views) -> bytes:
     for lid in sorted(views):
         v = views[lid]
         h.update(lid.encode())
-        if rv.is_read_view(v):                          # 68 B1 on C1: a read view is its record id and its read's stamp
+        if rv.is_read_view(v):                          # 68 B1 on C1: a read view is its record id and its read's stamp,
             h.update(b"read\0" + str(v.material_id).encode() + b"\0" + str(v.stamp).encode())
+            # light-grid formal step 2 (r2 H1 on bdae5bcd): and what its answer also reads — the record (p_dataset, the
+            # hand-over id, the table pin that a basal layer or crust card over this layer reads: §1.3 (c), (f)) and the
+            # hand-over record, in the table branch's form (a fixture ReadView built without a record adds neither)
+            if getattr(v, "record", None) is not None:
+                h.update(b"record")
+                h.update(json.dumps(result.plain(v.record), sort_keys=True, separators=(",", ":")).encode())
+            if getattr(v, "handover", None) is not None:
+                h.update(b"handover")
+                h.update(json.dumps(result.plain(v.handover.record), sort_keys=True, separators=(",", ":")).encode())
         elif getattr(v, "record", None) is not None:    # a record view: its record, canonical (never a repr: addresses)
             h.update(json.dumps(result.plain(v.record), sort_keys=True, separators=(",", ":")).encode())
             ho = getattr(v, "handover", None)

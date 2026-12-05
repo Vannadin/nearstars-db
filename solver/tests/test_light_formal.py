@@ -311,6 +311,50 @@ class R5FloorAndFade(unittest.TestCase):
             self.assertNotIsInstance(_rview(FakeRead(flat_row=2)).props(160e9, float(FakeRead().T[2]) + 1.0), st.Stop)
 
 
+# ── R13: a read view's solve_id binds what its answer reads (r2 H1 on bdae5bcd) ─────────────────────────────────
+class _HO:
+    def __init__(self, rho0):
+        self.material_id, self.record = "silicate_prem_zeng2016", {"id": "silicate_prem_zeng2016", "rho0": rho0}
+
+
+def _rec(p_dataset=136e9, handover="silicate_prem_zeng2016", table_sha="a" * 64):
+    return {"id": "r_x", "assemblage": {"p_dataset": p_dataset, "handover": handover, "file": "r_x.json.gz",
+                                        "sha256": table_sha}}
+
+
+def _mb(fn=None, **kw):
+    ho = kw.pop("ho", _HO(5000.0))
+    v = rv.ReadView(FakeRead(), 0.0, "r_x", "s", handover=ho, p_dataset=kw.get("p_dataset", 136e9), record=_rec(**kw))
+    return (fn or sv._material_bytes)({"mantle": v})
+
+
+REC_LINE = '                h.update(json.dumps(result.plain(v.record), sort_keys=True, separators=(",", ":")).encode())\n'
+HO_LINE = ('                h.update(json.dumps(result.plain(v.handover.record), sort_keys=True, separators=(",", ":"))'
+           '.encode())\n')
+
+
+class R13ReadViewSolveId(unittest.TestCase):
+    PARTS = {"handover record": {"ho": _HO(9000.0)}, "p_dataset": {"p_dataset": 100e9},
+             "handover id": {"handover": "other_handover"}, "table record (c), (f)": {"table_sha": "b" * 64}}
+
+    def test_each_part_moves_the_material_bytes(self):
+        base = _mb()
+        self.assertEqual(_mb(), base)                                              # deterministic
+        for name, kw in self.PARTS.items():
+            with self.subTest(part=name):
+                self.assertNotEqual(_mb(**kw), base)
+
+    def test_mutant_per_part(self):
+        ident = variant(sv._material_bytes)
+        for name, kw in self.PARTS.items():
+            self.assertNotEqual(_mb(ident, **kw), _mb(ident), name)
+        no_rec = variant(sv._material_bytes, REC_LINE, "                pass\n")
+        for name in ("p_dataset", "handover id", "table record (c), (f)"):
+            self.assertEqual(_mb(no_rec, **self.PARTS[name]), _mb(no_rec), name)    # the record part unbound: red
+        no_ho = variant(sv._material_bytes, HO_LINE, "                pass\n")
+        self.assertEqual(_mb(no_ho, **self.PARTS["handover record"]), _mb(no_ho))      # the hand-over part unbound: red
+
+
 # ── R6: N1, no git call on the solve path writes .git/index ─────────────────────────────────────────────────────
 def _git(repo, *a, **kw):
     return subprocess.run(["git", "-C", str(repo), *a], capture_output=True, text=True, check=True, **kw).stdout
@@ -463,6 +507,9 @@ class R8PhaseZones(unittest.TestCase):
         p, t = _centres(g)[0]
         self.assertEqual(pz._read(v, "r_x", p, t), g.state(p, t)["field"])
         self.assertEqual(v.read_retried, {})                                     # no pass counter moved
+        vn = rv.ReadView(FakeRead(), 0.0, "r_x", "s", p_dataset=PD)              # no hand-over: the view refuses above
+        self.assertEqual(pz._read(vn, "r_x", 150e9, 1500.0), "stop:refused")
+        self.assertEqual(pz._read(vn, "r_x", PD, 1500.0), "lo")
         mut = variant(pz._assemblage_family, " or rv.is_read_view(view)", "")
         self.assertFalse(mut(v))
 

@@ -111,6 +111,8 @@ def _read(view, material_id, p, t) -> str:
     """The phase label the view gives at (p, t): the one read function of this module (§4.3 (e))."""
     from solver import read_view as rv
     if rv.is_read_view(view):                     # light-grid formal step 2, input item 4: the read's field label
+        if view.handover is None and view.p_dataset is not None and p > view.p_dataset:
+            return "stop:refused"                 # the view's own no-hand-over guard (r2 on bdae5bcd): it refuses there
         if view.handover is not None and p >= 1.5 * view.p_dataset:
             return f"handover:{view.handover.material_id}"
         try:                                      # the read itself: no pass counter or pin moves after the pass

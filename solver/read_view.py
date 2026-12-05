@@ -147,8 +147,10 @@ def _kind(e) -> str | None:
 class ReadView:
     """A record's read as the engine's view (registration §1). Built per solve; its counters and pins are per pass."""
 
-    def __init__(self, read, p_stop: float, record_id: str, stamp: str | None = None, handover=None, p_dataset=None):
+    def __init__(self, read, p_stop: float, record_id: str, stamp: str | None = None, handover=None, p_dataset=None,
+                 record=None):
         self.read, self.p_stop, self.material_id, self.stamp = PinGuard(read), p_stop, record_id, stamp
+        self.record = record                    # light-grid formal step 2 (r2 H1 on bdae5bcd): solve_id hashes it
         # light-grid formal step 2, input item 2 (option (a)): the record's hand-over above its declared dataset top,
         # the read as the SLB side of the table's 136 → 1.5·p_dataset fade. A record that declares p_dataset with no
         # usable hand-over refuses above it, as the table does (r2 H1 on 4c973aab); no p_dataset: the read alone

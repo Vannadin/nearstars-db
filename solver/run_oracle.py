@@ -127,7 +127,8 @@ def _git(*args) -> str:
 def _engine_unchanged(repo) -> bool:
     """No engine/ change against HEAD in the work tree, read-only (68 N1, light-grid formal step 2): `git diff --quiet
     HEAD` refreshes the stat cache and rewrites .git/index; the same verdict is the index against HEAD (diff-index
-    --cached) plus no unstaged modification (ls-files -m, which checks content where the stat differs)."""
+    --cached) plus no unstaged modification (ls-files -m, which checks content where the stat differs). Outside a git
+    work tree ls-files raises where the old diff returned non-zero (False); require_git_tree refuses such a solve first."""
     staged = subprocess.run(["git", "-C", str(repo), "diff-index", "--cached", "--quiet", "HEAD", "--", "engine"]).returncode
     unstaged = subprocess.run(["git", "-C", str(repo), "ls-files", "-m", "--", "engine"], capture_output=True, text=True,
                               check=True).stdout.strip()
