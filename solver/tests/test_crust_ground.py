@@ -214,6 +214,44 @@ class N8MohoRho(unittest.TestCase):
         self.assertNotEqual(mut(None, reads, views), 3300.0)
 
 
+class H1ViewsAtTheSolvedK(unittest.TestCase):
+    """r2 H1 on 015069db: on an inversion body the Moho read uses the mantle at the solved k, not closure.lo."""
+
+    class Body:
+        class closure:
+            kind, lo, hi, name = "composition", 0.95, 1.05, "density_factor"
+
+    def captured(self, fn):
+        seen = {}
+        with mock.patch.object(cg.sv, "_views_at", lambda body, views, x: seen.setdefault("x", x) and views):
+            fn(self.Body, {"k": 1.0123}, {"mantle": "V"})
+        return seen["x"]
+
+    def test_the_solved_k_reaches_views_at(self):
+        self.assertEqual(self.captured(variant(cg.views_at_solution)), 1.0123)           # identity copy
+        self.assertEqual(self.captured(cg.views_at_solution), 1.0123)
+        mut = variant(cg.views_at_solution, '    return sv._views_at(body, views, reads["k"])\n',
+                      '    return sv._views_at(body, views, body.closure.lo)\n')
+        self.assertEqual(self.captured(mut), 0.95)                                        # the mutant keeps lo: red
+
+    def test_r_closure_untouched_and_missing_k_refused(self):
+        class RBody:
+            class closure:
+                kind = "radius"
+        self.assertEqual(cg.views_at_solution(RBody, {"k": None}, {"a": 1}), {"a": 1})
+        with self.assertRaises(cg.Refused):
+            cg.views_at_solution(self.Body, {"k": None}, {})
+
+
+class G8LowerEdge(unittest.TestCase):
+    def test_lower_edge_within_10_percent_is_listed(self):
+        dec = {"thickness_km": 10.0, "density": 2700.0}
+        c = {"upper_rho_below_moho": None, "lower": [2500.0]}
+        self.assertTrue(any("bound c lower" in x for x in cg.counter_evidence(dec, {}, {"edges": []}, c)))
+        c2 = {"upper_rho_below_moho": None, "lower": [2000.0]}
+        self.assertFalse(any("bound c lower" in x for x in cg.counter_evidence(dec, {}, {"edges": []}, c2)))
+
+
 class G10CheckIsStrict(unittest.TestCase):
     """--check on a card built from the solve-free values and the recomputed solve_id (no solve): rc 0; each of G10's
     mutants turns it rc 1, naming its side."""

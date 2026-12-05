@@ -26,11 +26,11 @@ from types import MappingProxyType
 import yaml
 
 from solver import context, from_v1, result, solve as sv
+from solver.rhs import G                                    # the solver's own constant (r2 rule 3: not retyped)
 
 TREE = Path(__file__).resolve().parent.parent
 CARD_DIR = TREE / "solver" / "cards" / "crust"
 DATA = TREE / "solver" / "data"
-G = 6.67430e-11
 TOOL_VERSION = "crust_ground stage 1"
 CRUST_CLASSES = ("mafic", "felsic", "anorthositic", "other")
 DENSITY_KINDS = ("rock", "column_average")
@@ -196,7 +196,8 @@ def bound_b(bounds, dec, g: float) -> dict:
                 zz = min(e["z_km"], h)
                 need = phi * h / zz                                   # φ the layer above z needs if all pores sit there
                 per.append({"p_close_gpa": e["p_close_gpa"], "phi_above_z_if_all_pores_there": need,
-                            "needs_pores_below_z": bool(need > 1.0)})
+                            "needs_pores_below_z": bool(need > 1.0),
+                            "label": "possible only with φ ≤ 1 in the layer above z; printed only, no verdict reads it"})
             implied.append({"rock_density": rr, "implied_mean_porosity": phi, "per_edge": per})
     return {"edges": edges, "implied_porosity": implied, "condition": pc["condition"]}
 
@@ -428,6 +429,10 @@ def counter_evidence(dec, a, b, c) -> list:
     up = c["upper_rho_below_moho"]
     if up is not None and dec["density"] > 0.9 * up:
         out.append(f"bound c upper: ρ {dec['density']:g} vs ρ below the Moho {up:.1f} — this solve")
+    if isinstance(c["lower"], list):                    # r2 rule 3: the lower edge too (porosity declared)
+        for lo in c["lower"]:
+            if dec["density"] < 1.1 * lo:
+                out.append(f"bound c lower: ρ {dec['density']:g} vs ρ_rock (1 − φ) {lo:.1f} — the declared porosity")
     return out
 
 
@@ -460,6 +465,18 @@ def solve_id_now(body) -> str:
     return context.solve_id_of(sv._canonical(body), sv._material_bytes(views), opts)
 
 
+def views_at_solution(body, reads, views):
+    """The solve's views at its solved closure value (r2 H1 on 015069db): `_views` builds a composition closure's layer
+    at closure.lo; an inversion body's mantle is read at the solved k (its crust_mantle_absorbs note). Other closures
+    leave the views as built (an R closure does not rebuild a layer)."""
+    if body.closure.kind != "composition":
+        return views
+    if reads["k"] is None:
+        raise Refused("crust_ground.closure_value", "a composition-closure body's Answer carries no solved value "
+                                                    "(no crust_mantle_absorbs note)")
+    return sv._views_at(body, views, reads["k"])
+
+
 def write(body_path) -> int:
     body, doc = _load(body_path)
     dec = read_declaration(doc)
@@ -473,6 +490,7 @@ def write(body_path) -> int:
         raise Refused("crust_ground.no_answer", f"the body's solve gave no Answer: {getattr(ans, 'id', ans)}")
     reg = sv.registry_for(body, opts)
     views = sv._views(body, registry=None if isinstance(reg, result.Refusal) else reg, silicate=opts.silicate_records)
+    views = views_at_solution(body, answer_reads(body, ans), views)
     card = build_card(body_path, body, doc, ans, views)
     CARD_DIR.mkdir(parents=True, exist_ok=True)
     p = card_path(body_path)
