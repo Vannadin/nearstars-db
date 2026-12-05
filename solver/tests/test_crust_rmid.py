@@ -396,6 +396,41 @@ class X0Readers(unittest.TestCase):
         ("scripts/refs/emit_atmosphere_color.py", "main"): "an atmosphere's composition, not a Body layer",
         ("scripts/refs/reentry_color.py", "main"): "an atmosphere's composition, not a Body layer",
     }
+    #: reads per reviewed function (attribute reads, getattr reads and, in solver/, helper calls), each checked against
+    #: its reason when pinned (68 R1: _solve's 4 are all after the guard, at 7bb3717e)
+    READS = {
+        ("scripts/refs/emit_atmosphere_color.py", "main"): 2,
+        ("scripts/refs/reentry_color.py", "main"): 1,
+        ("solver/body.py", "Body.__post_init__"): 1,
+        ("solver/body.py", "Layer.__post_init__"): 1,
+        ("solver/crust_x0_mid.py", "answered_body"): 1,
+        ("solver/crust_x0_mid.py", "free_body"): 2,
+        ("solver/crust_x0_mid.py", "key_terms"): 1,
+        ("solver/crust_x0_mid.py", "recompute"): 1,
+        ("solver/crust_x0_mid.py", "with_x0"): 2,
+        ("solver/member.py", "forward_member"): 3,
+        ("solver/member.py", "member_of"): 3,
+        ("solver/run_oracle.py", "_sid"): 1,
+        ("solver/run_oracle.py", "fe_budget_record"): 3,
+        ("solver/solve.py", "_canonical"): 5,
+        ("solver/solve.py", "_comp"): 2,
+        ("solver/solve.py", "_crust_record_view"): 1,
+        ("solver/solve.py", "_crust_view"): 3,
+        ("solver/solve.py", "_fractions"): 3,
+        ("solver/solve.py", "_not_yet"): 8,
+        ("solver/solve.py", "_record_view"): 3,
+        ("solver/solve.py", "_silicate_route"): 3,
+        ("solver/solve.py", "_solve"): 4,
+        ("solver/solve.py", "_top_of"): 7,
+        ("solver/solve.py", "_view_for"): 4,
+        ("solver/solve.py", "inward"): 3,
+        ("solver/solve.py", "solve"): 2,
+        ("solver/validate.py", "_closure"): 2,
+        ("solver/validate.py", "_crust_card_rules"): 6,
+        ("solver/validate.py", "_extent_rules"): 26,
+        ("solver/validate.py", "_fits"): 2,
+        ("solver/validate.py", "_remainders"): 4,
+    }
     #: solver helpers that hand a layer's value on; their callers are readers too (solver/ only: phase3 and the
     #: pipeline have their own unrelated `_canonical`, engine/ its own `_fractions`)
     HELPERS = ("_comp", "_canonical", "_fractions", "_top_of", "forward_member", "free_body", "with_x0")
@@ -427,13 +462,17 @@ class X0Readers(unittest.TestCase):
                         name = c.func.attr if isinstance(c.func, ast.Attribute) else getattr(c.func, "id", None)
                         hit = hit or name in self.HELPERS
                     if hit:
-                        found.setdefault((rel, ".".join(stack) or "<module>"), c.lineno)
+                        found.setdefault((rel, ".".join(stack) or "<module>"), []).append(c.lineno)
                     walk(c, st)
             walk(tree, [])
         new = sorted(k for k in found if k not in self.REVIEWED)
         gone = sorted(k for k in self.REVIEWED if k not in found)
         self.assertEqual(new, [], "unreviewed readers of a layer's extent/composition (see the class docstring)")
         self.assertEqual(gone, [], "reviewed readers no longer found: drop them from REVIEWED")
+        # 68 R1 on 7bb3717e: pinned per read, not per function, so a new read inside a reviewed function (a pre-guard
+        # read in _solve, say) fails too; a changed count means re-reviewing that function's reason
+        self.assertEqual({k: len(v) for k, v in found.items()}, self.READS,
+                         "the number of reads in a reviewed function changed: re-review it, then update READS")
 
 
 class Key(_Cache):
