@@ -24,8 +24,9 @@ class Census(unittest.TestCase):
 
     def test_every_prereg_row_is_listed(self):
         rows = {str(e["row"]) for e in ck.entries(DOC).values()}
-        self.assertEqual(rows, {"1", "2", "3", "4", "5", "6", "7", "8a", "8b", "8c", "8d", "9", "10",
-                                "11"})                    # 11: crust grounding stage 1's cards (registration §2.4)
+        self.assertEqual(rows, {"1", "2", "3", "4", "5", "6", "7", "8a", "8b", "8c", "8d", "8e", "9", "10",
+                                "11"})                    # 11: crust grounding stage 1's cards (registration §2.4);
+        # 8e: the iron-alloy record fe_alloy_2a, a generated record like 8a–8d (iron-alloy record note 4, 68 H5)
 
     def test_planted_unlisted_json_and_generated_py_are_red(self):
         """N17: an unlisted .json under engine/, and a .py with the generated header that is not listed."""

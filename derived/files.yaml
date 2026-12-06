@@ -126,7 +126,8 @@ entries:
               solver/materials/tables/silicate_slb_earth_dmm_wh2005.json.gz,
               solver/materials/tables/silicate_slb_mars_khan2022.json.gz, solver/materials/h2o.yaml,
               solver/materials/fe_prem.yaml, solver/materials/fe_prem_legacy.yaml,
-              solver/materials/silicate_prem_zeng2016.yaml, solver/materials/tables/silicate_prem_zeng2016.json.gz]
+              solver/materials/silicate_prem_zeng2016.yaml, solver/materials/tables/silicate_prem_zeng2016.json.gz,
+              solver/materials/fe_alloy_2a.yaml]
     check: {kind: command, argv: ["{python}", -m, unittest, solver.tests.test_fall_set_stamp],
              tolerance: "exact stamp equality (test_fall_set_stamp)",
              reference_machine: "Linux-x86_64 (the PC landing suites, G5)"}
@@ -150,6 +151,20 @@ entries:
     derived: [engine/reference_adiabats.json]
     out_of_tree: [rewrite/phase2-records/gen_fe_prem.py]
     census: {where: pc, how: "the go-live PC block runs the generator under derived/load_census.py (A-time)"}
+  8e-fe-alloy-2a:
+    row: 8e
+    files: [solver/materials/fe_alloy_2a.yaml]
+    # measured (the reads hook on gen_fe_alloy_2a.py --check at engine/alloy-rec-c8, 68 H5): the generator imports
+    # solver.legacy_materials (engine/eos.py on its path: the texts it carries word for word) and reads no other tree file
+    # as data but chain.yaml and reference_adiabats.json, which the closure modules load at import (sg-gate note 2 §13 (3));
+    # its transcription is out of tree beside it. The check is test_alloy_mix A1, so its loads are in the code closure too
+    code: [solver/legacy_materials.py, solver/tests/test_alloy_mix.py]
+    data: [engine/chain.yaml]
+    derived: [engine/reference_adiabats.json]
+    out_of_tree: [rewrite/phase2-records/gen_fe_alloy_2a.py, rewrite/phase2-records/huang2023-transcription.yaml]
+    check: {kind: command, argv: ["{python}", -m, unittest, solver.tests.test_alloy_mix.A1Transcription],
+             tolerance: "A1 of the iron-alloy record: float == and text == against eos's constants and texts, every printed value, the formula check",
+             reference_machine: "any machine (== on literals and texts; no solve)"}
   8c-prem-handover:
     row: 8c
     files: [solver/materials/silicate_prem_zeng2016.yaml, solver/materials/tables/silicate_prem_zeng2016.json.gz]
@@ -271,7 +286,6 @@ exempt:
   'solver/materials/schema\.yaml': authored
   'solver/materials/silicate_basal_const\.yaml': authored, no generator line (68 B2)
   'solver/materials/silicate_crust_const\.yaml': authored crust card, no generator line (crust record-route registration 6508139b §1 (a1); added by 6f9a496f)
-  'solver/materials/fe_alloy_2a\.yaml': iron-alloy record (registration b6f107c8 §1.1), written by the out-of-tree generator gen_fe_alloy_2a.py from the Huang+ 2023 transcription and eos's texts; no in-tree build entry, and its values are judged in every gate by the wired test_alloy_mix A1 (== against eos and every printed value)
   'solver/tests/fixtures/.*': test fixtures
   'solver/tests/env_tiers\.yaml': authored test tier list (HEAVY-onctl P2)
   '(engine|solver)/requirements(-burnman)?\.txt': requirements files

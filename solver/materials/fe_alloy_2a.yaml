@@ -1,4 +1,4 @@
-# fe_alloy_2a — 액체 철 합금, Huang+ 2023 두 앵커 규칙 + 경원소 행(S, O, C, H, Ni) (철 합금 기록 등록 §1.1, §2); gen_fe_alloy_2a.py 가 썼다, 손으로 고치지 않는다
+# fe_alloy_2a — 액체 철 합금, Huang+ 2023 두 앵커 규칙 + 경원소 행(S, O, C, H, Ni) (철 합금 기록 등록 §1.1, §2); rewrite/phase2-records/gen_fe_alloy_2a.py 가 썼다, 손으로 고치지 않는다
 id: fe_alloy_2a
 label: Liquid iron alloy, Huang+ 2023 two-anchor rule with one row per light element (S, O, C, H, Ni)
 kind: single
@@ -657,4 +657,4 @@ formula_checks:
     page: X-4
     where: 'Table S4, column Fe84S24: NSP ρ 6.72, SP ρ 6.88 g/cm³'
     sha256: 2b50e076175a815dd679b684a1b2a683aac2a116b7afb1c19ba52d17283440fc
-note: Written by gen_fe_alloy_2a.py from huang2023-transcription.yaml; not hand-edited. A layer names it with system iron_alloy and a composition; S is the only fit axis (iron-alloy record registration §1.3).
+note: Written by artifacts rewrite/phase2-records/gen_fe_alloy_2a.py from huang2023-transcription.yaml beside it; not hand-edited (derived entry 8e-fe-alloy-2a). A layer names it with system iron_alloy and a composition; S is the only fit axis (iron-alloy record registration §1.3).
