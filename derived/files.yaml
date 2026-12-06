@@ -157,8 +157,10 @@ entries:
     # measured (the reads hook on gen_fe_alloy_2a.py --check at engine/alloy-rec-c8, 68 H5): the generator imports
     # solver.legacy_materials (engine/eos.py on its path: the texts it carries word for word) and reads no other tree file
     # as data but chain.yaml and reference_adiabats.json, which the closure modules load at import (sg-gate note 2 §13 (3));
-    # its transcription is out of tree beside it. The check is test_alloy_mix A1, so its loads are in the code closure too
-    code: [solver/legacy_materials.py, solver/tests/test_alloy_mix.py]
+    # its transcription is out of tree beside it. The check is test_alloy_mix A1, so its loads are in the code closure too:
+    # the test module, test_validate it imports from, and solver/__init__'s fall-sets hook (fall_sets.py, as 8d lists it),
+    # which the load census found outside the static closure on the first run (2 of 74 modules)
+    code: [solver/legacy_materials.py, solver/tests/test_alloy_mix.py, solver/tests/test_validate.py, solver/fall_sets.py]
     data: [engine/chain.yaml]
     derived: [engine/reference_adiabats.json]
     out_of_tree: [rewrite/phase2-records/gen_fe_alloy_2a.py, rewrite/phase2-records/huang2023-transcription.yaml]
