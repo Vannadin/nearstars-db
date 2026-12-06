@@ -5,6 +5,7 @@ Run from the worktree root:  python -m unittest solver.tests.test_bulk_validate
 No test here solves a body except through the switch check at solve's entry (§2.4), which returns before any solve.
 """
 import copy
+import dataclasses
 import hashlib
 import json
 import math
@@ -106,6 +107,13 @@ class BitIdentity(unittest.TestCase):
                 doc = yaml.safe_load(p.read_text(encoding="utf-8"))
                 self.assertTrue(all(k in doc["inputs"] for k in ("crust_thickness_km", "crust_density")), p.name)
                 b = crust_x0.load_without_crust(doc, p.name)
+                # crust grounding stage 1 §1 (6aba7897): the crusted bodies also declare the later-tools record
+                # crust_grounding, which the loader carries in Body.later_tools and no solver reads (D-A2-7); the base
+                # has none. Compare without it, and show the solve's own canonical does not see it.
+                self.assertEqual(sorted(b.later_tools), ["crust_grounding"], p.name)
+                lean = dataclasses.replace(b, later_tools={})
+                self.assertEqual(sv._canonical(lean), sv._canonical(b), p.name)
+                b = lean
             with self.subTest(body=p.name):
                 self.assertEqual({"kind": type(b).__name__, "sha256": digest(b)}, ref["bodies"][p.name])
         import importlib
