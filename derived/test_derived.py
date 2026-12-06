@@ -779,6 +779,26 @@ class LoadCensus(unittest.TestCase):
                                                    "scripts/gate_mass_record.py", "scripts/gate_reads/planted_other.py",
                                                    "scripts/gate_reads/sitecustomize.py"])
 
+    def test_the_harness_module_has_one_importer(self):
+        """r2 N1 on 1081cad0: HARNESS hides one case, the path imported by a target under the harness. Pin its importers to
+        the harness's own sitecustomize, so a new importer turns this red instead of joining the hidden case."""
+        import ast
+        tracked = subprocess.run(["git", "-C", str(ck.REPO), "ls-files", "--", "*.py"], capture_output=True, text=True,
+                                 check=True).stdout.split()
+        importers = []
+        for rel in tracked:
+            try:
+                tree = ast.parse((ck.REPO / rel).read_text(encoding="utf-8"))
+            except (SyntaxError, ValueError, OSError):
+                continue
+            for n in ast.walk(tree):
+                names = ([a.name for a in n.names] if isinstance(n, ast.Import) else
+                         [n.module or ""] if isinstance(n, ast.ImportFrom) else [])
+                if any(x.split(".")[-1] == "gate_mass_record" for x in names):
+                    importers.append(rel)
+                    break
+        self.assertEqual(sorted(importers), ["scripts/gate_reads/sitecustomize.py"])
+
     def _run_harness_child(self, child_code, harness):
         """10-graph-page's census over a planted target that starts one Python child running `child_code`, with or
         without the full lane's harness env (GATE_MASS_LOG and the absolute scripts/gate_reads on PYTHONPATH)."""
