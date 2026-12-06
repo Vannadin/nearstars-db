@@ -285,13 +285,23 @@ def phase(alloy: Alloy, x: tuple) -> AlloyMixPhase:
         join=alloy.text("join"), join_note=alloy.text("join_note"), alloy=alloy, x=x)
 
 
+def material_name(alloy: Alloy, weights) -> str:
+    """The material's name, from the declared mass fractions as the legacy builder names it (wt% to 4 decimals):
+    `closure.opposite_walls` and every refusal key on the view's material id, and the legacy core's id changes with its
+    S, so two trial cores at different S are two «materials» there. The record's id follows the same rule over its own
+    declared rows, so the closure's choices, and with them A3's bits, are the legacy core's (iron-alloy record A3)."""
+    return alloy.record_id + "".join(f"_{r.element.lower()}{float(weights[r.element]) * 100:.4f}" for r in alloy.rows
+                                     if r.element in weights)
+
+
 def material(alloy: Alloy, weights):
     """The core material at these mass fractions: the record's phase in an eos.Material with the record's refusal
     texts (as legacy_materials.build_fe_core_light builds the legacy one)."""
     x = mole_fractions(alloy, weights)
     ph = phase(alloy, x)
+    name = material_name(alloy, weights)
     return eos.Material(
-        f"{alloy.record_id}:{ph.name}", f"{alloy.record_id} · {ph.name}", (ph,),
+        name, f"{name} · {ph.name}", (ph,),
         fit_composition="-".join([alloy.text("fit_composition_base")]
                                  + [r.element for r, c in zip(alloy.rows, x) if c > 0.0]), role="core",
         gap_reason=alloy.text("gap_reason"), under_reason=alloy.text("under_reason"),
@@ -314,7 +324,7 @@ class AlloyMixView(lm.LegacyView):
     def __init__(self, record, weights, t_pot: float, p_stop: float = 0.0):
         alloy = alloy_of(record)
         mat = material(alloy, weights)
-        super().__init__(record["id"], mat, t_pot, p_stop)
+        super().__init__(mat.name, mat, t_pot, p_stop)        # the material's name, as solve builds the legacy view
         self.record = record
         self.alloy = alloy
         self.x = mat.phases[0].x

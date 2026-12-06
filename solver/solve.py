@@ -601,6 +601,11 @@ def _record_view(body, layer, on_me, p_stop, registry, x=None):
     return mv.RecordView(thaw(got), body.surface.t_pot or 0.0, p_stop), None
 
 
+def _alloy_mix():
+    from solver import alloy_mix
+    return alloy_mix
+
+
 #: the alloy_mix record's one fit axis (iron-alloy record registration §1.3: as on fe_core_light, S only)
 ALLOY_FIT_AXIS = "S"
 
@@ -1037,13 +1042,32 @@ def _views(body, x=None, registry=None, silicate=False):
     return {l.id: out[l.id] for l in body.layers}
 
 
+def _held_x0(body, core):
+    """Crust step 3 Part B's x₀ on the Answer note: the value the core holds. Read on the axis the crust marker names
+    when it names one (the record route's marker carries `x0_axis`); else the core's declared S when it is a number (the
+    composition axis: fe_core_light's S or an alloy_mix record's S, iron-alloy record A3; not keyed on the material's
+    name); else the core's extent (Venus: boundary_mass)."""
+    mantle = next(l for l in body.layers if l.id == body.closure.layer)
+    axis = dict(getattr((mantle.params or {}).get(DENSITY_FACTOR), "extra", None) or {}).get("x0_axis")
+    if axis:
+        held = next((l for l in body.layers if l.id == axis.get("layer")), None)
+        if held is not None and axis.get("kind") == "composition":
+            return _comp(held).get(axis.get("name"))
+        if held is not None:
+            return getattr(held.extent, "value", None)
+    s_ = _comp(core).get("S")
+    return s_ if isinstance(s_, (int, float)) and not isinstance(s_, bool) else getattr(core.extent, "value", None)
+
+
 def _views_at(body, views, x):
     """The views for trial x: only the closure's own layer is rebuilt (composition closure).
     - An assemblage view (the record route; its one fit axis is the density factor k, crust record-route §1 (a2)) is
       rebuilt as `view.fresh(density_factor=x)`: a pristine view of its own record, table, T_pot and hand-over, so a
       trial never carries another trial's per-view state (r2 H9/H10) and keeps the route it was built on.
-    - Any other view rebuilds through the legacy path (no registry, no silicate switch): no record route other than
-      the assemblage one takes a fit axis — `_record_view` and `_silicate_route` refuse one (68 on aa48d1bf).
+    - An alloy_mix record's view (iron-alloy record §1.3: S is its one fit axis) is rebuilt by `_alloy_view` from its
+      own record at x, so a trial keeps the record route it was built on.
+    - Any other view rebuilds through the legacy path (no registry, no silicate switch): no other record route takes a
+      fit axis — `_record_view` and `_silicate_route` refuse one (68 on aa48d1bf).
     The assemblage branch comes before the fixture hook, so a record-family view never reaches `at` with x (r2 H3).
     A basal or crust view over the rebuilt layer is rebuilt over the new view, as its own type (68; §1 (a1))."""
     if body.closure.kind != "composition":
@@ -1057,6 +1081,10 @@ def _views_at(body, views, x):
             raise RuntimeError(f"closure layer {layer.id!r}: an assemblage view fits only density_factor, on a KView "
                                f"(got axis {body.closure.name!r} on {type(old).__name__}); _silicate_route builds KView")
         v = old.fresh(density_factor=float(x))
+    elif isinstance(old, _alloy_mix().AlloyMixView):
+        v, why = _alloy_view(body, layer, True, old.p_stop, old.record["id"], old.record, x)
+        if v is None:
+            raise RuntimeError(f"closure layer view failed at trial {x!r} after it built at lo: {why}")
     elif hasattr(old, "at"):                         # a fixture view that knows its own x-dependence
         return {**views, layer.id: old.at(x)}
     else:
@@ -1963,11 +1991,11 @@ def _solve(body, options, warm, views, registry, _first=None, _id_options=None, 
         notes = []
         if body.closure.name == DENSITY_FACTOR:         # crust step 3 Part B: the Answer's three duties
             core = body.layers[0]
-            x0 = _comp(core).get("S") if core.material == "fe_core_light" else getattr(core.extent, "value", None)
             notes.append(result.Note("crust_mantle_absorbs", "a crust on an inversion body: the core keeps the body's "
                                      "no-crust closure value x0 (core values are the no-crust inference, not re-inferred); "
                                      "the mantle absorbs the crust's deficit through k, a stand-in (a uniform mantle "
-                                     "density factor, not an FeO reading)", {"x0": x0, "k": x, "layer": body.closure.layer}))
+                                     "density factor, not an FeO reading)", {"x0": _held_x0(body, core), "k": x,
+                                                                             "layer": body.closure.layer}))
         if _first is not None:                          # note 18: the retry is disclosed on the Answer it gave
             notes.append(result.Note("closure_retried", "the first closure failed note 8's residual check, so the solve "
                                      f"was re-closed once at rtol/{CLOSURE_RETRY_RTOL_DIV:g}",

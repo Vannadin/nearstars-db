@@ -355,6 +355,31 @@ class A6bKeyOrder(unittest.TestCase):
         self.assertIn('"solve_id"', outs[0])
 
 
+class ReadersFoundByA3(unittest.TestCase):
+    """The two core readers A3's pre-run found keyed on a material name or view type (iron-alloy record code note)."""
+
+    def test_material_id_follows_the_legacy_naming(self):
+        """closure.opposite_walls keys on the refusing view's material id; the legacy core's id carries its S (wt% to 4
+        decimals), so the record's must change exactly where the legacy one does."""
+        for s1, s2 in ((0.13, 0.25), (0.1473127111806394, 0.1473127111805925), (0.147312, 0.147313)):
+            legacy = [lm.build_fe_core_light(s, 0.04, 0.014).name for s in (s1, s2)]
+            record = [am.material_name(AL, {"S": s, "O": 0.04, "C": 0.014}) for s in (s1, s2)]
+            self.assertEqual(legacy[0] == legacy[1], record[0] == record[1], (s1, s2, legacy, record))
+        v = mv.alloy_view(REC, {"S": 0.15, "O": 0.04, "C": 0.014}, 1600.0)
+        self.assertEqual(v.material_id, v.mat.name)
+
+    def test_crust_note_x0_reads_the_core_s(self):
+        """_solve's crust note: the x₀ the core holds, its S on an alloy core too (it was the extent: keyed on the name)."""
+        core = types.SimpleNamespace(id="core", material=REC["id"], extent=types.SimpleNamespace(value=1695000.0),
+                                     composition=types.SimpleNamespace(value={"S": 0.1473, "O": 0.04, "C": 0.014}))
+        mantle = types.SimpleNamespace(id="mantle", params={}, composition=None)
+        body = types.SimpleNamespace(layers=(core, mantle), closure=types.SimpleNamespace(layer="mantle"))
+        self.assertEqual(sv._held_x0(body, core), 0.1473)
+        venus = types.SimpleNamespace(id="core", material="fe_prem", extent=types.SimpleNamespace(value=0.3),
+                                      composition=None)
+        self.assertEqual(sv._held_x0(types.SimpleNamespace(layers=(venus, mantle), closure=body.closure), venus), 0.3)
+
+
 class A7Controls(unittest.TestCase):
     """The in-suite controls of A7: each mutant record must make its acceptance test red."""
 

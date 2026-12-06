@@ -390,6 +390,8 @@ class X0Readers(unittest.TestCase):
                                                      "views' counters and calls it)"),
         ("solver/solve.py", "_top_of"): POST_GUARD + " (called from _inward)",
         ("solver/solve.py", "_fractions"): POST_GUARD + " (called from _top_of)",
+        ("solver/solve.py", "_held_x0"): POST_GUARD + (" (called from _solve's Answer notes: the crust note's x₀ on the "
+                                                    "x₀-set body, by the marker's axis or the core's numeric S)"),
         ("solver/solve.py", "_canonical"): "a helper hashing the body: its callers are listed below",
         ("solver/crust_x0_mid.py", "free_body"): "the x₀ machinery: frees x₀ back to solve (i)'s closure",
         ("solver/crust_x0_mid.py", "with_x0"): "the x₀ machinery: sets x₀",
@@ -419,7 +421,9 @@ class X0Readers(unittest.TestCase):
     #: S reaches only views_stamp, which hashes the record, and the re-entry rebuilds the view on the x₀-set body);
     #: _record_view routes an alloy_mix record to it with the closure value x before its own on_me refusal and gained no
     #: other read; _view_for passes x on and its fe_core_light branch refuses components other than S, O, C (a key test
-    #: on the same composition read, refusal only)
+    #: on the same composition read, refusal only). After the A3 pre-run (c8, 12-07): _solve's crust note reads its x₀
+    #: through the new _held_x0 (the marker's axis, else the core's numeric S, else the extent; it was keyed on the name
+    #: fe_core_light), called after the guard; _solve gained no read of its own (one inline read moved out)
     PINS = {
         ("scripts/refs/emit_atmosphere_color.py", "main"): "6e952bddf8353785",
         ("scripts/refs/reentry_color.py", "main"): "92020d242d6e021c",
@@ -444,7 +448,8 @@ class X0Readers(unittest.TestCase):
         ("solver/solve.py", "_record_view"): "2adc445a2a83771e",
         ("solver/solve.py", "_alloy_view"): "b93e4ed2457880ef",
         ("solver/solve.py", "_silicate_route"): "bd006903bdde33d8",
-        ("solver/solve.py", "_solve"): "92123b6192ef6552",
+        ("solver/solve.py", "_solve"): "10d0f1a6775d05b1",
+        ("solver/solve.py", "_held_x0"): "9ddd497b863590e8",
         ("solver/solve.py", "_top_of"): "213a28b28dc80094",
         ("solver/solve.py", "_view_for"): "08ef8385bcf8dd54",
         ("solver/solve.py", "_inward"): "b55d07f89923bd9b",
