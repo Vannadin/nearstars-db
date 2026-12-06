@@ -63,7 +63,7 @@ declared_note:
   source: {shape: source, required: true}
 
 eos:
-  form:      {shape: enum, values: [bm2, bme3, vinet, library, table, evaluator, assemblage, layer_density, handover], required: true}   # bme4: not built
+  form:      {shape: enum, values: [bm2, bme3, vinet, library, table, evaluator, assemblage, layer_density, handover, alloy_mix], required: true}   # bme4: not built
                                                            # assemblage: ρ, dT/dP and S from the record's compact table
                                                            # layer_density: ρ is the layer's declared param `layer_param`
                                                            # (silicate registration Q6, the basal record)
@@ -75,6 +75,10 @@ eos:
   library:   {shape: record, of: library}                  # form library only (SeaFreeze, owner db20e171 (b)); γ and
                                                            # dT/dP then come from the library: no sets, no gamma_window
   table:     {shape: record, of: table}                    # form table only (impl note 3 B1, note 4 item 5)
+  alloy_mix: {shape: record, of: alloy_mix}                # form alloy_mix only (iron-alloy record registration §1.1):
+                                                           # the composition-parametric liquid iron alloy, read through
+                                                           # the legacy core path (note 2 §5); its view needs the layer's
+                                                           # composition, so it is a context form
 
 # A direct table (impl note 3 B1–B3, note 4 item 5). Its edges are its window; outside it the record refuses.
 table:
@@ -248,6 +252,63 @@ evaluator:
   name:   {shape: text, required: true}                      # the view's registered evaluator
   source: {shape: source, required: true}
   params: {shape: mapping, of: constant}                     # the printed parameters the evaluator reads, each as read
+
+# The alloy_mix form (iron-alloy record registration §1.1, §2; post-freeze note 2 §5). Every number and every text the
+# legacy two-anchor phase used is data here; solver/alloy_mix.py reads only this block, in the legacy order. Units: the
+# anchors and the frame in SI; the drho columns as Table S5 prints them (g/cm³ per mole fraction), because the rule
+# converts the summed Δρ ×1e3 at the end, as eos.huang_drho does.
+alloy_mix:
+  rule:          {shape: text, required: true}             # the mixing rule and the arithmetic path, in words
+  anchors:       {shape: list, of: alloy_anchor, required: true, min: 2}   # the end member, in pressure order
+  frame:         {shape: record, of: alloy_frame, required: true}
+  fe_molar_mass: {shape: constant, required: true}
+  rows:          {shape: list, of: alloy_row, required: true, min: 1}      # the summation order (S first, as eos)
+  texts:         {shape: record, of: alloy_texts, required: true}
+
+alloy_anchor:                                              # pure liquid Fe at one anchor (Table 1)
+  tag:   {shape: text, required: true}
+  p:     {shape: constant, required: true}
+  t:     {shape: constant, required: true}
+  rho:   {shape: constant, required: true}
+  k_t:   {shape: constant, required: true}
+  alpha: {shape: constant, required: true}
+  c_v:   {shape: constant, required: true}
+  gamma: {shape: constant, required: true}                 # printed; the rule derives γ (carried, not read)
+
+alloy_frame:
+  p_floor:        {shape: constant, required: true}
+  p_graded_above: {shape: constant, required: true}
+  p_ceiling:      {shape: constant, required: true}        # refused by name above it
+  k0p:            {shape: constant, required: true}        # the BM2 isotherm outside the anchors
+
+alloy_row:                                                 # one light element
+  element:     {shape: text, required: true}
+  molar_mass:  {shape: constant, required: true}
+  kind:        {shape: enum, values: [quadratic, constant], required: true}   # (a, b) as S, or b
+  drho:        {shape: list, of: alloy_column, required: true, min: 2}        # one column per anchor, anchors' order
+  dkt:         {shape: list, of: alloy_column, required: true, min: 2}        # the report line only (rule item 4)
+  c_max:       {shape: constant, required: true}           # the sampled end; past it the answer is graded
+  beyond_text: {shape: text, required: true}               # the grade text (str.format: c_s, c, beyond, element, c_max)
+
+alloy_column:
+  anchor: {shape: text, required: true}                    # the anchor's tag
+  a:      {shape: constant}                                # quadratic rows only: the coefficient of c
+  b:      {shape: constant, required: true}
+
+alloy_texts:                                               # the legacy phase's texts, word for word (A1, A2)
+  name_prefix:          {shape: text, required: true}
+  ref:                  {shape: text, required: true}
+  join:                 {shape: text, required: true}
+  join_note:            {shape: text, required: true}
+  ceiling_why:          {shape: text, required: true}
+  phase_gap:            {shape: text, required: true}      # str.format: br
+  graded_reason:        {shape: text, required: true}      # str.format: p_gpa, beyond_gpa
+  fit_composition_base: {shape: text, required: true}      # the Material's fit_composition: base-X-Y-… (x > 0, row order)
+  gap_reason:           {shape: text, required: true}
+  under_reason:         {shape: text, required: true}
+  floor_source:         {shape: text, required: true}
+  over_reason:          {shape: text, required: true}
+  h_thermal_note:       {shape: text, required: true}      # rides with every answer when c_H > 0 (§1.2)
 
 box:
   p_min: {shape: number, unit: Pa, required: true}

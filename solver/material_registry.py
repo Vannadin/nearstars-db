@@ -43,11 +43,13 @@ _SHA = re.compile(r"^[0-9a-f]{64}$")
 _LIB = re.compile(r"^[A-Za-z][\w.-]*@[0-9][\w.+-]*$")
 _DOI = re.compile(r"^doi:10\.\d{4,9}/\S+$")
 #: forms that read γ and dT/dP from their own form, so they carry no thermal sets and no gamma_window (68 on 6c7bb337;
-#: impl note 9; the assemblage kind reads its table, silicate record registration §3.2)
-OWN_THERMAL_FORMS = ("library", "evaluator", "table", "assemblage", "layer_density", "handover")
-#: forms whose view needs context outside the record (a compact table; a layer param and the overlying view): P4's
-#: walkers and the materials CLI list such records by name and leave them to their own suites (silicate Q6)
-CONTEXT_FORMS = ("assemblage", "layer_density", "handover")
+#: impl note 9; the assemblage kind reads its table, silicate record registration §3.2; alloy_mix derives γ from its
+#: rule, iron-alloy record registration §1.1)
+OWN_THERMAL_FORMS = ("library", "evaluator", "table", "assemblage", "layer_density", "handover", "alloy_mix")
+#: forms whose view needs context outside the record (a compact table; a layer param and the overlying view; the
+#: layer's composition for alloy_mix): P4's walkers and the materials CLI list such records by name and leave them to
+#: their own suites (silicate Q6; iron-alloy record: solver/tests/test_alloy_mix.py)
+CONTEXT_FORMS = ("assemblage", "layer_density", "handover", "alloy_mix")
 #: where a layer_density phase takes dT/dP: the overlying assemblage view (the basal record, silicate Q6) or the next
 #: layer inward's view (the crust record, crust record-route registration §1 (a1), D2-b)
 LAYER_DENSITY_FROM = ("overlying_assemblage", "underlying_layer")
@@ -848,6 +850,12 @@ def _kind(rec: Mapping, file):
                                                                   "declares")
         elif "from_assemblage" in ph["thermal"]:
             raise _Stop("material.kind_rule", file=file, why="from_assemblage belongs to a handover phase")
+    for ph in rec["phases"]:
+        if (ph["eos"]["form"] == "alloy_mix") != ("alloy_mix" in ph["eos"]):
+            raise _Stop("material.kind_rule", file=file, why=f"phase {ph['id']}: the alloy_mix block belongs to an "
+                                                              "alloy_mix-form phase, and that phase carries it")
+        if ph["eos"]["form"] == "alloy_mix":
+            _alloy_mix_kind(rec, ph, file)
     if "handover_table" in rec and not any(ph["eos"]["form"] == "handover" for ph in rec["phases"]):
         raise _Stop("material.kind_rule", file=file, why="handover_table belongs to a handover-form record")
     if kind == "hand_over" and not rec.get("joins"):
@@ -855,6 +863,35 @@ def _kind(rec: Mapping, file):
     for ph in rec["phases"]:
         if ph["eos"]["form"] == "library" and "library" not in ph["eos"]:
             raise _Stop("material.kind_rule", file=file, why=f"phase {ph['id']}: a library form names its pin")
+
+
+def _alloy_mix_kind(rec: Mapping, ph: Mapping, file):
+    """Iron-alloy record registration §1.1, §2: an alloy_mix phase is a single liquid record's one phase. Its two anchors
+    rise in P inside the frame (floor < graded-above < ceiling); its rows name distinct elements; every row has one drho
+    and one dkt column per anchor, tagged in the anchors' order, with `a` on every column of a quadratic row and on
+    none of a constant row."""
+    def bad(why):
+        raise _Stop("material.kind_rule", file=file, why=f"phase {ph['id']}: {why}")
+    if rec["kind"] != "single" or ph["state"] != "liquid":
+        bad("an alloy_mix phase is a single record's liquid phase")
+    am = ph["eos"]["alloy_mix"]
+    tags = [a["tag"] for a in am["anchors"]]
+    ps = [float(a["p"]["value"]) for a in am["anchors"]]
+    fr = {k: float(am["frame"][k]["value"]) for k in ("p_floor", "p_graded_above", "p_ceiling")}
+    if len(tags) != 2 or len(set(tags)) != 2 or not ps[0] < ps[1]:
+        bad(f"alloy_mix has two anchors with distinct tags, in rising pressure (got {tags}, {ps})")
+    if not fr["p_floor"] < ps[0] < ps[1] <= fr["p_graded_above"] < fr["p_ceiling"]:
+        bad(f"alloy_mix's frame must hold the anchors: floor < anchors ≤ graded-above < ceiling (got {fr}, {ps})")
+    els = [r["element"] for r in am["rows"]]
+    if len(set(els)) != len(els):
+        bad(f"alloy_mix rows repeat an element: {els}")
+    for r in am["rows"]:
+        for blk in ("drho", "dkt"):
+            cols = r[blk]
+            if [c["anchor"] for c in cols] != tags:
+                bad(f"row {r['element']} {blk}: one column per anchor, tagged {tags} in order")
+            if any(("a" in c) != (r["kind"] == "quadratic") for c in cols):
+                bad(f"row {r['element']} {blk}: `a` on every column of a quadratic row and on none of a constant row")
 
 
 def _assemblage_kind(rec: Mapping, file):

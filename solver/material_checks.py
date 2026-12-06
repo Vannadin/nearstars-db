@@ -5,7 +5,8 @@ record's constants, the view's quantities and arithmetic; no step depends on a m
 An expression is arithmetic (+ − × ÷ **, unary −, numbers, parentheses), `max`/`min`/`abs`, and names:
 - a name from the check's `state` (e.g. T, T0, P, rho);
 - a record constant by a path inside the phase: `pressure.alpha_k`, `sets[0].c_v`, `sets[1].t_ref`,
-  `params.k0`, `reference.t`, or `sets[1].evaluator.v0`;
+  `params.k0`, `reference.t`, or `sets[1].evaluator.v0`; in an alloy_mix phase also `anchors[0].rho`,
+  `frame.p_ceiling`, `rows.S.molar_mass`, `rows.S.c_max` and `rows.S.drho[0].a`;
 - a bare constant name (`alpha_k`) only when exactly one constant in the phase has that name; otherwise
   `material.check_ambiguous` names the candidates, so a reader never has to guess which one was meant.
 Two view functions read a thermal set at a state and compare it with a printed value:
@@ -79,6 +80,22 @@ def _constants(phase: Mapping) -> dict:
             out[f"sets[{i}].t_ref"] = _v(s["t_ref"])
         for k, c in ((s.get("evaluator") or {}).get("params") or {}).items():
             out[f"sets[{i}].evaluator.{k}"] = _v(c)
+    am = phase["eos"].get("alloy_mix")
+    if am is not None:                     # iron-alloy record: `anchors[0].rho`, `rows.S.drho[0].b`, `frame.p_ceiling`
+        for i, a in enumerate(am["anchors"]):
+            for k, c in a.items():
+                if isinstance(c, Mapping):
+                    out[f"anchors[{i}].{k}"] = _v(c)
+        for k, c in am["frame"].items():
+            out[f"frame.{k}"] = _v(c)
+        for r in am["rows"]:
+            out[f"rows.{r['element']}.molar_mass"] = _v(r["molar_mass"])
+            out[f"rows.{r['element']}.c_max"] = _v(r["c_max"])
+            for blk in ("drho", "dkt"):
+                for i, col in enumerate(r[blk]):
+                    for k in ("a", "b"):
+                        if k in col:
+                            out[f"rows.{r['element']}.{blk}[{i}].{k}"] = _v(col[k])
     return out
 
 
