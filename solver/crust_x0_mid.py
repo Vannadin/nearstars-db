@@ -61,6 +61,8 @@ ENV_EXCLUDED = MappingProxyType({
     "NEARSTARS_PAPERS_ABSENT": "material_p4 only, as NEARSTARS_PAPERS",
     "NEARSTARS_ARTIFACTS": "read by tests and derived/ tools only; no module a solve imports reads it",
     "NEARSTARS_EXTERNAL": "derived/check.py only",
+    "NEARSTARS_C8_PROTO": "a checkout of c8's proto, read by tests only (test_read_conformance's final and kept reads, "
+                          "test_tjump's committed Pandora read); no module a solve imports reads it",
     "NS_NAN_AUDIT": "a log file: rootfind and signs append NaN events to it; behaviour is unchanged either way "
                     "(signs.py module note)",
     "NEARSTARS_LOOKUP_LOG": "the old engine's lookup log on or off (engine/state.py): whether a read is recorded, not "
