@@ -322,16 +322,21 @@ def _value_check(row: dict, rng: list[str]):
       authored edit and needs a new registration).
     Equal to the registered pair → no note; engine moved inside abs_tol → one note naming the value and the difference.
     Everything else is a refusal: engine outside abs_tol, board changed, the block line missing, doubled or not a literal,
-    any side non-finite, abs_tol missing, a bool, negative or non-finite. Every acceptance test is written so that a NaN
+    any side non-finite, abs_tol missing, a bool, negative or non-finite, `values` not a mapping of [engine, board]
+    pairs. Every acceptance test is written so that a NaN
     fails it (68 B1: «> band» as the refusal let a NaN through)."""
     vals = row.get("values") or {}
     if not vals:
         return None, []
+    if not isinstance(vals, dict):
+        return f"{row['id']} — 등록 값 values 가 키 → [엔진, 보드] 꼴이 아니다 → 불인정", []
     tol = row.get("abs_tol")
     if not _real(tol) or tol < 0:
         return f"{row['id']} — values 가 있는 칸의 abs_tol {tol!r} 이 유한한 0 이상의 수가 아니다 → 불인정", []
     notes = []
     for k, reg in sorted(vals.items()):
+        if not (isinstance(reg, (list, tuple)) and len(reg) == 2):
+            return f"{row['id']} {k} — 등록 값 {reg!r} 이 [엔진, 보드] 두 값이 아니다 → 불인정", []
         got, why = _full_pair(rng, k)
         if why:
             return f"{row['id']} {k} — {why} → 불인정", []

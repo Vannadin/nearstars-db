@@ -75,7 +75,7 @@ def test_5_neighbour_mismatch_not_counted():
 
 
 def test_value_change_rejected():
-    """C59 pin: a moved value is a non-acceptance, not a note (the old «크기 바뀜» path accepted it)."""
+    """C59 pin: a moved value is a non-acceptance, not a note (before the pin, a moved value was accepted with a note)."""
     ok, why = ld.expected_red_only(log(body(M, [("nmoi", "0.3580", "0.3634")])), T)
     assert not ok and why[0].startswith("C59 nmoi 엔진 0.358 ≠ 등록 0.3571 (abs_tol 0)"), why
     ok, why = ld.expected_red_only(log(body(M, [("nmoi", "0.3571", "0.3635")])), T)
@@ -84,8 +84,8 @@ def test_value_change_rejected():
 
 def test_size_change_noted_on_a_rejected_log():
     """s4r C59-NOTE-DROPPED (지휘 11-08): the s4r shape — an unexpected FAIL first (the unwired list), then C59's step
-    with a moved engine value. The verdict is False, and the value note still comes back, after the reason. Mutant: the
-    old return (`return False, [why]` with the notes dropped) gives no «크기 바뀜» here."""
+    with a moved engine value. The verdict is False, and the value check's reason still comes back as «참고:», after the
+    first reason. Mutant: the old return (`return False, [why]` with the notes dropped) gives no «참고: C59 …» line."""
     first = ["  [FAIL] 안 엮인 시험 engine/test_d2_nan.py"]
     moved = _edit(C59_BLOCK, "엔진 0.5003435557823132", "엔진 0.5004812657823131")
     ok, why = ld.expected_red_only(log(first, moved), [C59])
@@ -584,14 +584,16 @@ def test_c59_vi_non_finite_anywhere_refused():
         assert not _c59(table=[dict(C59, values={"core_radius_fraction": reg})])[0], reg
     for tol in (float("nan"), float("inf")):
         ok, why = _c59(table=[dict(C59, abs_tol=tol)])
-        assert not ok and "abs_tol" in why[0], (tol, why)
+        assert not ok and why[0].startswith("C59 — values 가 있는 칸의 abs_tol") and "이 유한한 0 이상의 수가 아니다" in why[0], (tol, why)
 
 
 def test_c59_vii_abs_tol_absent_bool_negative_refused():
     for row in ({k: v for k, v in C59.items() if k != "abs_tol"}, dict(C59, abs_tol=True), dict(C59, abs_tol=-5e-5),
                 dict(C59, abs_tol="5e-5")):
         ok, why = _c59(table=[row])
-        assert not ok and "abs_tol" in why[0], (row.get("abs_tol"), why)
+        # the guard's own reason (68 F1: with the `tol < 0` guard gone, a negative tol still refused, through the value
+        # line «… (abs_tol -5e-05) — 값 바뀜», which also holds «abs_tol»)
+        assert not ok and why[0].startswith("C59 — values 가 있는 칸의 abs_tol") and "이 유한한 0 이상의 수가 아니다" in why[0], (row, why)
 
 
 def test_c59_viii_log_with_no_block_refused():
@@ -635,6 +637,15 @@ def test_c59_rejected_log_carries_the_in_band_note():
     b = _edit(C59_BLOCK, "엔진 0.5003435557823132", "엔진 0.5003436557823132")
     ok, why = ld.expected_red_only(log(first, b), [C59])
     assert not ok and any(w.startswith("참고: ⚠ C59 core_radius_fraction 엔진 0.5003436557823132") for w in why), why
+
+
+def test_c59_values_not_a_dict_of_pairs_refused():
+    """68 N1: a `values` that is not a mapping, or an entry that is not a pair, is a refusal with a reason, not an
+    exception (lane_decide's main has no catch)."""
+    for vals in ([0.5003435557823132, 0.5398], {"core_radius_fraction": [0.5003435557823132]},
+                 {"core_radius_fraction": 0.5003435557823132}, {"core_radius_fraction": [0.5003435557823132, 0.5398, 1]}):
+        ok, why = _c59(table=[dict(C59, values=vals)])
+        assert not ok and why[0].startswith("C59") and "등록 값" in why[0], (vals, why)
 
 
 def test_c59_the_trees_row():
@@ -709,7 +720,9 @@ def test_a9_g0_identity_red_block_and_green_byte_equal():
     assert out.splitlines()[-2:] == block, out                    # after the comparison, at the end
     (rc, out), (rc0, out0) = _stub_runs(RUN_STUB, "green", ("../scripts/run_body.py", "run.py"))
     assert (rc, rc0) == (0, 0) and out == out0 and "전체 정밀도" not in out, (out, out0)
-    assert out.startswith("/private/"), out                       # the realpath case was really exercised
+    # What this tests: the stub's sys.path[0] print is the same under the wrapper as under `python3 run.py`, in a temp
+    # tree under /var. It does not exercise the wrapper's realpath on a symbolic link: the cwd is already the physical
+    # /private/var path, so `__file__` is resolved without it (68 F2). No symbolic link is in the gate's tree.
     (rc, out), (rc0, out0) = _stub_runs(RUN_STUB, "red", ("../scripts/run_body.py", "run.py"))
     assert rc0 == 1 and [l for l in out.splitlines() if "전체 정밀도:" not in l] == out0.splitlines(), (out, out0)
 
