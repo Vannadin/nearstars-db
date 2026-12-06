@@ -41,6 +41,9 @@
   # light grid formal step 2 (directing 12-06, a6 wiring registration ed. 3): wires solver/tests/test_a6_state.py, whose UNWIRED
   #   state hid f3528dad's ten mutable tables until PC block 1, and the six tests step 2, the read-view landing and crust
   #   grounding added on no row (test_crust_rmid arrives wired with the R-mid merge): removed here, 92 files.
+  # PC block 1 triage (directing 12-07 (c), artifacts block1-triage/triage.md r2 CLEAR 9aa1088d): wires
+  #   solver/tests/test_skip_guards.py, whose UNWIRED state let two unregistered test_crust_rmid skip sites land with a
+  #   green Mac gate (first red in PC block 1's slow suite, 1dc71ec5): removed here, 91 files.
   step: "scripts/check_unwired_tests.py"
   paths:
     - engine/test_d2_nan.py
@@ -126,7 +129,6 @@
     - solver/tests/test_s_read.py
     - solver/tests/test_s_read_band.py
     - solver/tests/test_silicate_routes.py
-    - solver/tests/test_skip_guards.py
     - solver/tests/test_sr1.py
     - solver/tests/test_stepper.py
     - solver/tests/test_swap_extension.py

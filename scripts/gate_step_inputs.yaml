@@ -399,6 +399,9 @@
 "solver/crust_x0.py --check --route records venus":  # crust record-route D1-a: as mars, on engine/bodies/venus.yaml; by hand
   globs: ["engine/bodies/venus.yaml", "solver/*.py", "engine/*.py"]
   hand: true
+"test_skip_guards.py":  # pool step (test_*); PC block 1 triage wiring (directing 12-07 (c)): an AST scan of every solver/tests/*.py, then the data-skip probes import their test modules (which read engine/*.py and solver/*.py sources) and run named tests; measured by an open trace at 30e68825 + REGISTRY rows (artifacts skip-guards-wire/reads.jsonl)
+  globs: ["solver/**.py", "engine/*.py"]
+  hand: true
 "solver/tests/test_env_tiers.py":  # HEAVY-onctl P2 census: reads every engine/, solver/, scripts/ and derived/ .py as text (env names, tier sites); measured with sg-gate trace_reads on the Mac
   globs: ["engine/**.py", "solver/**.py", "scripts/**.py", "derived/**.py"]   # s4r l.5735–5736: derived/census_site/ too
   hand: true
