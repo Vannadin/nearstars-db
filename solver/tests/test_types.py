@@ -262,7 +262,9 @@ class TLayers(unittest.TestCase):
         """Post-freeze note 1 A3: crust-s2 §1's predicate, written here from its text (the top layer role crust, the one
         below role lid, both conductive), equals solve._crust_lid_pair(body), and _moho_lid returns that lower layer."""
         from solver import solve as sv
-        for body in _pair_bodies():
+        bodies = _pair_bodies()
+        self.assertEqual((len(bodies), sum(sv._crust_lid_pair(b) for b in bodies)), (17, 4))   # 68 H4: none dropped
+        for body in bodies:
             ls = body.layers
             old = len(ls) >= 2 and ls[-1].role == "crust" and ls[-2].role == "lid" and \
                 ls[-1].thermal == "conductive" and ls[-2].thermal == "conductive"
@@ -311,11 +313,8 @@ def _pair_bodies() -> list:
         [lay("lid0", "lid", "conductive"), lay("cr0", "crust", "conductive"), lay("lid", "lid", "conductive"),
          lay("cr", "crust", "conductive")],                                                               # two pairs
     ]
-    for sh in shapes:
-        try:
-            out.append(_body([core] + sh))
-        except ValueError:
-            pass
+    for sh in shapes:                      # every edge must build (68 H4): a refusal here is an error, not a skip
+        out.append(_body([core] + sh))
     return out
 
 

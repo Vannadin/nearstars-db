@@ -261,6 +261,104 @@ def _native(comp, material="fe_alloy_2a", closure=None):
     return d
 
 
+class GuardsKilled(unittest.TestCase):
+    """68 H2: a killing test for every new guard (mutants after an identity copy: code note 2)."""
+
+    def _stop(self, f):
+        rec = copy.deepcopy(REC)
+        f(rec, rec["phases"][0]["eos"]["alloy_mix"])
+        return mr.check_record(rec, "fe_alloy_2a.yaml", mr.read_manifest(mr.MATERIALS_DIR / "sources.yaml"))
+
+    def _kind_rule(self, f, phrase):
+        got = self._stop(f)
+        self.assertIsInstance(got, mr.LoadStop, phrase)
+        self.assertEqual(got.id, "material.kind_rule", got)
+        self.assertIn(phrase, got.evidence["why"])
+
+    def test_identity_loads(self):
+        self.assertNotIsInstance(self._stop(lambda rec, am_: None), mr.LoadStop)
+
+    def test_k1_single_liquid(self):
+        def solid(rec, am_):
+            rec["phases"][0]["state"] = "solid"
+        self._kind_rule(solid, "single record's liquid phase")
+
+    def test_k1_two_distinct_rising_anchors(self):
+        def same_tag(rec, am_):
+            am_["anchors"][1]["tag"] = am_["anchors"][0]["tag"]
+        def falling(rec, am_):
+            am_["anchors"][0]["p"]["value"], am_["anchors"][1]["p"]["value"] = 35e9, 19e9
+        self._kind_rule(same_tag, "two anchors with distinct tags")
+        self._kind_rule(falling, "two anchors with distinct tags")
+
+    def test_k1_frame_holds_the_anchors(self):
+        def low(rec, am_):
+            am_["frame"]["p_graded_above"]["value"] = 30e9
+        def ceiling_low(rec, am_):
+            am_["frame"]["p_ceiling"]["value"] = 34e9
+        self._kind_rule(low, "frame must hold the anchors")
+        self._kind_rule(ceiling_low, "frame must hold the anchors")
+
+    def test_k1_distinct_elements(self):
+        def twice(rec, am_):
+            am_["rows"][3]["element"] = "O"
+        self._kind_rule(twice, "rows repeat an element")
+
+    def test_k1_column_tags(self):
+        def swapped(rec, am_):
+            am_["rows"][1]["drho"][0]["anchor"], am_["rows"][1]["drho"][1]["anchor"] = "35GPa", "19GPa"
+        self._kind_rule(swapped, "one column per anchor")
+
+    def test_k1_a_presence(self):
+        def s_without_a(rec, am_):
+            del am_["rows"][0]["dkt"][1]["a"]
+        def o_with_a(rec, am_):
+            am_["rows"][1]["drho"][0]["a"] = copy.deepcopy(am_["rows"][1]["drho"][0]["b"])
+        self._kind_rule(s_without_a, "`a` on every column")
+        self._kind_rule(o_with_a, "`a` on every column")
+
+    def test_k2_block_and_form_together(self):
+        def no_block(rec, am_):
+            del rec["phases"][0]["eos"]["alloy_mix"]
+        self._kind_rule(no_block, "the alloy_mix block belongs to an alloy_mix-form phase")
+
+    def _alloy(self, comp, params=None, closure=("R", None, None), x=None):
+        lay = types.SimpleNamespace(id="core", params=params or {},
+                                    composition=None if comp is None else types.SimpleNamespace(value=comp))
+        body = types.SimpleNamespace(closure=types.SimpleNamespace(kind=closure[0], name=closure[1], layer=closure[2]),
+                                     surface=types.SimpleNamespace(t_pot=1600.0))
+        on_me = closure[0] == "composition" and closure[2] == "core"
+        return sv._alloy_view(body, lay, on_me, 0.0, "fe_alloy_2a", REC, x)
+
+    def test_v_identity_builds(self):
+        view, why = self._alloy({"S": 0.15, "O": 0.04, "C": 0.014})
+        self.assertIsNone(why)
+        view, why = self._alloy({"S": "fit", "O": 0.04, "C": 0.014}, closure=("composition", "S", "core"), x=0.15)
+        self.assertIsNone(why)
+
+    def test_v1_record_params(self):
+        self.assertEqual(self._alloy({"S": 0.15}, params={"density": 1.0})[1][0], "record_params")
+
+    def test_v2_marker_not_on_the_closure(self):
+        self.assertEqual(self._alloy({"S": "fit", "O": 0.04})[1][0], "record_composition")
+
+    def test_v3_no_composition(self):
+        self.assertEqual(self._alloy(None)[1][0], "record_composition")
+
+    def test_r1_the_shipped_resolver(self):
+        """validate's per-record check through LegacyMaterials (not the stub): the record's rows; None for others."""
+        res = lm.LegacyMaterials(mr.load(only=["fe_alloy_2a"]))
+        self.assertEqual(res.record_components("fe_alloy_2a"), AL.elements)
+        self.assertIsNone(res.record_components("fe_core_light"))
+        self.assertIsInstance(vd.validate(_native({"S": 0.15, "H": 0.001}), materials=res), vd.bd.Body)
+        refused(self, vd.validate(_native({"S": 0.15, "Si": 0.01}), materials=res), "input.composition_component",
+                component="Si")
+
+    def test_fe_is_never_a_declared_component(self):
+        with self.assertRaises(ValueError):
+            am.mole_fractions(AL, {"S": 0.15, "Fe": 0.8})
+
+
 class _Res:
     """A resolver that knows the record's components without loading the full registry (which waits for the sets)."""
 
@@ -287,12 +385,31 @@ class A6Refusals(unittest.TestCase):
         return sv._view_for(body, layer, 0.15 if on_me else None, 0.0, registry=mr.load(only=["fe_alloy_2a"]))
 
     def test_h_or_ni_on_fe_core_light(self):
+        """Refused at load (68 H1: as at 30e68825, input.composition_component), and by the builder as a second line on
+        a Body that skipped validate (A3's temporary bodies are made by dataclasses.replace)."""
         for el in ("H", "Ni"):
-            body = vd.validate(_native({"S": 0.15, "O": 0.04, "C": 0.014, el: 0.001}, "fe_core_light"), materials=_Res())
+            refused(self, vd.validate(_native({"S": 0.15, "O": 0.04, "C": 0.014, el: 0.001}, "fe_core_light"),
+                                      materials=_Res()), "input.composition_component", component=el)
+            ok = vd.validate(_native({"S": 0.15, "O": 0.04, "C": 0.014}, "fe_core_light"), materials=_Res())
+            core = ok.layers[0]
+            core = dataclasses.replace(core, composition=dataclasses.replace(
+                core.composition, value={**dict(core.composition.value), el: 0.001}))
+            body = dataclasses.replace(ok, layers=(core,) + ok.layers[1:])
             view, why = self._view(body)
             self.assertIsNone(view)
             self.assertEqual(why[0], "core_light_elements")
             self.assertIn("fe_alloy_2a", why[1])
+
+    def test_h_and_ni_per_material(self):
+        """68 H1: every material that takes an iron_alloy composition, with H and Ni. fe_core_light and any other
+        material refuse them at load (IRON_ALLOY_BASE); the alloy_mix record takes them (its rows)."""
+        for mat in ("fe_core_light", "fe_prem"):
+            for el in ("H", "Ni"):
+                refused(self, vd.validate(_native({"S": 0.15, el: 0.001}, mat), materials=_Res()),
+                        "input.composition_component", component=el)
+        for el in ("H", "Ni"):
+            self.assertIsInstance(vd.validate(_native({"S": 0.15, el: 0.001}), materials=_Res()), vd.bd.Body)
+        refused(self, vd.validate(_native({"S": 0.15, "H": 0.001})), "input.composition_component", component="H")
 
     def test_component_the_record_does_not_take(self):
         out = vd.validate(_native({"S": 0.15, "H": 0.001}), materials=_Res(takes=("S", "O", "C")))
@@ -319,17 +436,15 @@ class A6Refusals(unittest.TestCase):
         self.assertEqual(why[0], "closure_axis")
 
     def test_v1_h_still_refused(self):
-        """A v1 body with H in core_light_elements: from_v1 maps it to fe_core_light, whose builder now refuses it by
-        name (the schema admits H since §1.3); the old engine refuses it by its own vocabulary, unchanged."""
+        """Frozen A6: a v1 body with H in core_light_elements is refused at load, as at 30e68825 (from_v1 maps the Mars
+        row to fe_core_light; validate refuses H with input.composition_component, 68 H1); the old engine refuses it by
+        its own vocabulary, unchanged."""
         from solver import from_v1 as fv, yamlio
         raw = thaw(yamlio.load_data(str(__import__("pathlib").Path(__file__).resolve().parents[2] / "engine" / "bodies" / "mars.yaml")))
         raw["inputs"]["core_light_elements"]["value"]["H"] = 0.001
         doc, _notes, _aside = fv.from_v1(raw)
-        body = vd.validate(doc, materials=_Res())
-        core = next(l for l in body.layers if l.material == "fe_core_light")
-        view, why = sv._view_for(body, core, 0.15, 0.0)
-        self.assertEqual((view, why[0]), (None, "core_light_elements"))
-        self.assertIn("fe_alloy_2a", why[1])
+        for res in (_Res(), lm.LegacyMaterials(mr.load(only=["fe_alloy_2a"])), None):
+            refused(self, vd.validate(doc, materials=res), "input.composition_component", component="H")
         got, reason = interior.read_core_light_elements(raw["inputs"]["core_light_elements"])
         self.assertIsNone(got)
         self.assertIn("core_light_elements.H", reason)

@@ -63,6 +63,13 @@ class Materials(Protocol):
         registration §1.3). Optional: a resolver without it is read as None (the test fixtures' resolvers)."""
 
 
+#: The iron_alloy components every material takes unless its record names more (iron-alloy record §1.3 and A6, 68 H1
+#: on 426c7b11, directing 12-07): fe_core_light's own S, O, C, the schema's iron_alloy list at 30e68825. The schema
+#: now lists H and Ni too, for the alloy_mix record only, so a v1 body declaring H on fe_core_light is still refused
+#: at load (input.composition_component), as before the record.
+IRON_ALLOY_BASE = ("S", "O", "C")
+
+
 #: the three ids the phase-1 adapter builds itself (solve._view_for); «plain» params are refused on them (note 14)
 BUILT_MATERIALS = ("silicate_basal_const", "fe_core_light", "silicate_decl", "silicate_crust_const")
 CRUST_CARD = "silicate_crust_const"     # crust step 1 (rewrite/layers/crust-s1-prereg.frozen.md)
@@ -363,12 +370,13 @@ def _layers(raw, where, materials: Materials | None) -> tuple:
                 _no("input.cross_field", w, rule="composition needs a system (R-LAYERGEN-1)", detail=lid)
             comp = _input(f"{lid}.composition", l["composition"], spec["composition"], w)
             _composition_rule(comp, system, lid, w)
-            takes = getattr(materials, "record_components", None) if materials is not None else None
-            takes = takes(mat) if takes is not None else None
-            for c in comp.value if takes is not None else ():   # iron-alloy record §1.3: what this record takes
-                if c not in takes:
-                    _no("input.composition_component", w, layer_id=lid, system=system, component=str(c),
-                        known=list(takes))
+            if system == "iron_alloy":                    # iron-alloy record §1.3: what this material takes
+                takes = getattr(materials, "record_components", None) if materials is not None else None
+                takes = (takes(mat) if takes is not None else None) or IRON_ALLOY_BASE
+                for c in comp.value:
+                    if c not in takes:
+                        _no("input.composition_component", w, layer_id=lid, system=system, component=str(c),
+                            known=list(takes))
             window = materials.composition_window(mat, system) if materials is not None else None
             for c, x in comp.value.items():
                 if x == "fit":

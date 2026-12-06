@@ -100,7 +100,7 @@ def mole_fractions(alloy: Alloy, weights) -> tuple:
     summed in row order, the moles are built Fe first and then the rows, and the total is summed in that order. A row
     the body does not declare enters as an exact 0.0 (bit-neutral, as the legacy builder's always-present O and C).
     A component the record does not take raises ValueError, naming it."""
-    unknown = sorted(set(weights) - set(alloy.elements) - {"Fe"})
+    unknown = sorted(set(weights) - set(alloy.elements))      # Fe too: it is the remainder, never declared (68 N2)
     if unknown:
         raise ValueError(f"{alloy.record_id}: 이 기록이 받지 않는 성분 {unknown} (받는 것: {list(alloy.elements)})")
     w = [float(weights.get(r.element, 0.0)) for r in alloy.rows]
@@ -319,13 +319,12 @@ class AlloyMixView(lm.LegacyView):
     RecordView reader takes it for one. With c_H > 0 the record's h_thermal_note rides with every answer (§1.2), through
     `typed_notes`, the channel a non-record view's notes take (material_notes)."""
 
-    arithmetic = "legacy_core_path"
-
     def __init__(self, record, weights, t_pot: float, p_stop: float = 0.0):
         alloy = alloy_of(record)
         mat = material(alloy, weights)
         super().__init__(mat.name, mat, t_pot, p_stop)        # the material's name, as solve builds the legacy view
         self.record = record
+        self.arithmetic = "legacy_core_path"                  # declared here, with `record` (directing's condition 1)
         self.alloy = alloy
         self.x = mat.phases[0].x
 
