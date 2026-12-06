@@ -349,16 +349,16 @@
   globs: []
   hand: true
 "test_read_view.py":  # pool step (test_*); light-grid step 2 wiring: open trace at 45a7d396
-  globs: ["engine/chain.yaml", "engine/reference_adiabats.json", "solver/data/*.yaml", "solver/materials/schema.yaml"]
+  globs: ["solver/read_view.py", "solver/solve.py", "solver/stepper.py", "engine/chain.yaml", "engine/reference_adiabats.json", "solver/data/*.yaml", "solver/materials/schema.yaml"]   # read as text (C136 at df616dc1)
   hand: true
 "test_stepper_exact.py":  # pool step (test_*); light-grid step 2 wiring: open trace at 45a7d396
-  globs: ["engine/chain.yaml", "engine/reference_adiabats.json"]
+  globs: ["solver/stepper.py", "engine/chain.yaml", "engine/reference_adiabats.json"]   # read as text (C136 at df616dc1)
   hand: true
 "test_tjump.py":  # pool step (test_*); light-grid step 2 wiring: open trace at 45a7d396; c8's committed read only under NEARSTARS_C8_PROTO (skipped by name)
-  globs: ["engine/chain.yaml", "engine/reference_adiabats.json", "solver/data/roles.yaml", "solver/materials/schema.yaml"]
+  globs: ["solver/*.py", "engine/chain.yaml", "engine/reference_adiabats.json", "solver/data/roles.yaml", "solver/materials/schema.yaml"]   # the engine-clean scan reads every solver/*.py as text (C136 at df616dc1)
   hand: true
 "test_crust_ground.py":  # pool step (test_*); a6 wiring registration ed. 3: the body files, crust data and the shipped records (open trace at c1f2b553; «cards» is a temp dir)
-  globs: ["solver/*.py", "engine/*.py", "engine/bodies/*.yaml", "engine/chain.yaml", "engine/reference_adiabats.json", "solver/data/*.yaml", "solver/materials/*.yaml"]
+  globs: ["**", "solver/*.py", "engine/*.py", "engine/bodies/*.yaml", "engine/chain.yaml", "engine/reference_adiabats.json", "solver/data/*.yaml", "solver/materials/*.yaml"]   # G11CardLocation: `git ls-files` (every tracked name; the card basenames are unique repo-wide) (C136 at df616dc1)
   hand: true
 "test_s10.py":  # pool step (test_*); crust steps (directing 12-04 (c)): solves the shipped bodies through the registry (fall_sets.check_stamp hashes its solver/engine closure as text) and loads engine/bodies/*.yaml; by hand at wiring, the next census measures
   globs: ["solver/*.py", "engine/*.py", "engine/bodies/*.yaml"]
@@ -367,7 +367,7 @@
   globs: ["solver/*.py", "engine/*.py", "engine/bodies/*.yaml"]
   hand: true
 "test_crust_rmid.py":  # pool step (test_*); R-mid (crust record-route post-freeze note 4): solves and zero-solves the shipped bodies through the registry, loads engine/bodies/*.yaml, reads run_oracle.py / member.py / method_term.py / landing/zones_identity.py as text (AST driver pins), and keys the x₀ cache on the fall-set files' bytes; its cache lives in a per-test temporary XDG_CACHE_HOME, never in the tree; by hand at wiring, the next census measures
-  globs: ["solver/*.py", "solver/landing/*.py", "engine/*.py", "engine/bodies/*.yaml", "solver/materials/fall_sets/*"]
+  globs: ["**.py", "engine/bodies/*.yaml", "solver/materials/fall_sets/*"]   # X0ReaderReview: `git ls-files "*.py"` and ast.parse of every tracked .py (a new reader anywhere must be reviewed); MemberOfStrict: rglob solver/**/*.py (C136 at df616dc1, reads-df616dc1.jsonl)
   hand: true
 "test_lid.py":  # pool step (test_*); crust steps: lid unit tests on synthetic profiles, no tracked data file; by hand at wiring
   globs: []
