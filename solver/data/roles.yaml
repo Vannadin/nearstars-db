@@ -20,7 +20,10 @@ order:
   below: [[core.inner, core.outer]]
 # Named interfaces, found by role and never by stack index (W-L15-02).
 #   cmb — the boundary above the outermost core-family layer, when a non-core layer lies above it;
-#   icb — the boundary between core.inner and core.outer.
+#   icb — the boundary between core.inner and core.outer;
+#   moho — the boundary between a lid below and a crust above (crust step 2's pair, found by role: test_types T-layers,
+#          owner 12-07 route A).
 interfaces:
   cmb: {below_family: core, above_not_family: core}
   icb: {below_role: core.inner, above_role: core.outer}
+  moho: {below_role: lid, above_role: crust}

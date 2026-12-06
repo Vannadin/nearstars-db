@@ -550,7 +550,7 @@ class CrustLidBlock(unittest.TestCase):
     def test_accepted_pairs(self):
         for card in (True, False):
             body = self._earth(self._crust(card=card))
-            self.assertTrue(sv._crust_lid_pair(body.layers))
+            self.assertTrue(sv._crust_lid_pair(body))
             self.assertIsNone(sv._not_yet(body), card)
 
     def test_refusals(self):
@@ -583,7 +583,7 @@ class CrustLidBlock(unittest.TestCase):
         # post-freeze note 2 (directing on 68 F3): a lone conductive crust is refused by role, whatever the material, so
         # a conductive plain role-crust layer over an adiabatic role-lid layer is refused; (c4) stays a guard of its own
         body = self._earth(self._crust(card=False), lid_thermal="adiabatic")
-        self.assertFalse(sv._crust_lid_pair(body.layers))
+        self.assertFalse(sv._crust_lid_pair(body))
         self.assertEqual(sv._not_yet(body)[0], "crust_conductive_without_lid")
 
     def test_crust_piece_events_tagged_by_piece(self):       # 68 F1: an event landing above the Moho is the crust's

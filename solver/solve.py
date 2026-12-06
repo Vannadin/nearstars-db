@@ -237,15 +237,25 @@ def _lid_wiring(lv_, want_graze: bool = True) -> dict:
             if want_graze else None}
 
 
-def _crust_lid_pair(layers) -> bool:
-    """Crust step 2 (crust-s2-prereg.frozen.md §1, 68 Q2): the top two layers form one conductive block — (c1) the top
-    layer's role is `crust`, (c2) the layer below has role `lid`, (c3) the top is conductive, (c4) the layer below is
-    conductive. No depth clause: `_not_yet`'s conductive_extent bounds each by depth_from_surface, and validate's
-    input.extent_order orders them. `_not_yet` and `inward` both call this; there is no second copy."""
-    if len(layers) < 2:
-        return False
-    top, below = layers[-1], layers[-2]
-    return top.role == "crust" and below.role == "lid" and top.thermal == "conductive" and below.thermal == "conductive"
+def _moho_lid(body):
+    """Crust step 2 (crust-s2-prereg.frozen.md §1, 68 Q2), found by role (test_types T-layers / W-L15-02, owner 12-07
+    route A): the lid layer of the conductive crust–lid block, or None. The pair is a boundary named `moho` (roles.yaml:
+    role lid below, role crust above, so (c1) and (c2)) whose upper layer is the top layer, with (c3) the top and (c4)
+    the lid both conductive. A `moho` boundary lies between neighbours, so «its upper is the top layer» is crust-s2's
+    «the top two layers». No depth clause: `_not_yet`'s conductive_extent bounds each by depth_from_surface, and
+    validate's input.extent_order orders them. `_not_yet` and `inward` both call this; there is no second copy."""
+    top = body.layers[-1]
+    for b in body.boundaries:
+        if b.interface == "moho" and b.upper == top.id:
+            lid = next(l for l in body.layers if l.id == b.lower)
+            if top.thermal == "conductive" and lid.thermal == "conductive":
+                return lid
+    return None
+
+
+def _crust_lid_pair(body) -> bool:
+    """Crust step 2's predicate (see _moho_lid)."""
+    return _moho_lid(body) is not None
 
 
 def surface_floor(body, top_view) -> float:
@@ -286,9 +296,10 @@ def _inward(body, views, x, opt: context.Options, want_graze: bool = True) -> Pa
     layers = body.layers
     m, y = M, (R, p_s, t_pot, t_pot, 0.0, 0.0)
     start = len(layers) - 1
-    pair = _crust_lid_pair(layers)                 # crust step 2: crust over lid, one conductive block in two pieces
+    lid_l = _moho_lid(body)                         # crust step 2: crust over lid, one conductive block in two pieces
+    pair = lid_l is not None
     if layers[-1].thermal == "conductive":
-        lt = layers[-2] if pair else layers[-1]
+        lt = lid_l if pair else layers[-1]
         lv_ = views[lt.id]
         if pair:
             ct = layers[-1]
@@ -1276,7 +1287,7 @@ def _not_yet(body):
                     f"layer '{l.id}' is a conductive role-crust layer ({l.material!r}) with no conductive lid directly "
                     "below it (owner 12-02)")
         if l.thermal == "conductive" and i != len(body.layers) - 1 and not (
-                i == len(body.layers) - 2 and _crust_lid_pair(body.layers)):   # crust step 2: the lid under a crust
+                l is _moho_lid(body)):                        # crust step 2: the lid under a crust, found by role
             return ("conductive_not_top", f"layer '{l.id}' is conductive but not the top layer")
         if l.thermal == "conductive" and (l.extent is None or l.extent.kind != "depth_from_surface"):
             return ("conductive_extent", f"the conductive top layer '{l.id}' must be bounded by depth_from_surface")

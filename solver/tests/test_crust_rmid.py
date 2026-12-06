@@ -423,7 +423,11 @@ class X0Readers(unittest.TestCase):
     #: other read; _view_for passes x on and its fe_core_light branch refuses components other than S, O, C (a key test
     #: on the same composition read, refusal only). After the A3 pre-run (c8, 12-07): _solve's crust note reads its x₀
     #: through the new _held_x0 (the marker's axis, else the core's numeric S, else the extent; it was keyed on the name
-    #: fe_core_light), called after the guard; _solve gained no read of its own (one inline read moved out)
+    #: fe_core_light), called after the guard; _solve gained no read of its own (one inline read moved out).
+    #: test_types route A (owner 12-07, note 1 §2 item 5): _not_yet's conductive_not_top clause tests `l is _moho_lid(body)`
+    #: and _inward takes the pair's lid from _moho_lid; neither gained a read of extent or composition (_not_yet's eight
+    #: extent reads are kinds; _inward's two read the conductive piece's depth after the guard), so both reasons stand;
+    #: _moho_lid and _crust_lid_pair read boundaries, role, thermal and id only, and are not readers
     PINS = {
         ("scripts/refs/emit_atmosphere_color.py", "main"): "6e952bddf8353785",
         ("scripts/refs/reentry_color.py", "main"): "92020d242d6e021c",
@@ -444,7 +448,7 @@ class X0Readers(unittest.TestCase):
         ("solver/solve.py", "_crust_record_view"): "70bfbddf20d3c627",
         ("solver/solve.py", "_crust_view"): "7c81772f48b8a57a",
         ("solver/solve.py", "_fractions"): "b32b53281ab6265d",
-        ("solver/solve.py", "_not_yet"): "1ee6d08377be7aa4",
+        ("solver/solve.py", "_not_yet"): "97f7491e487da071",
         ("solver/solve.py", "_record_view"): "2adc445a2a83771e",
         ("solver/solve.py", "_alloy_view"): "b93e4ed2457880ef",
         ("solver/solve.py", "_silicate_route"): "bd006903bdde33d8",
@@ -452,7 +456,7 @@ class X0Readers(unittest.TestCase):
         ("solver/solve.py", "_held_x0"): "9ddd497b863590e8",
         ("solver/solve.py", "_top_of"): "213a28b28dc80094",
         ("solver/solve.py", "_view_for"): "08ef8385bcf8dd54",
-        ("solver/solve.py", "_inward"): "b55d07f89923bd9b",
+        ("solver/solve.py", "_inward"): "82be18f5b4735256",
         ("solver/solve.py", "solve"): "a1cf352d62128289",
         ("solver/validate.py", "_closure"): "8d1684376e556ea8",
         ("solver/validate.py", "_crust_card_rules"): "a6630576a34a3d3c",
