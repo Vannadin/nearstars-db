@@ -130,7 +130,12 @@ ORACLE_TREE = "097a8aa3cfaf0b42f0b8c3a451a391095cc5c6cc"
 #: engine reads neither key: run.py prints the same number fields, line for line, as at 47ef39cd (artifacts ea-kernel-fix
 #: formal/integration/G4x0, crust-s5 g4_cmp.py: Earth 189, Mars 403, Venus 344 numbers, 0 lines differing; declared
 #: inputs 20 / 27 / 17 unchanged). Re-declared at this engine/ tree.
-ORACLE_ENGINE_TREE = "40e6c7850f8c22a641ce2bcf95c05336baa43704"
+#: Integration tip, the Samuel+ 2023 citations (12-06, c8 33f9d374, r2 CLEAR): engine/ changes only in
+#: tools/basal_sulphur_scan.py (docstring and printed header) and interior-core.md (the C107 row's citation), from
+#: 2019 to 2023. run.py imports neither: it prints the same number fields, line for line, as at 40e6c785 (artifacts
+#: ea-kernel-fix formal/integration, crust-s5 g4_cmp.py: Earth 189, Mars 403, Venus 344 numbers, 0 lines differing;
+#: declared inputs 20 / 27 / 17 unchanged). Re-declared at this engine/ tree.
+ORACLE_ENGINE_TREE = "2134440a4ee642dc3b3825165f54d96ff746b6f4"
 REPO = Path(lm._ENGINE).parent
 
 
