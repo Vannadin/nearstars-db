@@ -1169,7 +1169,7 @@ if [ "$lane" = "targeted" ]; then
   fi
   for tt in $targeted_tests; do
     case "$tt" in
-      run:*) step "run.py ${tt#run:}" bash -c 'cd engine && exec python3 run.py "$1"' _ "${tt#run:}" ;;
+      run:*) step "run.py ${tt#run:}" bash -c 'cd engine && exec python3 ../scripts/run_body.py "$1"' _ "${tt#run:}" ;;
       # ⚠ 13 블록에는 `test_*.py` 가 아닌 게이트 단계가 셋 있다 (169 D ②). 그 셋을 부를 어휘가
       #   없으면 `engine/backflow.py` 를 고친 커밋이 자기를 검사하는 단계 없이 초록으로 지나간다.
       gate:backflow) step "backflow" bash -c 'exec python3 engine/backflow.py check >/dev/null 2>&1' ;;
@@ -1219,7 +1219,7 @@ for _b in engine/bodies/*.yaml; do
   else
     _kind="연기 시험"
   fi
-  step "run.py bodies/$_name ($_kind)" bash -c 'cd engine && exec python3 run.py "bodies/$1"' _ "$_name"
+  step "run.py bodies/$_name ($_kind)" bash -c 'cd engine && exec python3 ../scripts/run_body.py "bodies/$1"' _ "$_name"
 done
 step "test_mass_radius.py" bash -c 'cd engine && exec python3 test_mass_radius.py'
 step "test_fermi.py" bash -c 'cd engine && exec python3 test_fermi.py'
