@@ -33,6 +33,20 @@ PROJECT = ("engine", "solver", "scripts")
 
 
 TOOLING = {"derived/load_census.py", "derived/check.py", "derived/digest.py", "derived/census_site/sitecustomize.py"}
+#: The gate's own harness modules, judged as the gate's, not the entry's (directing 12-07, route (iii) for
+#: GATE-HARNESS-10-GRAPH-PAGE). In a census child, census_site/sitecustomize.py chains scripts/gate_reads/sitecustomize.py
+#: (by runpy, so not in sys.modules), which imports scripts/gate_reads/gate_mass_record.py when GATE_MASS_LOG is set
+#: (check.sh's full lane). That file then sat in the child's sys.modules and read as a project module outside the entry's
+#: closure: 10-graph-page, whose target starts Python children, was a LOAD-RED in every full gate and nowhere else.
+#: Exact repo-relative paths only, and only from the judged set (`judged`): classify, the «loaded before the target» rule
+#: and the «allowed at interpreter start» listing are unchanged. Any other file under scripts/gate_reads/, scripts/ or
+#: engine/ is still judged, including a module the harness itself imports.
+HARNESS = {"scripts/gate_reads/gate_mass_record.py"}
+
+
+def judged(mods) -> list:
+    """The project modules a census judges against the entry's closure: all it saw, less the HARNESS paths."""
+    return sorted(set(mods) - HARNESS)
 
 
 def _system_prefixes() -> list:
@@ -535,7 +549,7 @@ def main(argv) -> int:
     import shutil
     shutil.rmtree(reports, ignore_errors=True)
     mirrored, unjudged = mirror_copies(sorted((set(unjudged) | set(c_unjudged)) - set(own)))
-    mods = sorted(set(mods) | set(c_mods) | set(mirrored.values()))
+    mods = judged(set(mods) | set(c_mods) | set(mirrored.values()))
     for src, rel in sorted(mirrored.items()):
         print(f"  {name}: {src} is a byte-identical copy of {rel} (a mirror run): judged as {rel}", flush=True)
     out = outside(name, mods, allow + own)
