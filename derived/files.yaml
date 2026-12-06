@@ -271,6 +271,7 @@ exempt:
   'solver/materials/schema\.yaml': authored
   'solver/materials/silicate_basal_const\.yaml': authored, no generator line (68 B2)
   'solver/materials/silicate_crust_const\.yaml': authored crust card, no generator line (crust record-route registration 6508139b §1 (a1); added by 6f9a496f)
+  'solver/materials/fe_alloy_2a\.yaml': iron-alloy record (registration b6f107c8 §1.1), written by the out-of-tree generator gen_fe_alloy_2a.py from the Huang+ 2023 transcription and eos's texts; no in-tree build entry, and its values are judged in every gate by the wired test_alloy_mix A1 (== against eos and every printed value)
   'solver/tests/fixtures/.*': test fixtures
   'solver/tests/env_tiers\.yaml': authored test tier list (HEAVY-onctl P2)
   '(engine|solver)/requirements(-burnman)?\.txt': requirements files
