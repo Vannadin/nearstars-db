@@ -495,6 +495,22 @@ class ReadersFoundByA3(unittest.TestCase):
         self.assertEqual(sv._held_x0(types.SimpleNamespace(layers=(venus, mantle), closure=body.closure), venus), 0.3)
 
 
+class ContextFormReaders(unittest.TestCase):
+    """alloy_mix joined mr.CONTEXT_FORMS; every reader that maps a context form must know it (the wired steps at
+    11740fa1 found material_p4.CONTEXT_SUITES without it: test_materials_generated, unwired, and the materials CLI's
+    `check fe_alloy_2a` both raised KeyError 'alloy_mix')."""
+
+    def test_every_context_form_names_its_suite(self):
+        from solver import material_p4 as p4
+        self.assertEqual(set(mr.CONTEXT_FORMS) - set(p4.CONTEXT_SUITES), set())
+
+    def test_the_record_is_listed_as_a_context_record(self):
+        from solver import material_p4 as p4
+        self.assertTrue(p4.is_context_record(REC))
+        form = next(ph["eos"]["form"] for ph in REC["phases"] if ph["eos"]["form"] in mr.CONTEXT_FORMS)
+        self.assertIn("test_alloy_mix.py", p4.CONTEXT_SUITES[form])
+
+
 class A7Controls(unittest.TestCase):
     """The in-suite controls of A7: each mutant record must make its acceptance test red."""
 
