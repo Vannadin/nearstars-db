@@ -1213,3 +1213,11 @@ class RecordView:
     def transitions(self) -> tuple:
         """Declared univariant boundaries (design §I): (between, kind, curve). Source seams are never listed here."""
         return tuple((tuple(b["between"]), b["kind"], b["curve"]) for b in self.boundaries)
+
+
+def alloy_view(record, weights, t_pot: float, p_stop: float = 0.0):
+    """The view of an alloy_mix record (iron-alloy record post-freeze note 2 §5): built from the registry record and the
+    layer's mass fractions by solver/alloy_mix.py, read through the legacy core path (A3's bit parity). Not a RecordView:
+    RecordView re-implements the legacy formulas over its own `_Phase`, and its bits are not the legacy core's."""
+    from solver import alloy_mix
+    return alloy_mix.AlloyMixView(record, weights, t_pot, p_stop)

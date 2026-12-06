@@ -58,6 +58,10 @@ class Materials(Protocol):
     def pressure_floor(self, material_id: str) -> float | None:
         """The material's pressure floor [Pa] (0 = none), or None when not known (phase-1 design note 14 item 4)."""
 
+    def record_components(self, material_id: str) -> tuple | None:
+        """The components an alloy_mix record takes (its rows), or None for any other material (iron-alloy record
+        registration §1.3). Optional: a resolver without it is read as None (the test fixtures' resolvers)."""
+
 
 #: the three ids the phase-1 adapter builds itself (solve._view_for); «plain» params are refused on them (note 14)
 BUILT_MATERIALS = ("silicate_basal_const", "fe_core_light", "silicate_decl", "silicate_crust_const")
@@ -359,6 +363,12 @@ def _layers(raw, where, materials: Materials | None) -> tuple:
                 _no("input.cross_field", w, rule="composition needs a system (R-LAYERGEN-1)", detail=lid)
             comp = _input(f"{lid}.composition", l["composition"], spec["composition"], w)
             _composition_rule(comp, system, lid, w)
+            takes = getattr(materials, "record_components", None) if materials is not None else None
+            takes = takes(mat) if takes is not None else None
+            for c in comp.value if takes is not None else ():   # iron-alloy record §1.3: what this record takes
+                if c not in takes:
+                    _no("input.composition_component", w, layer_id=lid, system=system, component=str(c),
+                        known=list(takes))
             window = materials.composition_window(mat, system) if materials is not None else None
             for c, x in comp.value.items():
                 if x == "fit":

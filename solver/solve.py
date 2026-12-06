@@ -555,7 +555,7 @@ def _silicate_route(body, layer, on_me, p_stop, registry, x=None):
     return _assemblage_view(body, layer, rid, p_stop, registry, k, k_axis)
 
 
-def _record_view(body, layer, on_me, p_stop, registry):
+def _record_view(body, layer, on_me, p_stop, registry, x=None):
     """(view, None), (None, why), or None when the registry holds no record for this layer (legacy resolves it)."""
     rid = layer.material                                      # switch-over step 2: fe_prem reads fe_prem
     got = registry.get(rid)
@@ -563,9 +563,11 @@ def _record_view(body, layer, on_me, p_stop, registry):
         return None
     if isinstance(got, mr.LoadStop):                          # never a fallback to legacy (impl note 1 §6)
         return None, ("record_unavailable", (rid, got))
+    forms = {ph["eos"]["form"] for ph in got["phases"]}
+    if "alloy_mix" in forms:                                  # iron-alloy record registration §1.3–§1.4, note 2 §5
+        return _alloy_view(body, layer, on_me, p_stop, rid, got, x)
     if on_me:
         return None, ("closure_axis", f"the record {rid!r} has no fit axis {body.closure.name!r}")
-    forms = {ph["eos"]["form"] for ph in got["phases"]}
     if "layer_density" in forms:                              # built only by the basal and crust routes
         return None, ("record_context", f"the record {rid!r} reads a neighbouring layer's view; it is built by the "
                                         "silicate basal route or the record-route crust card only")
@@ -599,6 +601,39 @@ def _record_view(body, layer, on_me, p_stop, registry):
     return mv.RecordView(thaw(got), body.surface.t_pot or 0.0, p_stop), None
 
 
+#: the alloy_mix record's one fit axis (iron-alloy record registration §1.3: as on fe_core_light, S only)
+ALLOY_FIT_AXIS = "S"
+
+
+def _alloy_view(body, layer, on_me, p_stop, rid, rec, x=None):
+    """An alloy_mix record's core view (iron-alloy record registration §1.3–§1.4; post-freeze note 2 §5): the layer's
+    declared mass fractions, with S the closure value when the closure acts on this layer, converted and built by
+    solver/alloy_mix.py through material_view.alloy_view. Refused by name: a composition closure on another component
+    (closure_axis), no composition, a component the record does not take or a light sum outside [0, 1)
+    (record_composition), and layer params (the record reads none)."""
+    if on_me and body.closure.name != ALLOY_FIT_AXIS:
+        return None, ("closure_axis", f"the record {rid!r} fits {ALLOY_FIT_AXIS} only, not {body.closure.name!r}")
+    if layer.params:
+        return None, ("record_params", f"layer {layer.id!r} declares {sorted(layer.params)} on the record {rid!r}, "
+                                       "which reads none of them")
+    if layer.composition is None:
+        return None, ("record_composition", f"layer {layer.id!r} names the alloy record {rid!r} with no composition")
+    comp = _comp(layer)
+    weights = {k: v for k, v in comp.items() if isinstance(v, (int, float)) and not isinstance(v, bool)}
+    markers = sorted(set(comp) - set(weights) - ({ALLOY_FIT_AXIS} if on_me else set()))
+    if markers:                                               # a marker (fit) with no closure on it: never a silent 0
+        return None, ("record_composition", f"layer {layer.id!r} on the record {rid!r}: {markers} carry no number "
+                                            "and are not the closure axis")
+    if on_me:
+        weights[ALLOY_FIT_AXIS] = float(x)
+    from solver.from_v1 import thaw
+    try:
+        view = mv.alloy_view(thaw(rec), weights, body.surface.t_pot or 0.0, p_stop)
+    except ValueError as e:                                   # alloy_mix.mole_fractions: unknown component, light sum
+        return None, ("record_composition", f"layer {layer.id!r} on the record {rid!r}: {e}")
+    return view, None
+
+
 def _view_for(body, layer, x, p_stop, registry=None, silicate=False):
     """One layer's view; `x` is the closure value when the closure acts on this layer (note 5 item 3a). Returns a view,
     or (None, why) for a material the adapter cannot build. With a registry, a record of the layer's id wins
@@ -618,11 +653,15 @@ def _view_for(body, layer, x, p_stop, registry=None, silicate=False):
         if got is not None:
             return got
     if registry is not None and (silicate or not _requires_switch(registry, layer.material)):
-        got = _record_view(body, layer, on_me, p_stop, registry)
+        got = _record_view(body, layer, on_me, p_stop, registry, x)
         if got is not None:
             return got
     if layer.material == "fe_core_light":                       # note 5 item 3b
         comp = _comp(layer)
+        extra = sorted(set(comp) - {"S", "O", "C"})
+        if extra:                                               # iron-alloy record §1.3: the schema now admits H and Ni
+            return None, ("core_light_elements", f"fe_core_light takes S, O and C only, not {extra}: a core with "
+                                                 "these components names the record fe_alloy_2a")
         if on_me and body.closure.name != "S":
             return None, ("closure_axis", f"fe_core_light fits S only, not {body.closure.name!r}")
         o, c = comp.get("O"), comp.get("C")

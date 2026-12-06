@@ -471,6 +471,21 @@ class LegacyMaterials:
     def composition_window(self, material_id: str, system: str):
         return None
 
+    def record_components(self, material_id: str):
+        """The elements an alloy_mix record's rows name (iron-alloy record registration §1.3), or None: an engine or
+        built id, a record of any other form, or a registry that stopped (solve then names the stop)."""
+        if material_id in interior.MATERIALS or material_id in self.BUILT:
+            return None
+        reg = self._registry()
+        rec = reg.get(material_id) if hasattr(reg, "known") else None
+        if not hasattr(rec, "get") or "phases" not in rec:
+            return None
+        for ph in rec["phases"]:
+            am = ph["eos"].get("alloy_mix")
+            if am is not None:
+                return tuple(r["element"] for r in am["rows"])
+        return None
+
     def pressure_floor(self, material_id: str):
         mat = interior.MATERIALS.get(self.BUILT.get(material_id, material_id))
         if mat is None:

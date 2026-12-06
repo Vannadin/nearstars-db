@@ -129,7 +129,7 @@ composition_systems:
     source_kind_required: true
   iron_alloy:                                   # a partial declaration: light-element mass fractions, no sum-to-1 rule
     form: partial
-    components: [S, O, C]                                                                 # CORE_BOX_WT, eos.py:4402
+    components: [S, O, C, H, Ni]                                                          # CORE_BOX_WT, eos.py:4402; H, Ni: iron-alloy record §1.3 (fe_alloy_2a only)
     markers: [fit]                                                                        # the closure axis, not a number
     source_kind_required: false
 
