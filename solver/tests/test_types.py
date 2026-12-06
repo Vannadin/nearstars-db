@@ -258,15 +258,65 @@ class TLayers(unittest.TestCase):
             hits += [(p.name, *h) for h in layer_count_hits(p.read_text(encoding="utf-8"))]
         self.assertEqual(hits, [], "layer count or stack index used as a code constant (W-L15-01/-02)")
 
+    def test_moho_pair_is_crust_s2s_predicate(self):
+        """Post-freeze note 1 A3: crust-s2 §1's predicate, written here from its text (the top layer role crust, the one
+        below role lid, both conductive), equals solve._crust_lid_pair(body), and _moho_lid returns that lower layer."""
+        from solver import solve as sv
+        for body in _pair_bodies():
+            ls = body.layers
+            old = len(ls) >= 2 and ls[-1].role == "crust" and ls[-2].role == "lid" and \
+                ls[-1].thermal == "conductive" and ls[-2].thermal == "conductive"
+            self.assertEqual(sv._crust_lid_pair(body), old, [(l.id, l.role, l.thermal) for l in ls])
+            self.assertIs(sv._moho_lid(body), ls[-2] if old else None)
+
     def test_layer_count_planted_control(self):
         planted = ("if 3 == len(layers): pass\n"
                    "if 1 < len(body.layers) < 4: pass\n"
                    "if len(body.layers) in (2, 3): pass\n"
                    "N_LAYERS = 3\nif len(layers) == N_LAYERS: pass\n"
                    "x = layers[1]\n"
-                   "y = body.layers[2]\n")
-        self.assertEqual(len(layer_count_hits(planted)), 6)
-        self.assertEqual(layer_count_hits("a = layers[0]\nb = layers[-1]\nn = len(layers)\nif len(roots) == 2: pass\n"), [])
+                   "y = body.layers[2]\n"
+                   "z = len(layers) - 2\n"
+                   "w = len(body.layers) - N_TOP\n")
+        self.assertEqual(len(layer_count_hits(planted)), 8)
+        self.assertEqual(layer_count_hits("a = layers[0]\nb = layers[-1]\nn = len(layers)\nif len(roots) == 2: pass\n"
+                                          "s = len(layers) - 1\nt = len(layers) + 2\nu = 2 - len(layers)\n"), [])
+
+
+def _pair_bodies() -> list:
+    """Bodies for note 1 A3: every shipped body file loaded both ways (silicate_records off and on), and edges built
+    here: a lid/crust pair not on top, a crust with no lid, either piece not conductive, two pairs, one layer."""
+    import dataclasses
+    from solver import from_v1
+    out = []
+    for f in sorted((ROOT / "engine" / "bodies").glob("*.yaml")):
+        for on in (False, True):
+            got = from_v1.load_v1(str(f), silicate_records=on)
+            b = got[0] if isinstance(got, tuple) else got
+            if isinstance(b, bd.Body):
+                out.append(b)
+    core = _L("c", "core", bd.Extent("mass_fraction", 0.3))
+
+    def lay(i, role, thermal="adiabatic"):
+        return dataclasses.replace(_L(i, role, bd.Extent("depth_from_surface", 1.0e4) if role in ("lid", "crust")
+                                      else None), thermal=thermal)
+    shapes = [
+        [lay("m", "mantle"), lay("lid", "lid", "conductive"), lay("cr", "crust", "conductive")],          # the pair
+        [lay("m", "mantle"), lay("lid", "lid", "adiabatic"), lay("cr", "crust", "conductive")],           # lid not cond.
+        [lay("m", "mantle"), lay("lid", "lid", "conductive"), lay("cr", "crust", "adiabatic")],           # crust not
+        [lay("m", "mantle"), lay("cr", "crust", "conductive")],                                           # no lid
+        [lay("m", "mantle"), lay("lid", "lid", "conductive")],                                            # no crust
+        [lay("m", "mantle"), lay("lid", "lid", "conductive"), lay("cr", "crust", "conductive"),
+         lay("cr2", "crust", "conductive")],                                                              # pair not on top
+        [lay("lid0", "lid", "conductive"), lay("cr0", "crust", "conductive"), lay("lid", "lid", "conductive"),
+         lay("cr", "crust", "conductive")],                                                               # two pairs
+    ]
+    for sh in shapes:
+        try:
+            out.append(_body([core] + sh))
+        except ValueError:
+            pass
+    return out
 
 
 def solver_sources() -> list:
@@ -300,10 +350,17 @@ def _layers_name(node):
 
 
 def layer_count_hits(source: str) -> list:
-    """Comparisons of len(...) with a constant (either side, chained, membership), and integer stack indices other
-    than 0 (centre) and -1 (surface) on a layers/stack name (r2 B3)."""
+    """Comparisons of len(...) with a constant (either side, chained, membership), integer stack indices other than 0
+    (centre) and -1 (surface) on a layers/stack name (r2 B3), and `len(<layers>) - k` with an int k ≥ 2 or an UPPER_CASE
+    name (test_types T-layers registration §3, kept by post-freeze note 1: it was how a «second from the top» index hid
+    from the compare rule). `len(<layers>) - 1` (the surface), `+ k` and `k - len(…)` are not flagged."""
     hits = []
     for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Sub) and _is_len(node.left) and (
+                (isinstance(node.right, ast.Constant) and isinstance(node.right.value, int)
+                 and not isinstance(node.right.value, bool) and node.right.value >= 2)
+                or (isinstance(node.right, ast.Name) and node.right.id.isupper())):
+            hits.append((node.lineno, "len() minus a constant"))
         if isinstance(node, ast.Compare):
             sides = [node.left] + list(node.comparators)
             if any(_is_len(x) for x in sides) and any(_const_like(x) for x in sides):

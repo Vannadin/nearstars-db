@@ -339,6 +339,9 @@
 "test_alloy_mix.py":  # pool step (test_*); iron-alloy record A1–A7: registry load of fe_alloy_2a (only), the A6 b solves hash solver/*.py and engine/*.py as text (solve_id), A6 reads engine/bodies/mars.yaml and validate's solver/data/*.yaml; by hand at wiring, the next census confirms
   globs: ["solver/*.py", "engine/*.py", "solver/materials/*.yaml", "solver/data/*.yaml", "engine/bodies/*.yaml"]
   hand: true
+"test_types.py":  # pool step (test_*); test_types T-layers (route A, owner 12-07): TLayers reads every solver .py as text (solver_sources, rglob) and loads engine/bodies/*.yaml through from_v1 for the moho-pair test (with validate's solver/data/*.yaml); by hand at wiring, the census checks it (68 rule 3 (b))
+  globs: ["solver/**.py", "engine/bodies/*.yaml", "solver/data/*.yaml"]
+  hand: true
 "test_d2_store.py":  # pool step (test_*); D2-read note 2's view piece: registry load (fall_sets.check_stamp hashes its solver/engine closure as text), fall_sets.closure walks solver/*.py, and the pin test reads material_assemblage.py's bytes; by hand at landing, the next census confirms
   globs: ["solver/*.py", "engine/*.py"]
   hand: true
