@@ -786,13 +786,16 @@ class LoadCensus(unittest.TestCase):
                                  check=True).stdout.split()
         importers = []
         for rel in tracked:
+            if rel == "derived/test_derived.py":           # this checker names the module in its own assertions
+                continue
             try:
                 tree = ast.parse((ck.REPO / rel).read_text(encoding="utf-8"))
             except (SyntaxError, ValueError, OSError):
                 continue
-            for n in ast.walk(tree):
+            for n in ast.walk(tree):       # r2 N1 on d57f7e18: `from x import gate_mass_record`, and a string naming it
                 names = ([a.name for a in n.names] if isinstance(n, ast.Import) else
-                         [n.module or ""] if isinstance(n, ast.ImportFrom) else [])
+                         [n.module or ""] + [a.name for a in n.names] if isinstance(n, ast.ImportFrom) else
+                         [n.value] if isinstance(n, ast.Constant) and isinstance(n.value, str) else [])
                 if any(x.split(".")[-1] == "gate_mass_record" for x in names):
                     importers.append(rel)
                     break
