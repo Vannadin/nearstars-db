@@ -873,9 +873,12 @@ class CrustX0Tool(unittest.TestCase):
         self.assertIn("DIFFER", out)
 
     def test_other_platform_skips_without_solving(self):
-        rc, out, calls = self._run(self._doc("crust_x0 solve (i) · platform Linux-x86_64"), solved=0.5)
+        from solver import crust_x0 as cx
+        # PC block 1 (artifacts 1dc71ec5): «Linux-x86_64» was the other platform only off Linux; on the PC it is this one
+        other = "Darwin-arm64" if cx.this_platform() == "Linux-x86_64" else "Linux-x86_64"
+        rc, out, calls = self._run(self._doc(f"crust_x0 solve (i) · platform {other}"), solved=0.5)
         self.assertEqual(rc, 0)
-        self.assertIn("SKIP: x0 was declared on Linux-x86_64", out)
+        self.assertIn(f"SKIP: x0 was declared on {other}", out)
         self.assertEqual(calls, [])                                              # no solve on a skip
 
     def test_source_without_platform_is_refused(self):
