@@ -263,13 +263,13 @@ class TLayers(unittest.TestCase):
         below role lid, both conductive), equals solve._crust_lid_pair(body), and _moho_lid returns that lower layer."""
         from solver import solve as sv
         bodies = _pair_bodies()
-        self.assertEqual((len(bodies), sum(sv._crust_lid_pair(b) for b in bodies)), (17, 4))   # 68 H4: none dropped
-        for body in bodies:
+        for body in bodies:                # each body first, so a failure names the body (68 H4)
             ls = body.layers
             old = len(ls) >= 2 and ls[-1].role == "crust" and ls[-2].role == "lid" and \
                 ls[-1].thermal == "conductive" and ls[-2].thermal == "conductive"
             self.assertEqual(sv._crust_lid_pair(body), old, [(l.id, l.role, l.thermal) for l in ls])
             self.assertIs(sv._moho_lid(body), ls[-2] if old else None)
+        self.assertEqual((len(bodies), sum(sv._crust_lid_pair(b) for b in bodies)), (17, 4))   # 68 H4: none dropped
 
     def test_layer_count_planted_control(self):
         planted = ("if 3 == len(layers): pass\n"
