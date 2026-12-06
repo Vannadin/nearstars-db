@@ -139,6 +139,9 @@ REGISTRY = {
     "test_coexist:ShippedViews.test_every_cut_row_has_a_hook:skipUnless": ("data", ("expr", "__import__('solver.tests.test_assemblage_c1', fromlist=['_shipped'])._shipped()")),
     "test_coexist:FindingIsNotBlind.test_shipped_gap_rows_read_continuous:skipUnless": ("data", ("expr", "__import__('solver.tests.test_assemblage_c1', fromlist=['_shipped'])._shipped()")),
     "test_crust_rr:ProfileMass:skipUnless": ("tier", "NEARSTARS_HEAVY"),   # crust record-route, on the base before the merge
+    "test_crust_rmid:RMidSolves:skipUnless": ("tier", "NEARSTARS_HEAVY"),   # R-mid G-R1/G-R3 (crust record-route note 4)
+    "test_crust_rmid:RMidSolves._platform_ok:skipTest": ("env", "platform: the record-route x₀'s declaring machine "
+                                                         "(Darwin-arm64, in each body's crust_inversion_x0_records source)"),
     "test_curve_scale:OffUnchanged:skipUnless": ("tier", "NEARSTARS_HEAVY"),
     "test_d2_store:Edges.test_h6_on_the_stores_certified_extension_rows:skipTest": ("data", ("run", "Edges.test_h6_on_the_stores_certified_extension_rows")),
     "test_fall_set_stamp:FallSetStamp.setUp:skipTest": ("data", ("expr", "not isinstance(mr.load(), mr.LoadStop)")),

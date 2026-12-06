@@ -1371,6 +1371,9 @@ step "test_read_view.py" bash -c 'exec python3 -m unittest solver/tests/test_rea
 step "test_stepper_exact.py" bash -c 'exec python3 -m unittest solver/tests/test_stepper_exact.py'
 step "test_tjump.py" bash -c 'exec python3 -m unittest solver/tests/test_tjump.py'
 step "test_crust_ground.py" bash -c 'exec python3 -m unittest solver/tests/test_crust_ground.py'
+# 건너뜀 자리 등록 조사(지휘석 11-18 (B), 12-07 (c)) — solver/tests 의 모든 건너뜀 자리가 종류별로 등록됐는지, 출하 데이터 건너뜀이 기록 실린
+#   팁에서 참인지. UNWIRED 였던 탓에 test_crust_rmid 의 미등록 자리 둘이 초록 맥 게이트로 착지해 PC 블록 1 에서 처음 빨강(1dc71ec5). 맥 실측 226 초
+step "test_skip_guards.py" bash -c 'exec python3 -m unittest solver/tests/test_skip_guards.py'
 # 지각 5단계 G6 — 역산 천체(화성·금성)가 선언한 지각 없는 닫힘 값 x₀ 를 이 트리의 solve (i) 로 비트까지 다시 냄. 선언한 플랫폼에서만
 #   판정(다르면 DIFFER rc 1), 다른 플랫폼은 SKIP 줄 rc 0. 맥 각 ~1 분
 step "solver/crust_x0.py --check mars" bash -c 'exec python3 -m solver.crust_x0 --check engine/bodies/mars.yaml'
