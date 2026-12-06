@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import datetime
 import hashlib
+import math
 import pathlib
 import re
 import subprocess
@@ -272,9 +273,83 @@ def _exact_rows(lines, table, notes):
     return claimed, None
 
 
+#: scripts/run_body.py's block line, one per expected key the engine produced, after a red run.py step's comparison
+#: (C59 pin, post-freeze note 1 §2.1 and §2.3)
+FULL_LINE = re.compile(r"^\s*전체 정밀도: (\S+) 엔진 (\S+) · 보드 (\S+)\s*$")
+#: a line that starts like a block line; one that is not a FULL_LINE match is refused, never skipped
+FULL_HEAD = re.compile(r"^\s*전체 정밀도:")
+#: a value token must be a plain decimal float literal (C59 §1 item 3, 68 H6): `float()` takes `0.500_3`, `nan` and
+#: `inf`, and raises ValueError on `0.5x`, which would escape expected_red_only into full_ran_today and main
+FULL_TOKEN = re.compile(r"-?\d+(\.\d+)?([eE][-+]?\d+)?")
+
+
+def _real(x) -> bool:
+    """a finite int or float that is not a bool (a yaml `true` is an int to isinstance)"""
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+
+
+def _full_pair(rng: list[str], key: str):
+    """((engine, board), None) for `key` from the block lines in a step's range, or (None, reason).
+    The key needs its own `[어긋남]` line in the range and exactly one block line; a block line of any key that is not
+    in the exact form is a refusal too."""
+    if not any(re.match(r"\s*\[어긋남\]\s+" + re.escape(key) + r"(\s|$)", l) for l in rng):
+        return None, f"[어긋남] {key} 줄이 구간에 없다"
+    hits = []
+    for l in rng:
+        if not FULL_HEAD.match(l):
+            continue
+        m = FULL_LINE.match(l)
+        if m is None:
+            return None, f"전체 정밀도 줄의 꼴이 다르다: {l.strip()[:90]}"
+        if m.group(1) == key:
+            hits.append(m)
+    if not hits:
+        return None, "전체 정밀도 줄(scripts/run_body.py) 없음"
+    if len(hits) > 1:
+        return None, f"전체 정밀도 줄이 {len(hits)} 개 (하나여야 한다)"
+    toks = hits[0].group(2), hits[0].group(3)
+    for side, t in zip(("엔진", "보드"), toks):
+        if not FULL_TOKEN.fullmatch(t):
+            return None, f"{side} 값 {t!r} 이 소수 리터럴이 아니다 (nan · inf · 밑줄 · 섞인 글자는 불인정)"
+    return (float(toks[0]), float(toks[1])), None
+
+
+def _value_check(row: dict, rng: list[str]):
+    """(reason, []) to refuse, or (None, notes) to accept: a step_mismatch row with `values` (C59 pin registration, and
+    its post-freeze note 1). Per registered key, from the step's block line:
+    - engine: finite on both sides and |engine − registered| ≤ the row's `abs_tol`;
+    - board: finite and equal to the registered value (a literal from the body's `expected:` block, so a change is an
+      authored edit and needs a new registration).
+    Equal to the registered pair → no note; engine moved inside abs_tol → one note naming the value and the difference.
+    Everything else is a refusal: engine outside abs_tol, board changed, the block line missing, doubled or not a literal,
+    any side non-finite, abs_tol missing, a bool, negative or non-finite. Every acceptance test is written so that a NaN
+    fails it (68 B1: «> band» as the refusal let a NaN through)."""
+    vals = row.get("values") or {}
+    if not vals:
+        return None, []
+    tol = row.get("abs_tol")
+    if not _real(tol) or tol < 0:
+        return f"{row['id']} — values 가 있는 칸의 abs_tol {tol!r} 이 유한한 0 이상의 수가 아니다 → 불인정", []
+    notes = []
+    for k, reg in sorted(vals.items()):
+        got, why = _full_pair(rng, k)
+        if why:
+            return f"{row['id']} {k} — {why} → 불인정", []
+        (eng, board), (eng0, board0) = got, reg
+        if not (_real(eng) and _real(eng0) and abs(eng - eng0) <= tol):
+            return (f"{row['id']} {k} 엔진 {eng!r} ≠ 등록 {eng0!r} (abs_tol {tol:g}) — 값 바뀜, 칸을 다시 등록하기 전엔 "
+                    f"→ 불인정"), []
+        if not (_real(board) and _real(board0) and board == board0):
+            return f"{row['id']} {k} 보드 {board!r} ≠ 등록 {board0!r} — 보드는 글자값 그대로여야 한다 → 불인정", []
+        if eng != eng0:
+            notes.append(f"⚠ {row['id']} {k} 엔진 {eng!r} (등록 {eng0!r}, 차 {eng - eng0:+.3g}, abs_tol {tol:g} 안) "
+                         f"— 허용 안에서 움직임")
+    return None, notes
+
+
 def _value_notes(lines: list[str], table: list[dict]) -> list[str]:
-    """기대 칸(step_mismatch, values 있음)마다 그 단계 구간의 `[어긋남]` 값이 등록 값 쌍(엔진 · 보드)과 다르면 한 줄
-    알림 — 판정과 따로 센다 (s4r C59-NOTE-DROPPED, 지휘 11-08: 불인정 판에서도 알림은 찍힌다)."""
+    """불인정 판에서도 값 판정을 따로 찍는다 (s4r C59-NOTE-DROPPED, 지휘 11-08): 다른 빨강 뒤에서 등록 값이 말없이
+    바뀌지 않게. 칸마다 `_value_check` 의 이유 한 줄, 또는 허용 안 움직임 알림."""
     out = []
     for row in table:
         if row.get("kind", "step_mismatch") != "step_mismatch" or not row.get("values"):
@@ -282,11 +357,8 @@ def _value_notes(lines: list[str], table: list[dict]) -> list[str]:
         rng = _step_range(lines, row["step"])
         if rng is None:
             continue
-        for l in rng:
-            m = re.match(r"\s*\[어긋남\]\s+(\S+)\s+엔진\s+(\S+)\s+·\s+보드\s+(\S+)", l)
-            old = (row["values"] or {}).get(m.group(1)) if m else None
-            if m and old and (float(m.group(2)), float(m.group(3))) != (float(old[0]), float(old[1])):
-                out.append(f"⚠ {row['id']} {m.group(1)} 엔진 {m.group(2)} · 보드 {m.group(3)} (옛 {old[0]} · {old[1]}) — 크기 바뀜")
+        why, notes = _value_check(row, rng)
+        out += [why] if why else notes
     return out
 
 
@@ -297,7 +369,7 @@ def expected_red_only(text: str, table: list[dict]) -> tuple[bool, list[str]]:
     붙인다 — 다른 빨강 뒤에서 등록 값이 말없이 바뀌지 않게 (s4r C59-NOTE-DROPPED)."""
     ok, why = _expected_red_only(text, table)
     if not ok:
-        why = why + [f"참고: {n}" for n in _value_notes(text.split("\n"), table)]
+        why = why + [f"참고: {n}" for n in _value_notes(text.split("\n"), table) if n not in why]   # the reason itself once
     return ok, why
 
 
@@ -333,19 +405,13 @@ def _expected_red_only(text: str, table: list[dict]) -> tuple[bool, list[str]]:
                 return False, [f"{row['id']} — {row['step']} 구간에 EXPECTED RED 줄 {len(hits)} 개 → 불인정"]
             notes.append(f"기대 빨강 {row['id']} 만 있음 → 인정")
             continue
-        mis = {}
-        for l in rng:
-            m = re.match(r"\s*\[어긋남\]\s+(\S+)\s+엔진\s+(\S+)\s+·\s+보드\s+(\S+)", l)
-            if m:
-                mis[m.group(1)] = (m.group(2), m.group(3))
-            elif re.match(r"\s*\[어긋남\]\s+(\S+)", l):
-                mis[re.match(r"\s*\[어긋남\]\s+(\S+)", l).group(1)] = None
-        if set(mis) != set(row["mismatch_keys"]):
+        mis = {m.group(1) for m in (re.match(r"\s*\[어긋남\]\s+(\S+)", l) for l in rng) if m}
+        if mis != set(row["mismatch_keys"]):
             return False, [f"{row['id']} — 어긋남 키 {sorted(mis)} ≠ 기대 {sorted(row['mismatch_keys'])} → 불인정"]
-        for k, v in mis.items():
-            old = (row.get("values") or {}).get(k)
-            if v and old and (float(v[0]), float(v[1])) != (float(old[0]), float(old[1])):
-                notes.append(f"⚠ {row['id']} {k} 엔진 {v[0]} · 보드 {v[1]} (옛 {old[0]} · {old[1]}) — 크기 바뀜")
+        why, vnotes = _value_check(row, rng)
+        if why:
+            return False, [why]
+        notes += vnotes
         notes.append(f"기대 빨강 {row['id']} 만 있음 → 인정")
     return True, notes
 

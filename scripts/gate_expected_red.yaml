@@ -1,6 +1,10 @@
 # 게이트 기대 빨강 목록 — 여기 칸과 정확히 같은 빨강만 있는 오늘 full 은 auto-lane 이 «오늘 full 있었음» 으로 인정 (C128)
 # 칸을 더하거나 빼는 것은 등록(원장 줄 + 9f 클리어 → 지휘 동결). 이 파일이 바뀐 판은 lane_decide 의 ALWAYS_FULL 로 full.
-# values 는 등록 때의 어긋남 값(엔진 · 보드) — 값이 바뀌면 인정하되 한 줄 알림.
+# values 는 등록한 어긋남 값(엔진 · 보드)의 전체 정밀도, abs_tol 은 엔진 쪽 절대 허용치. lane_decide 는 scripts/run_body.py 가
+#   단계 끝에 찍는 «전체 정밀도: <키> 엔진 … · 보드 …» 줄로 판정한다 — 엔진이 abs_tol 안에서 움직이면 인정하되 한 줄 알림,
+#   밖이면 불인정. 보드는 바디 yaml 의 글자값이라 정확히 같아야 한다. 그 줄이 없거나 둘이거나 소수 리터럴이 아니거나 어느
+#   쪽이든 유한하지 않거나 abs_tol 이 없으면 불인정(C59 고정값 재등록 · 동결 뒤 노트 1). 값이 밖으로 움직이면 칸을 다시
+#   등록한다: 움직인 커밋을 moved_by 에 더하고 새 값과 출처를 적는다.
 - id: C59
   step: "run.py bodies/mars.yaml (출하값 대조)"
   # 재등록(오너 2026-10-07 «철 핵을 계속 비교»): 층 있는 화성(db3c73b4 · c5db582b, 착지 2 전 55ae0a7e · 0963d0f1)이 핵 위에
@@ -8,8 +12,14 @@
   #   지진파 «핵» 반지름이라 층 있는 해석에선 층 꼭대기다 — 빨강이 nmoi(이제 0.3626 대 0.3634, 허용 안)에서 이 칸으로 옮겼다.
   #   비교 대상(핵 대 핵 + 층)은 정리 목록 B9 에서 정한다. 옛 칸: [nmoi] {nmoi: [0.3571, 0.3634]}, registered f47fc14b.
   mismatch_keys: [core_radius_fraction]
-  values: {core_radius_fraction: [0.5002, 0.5398]}
-  registered: "owner 2026-10-07 via directing; artifacts 37824fc pc/landing3/final/gate-c8a2cbb7.log (blob cbfb5136) line 4252"
+  # 재등록(C59 고정값, 오너 12-06 «전체 값 + 허용치»): 엔진 값의 이동은 097a8aa3 0.5001842349415292 → d43c8735 (+1.377e-4,
+  #   핵 EOS 두 닻) → 3705b6a7 (+2.12e-5, E-steps R10) → 60e5e98e 0.5003435557823132 (+4.12e-7). abs_tol 5e-5 의 근거는
+  #   제안 a8d787f8(68 클리어). 보드 0.5398 은 mars.yaml 의 글자값(1830/3390 다시 보기는 정리 목록 B9).
+  #   옛 칸의 인용 «line 4252» 는 4251 이었다(4252 는 출처 줄, 68).
+  values: {core_radius_fraction: [0.5003435557823132, 0.5398]}
+  abs_tol: 5.0e-5
+  moved_by: [d43c8735, 3705b6a7, 60e5e98e]
+  registered: "C59 pin re-registration, artifacts c8-c59-pin rewrite/c59-pin-prereg.frozen.md (blob fc5aa0b2): the registration (audit 68 clear a07f16fa, frozen 2026-12-06) and post-freeze note 1 (clear 5b7c65cb, the scripts/run_body.py block line); value from the Mac solve at ab7519c5, rewrite/c59-pin-evidence/full-ab7519c5.out (blob 04b6fb9a) core_radius_fraction; the code tip's full-gate log line is in the code note. First registered owner 2026-10-07 via directing, gate-c8a2cbb7.log (blob cbfb5136) line 4251"
 - id: SG-MARS-HOLD-ENGINE
   kind: table_triggers          # a new row kind (below); the existing rows are kind step_mismatch by default
   steps: ["structure_grid.py --check", "test_structure_grid.py"]

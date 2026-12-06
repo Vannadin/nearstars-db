@@ -4,12 +4,14 @@ sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import lane_decide as ld
 
 T = [{"id": "C59", "step": "run.py bodies/mars.yaml (출하값 대조)", "mismatch_keys": ["nmoi"],
-      "values": {"nmoi": [0.3571, 0.3634]}}]
+      "values": {"nmoi": [0.3571, 0.3634]}, "abs_tol": 0}]
 M = "run.py bodies/mars.yaml (출하값 대조)"
 
 
 def body(step, mis, fail=True):
     out = [f"    [어긋남] {k:<14} 엔진    {a} · 보드   {b}   (1.7% / 허용 1%)" for k, a, b in mis]
+    # scripts/run_body.py's block after the comparison, one line per key in sorted order (C59 note 1 §2.1)
+    out += [f"             전체 정밀도: {k} 엔진 {a} · 보드 {b}" for k, a, b in sorted(mis)]
     if fail:
         out.append(f"  [FAIL] {step} — 비0 종료 (이 단계가 fail=1 을 세웠다)")
     out += [f"  [TIME] {step} — 1 s", f"  [COST] {step} — instr 1"]
@@ -72,9 +74,12 @@ def test_5_neighbour_mismatch_not_counted():
     assert not run(log(body(M, [("nmoi", "0.3571", "0.3634"), ("radius", "1", "2")])))
 
 
-def test_size_change_noted():
-    ok, notes = ld.expected_red_only(log(body(M, [("nmoi", "0.3580", "0.3634")])), T)
-    assert ok and any("크기 바뀜" in n for n in notes)
+def test_value_change_rejected():
+    """C59 pin: a moved value is a non-acceptance, not a note (the old «크기 바뀜» path accepted it)."""
+    ok, why = ld.expected_red_only(log(body(M, [("nmoi", "0.3580", "0.3634")])), T)
+    assert not ok and why[0].startswith("C59 nmoi 엔진 0.358 ≠ 등록 0.3571 (abs_tol 0)"), why
+    ok, why = ld.expected_red_only(log(body(M, [("nmoi", "0.3571", "0.3635")])), T)
+    assert not ok and why[0].startswith("C59 nmoi 보드 0.3635 ≠ 등록 0.3634"), why
 
 
 def test_size_change_noted_on_a_rejected_log():
@@ -82,13 +87,14 @@ def test_size_change_noted_on_a_rejected_log():
     with a moved engine value. The verdict is False, and the value note still comes back, after the reason. Mutant: the
     old return (`return False, [why]` with the notes dropped) gives no «크기 바뀜» here."""
     first = ["  [FAIL] 안 엮인 시험 engine/test_d2_nan.py"]
-    ok, why = ld.expected_red_only(log(first, PC_BLOCKS[C59["step"]]), [C59])
+    moved = _edit(C59_BLOCK, "엔진 0.5003435557823132", "엔진 0.5004812657823131")
+    ok, why = ld.expected_red_only(log(first, moved), [C59])
     assert not ok
     assert why[0].startswith("기대 밖 FAIL: [FAIL] 안 엮인 시험 engine/test_d2_nan.py"), why
-    assert "참고: ⚠ C59 core_radius_fraction 엔진 0.5003 · 보드 0.5398 (옛 0.5002 · 0.5398) — 크기 바뀜" in why, why
+    assert ("참고: C59 core_radius_fraction 엔진 0.5004812657823131 ≠ 등록 0.5003435557823132 (abs_tol 5e-05) — 값 바뀜, "
+            "칸을 다시 등록하기 전엔 → 불인정") in why, why
     # an unmoved value gives no note on a rejected log either
-    same = _edit(PC_BLOCKS[C59["step"]], "엔진    0.5003", "엔진    0.5002")
-    assert not any("크기 바뀜" in w for w in ld.expected_red_only(log(first, same), [C59])[1])
+    assert not any(w.startswith("참고:") for w in ld.expected_red_only(log(first, C59_BLOCK), [C59])[1])
 
 
 def test_no_cost_line_rejected():
@@ -296,7 +302,19 @@ NINE = ["declared.basal_layer_density", "declared.basal_layer_thickness_km", "de
         "sulphur_fixings", "mantle_table"]
 HOLD = {"id": "SG-MARS-HOLD-ENGINE", "kind": "table_triggers", "steps": [SG, TS], "table": "mars.json", "triggers": NINE}
 C59 = {"id": "C59", "step": "run.py bodies/mars.yaml (출하값 대조)", "mismatch_keys": ["core_radius_fraction"],
-       "values": {"core_radius_fraction": [0.5002, 0.5398]}}
+       "values": {"core_radius_fraction": [0.5003435557823132, 0.5398]}, "abs_tol": 5.0e-5}
+#: the C59 block line as scripts/run_body.py prints it at the registered value (C59 pin, note 1 A1′)
+C59_LINE = "             전체 정밀도: core_radius_fraction 엔진 0.5003435557823132 · 보드 0.5398"
+
+
+def _block(block, lines):
+    """the PC block (which predates the wrapper) with block lines after its last comparison line, as run_body.py prints"""
+    i = max(n for n, l in enumerate(block) if l.lstrip().startswith(("[어긋남]", "[일치]", "출처:")))
+    return block[:i + 1] + list(lines) + block[i + 1:]
+
+
+#: nmoi's line is synthetic: the wrapper prints every expected key the engine produced, green ones too
+C59_BLOCK = _block(PC_BLOCKS[C59["step"]], [C59_LINE, "             전체 정밀도: nmoi 엔진 0.36283348 · 보드 0.3634"])
 
 
 def _with(blocks, table=(C59, HOLD)):
@@ -310,7 +328,7 @@ def _edit(block, a, b):
 
 
 def test_hold_p1_pc_gate_of_record_accepted():
-    ok, notes = _with([PC_BLOCKS[SG], PC_BLOCKS[TS], PC_BLOCKS[C59["step"]]])
+    ok, notes = _with([PC_BLOCKS[SG], PC_BLOCKS[TS], C59_BLOCK])
     assert ok, notes
     assert any("SG-MARS-HOLD-ENGINE 만 있음" in n for n in notes) and any("C59 만 있음" in n for n in notes)
 
@@ -321,7 +339,7 @@ def test_hold_p2_test_structure_grid_alone_accepted():
 
 
 def test_hold_p3_c59_only_with_the_row_present():
-    ok, notes = _with([PC_BLOCKS[C59["step"]]])
+    ok, notes = _with([C59_BLOCK])
     assert ok, notes
 
 
@@ -502,6 +520,234 @@ def test_exact_lines_green_is_a_note_not_a_claim():
 def test_exact_norm_strips_only_clock_and_wall():
     assert ld.exact_norm("  start 07:39:01 · wall 1129 s · 0.5 s · 3 s") == "start HH:MM:SS · wall N s · N s · N s"
     assert ld.exact_norm("nmoi 0.17408093063262553 · 4 자리 · 1e-05 s") != ld.exact_norm("nmoi 0.17408093063262554 · 4 자리 · 1e-05 s")
+
+
+# ── C59 pin (frozen registration + post-freeze note 1): the block line from scripts/run_body.py, abs_tol 5e-5 ─────────
+EXIT_M = f"  [FAIL] {M} — 비0 종료 (이 단계가 fail=1 을 세웠다)"
+
+
+def _c59(eng="0.5003435557823132", board="0.5398", block=None, table=None):
+    b = C59_BLOCK if block is None else block
+    b = _edit(b, "엔진 0.5003435557823132 · 보드 0.5398", f"엔진 {eng} · 보드 {board}") if (eng, board) != (
+        "0.5003435557823132", "0.5398") else b
+    return ld.expected_red_only(log(b), table or [C59])
+
+
+def test_c59_identity_accepted_with_no_note():
+    ok, notes = _c59()
+    assert ok and notes == ["기대 빨강 C59 만 있음 → 인정"], notes
+
+
+def test_c59_i_engine_inside_abs_tol_is_one_note_outside_refused():
+    v = 0.5003435557823132
+    ok, notes = _c59(repr(v + 4.9e-5))
+    assert ok and len([n for n in notes if n.startswith("⚠ C59 core_radius_fraction 엔진")]) == 1, notes
+    for d in (5.1e-5, -5.1e-5):
+        ok, why = _c59(repr(v + d))
+        assert not ok and "값 바뀜" in why[0], (d, why)
+
+
+def test_c59_ii_board_changed_refused():
+    ok, why = _c59(board="0.5399")
+    assert not ok and why[0].startswith("C59 core_radius_fraction 보드 0.5399 ≠ 등록 0.5398"), why
+
+
+def test_c59_iii_block_line_deleted_refused():
+    ok, why = ld.expected_red_only(log([l for l in C59_BLOCK if l != C59_LINE]), [C59])
+    assert not ok and why == ["C59 core_radius_fraction — 전체 정밀도 줄(scripts/run_body.py) 없음 → 불인정"], why
+
+
+def test_c59_iv_key_renamed_or_mismatch_line_gone_refused():
+    ok, why = ld.expected_red_only(log(_edit(C59_BLOCK, "정밀도: core_radius_fraction", "정밀도: core_radius")), [C59])
+    assert not ok and "전체 정밀도 줄(scripts/run_body.py) 없음" in why[0], why
+    gone = [l for l in C59_BLOCK if not l.lstrip().startswith("[어긋남]")]
+    ok, why = ld.expected_red_only(log(gone), [C59])
+    assert not ok, why
+    # the value test alone also asks for the key's own [어긋남] line in the range
+    assert ld._value_check(C59, gone)[0] == "C59 core_radius_fraction — [어긋남] core_radius_fraction 줄이 구간에 없다 → 불인정"
+
+
+def test_c59_v_line_only_in_another_steps_range_refused():
+    without = [l for l in C59_BLOCK if l != C59_LINE]
+    nxt = [C59_LINE, "  [TIME] run.py bodies/earth.yaml (출하값 대조) — 1 s", "  [COST] run.py bodies/earth.yaml (출하값 대조) — instr 1"]
+    for text in (log(without, nxt), log(nxt, without)):
+        ok, why = ld.expected_red_only(text, [C59])
+        assert not ok and "없음" in why[0], why
+
+
+def test_c59_vi_non_finite_anywhere_refused():
+    for eng, board in (("nan", "0.5398"), ("inf", "0.5398"), ("-inf", "0.5398"), ("0.5003435557823132", "nan"),
+                       ("0.5003435557823132", "inf")):
+        assert not _c59(eng, board)[0], (eng, board)
+    for reg in ([float("nan"), 0.5398], [float("inf"), 0.5398], [0.5003435557823132, float("nan")],
+                [0.5003435557823132, float("inf")]):
+        assert not _c59(table=[dict(C59, values={"core_radius_fraction": reg})])[0], reg
+    for tol in (float("nan"), float("inf")):
+        ok, why = _c59(table=[dict(C59, abs_tol=tol)])
+        assert not ok and "abs_tol" in why[0], (tol, why)
+
+
+def test_c59_vii_abs_tol_absent_bool_negative_refused():
+    for row in ({k: v for k, v in C59.items() if k != "abs_tol"}, dict(C59, abs_tol=True), dict(C59, abs_tol=-5e-5),
+                dict(C59, abs_tol="5e-5")):
+        ok, why = _c59(table=[row])
+        assert not ok and "abs_tol" in why[0], (row.get("abs_tol"), why)
+
+
+def test_c59_viii_log_with_no_block_refused():
+    ok, why = _with([PC_BLOCKS[C59["step"]]], table=(C59,))
+    assert not ok and why == ["C59 core_radius_fraction — 전체 정밀도 줄(scripts/run_body.py) 없음 → 불인정"], why
+
+
+def test_c59_ix_second_line_before_or_after_refused():
+    second = "             전체 정밀도: core_radius_fraction 엔진 0.9 · 보드 0.5398"
+    i = C59_BLOCK.index(C59_LINE)
+    for b in (C59_BLOCK[:i + 1] + [second] + C59_BLOCK[i + 1:], C59_BLOCK[:i] + [second] + C59_BLOCK[i:],
+              [second] + C59_BLOCK):
+        ok, why = ld.expected_red_only(log(b), [C59])
+        assert not ok and "전체 정밀도 줄이 2 개" in why[0], why
+
+
+def test_c59_x_value_tokens_not_literals_refused_with_a_reason():
+    for tok in ("0.50034x", "0.500_343_555_782_313_2", "nan", "0x1p-1", "+0.5003435557823132", ".5003"):
+        ok, why = _c59(tok)
+        assert not ok and "소수 리터럴이 아니다" in why[0], (tok, why)
+    ok, why = _c59(board="5398e-4x")
+    assert not ok and "보드 값" in why[0], why
+
+
+def test_c59_malformed_block_line_refused_not_skipped():
+    bad = "             전체 정밀도: core_radius_fraction 엔진  0.9 · 보드 0.5398"      # two spaces: not the exact form
+    i = C59_BLOCK.index(C59_LINE)
+    ok, why = ld.expected_red_only(log(C59_BLOCK[:i + 1] + [bad] + C59_BLOCK[i + 1:]), [C59])
+    assert not ok and "꼴이 다르다" in why[0], why
+
+
+def test_c59_a4_d43c8735_sized_move_refused():
+    """A4′: the move d43c8735 made (+1.3771e-4), on the block line and the 4-digit field together, is refused."""
+    b = _edit(_edit(C59_BLOCK, "엔진 0.5003435557823132", "엔진 0.5004812657823131"), "엔진    0.5003", "엔진    0.5005")
+    ok, why = ld.expected_red_only(log(b), [C59])
+    assert not ok and "값 바뀜" in why[0], why
+
+
+def test_c59_rejected_log_carries_the_in_band_note():
+    first = ["  [FAIL] 안 엮인 시험 engine/test_d2_nan.py"]
+    b = _edit(C59_BLOCK, "엔진 0.5003435557823132", "엔진 0.5003436557823132")
+    ok, why = ld.expected_red_only(log(first, b), [C59])
+    assert not ok and any(w.startswith("참고: ⚠ C59 core_radius_fraction 엔진 0.5003436557823132") for w in why), why
+
+
+def test_c59_the_trees_row():
+    """the tree's own row (scripts/gate_expected_red.yaml): the registered value, abs_tol 5e-5, the board literal."""
+    row = [r for r in ld._load_expected_red() if r["id"] == "C59"]
+    assert len(row) == 1 and row[0]["abs_tol"] == 5.0e-5 and "rtol" not in row[0], row
+    assert row[0]["values"] == {"core_radius_fraction": [0.5003435557823132, 0.5398]}, row
+    for eng, ok in (("0.5003435557823132", True), ("0.5004812657823131", False)):
+        assert ld.expected_red_only(log(_edit(C59_BLOCK, "엔진 0.5003435557823132", f"엔진 {eng}")
+                                        if eng != "0.5003435557823132" else C59_BLOCK), row)[0] is ok, eng
+
+
+# ── A9: the refactor guard of scripts/run_body.py, on a stub engine/run.py in a temp tree ────────────────────────────
+import os, shutil, subprocess, tempfile
+
+RUN_STUB = """import sys
+def compare(body, expected, default_tol=0.02):
+    bad = 0
+    print("\\n  이미 출하된 값과 대조")
+    for key, spec in sorted(expected.items()):
+        got = body.get(key)
+        if got is None:
+            print(f"    [건너뜀] {key}")
+            continue
+        ok = abs(got - spec["value"]) / abs(spec["value"]) <= spec["tol"]
+        print(f"    [{'일치' if ok else '어긋남'}] {key:14} 엔진 {got:>9.4g} · 보드 {spec['value']:>8}")
+        bad += 0 if ok else 1
+    return bad
+def main():
+    print(sys.path[0])
+    red = sys.argv[1] == "red"
+    body = {"a": 0.5003435557823132, "b": 1.0}
+    expected = {"a": {"value": 0.5398 if red else 0.5003, "tol": 0.03}, "b": {"value": 1.0, "tol": 0.01},
+                "c": {"value": 2.0, "tol": 0.1}}
+    sys.exit(1 if compare(body, expected) else 0)
+if __name__ == "__main__":
+    main()
+"""
+CALL = "    sys.exit(1 if compare(body, expected) else 0)\n"
+
+
+def _stub_runs(stub, arg, scripts=("../scripts/run_body.py",)):
+    """[(rc, stdout)] of `cd engine && python3 <script> <arg>` for each script, in one temp tree holding a copy of
+    run_body.py and the stub. The temp dir sits under /var → /private/var on macOS, so the stub's print of sys.path[0]
+    tests that the wrapper sets it exactly as `python3 run.py` does (symbolic links resolved)."""
+    root = pathlib.Path(tempfile.mkdtemp())
+    try:
+        (root / "scripts").mkdir()
+        (root / "engine").mkdir()
+        shutil.copy(pathlib.Path(__file__).with_name("run_body.py"), root / "scripts" / "run_body.py")
+        (root / "engine" / "run.py").write_text(stub, encoding="utf-8")
+        env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+        out = []
+        for script in scripts:
+            r = subprocess.run([sys.executable, script, arg], cwd=root / "engine", capture_output=True, text=True, env=env)
+            out.append((r.returncode, r.stdout))
+        return out
+    finally:
+        shutil.rmtree(root)
+
+
+def _stub_run(stub, arg):
+    return _stub_runs(stub, arg)[0]
+
+
+def test_a9_g0_identity_red_block_and_green_byte_equal():
+    rc, out = _stub_run(RUN_STUB, "red")
+    assert rc == 1, (rc, out)
+    block = [l for l in out.splitlines() if "전체 정밀도:" in l]
+    assert block == ["             전체 정밀도: a 엔진 0.5003435557823132 · 보드 0.5398",
+                     "             전체 정밀도: b 엔진 1.0 · 보드 1.0"], out
+    assert out.splitlines()[-2:] == block, out                    # after the comparison, at the end
+    (rc, out), (rc0, out0) = _stub_runs(RUN_STUB, "green", ("../scripts/run_body.py", "run.py"))
+    assert (rc, rc0) == (0, 0) and out == out0 and "전체 정밀도" not in out, (out, out0)
+    assert out.startswith("/private/"), out                       # the realpath case was really exercised
+    (rc, out), (rc0, out0) = _stub_runs(RUN_STUB, "red", ("../scripts/run_body.py", "run.py"))
+    assert rc0 == 1 and [l for l in out.splitlines() if "전체 정밀도:" not in l] == out0.splitlines(), (out, out0)
+
+
+def _refused(stub, arg="red", why=None):
+    rc, out = _stub_run(stub, arg)
+    assert rc == 3 and "전체 정밀도" not in out, (rc, out)
+    lines = [l for l in out.splitlines() if l.startswith("[래퍼 거절] scripts/run_body.py: ")]
+    assert len(lines) == 1 and (why is None or why in lines[0]), out
+
+
+def test_a9_g1_compare_renamed():
+    _refused(RUN_STUB.replace("compare", "compare2"), why="run.compare 가 없거나")
+
+
+def test_a9_g2_inline_comparison():
+    inline = "    sys.exit(1 if any(abs(body[k] - s['value']) > s['tol'] for k, s in expected.items() if k in body) else 0)\n"
+    _refused(RUN_STUB.replace(CALL, inline), why="compare 를 이름으로 부르지 않는다")
+
+
+def test_a9_g3_alias_bound_at_import():
+    stub = RUN_STUB.replace("def main():", "_cmp = compare\ndef main():").replace(CALL, CALL.replace("compare(", "_cmp("))
+    _refused(stub, why="compare 를 이름으로 부르지 않는다")
+
+
+def test_a9_g4_named_but_skipped_exit_0():
+    _refused(RUN_STUB.replace(CALL, "    if False:\n        compare(body, expected)\n    sys.exit(0)\n"),
+             why="부르지 않고 끝났다 (종료 0)")
+
+
+def test_a9_g5_returns_normally_without_compare():
+    _refused(RUN_STUB.replace(CALL, "    if False:\n        compare(body, expected)\n    return\n"),
+             why="부르지 않고 끝났다 (종료 None)")
+
+
+def test_a9_usage_exit_passes_through():
+    rc, out = _stub_run(RUN_STUB.replace("    print(sys.path[0])\n", "    print(sys.path[0])\n    sys.exit(2)\n"), "red")
+    assert rc == 2 and "[래퍼 거절]" not in out, (rc, out)
 
 
 if __name__ == "__main__":   # pytest 없는 게이트 venv 에서도 돈다
