@@ -766,6 +766,53 @@ class LoadCensus(unittest.TestCase):
         self.assertEqual(r.returncode, 3, r.stdout + r.stderr)
         self.assertIn("engine/albedo_table.py", r.stdout)
 
+    def test_the_gate_harness_module_alone_is_set_aside(self):
+        """Directing 12-07 (GATE-HARNESS-10-GRAPH-PAGE, route iii): only the exact path in HARNESS is the gate's; any other
+        file under scripts/gate_reads/, scripts/ or engine/ is still a project module, judged."""
+        R = ck.REPO
+        files = [R / "scripts/gate_reads/gate_mass_record.py", R / "scripts/gate_reads/sitecustomize.py",
+                 R / "scripts/gate_reads/planted_other.py", R / "scripts/c143_naive_sum/sitecustomize.py",
+                 R / "scripts/gate_mass_record.py", R / "engine/eos.py"]
+        project, _unjudged = self.lc.classify([str(f) for f in files], R, prefixes=[])
+        self.assertEqual(len(project), 6, "classify itself is unchanged: all six are project modules")
+        self.assertEqual(self.lc.judged(project), ["engine/eos.py", "scripts/c143_naive_sum/sitecustomize.py",
+                                                   "scripts/gate_mass_record.py", "scripts/gate_reads/planted_other.py",
+                                                   "scripts/gate_reads/sitecustomize.py"])
+
+    def _run_harness_child(self, child_code, harness):
+        """10-graph-page's census over a planted target that starts one Python child running `child_code`, with or
+        without the full lane's harness env (GATE_MASS_LOG and the absolute scripts/gate_reads on PYTHONPATH)."""
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "plant_child.py"
+            f.write_text("import subprocess, sys\n"
+                         f"def go():\n    subprocess.run([sys.executable, '-c', {child_code!r}], check=True)\n",
+                         encoding="utf-8")
+            env = dict(os.environ)
+            env.pop("GATE_MASS_LOG", None)
+            if harness:
+                env["GATE_MASS_LOG"] = str(Path(d) / "mass.jsonl")
+                env["PYTHONPATH"] = str(ck.REPO / "scripts" / "gate_reads")
+            return subprocess.run([sys.executable, "-B", str(HERE / "load_census.py"), "--entry", "10-graph-page", "--",
+                                   "--call", f"{f}:go"], cwd=ck.REPO, env=env, capture_output=True, text=True)
+
+    def test_a_child_under_the_harness_loads_nothing_judged(self):
+        """The harness loads gate_mass_record in the child; the census line is the same with and without it."""
+        a, b = self._run_harness_child("pass", False), self._run_harness_child("pass", True)
+        self.assertEqual((a.returncode, b.returncode), (0, 0), a.stdout + b.stdout + b.stderr)
+        line = lambda r: [l for l in r.stdout.splitlines() if l.startswith(("[LOAD]", "[LOAD-RED]"))]  # noqa: E731
+        self.assertEqual(line(a), line(b))
+        self.assertNotIn("gate_mass_record", "\n".join(line(b)), "never in the verdict line (the start listing may name it)")
+
+    def test_control_an_engine_module_in_a_harness_child_is_still_red(self):
+        code = f"import sys; sys.path.insert(0, {str(ck.REPO / 'engine')!r}); import albedo_table"
+        self.assertNotIn("engine/albedo_table.py", self.row10)
+        r = self._run_harness_child(code, True)
+        self.assertEqual(r.returncode, 3, r.stdout + r.stderr)
+        self.assertIn("[LOAD-RED] 10-graph-page", r.stdout)
+        self.assertIn("engine/albedo_table.py", r.stdout)
+        red = [l for l in r.stdout.splitlines() if l.startswith("[LOAD-RED]")]
+        self.assertNotIn("gate_mass_record", "\n".join(red))
+
     def test_the_census_process_loads_no_project_module_of_its_own(self):
         """The class behind B1: after the census tooling has read the entry (snapshot, closure, externals), no engine/ or
         solver/ module is in its process."""
