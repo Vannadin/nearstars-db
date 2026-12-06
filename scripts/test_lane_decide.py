@@ -689,8 +689,9 @@ CALL = "    sys.exit(1 if compare(body, expected) else 0)\n"
 
 def _stub_runs(stub, arg, scripts=("../scripts/run_body.py",)):
     """[(rc, stdout)] of `cd engine && python3 <script> <arg>` for each script, in one temp tree holding a copy of
-    run_body.py and the stub. The temp dir sits under /var → /private/var on macOS, so the stub's print of sys.path[0]
-    tests that the wrapper sets it exactly as `python3 run.py` does (symbolic links resolved)."""
+    run_body.py and the stub. The stub prints sys.path[0], so a caller can compare it under the wrapper and under
+    `python3 run.py` in the same temp tree under /var; the cwd is already the physical path, so the wrapper's realpath
+    on a symbolic link is not exercised (68 F2)."""
     root = pathlib.Path(tempfile.mkdtemp())
     try:
         (root / "scripts").mkdir()
