@@ -380,6 +380,8 @@ class X0Readers(unittest.TestCase):
         ("solver/solve.py", "_crust_record_view"): PRE_GUARD,
         ("solver/solve.py", "_crust_view"): PRE_GUARD,
         ("solver/solve.py", "_record_view"): PRE_GUARD,
+        ("solver/solve.py", "_alloy_view"): PRE_GUARD + (" (iron-alloy record: the alloy_mix core view; its record stamp in "
+                                                       "views_stamp hashes the record, never the S it was built at)"),
         ("solver/solve.py", "_silicate_route"): PRE_GUARD,
         ("solver/solve.py", "_view_for"): PRE_GUARD,
         ("solver/solve.py", "_solve"): POST_GUARD,
@@ -412,6 +414,12 @@ class X0Readers(unittest.TestCase):
     #: inward's reviewed body moved unchanged (inward dropped: it no longer reads); _crust_record_view (a read-served
     #: layer's table view swap), _silicate_route (k_axis from the closure name) and _solve (the read_counts and
     #: *_over_table_view notes) gained no read of extent or composition; solve_id_now is new (crust grounding)
+    #: Re-reviewed and re-pinned for the iron-alloy record (c8, 12-07; registration A8, r2 rule 3 via note 1): _alloy_view
+    #: is new (reads the core's composition and the closure's S to build the alloy view, before the guard; a placeholder
+    #: S reaches only views_stamp, which hashes the record, and the re-entry rebuilds the view on the x₀-set body);
+    #: _record_view routes an alloy_mix record to it with the closure value x before its own on_me refusal and gained no
+    #: other read; _view_for passes x on and its fe_core_light branch refuses components other than S, O, C (a key test
+    #: on the same composition read, refusal only)
     PINS = {
         ("scripts/refs/emit_atmosphere_color.py", "main"): "6e952bddf8353785",
         ("scripts/refs/reentry_color.py", "main"): "92020d242d6e021c",
@@ -433,11 +441,12 @@ class X0Readers(unittest.TestCase):
         ("solver/solve.py", "_crust_view"): "7c81772f48b8a57a",
         ("solver/solve.py", "_fractions"): "b32b53281ab6265d",
         ("solver/solve.py", "_not_yet"): "1ee6d08377be7aa4",
-        ("solver/solve.py", "_record_view"): "74723b57f510c17a",
+        ("solver/solve.py", "_record_view"): "2adc445a2a83771e",
+        ("solver/solve.py", "_alloy_view"): "b93e4ed2457880ef",
         ("solver/solve.py", "_silicate_route"): "bd006903bdde33d8",
         ("solver/solve.py", "_solve"): "92123b6192ef6552",
         ("solver/solve.py", "_top_of"): "213a28b28dc80094",
-        ("solver/solve.py", "_view_for"): "a089ffdfee903d1e",
+        ("solver/solve.py", "_view_for"): "08ef8385bcf8dd54",
         ("solver/solve.py", "_inward"): "b55d07f89923bd9b",
         ("solver/solve.py", "solve"): "a1cf352d62128289",
         ("solver/validate.py", "_closure"): "8d1684376e556ea8",

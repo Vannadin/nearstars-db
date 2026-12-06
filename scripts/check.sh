@@ -1344,6 +1344,7 @@ step "test_phase_zones.py" bash -c 'exec python3 -m unittest solver/tests/test_p
 step "test_partition.py" bash -c 'exec python3 -m unittest solver/tests/test_partition.py'
 step "test_bulk_validate.py" bash -c 'exec python3 -m unittest solver/tests/test_bulk_validate.py'
 step "test_silicate_source.py" bash -c 'exec python3 -m unittest solver/tests/test_silicate_source.py'
+step "test_alloy_mix.py" bash -c 'exec python3 -m unittest solver/tests/test_alloy_mix.py'
 # 비교기 기록(run_oracle) — 지구·단테·금성(boundary_mass)의 기록과 덩어리 화성(bulk) 끝까지 한 번. S1 9c4ea96b 의 금성 회귀가
 #   이 시험이 안 엮여(UNWIRED) 초록 게이트로 착지했다(지휘석 11-13: 이 묶음에서 엮는다). 맥 ~4 분 + 금성·화성 풀이
 step "test_run_oracle.py" bash -c 'exec python3 -m unittest solver/tests/test_run_oracle.py'
