@@ -213,11 +213,13 @@ class ReadView:
         if not lo <= t <= hi:
             raise ReadRefusal("pin_unserved", f"pinned field {field} served only on [{lo!r}, {hi!r}] K, t {t!r}")
         got = self.read.state(p, t, field=field, pin=(zone, curve, d))
+        self._grade(got)                        # light-grid formal step 3 §2: every read served under a record, the
+        #                                         T-jump hook's direct pinned reads included (code note 1); checked
+        #                                         before it is counted, so a refused read is not counted served (r2 n2)
         self.pinned_reads += 1                  # counted by the engine, not taken from the read's own log (directing)
         if isinstance(got, dict) and got.get("t_continuation"):
             self.pinned_continued += 1
-        self._grade(got)                        # light-grid formal step 3 §2: every read served under a record, the
-        return got                              # T-jump hook's direct pinned reads included (code note 1, advisor)
+        return got
 
     def _declared_grades(self):
         """The grades the record's read block declares (light-grid formal step 3 §1), or None: no record, or a record
@@ -440,8 +442,11 @@ def with_counts(out_or_stop, views):
     rvs = [v for v in views.values() if isinstance(v, ReadView)]
     if not rvs:
         return out_or_stop
-    tot = {"read_retried": {}, "curve_end_steps": [], "pinned_reads": 0, "pinned_continued": 0, "side_events_landed": 0}
+    tot = {"read_retried": {}, "curve_end_steps": [], "pinned_reads": 0, "pinned_continued": 0, "side_events_landed": 0,
+           "grades": {}}
     for v in rvs:
+        for k, n in v.grades.items():           # light-grid formal step 3 §2: the Answer's read_counts note (r2 H1)
+            tot["grades"][k] = tot["grades"].get(k, 0) + n
         tot["side_events_landed"] += v.side_events_landed
         tot["pinned_reads"] += v.pinned_reads
         tot["pinned_continued"] += v.pinned_continued
