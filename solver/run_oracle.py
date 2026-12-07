@@ -184,7 +184,12 @@ def _header(options, solve_id):
 #: (3795.37 K, 3.058e12 W), and venus's entropy_history_verdict «fails» → «cannot-say» (registration §3.5.2). Why: R3's
 #: tables carry the E-steps code, R6's reference table and the melt-window isentrope (33a6ac21) the 10-08 tables predate.
 #: Basis: round 2's own oracle at the landing tip (E-steps note 2 §3) discloses the node's moves against 8390fb09.
-TABLE_TREE = "0fb25d95aca23cef63fe5bdbcac743ea844f63c4"
+#: Stacked tip S (12-07, PC block 3, artifacts pc/ea-landing-block3-30e68825 50c789cf): the pin moves to S's tables
+#: commit 90d7108a, whose earth.json 2b12e6cd and venus.json f6a16568 replace R3's 65c4697b / 2cb67e75 (mars stays
+#: 2031a61e under the hold). The stored fields are unchanged at every point (largest relative move 0.0; only the
+#: top-level «triggers» differ), so core_thermal_history's numbers do not move: run.py prints the same number fields
+#: at 30e68825 and at S5 (G4 EQUAL, artifacts stack-pc/G4S). If S is rebuilt, the pin follows its tables commit.
+TABLE_TREE = "90d7108a988bf5d93097ebfba5b325b8acc652bb"
 
 
 def _committed_blob(rel_path: str) -> str:
