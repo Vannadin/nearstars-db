@@ -198,6 +198,12 @@ def step_rk4(f, x: float, y: Vec, h: float, k1: Vec, frozen: tuple = (), ref: in
     return y_new, tuple(0.0 for _ in y), k_end
 
 
+#: light-grid formal step 3 §4.2 (frozen 54ac771a): the most ulps `_new_side_k1` moves the seam component off the seam
+#: value to reach the new side; 64 ulps is a relative move of about 1.4e-14 in that component. The registered probe at
+#: 30e68825 saw 1 ulp on all 735 calls (artifacts pc/ea-kernel/formal/step3-probe/summary.out).
+NUDGE_MAX = 64
+
+
 def _new_side_k1(f, ev: Event, x: float, y: Vec, k1: Vec, g0: float):
     """After landing a seam (both modes): k1 read on the new side. A landed node may sit exactly on the seam (g = 0),
     where the material reads its old branch; the full fixed step that follows weights that k1 by 1/6, so a density
@@ -206,7 +212,10 @@ def _new_side_k1(f, ev: Event, x: float, y: Vec, k1: Vec, g0: float):
     없이 반대 상으로 시작한다»); here the derivative is read one ulp past the seam. The state is not moved.
     Adaptive mode (P1R-G1-C-01): the landed FSAL stage k_e is that same old-branch read, and the error estimate
     weights k1 by E₁ ≈ 0.0012 against 35/384 in the solution, so it went uncontrolled (−0.066 m in r per seam on the
-    review's toy, ~1.5e-8 in F); the next step now starts from the new side's k1 here too."""
+    review's toy, ~1.5e-8 in F); the next step now starts from the new side's k1 here too.
+    Light-grid formal step 3 §4: the walk off the seam value is at most NUDGE_MAX ulps. A g of None on the way is
+    Stop «seam_side_undefined» (it was read as 0 and the loop went on); no crossing within the bound is Stop
+    «seam_side_unreached» (a flipped `toward` used to spin). The caller turns either into a refused run."""
     c = ev.component
     g = ev.g(x, y)
     if g is None or g * g0 < 0.0:
@@ -214,9 +223,17 @@ def _new_side_k1(f, ev: Event, x: float, y: Vec, k1: Vec, g0: float):
     toward = math.inf if g0 < 0.0 else -math.inf
     v = y[c] - g                                    # the seam value
     yy = tuple(math.nextafter(v, toward) if j == c else w for j, w in enumerate(y))
-    while (ev.g(x, yy) or 0.0) * g0 >= 0.0:
+    nudges, gy = 1, None                            # light-grid formal step 3 §4: ulps moved off the seam value
+    while True:
+        if nudges > NUDGE_MAX:                      # at most NUDGE_MAX ulps; past it, a named Stop
+            return Stop("seam_side_unreached", {"event": ev.name, "x": x, "nudges": nudges - 1, "g": gy})
+        gy = ev.g(x, yy)
+        if gy is None:                              # undefined past the seam: a named Stop, never read as 0
+            return Stop("seam_side_undefined", {"event": ev.name, "x": x, "nudges": nudges})
+        if gy * g0 < 0.0:
+            return f(x, yy)
         yy = tuple(math.nextafter(w, toward) if j == c else w for j, w in enumerate(yy))
-    return f(x, yy)
+        nudges += 1
 
 
 def _stepper(opt, stage_f=None):

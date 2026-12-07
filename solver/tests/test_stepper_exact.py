@@ -248,11 +248,14 @@ class FsalReread(unittest.TestCase):
       seam»), so the reference is the test's own read one ulp past the seam (never stepper._new_side_k1 itself);
     - the replacement's old-side-k7 mutant is, on every leg, either killed or bit-identical to the identity copy (same
       counters, every path node, F): «not killed and different» fails by name; the family holds at least one kill;
-    - two mutants of stepper._new_side_k1 (k1 left as landed; read at the seam value) each turn the structural check red
-      on at least one leg;
+    - three mutants of stepper._new_side_k1 (k1 left as landed; read at the seam value; `toward` flipped) each turn the
+      family red on at least one leg: the first two by the structural check, the flipped one by its named Stop
+      «seam_side_unreached» (light-grid formal step 3 §4, S3-C (b));
+    - the bounded loop is bit-identical to the base loop on every leg (S3-C (c)): a copy of _new_side_k1 with the base's
+      unbounded loop put back gives the same path, counters and F;
     - F on the shipped leg is pinned per platform at REL_F; a platform with no pin fails by name.
-    A `toward` flipped in _new_side_k1 would not terminate (its nudge loop has no bound; carried to formal step 3), so it
-    is not a case here; the gate has no per-step timeout, only its barrier deadline (4553 s), and FAMILY_WALL_MAX below."""
+    The nudge loop is bounded at NUDGE_MAX (light-grid formal step 3 §4, frozen 54ac771a), so a flipped `toward` ends in
+    a named Stop rather than spinning; FAMILY_WALL_MAX below stays as the family's own wall guard."""
     M, RHO = 3.0 * 5.972e24, 4500.0
     TPS = (1700.0, 1725.0, 1750.0, 1775.0, 1790.0, 1800.0, 1810.0, 1825.0, 1850.0, 1875.0, 1900.0)
     ULPS = (-2, -1, 1, 2)
@@ -263,6 +266,23 @@ class FsalReread(unittest.TestCase):
     FAMILY_WALL_MAX = 600.0                             # s; the family takes ≈ 30 s on the Mac
     K7_OLD = "                    h, out = x_e - x, (o2[0], o2[1], k7n)\n"
     K7_NEW = "                    h, out = x_e - x, o2\n"
+    #: light-grid formal step 3 §4: the flipped-`toward` mutant, and the base's unbounded loop for the identity (S3-C)
+    TOWARD = ("    toward = math.inf if g0 < 0.0 else -math.inf\n", "    toward = -math.inf if g0 < 0.0 else math.inf\n")
+    BOUNDED_LOOP = (
+        "    nudges, gy = 1, None                            # light-grid formal step 3 §4: ulps moved off the seam value\n"
+        "    while True:\n"
+        "        if nudges > NUDGE_MAX:                      # at most NUDGE_MAX ulps; past it, a named Stop\n"
+        "            return Stop(\"seam_side_unreached\", {\"event\": ev.name, \"x\": x, \"nudges\": nudges - 1, \"g\": gy})\n"
+        "        gy = ev.g(x, yy)\n"
+        "        if gy is None:                              # undefined past the seam: a named Stop, never read as 0\n"
+        "            return Stop(\"seam_side_undefined\", {\"event\": ev.name, \"x\": x, \"nudges\": nudges})\n"
+        "        if gy * g0 < 0.0:\n"
+        "            return f(x, yy)\n"
+        "        yy = tuple(math.nextafter(w, toward) if j == c else w for j, w in enumerate(yy))\n"
+        "        nudges += 1\n")
+    BASE_LOOP = ("    while (ev.g(x, yy) or 0.0) * g0 >= 0.0:\n"
+                 "        yy = tuple(math.nextafter(w, toward) if j == c else w for j, w in enumerate(yy))\n"
+                 "    return f(x, yy)\n")
 
     @staticmethod
     def platform_key():
@@ -375,6 +395,13 @@ class FsalReread(unittest.TestCase):
             v = y[c] - g
             return f(x, tuple(v if j == c else w for j, w in enumerate(y)))
 
+        flipped = variant(st._new_side_k1, *cls.TOWARD)
+        base_loop = variant(st._new_side_k1, cls.BOUNDED_LOOP, cls.BASE_LOOP)
+
+        def unreached(res):
+            rec = res.stop.record if res.stop.kind == "refused" else None
+            return isinstance(rec, st.Stop) and rec.kind == "seam_side_unreached"
+
         cls.rows = []
         for a in cls.family():
             ri, f, evs = cls._leg(*a, ident)
@@ -383,12 +410,15 @@ class FsalReread(unittest.TestCase):
             rm, fm, evm = cls._leg(*a, k7)
             wm, _ = cls.check(rm, fm, evm)
             red = {}
-            for name, fn in (("unchanged", nsk_unchanged), ("at_seam", nsk_at_seam)):
+            for name, fn in (("unchanged", nsk_unchanged), ("at_seam", nsk_at_seam), ("toward_flipped", flipped)):
                 with mock.patch.object(st, "_new_side_k1", fn):
                     rx, fx, evx = cls._leg(*a, ident)
-                red[name] = cls.check(rx, fx, evx)[0] > cls.REL_K1
+                red[name] = unreached(rx) if name == "toward_flipped" else cls.check(rx, fx, evx)[0] > cls.REL_K1
+            with mock.patch.object(st, "_new_side_k1", base_loop):
+                rb, _fb, _eb = cls._leg(*a, ident)
             cls.rows.append({"leg": a, "ident": ri, "worst": wi, "alt": alt, "worst_old_ref": w_old,
-                             "k7": cls.classify(wm, ri, rm), "replaced": ri.counters.exact_replaced, "nsk": red})
+                             "k7": cls.classify(wm, ri, rm), "replaced": ri.counters.exact_replaced, "nsk": red,
+                             "base_loop_same": cls.same(ri, rb)})
         cls.wall = time.time() - t0
         kinds = {}
         for r in cls.rows:
@@ -397,7 +427,9 @@ class FsalReread(unittest.TestCase):
               f"{max(r['worst'] for r in cls.rows):.3g}; new-side reference nodes "
               f"{sum(r['alt'] for r in cls.rows)} on {sum(1 for r in cls.rows if r['alt'])} legs; k7 mutant by "
               f"exact_replaced {dict(sorted(kinds.items()))}; _new_side_k1 mutants red on "
-              f"{sum(r['nsk']['unchanged'] for r in cls.rows)} / {sum(r['nsk']['at_seam'] for r in cls.rows)} legs")
+              f"{sum(r['nsk']['unchanged'] for r in cls.rows)} / {sum(r['nsk']['at_seam'] for r in cls.rows)} / "
+              f"{sum(r['nsk']['toward_flipped'] for r in cls.rows)} legs (unchanged / at_seam / toward_flipped); "
+              f"base loop identical on {sum(r['base_loop_same'] for r in cls.rows)} legs")
 
     def test_family_wall(self):
         self.assertLessEqual(self.wall, self.FAMILY_WALL_MAX, "the FsalReread family ran past its wall guard")
@@ -429,9 +461,14 @@ class FsalReread(unittest.TestCase):
         self.assertEqual(self.classify(0.0, r, moved), "live")
 
     def test_new_side_k1_mutants_are_red(self):
-        for name in ("unchanged", "at_seam"):
+        for name in ("unchanged", "at_seam", "toward_flipped"):
             with self.subTest(mutant=name):
                 self.assertGreaterEqual(sum(r["nsk"][name] for r in self.rows), 1)
+
+    def test_bounded_loop_is_the_base_loop_on_every_leg(self):
+        """S3-C (c): the base's unbounded loop, put back into a copy of _new_side_k1, gives the same path, counters
+        and F as the bounded one on every leg (light-grid formal step 3 §4.2: bit identity checked, not assumed)."""
+        self.assertEqual([r["leg"] for r in self.rows if not r["base_loop_same"]], [])
 
     def test_f_pinned_per_platform(self):
         key = self.platform_key()
@@ -445,6 +482,65 @@ class FsalReread(unittest.TestCase):
             with self.assertRaises(AssertionError) as cm:
                 self.test_f_pinned_per_platform()
         self.assertIn("no F pin for platform Plan9-mips", str(cm.exception))
+
+class NudgeBound(unittest.TestCase):
+    """Light-grid formal step 3 §4 (frozen 54ac771a), S3-C (a) and the negative control of (c): the walk off a seam value
+    is bounded and names its end."""
+
+    @staticmethod
+    def seam(g_of_p):
+        return st.Event("planted_seam", lambda x, y: g_of_p(y[1]), seam=True, component=1)
+
+    @staticmethod
+    def f(x, y):
+        return (0.0, 1.0, 0.0, 0.0, 0.0, 0.0)
+
+    def alarm(self, seconds=10):
+        import signal
+
+        def fire(*_a):
+            raise AssertionError(f"_new_side_k1 did not return within {seconds} s (an unbounded loop)")
+        old = signal.signal(signal.SIGALRM, fire)
+        signal.alarm(seconds)
+        self.addCleanup(signal.signal, signal.SIGALRM, old)
+        self.addCleanup(signal.alarm, 0)
+
+    def test_g_none_past_the_seam_is_named(self):
+        """(a) g is None one ulp past the seam: Stop «seam_side_undefined» (the base read it as 0 and never ended)."""
+        self.alarm()
+        p_b = 5.0e9
+        ev = self.seam(lambda p: p - p_b if p <= p_b else None)
+        y = (0.0, p_b, 1600.0, 1600.0, 0.0, 0.0)
+        got = st._new_side_k1(self.f, ev, 0.0, y, self.f(0.0, y), -1.0)
+        self.assertIsInstance(got, st.Stop)
+        self.assertEqual((got.kind, got.record["nudges"]), ("seam_side_undefined", 1))
+
+    def test_no_crossing_is_named_at_the_bound(self):
+        """A g that never changes sign: Stop «seam_side_unreached» after exactly NUDGE_MAX ulps."""
+        self.alarm()
+        ev = self.seam(lambda p: -1.0 if p > 0.0 else 0.0)
+        y = (0.0, 5.0e9, 1600.0, 1600.0, 0.0, 0.0)
+        got = st._new_side_k1(self.f, ev, 0.0, y, self.f(0.0, y), -1.0)
+        self.assertEqual((got.kind, got.record["nudges"]), ("seam_side_unreached", st.NUDGE_MAX))
+
+    def test_the_solve_refuses_by_name(self):
+        """(a): the stepper's wrapped Stop maps to the solve refusal of the same name."""
+        from solver import refusals, solve as sv     # the pass sets `state` (note 13 §3); the vocabularies are real
+        for kind, rec in (("seam_side_undefined", {"event": "e", "x": 1.0, "nudges": 1}),
+                          ("seam_side_unreached", {"event": "e", "x": 1.0, "nudges": 64, "g": -1.0})):
+            with self.subTest(kind=kind):
+                stop = st.Stop("refused", st.Stop(kind, rec), state={"m": 1.0, "r": 3.0e6, "P": 5.0e9, "T": 1900.0})
+                ref = sv._to_refusal(stop, "mantle", 1.0, sorted(refusals.CLOSURE_KINDS)[0], "accepted")
+                self.assertEqual(ref.id, f"solve.{kind}")
+
+    def test_nudge_max_zero_refuses_every_landing(self):
+        """Negative control of (c): with NUDGE_MAX 0 the shipped leg's first seam landing refuses, so (c)'s identity
+        check can see the bound."""
+        with mock.patch.object(st, "NUDGE_MAX", 0):
+            res = FsalReread.leg_at(FsalReread.F_LEG)
+        self.assertEqual(res.stop.kind, "refused")
+        self.assertEqual(res.stop.record.kind, "seam_side_unreached")
+
 
 if __name__ == "__main__":
     unittest.main()

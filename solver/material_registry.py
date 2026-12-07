@@ -234,6 +234,11 @@ def _check(v, spec, path, file, cites: list):
         if "of" in spec:
             for i, x in enumerate(v):
                 _section(x, spec["of"], f"{path}[{i}]", file, cites)
+        if "values" in spec:                    # light-grid formal step 3 §1 (r2 H1): each item one of the listed values
+            bad = [x for x in v if x not in spec["values"]]
+            if bad:
+                raise _Stop("material.bad_shape", file=file, path=path,
+                            expected=f"a list of {list(spec['values'])}", got=repr(bad)[:60])
     elif shape == "mapping":
         if not isinstance(v, Mapping):
             raise _Stop("material.bad_shape", file=file, path=path, expected="mapping", got=repr(v)[:60])

@@ -121,6 +121,8 @@ assemblage:
 assemblage_read:                                           # read-view registration §1 (frozen, artifacts 99df438b8)
   files:         {shape: list, required: true, min: 1}     # repo paths; the first is the read's loader module
   stamp:         {shape: text, required: true}             # sha256 over (path NUL bytes NUL) per file, in order
+  grades:        {shape: list, required: true, min: 1, values: [field, band, frozen]}   # light-grid formal step 3 §1:
+                                                           # the grades the read serves; any other refuses (§2)
 
 assemblage_transition_check:
   tool:            {shape: record, of: assemblage_tool, required: true}    # transition_check.py, pinned

@@ -1174,6 +1174,9 @@ def _to_refusal(stop: st.Stop, where: str, x, kind: str, pass_kind: str, scan=No
         return refusals.make("solve.coexist_unfinished", where, curve=rec.get("curve", "?"), m=x, P=rec.get("p"),
                              T=rec.get("t"), reason=f"a side read refused ({rec.get('field')}, {rec.get('reason', '')})",
                              **common)
+    if stop.kind in ("seam_side_undefined", "seam_side_unreached"):     # light-grid formal step 3 §4
+        return refusals.make(f"solve.{stop.kind}", where, event_name=rec["event"], m=rec["x"], nudges=rec["nudges"],
+                             **({"g": rec["g"]} if stop.kind == "seam_side_unreached" else {}), **common)
     if stop.kind == "chatter":
         return refusals.make("solve.event_chatter", where, event_name=rec["event"], count=rec["count"],
                              cap_name=rec["cap_name"], cap_value=rec["cap_value"], **common)
@@ -2072,7 +2075,11 @@ def _solve(body, options, warm, views, registry, _first=None, _id_options=None, 
                                                                            acc.read_counts["curve_end_steps"]],
                                                        "pinned_reads": acc.read_counts["pinned_reads"],
                                                        "pinned_continued": acc.read_counts["pinned_continued"],
-                                                       "side_events_landed": acc.read_counts.get("side_events_landed", 0)}))
+                                                       "side_events_landed": acc.read_counts.get("side_events_landed", 0),
+                                                       # light-grid formal step 3 §2: reads served by grade, all
+                                                       # stages of the accepted pass; a share of reads, not of path
+                                                       # length or of the answer's error
+                                                       "grades": dict(acc.read_counts.get("grades", {}))}))
         for lid_, v_ in views.items():                   # light-grid formal step 2 (c), (f): a basal layer or crust card
             src = getattr(v_, "over_table_view", None)    # reading a read-served layer's table view (recorded limit)
             if src is not None:

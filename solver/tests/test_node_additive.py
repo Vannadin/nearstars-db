@@ -121,7 +121,9 @@ ADDED_AFTER_C1 = {"input.no_table_for_composition": "silicate step 4 aa48d1bf",
                   "input.material_read_unavailable": "read-view C1 (engine/fable-readview 8eec8c0a)",
                   "solve.tjump_refused": "reg-coexistence note 6, read-view C3 (engine/fable-readview 8055a60d)",
                   "solve.tjump_not_cleared": "reg-coexistence note 6, read-view C3 (engine/fable-readview 8055a60d)",
-                  "solve.tjump_in_conductive_T": "reg-coexistence note 6, read-view C3 (engine/fable-readview 8055a60d)"}
+                  "solve.tjump_in_conductive_T": "reg-coexistence note 6, read-view C3 (engine/fable-readview 8055a60d)",
+                  "solve.seam_side_undefined": "light-grid formal step 3 §4 (engine/ea-lg-formal-s3)",
+                  "solve.seam_side_unreached": "light-grid formal step 3 §4 (engine/ea-lg-formal-s3)"}
 #: NoAnswer reasons added after C1, the same way; C1's PARENT_NO_ANSWER_IDS stay pinned.
 ADDED_NO_ANSWER_AFTER_C1 = {"core_fold_budget": "core-tc-fold C4 (engine/tc-fold-c8)"}
 

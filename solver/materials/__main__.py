@@ -80,6 +80,8 @@ def _emit(sec: str, ind: str, lines: list, comments: dict, only=None, overrides=
         if shape in ("record", "constant"):
             lines.append(f"{ind}{key}:{tail}")
             _emit(sub or shape, ind + "  ", lines, comments)
+        elif shape == "list" and "values" in ks and not sub:   # light-grid formal step 3 §1 (r2 n1): name the values
+            lines.append(f'{ind}{key}: "{mr.PLACEHOLDER}: a list, each one of {list(ks["values"])}"{tail}')
         elif shape == "list" and sub:
             lines.append(f"{ind}{key}:{tail}")
             lines.append(f"{ind}  -")
