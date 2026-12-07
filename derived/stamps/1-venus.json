@@ -83,12 +83,12 @@
  "entry": "1-venus",
  "external": {},
  "files": {
-  "engine/structure_grid/venus.json": "2cb67e758419080ca47fe9c820e93ddd53a4e3eb"
+  "engine/structure_grid/venus.json": "f6a16568b212412e26fbd5c36a6e3a7f7cf59786"
  },
  "out_of_tree": {},
  "packages": {},
  "python": "3.12.16",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "check:9c61686528592264fe34e334035e4ce37bcfe3a5 at 30e68825 (Linux-x86_64, PC block 1, artifacts 1dc71ec5)"
+ "why": "rebuild:f6a16568b212412e26fbd5c36a6e3a7f7cf59786 at 65b7a50d (PC block 3, Linux-x86_64, artifacts pc/ea-landing-block3-30e68825 50c789cf)"
 }

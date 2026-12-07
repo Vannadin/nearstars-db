@@ -83,12 +83,12 @@
  "entry": "1-earth",
  "external": {},
  "files": {
-  "engine/structure_grid/earth.json": "65c4697bb05b8af79e84f35d46163e3634ef0803"
+  "engine/structure_grid/earth.json": "2b12e6cd439288ea5bc33243b67bc250ac5b703e"
  },
  "out_of_tree": {},
  "packages": {},
  "python": "3.12.16",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "check:48c44ec5ff0cd5748baf85897110d66be2b27ebe at 30e68825 (Linux-x86_64, PC block 1, artifacts 1dc71ec5)"
+ "why": "rebuild:2b12e6cd439288ea5bc33243b67bc250ac5b703e at 65b7a50d (PC block 3, Linux-x86_64, artifacts pc/ea-landing-block3-30e68825 50c789cf)"
 }
