@@ -135,7 +135,13 @@ ORACLE_TREE = "097a8aa3cfaf0b42f0b8c3a451a391095cc5c6cc"
 #: 2019 to 2023. run.py imports neither: it prints the same number fields, line for line, as at 40e6c785 (artifacts
 #: ea-kernel-fix formal/integration, crust-s5 g4_cmp.py: Earth 189, Mars 403, Venus 344 numbers, 0 lines differing;
 #: declared inputs 20 / 27 / 17 unchanged). Re-declared at this engine/ tree.
-ORACLE_ENGINE_TREE = "2134440a4ee642dc3b3825165f54d96ff746b6f4"
+#: Stacked tip S, the structure-table refresh (12-07, PC block 3, artifacts pc/ea-landing-block3-30e68825 50c789cf):
+#: engine/ changes only in structure_grid/earth.json and venus.json (65c4697b → 2b12e6cd, 2cb67e75 → f6a16568), whose
+#: stored fields are unchanged at every point (largest relative move 0.0, grid equal; only the top-level «triggers»
+#: differ). run.py prints the same number fields, line for line, as at 30e68825 (artifacts ea-kernel-fix
+#: formal/integration/stack-pc/G4S, crust-s5 g4_cmp.py: Earth 189, Mars 403, Venus 344 numbers, 0 lines differing;
+#: declared inputs 20 / 27 / 17 unchanged). Re-declared at this engine/ tree.
+ORACLE_ENGINE_TREE = "5a6a2afe02911e56e3d48c7b22c1578275d1beb6"
 REPO = Path(lm._ENGINE).parent
 
 
