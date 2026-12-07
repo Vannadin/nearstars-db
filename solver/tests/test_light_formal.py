@@ -1,4 +1,4 @@
-# 가벼운 격자 정식 2단계 시험 — 읽기가 환경을 안 읽음(R2), 기록 적재기의 이름 거절(R3), 136–204 GPa 페이드·바닥·오름 검사(R5), git 이 index 를 안 씀(R6), k 거절(R7), phase_zones(R8), 기록에 read 없음(R10), 기저층·지각이 표 보기 위(R11), side 사건 걸러내기(R12); 변이마다 항등 사본 먼저
+# 가벼운 격자 정식 2·3단계 시험 — 3단계: 기록 경로의 정식 적재기 거절(S3-A), 등급 세기·선언 안 된 등급 거절(S3-B); 2단계: 읽기가 환경을 안 읽음(R2), 기록 적재기의 이름 거절(R3), 136–204 GPa 페이드·바닥·오름 검사(R5), git 이 index 를 안 씀(R6), k 거절(R7), phase_zones(R8), 기록에 read 없음(R10), 기저층·지각이 표 보기 위(R11), side 사건 걸러내기(R12); 변이마다 항등 사본 먼저
 """Light grid → formal, step 2 (registration ea-kernel-fix pc/ea-kernel/formal/step2-registration.md), the engine-side
 lines: R2, R3, R5, R6, R7, R8, R10, R11, R12. R1 and R4 (the six block-6 grids against lg_read f3854e70 and lg_solve_side
 175eb84f) run in the artifacts tool step2_read_identity.py, because the grids and the old read live outside the repo.
@@ -99,7 +99,9 @@ class R2NoEnvironment(unittest.TestCase):
 ADOPTED = {"band_mode": "bilin-sall", "field_check": 9, "frozen_fill": "held", "v_limit": False, "min_frag": 0}
 
 
-class R3Loader(unittest.TestCase):
+class _R3Base(unittest.TestCase):
+    """R3Loader's toy root and loader (no tests of its own; S3-A reuses it)."""
+
     def setUp(self):
         self.root = Path(tempfile.mkdtemp())
         (self.root / "solver").mkdir()
@@ -130,6 +132,8 @@ class R3Loader(unittest.TestCase):
             self.load(files)
         return c.exception.reason
 
+
+class R3Loader(_R3Base):
     def test_adopted_read_loads_and_equals_load_grid(self):
         g = self.load()
         ref = L.load_grid(str(self.gd), band_mode="bilin-sall", field_check=9, frozen_fill="held")
@@ -612,6 +616,236 @@ class R12SideEvents(unittest.TestCase):
         self.assertEqual(len(v.events(t_index=2, conductive=True)), 0)
         self.assertEqual(len(v.events(t_index=3)), 0)
         self.assertEqual(len(v.events()), len(g.events(2)))
+
+
+
+# ── light-grid formal step 3 (frozen 54ac771a + note 1): S3-A the record route with the formal loader, S3-B grades ─────
+GRADE_REC = "silicate_slb_default_bse"
+
+
+class S3ARecordRoute(_R3Base):
+    """S3-A: a copy of the shipped default_bse record whose `assemblage` gains the §1 read block, loaded by the real
+    registry (material_registry.load over a temporary directory, development) and read through solve._assemblage_view
+    with solver/light_read.py as the loader (REPO_ROOT patched to R3Loader's root, as SelectorEndToEnd does)."""
+
+    def setUp(self):
+        super().setUp()
+        from solver import material_registry as mr
+        from solver.tests.test_silicate_routes import copy_shipped
+        self.mr = mr
+        self.mdir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.mdir, True)
+        copy_shipped(self.mdir)
+        self.src = (self.mdir / f"{GRADE_REC}.yaml").read_text(encoding="utf-8")
+        self.assertEqual(self.src.count("\nassemblage:\n"), 1)
+
+    def plant(self, grades='[field, band, frozen]', files=None, stamp=None):
+        files = files or self.files
+        stamp = stamp or rv.stamp_of(files, self.root)
+        g = "" if grades is None else f", grades: {grades}"
+        block = f"\nassemblage:\n  read: {{files: [{', '.join(files)}], stamp: {stamp}{g}}}\n"
+        (self.mdir / f"{GRADE_REC}.yaml").write_text(self.src.replace("\nassemblage:\n", block, 1), encoding="utf-8")
+        return self.mr.load(self.mdir, allow_development=True, only=[GRADE_REC])
+
+    def view(self, reg, av=None):
+        with mock.patch.object(sv, "REPO_ROOT", self.root):
+            return (av or sv._assemblage_view)(_body(), _body().layers[1], GRADE_REC, 0.0, reg)
+
+    def registry(self, **kw):
+        reg = self.plant(**kw)
+        if not isinstance(reg, self.mr.Registry):            # registered: a refused copy is a STOP, not a smaller test
+            self.fail(f"STOP (step 3 §3, r2 H6): the real registry refused the planted record: {reg}")
+        return reg
+
+    def test_1_fresh_gives_the_records_read_view(self):
+        v, fail = self.view(self.registry())
+        self.assertIsNone(fail)
+        self.assertIsInstance(v, rv.ReadView)
+        self.assertEqual(v.material_id, GRADE_REC)
+        self.assertEqual(v.record["assemblage"]["read"]["grades"], ["field", "band", "frozen"])
+
+    def test_1a_schema_refuses_bad_grades_by_name(self):
+        for grades in ("[field, delegated]", "[field, bnad]", "[]", None):
+            with self.subTest(grades=grades):
+                got = self.plant(grades=grades)
+                self.assertIsInstance(got, self.mr.LoadStop, got)
+                self.assertIn("grades", json.dumps(dict(got.evidence), default=str), got)
+
+    def test_1a_red_control_without_the_values_rule(self):
+        """The 30e68825 list branch (no `values:` rule) loads the two bad lists, so 1a's first rows turn red."""
+        old = ('        if "values" in spec:                    # light-grid formal step 3 §1 (r2 H1): each item one of '
+               'the listed values\n'
+               '            bad = [x for x in v if x not in spec["values"]]\n'
+               '            if bad:\n'
+               '                raise _Stop("material.bad_shape", file=file, path=path,\n'
+               '                            expected=f"a list of {list(spec[\'values\'])}", got=repr(bad)[:60])\n')
+        with mock.patch.object(self.mr, "_check", variant(self.mr._check)):
+            self.assertIsInstance(self.plant(grades="[field, delegated]"), self.mr.LoadStop)   # identity copy
+        with mock.patch.object(self.mr, "_check", variant(self.mr._check, old, "")):
+            for grades in ("[field, delegated]", "[field, bnad]"):
+                self.assertIsInstance(self.plant(grades=grades), self.mr.Registry, grades)
+
+    def stale(self, edit):
+        reg = self.registry()                               # stamped now, then one file edited
+        edit()
+        v, fail = self.view(reg)
+        return v, fail
+
+    def test_2_each_stale_or_missing_file_refuses_by_name(self):
+        cases = {
+            "grid.npz byte": (lambda: self.flip(self.gd / "grid.npz"), "stale_stamp"),
+            "read-options.json byte": (lambda: self.flip(self.gd / "read-options.json"), "stale_stamp"),
+            "light_read.py byte": (lambda: self.flip(self.root / "solver" / "light_read.py"), "stale_stamp"),
+            "listed file removed": (lambda: (self.gd / "grid.json").unlink(), "missing_file"),
+        }
+        for name, (edit, reason) in cases.items():
+            with self.subTest(case=name):
+                self.addCleanup(shutil.rmtree, self.root, True)     # the fresh root of each case below
+                self.setUp()
+                v, fail = self.stale(edit)
+                self.assertEqual((v, fail[0], fail[1][0], fail[1][1]), (None, "read_unavailable", GRADE_REC, reason))
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.setUp()                                         # off the adopted read, under its own new stamp
+        self.write_opts({**L.ADOPTED, "field_check": 0})
+        v, fail = self.view(self.registry())
+        self.assertEqual((v, fail[0], fail[1][1]), (None, "read_unavailable", "read_options"))
+
+    @staticmethod
+    def flip(path):
+        b = bytearray(path.read_bytes())
+        b[len(b) // 2] ^= 0x01
+        path.write_bytes(bytes(b))
+
+    def test_2_control_the_fallback_mutant_serves_a_table(self):
+        """SelectorEndToEnd's N4 fall-back mutant: on the stale grid it returns a table view, so S3-A 2 turns red."""
+        mut = variant(sv._assemblage_view, '            return None, ("read_unavailable", (rid, e.reason, e.detail))\n',
+                      "            rd_decl = None\n",
+                      more=[("        return rv.ReadView(read, p_stop, rid, rd_decl[\"stamp\"], handover=ho,\n",
+                             "        if rd_decl is not None:\n"
+                             "            return rv.ReadView(read, p_stop, rid, rd_decl[\"stamp\"], handover=ho,\n")])
+        reg = self.registry()
+        self.flip(self.gd / "grid.npz")
+        with mock.patch("solver.kview.view", return_value="TABLE_VIEW"):
+            v, fail = self.view(reg, av=mut)
+        self.assertEqual((v, fail), ("TABLE_VIEW", None))
+
+    def test_3_the_solve_refusal_names_the_reason(self):
+        layer = _body().layers[1]
+        ref = sv._view_refusal(_body(), layer, ("read_unavailable", (GRADE_REC, "stale_stamp", "declared a, files b")))
+        self.assertEqual((ref.id, dict(ref.evidence)["reason"]), ("input.material_read_unavailable", "stale_stamp"))
+
+
+class GradedRead(FakeRead):
+    """FakeRead with a chosen grade per (p, t); `grade=None` drops the key."""
+
+    def __init__(self, grade_of):
+        super().__init__()
+        self.grade_of = grade_of
+
+    def state(self, p, t, field=None, pin=None):
+        d = super().state(p, t, field, pin)
+        g = self.grade_of(p, t)
+        if g is None:
+            d.pop("grade")
+        else:
+            d["grade"] = g
+        return d
+
+
+def _grades_rec(grades):
+    return {"assemblage": {"read": {"files": ["x.py"], "stamp": "s", "grades": list(grades)}}}
+
+
+class S3BGrades(unittest.TestCase):
+    """S3-B (owner 12-07): a read of a grade the record does not declare is refused «grade_undeclared», plain and in the
+    fade, and a grade-less read is default-denied; the hand-over alone is counted, not checked; no record, no check."""
+
+    def view(self, grade_of, grades=("field",), record=True):
+        return rv.ReadView(GradedRead(grade_of), 0.0, "r_x", "s", handover=FakeHandOver(), p_dataset=PD,
+                           record=_grades_rec(grades) if record else None)
+
+    def refused(self, d):
+        return isinstance(d, st.Stop) and d.record["kind"] == "grade_undeclared"
+
+    def test_plain_band_read_refused_and_field_served(self):
+        v = self.view(lambda p, t: "band" if p > 50e9 else "field")
+        self.assertTrue(self.refused(v.props(60e9, 2000.0)))
+        self.assertTrue(v.props(60e9, 2000.0).record["retryable"])          # rule (i), owner 12-07
+        d = v.props(10e9, 2000.0)
+        self.assertNotIsInstance(d, st.Stop)
+        self.assertEqual(v.counts()["grades"], {"field": 1})
+        self.assertEqual(v.counts()["read_retried"], {"grade_undeclared": 2})
+
+    def test_fade_reads_are_checked_by_the_reads_grade(self):
+        v = self.view(lambda p, t: "band")
+        self.assertTrue(self.refused(v.props(170e9, 2000.0)))
+        v = self.view(lambda p, t: "field")
+        self.assertNotIsInstance(v.props(170e9, 2000.0), st.Stop)
+        self.assertEqual(v.counts()["grades"], {"field": 1, "fade": 1})
+
+    def test_handover_alone_is_counted_not_checked(self):
+        v = self.view(lambda p, t: "band")
+        d = v.props(210e9, 2000.0)
+        self.assertNotIsInstance(d, st.Stop)
+        self.assertEqual(v.counts()["grades"], {"handover": 1})
+
+    def test_a_grade_less_read_is_denied(self):
+        v = self.view(lambda p, t: None)
+        self.assertTrue(self.refused(v.props(10e9, 2000.0)))
+
+    def test_no_record_no_check(self):
+        v = self.view(lambda p, t: "band", record=False)
+        self.assertNotIsInstance(v.props(10e9, 2000.0), st.Stop)
+        self.assertEqual(v.counts()["grades"], {"band": 1})
+        v = self.view(lambda p, t: None, record=False)
+        self.assertNotIsInstance(v.props(10e9, 2000.0), st.Stop)
+        self.assertEqual(v.counts()["grades"], {"ungraded": 1})
+
+    def test_control_without_the_check_serves_the_band_read(self):
+        with mock.patch.object(rv.ReadView, "_declared_grades", lambda self: None):
+            for p in (60e9, 170e9):
+                v = self.view(lambda p_, t: "band")
+                self.assertNotIsInstance(v.props(p, 2000.0), st.Stop, p)
+
+    # the trial stage (rule (i)), in OffPathExtent's pattern; adaptive mode (r2 n3 on ed. 2)
+    A, W = 1.0, 3.0
+
+    def run_with(self, band_above):
+        from solver.tests.test_read_view import FixtureRead
+
+        class Graded(FixtureRead):
+            def state(self, p, t, field=None, pin=None):
+                d = super().state(p, t, field, pin)
+                return {**d, "grade": "band" if (band_above is not None and p > band_above) else "field"}
+        view = rv.ReadView(Graded([]), 0.0, "fixture_read", record=_grades_rec(("field",)))
+
+        def f(x, y):
+            got = view.state(y[1], 1600.0)
+            if isinstance(got, st.Stop):
+                return got
+            return (0.0, self.A * math.sin(self.W * x), 0.0, 0.0, 0.0, 0.0)
+        opt = st.Options(rtol=1e-8, floors=(1.0, 1e-9, 1.0, 1.0, 1.0, 1.0), h0=3.0, h_min=1e-12, h_max=50.0,
+                         max_steps=100000, event_tol=1e-12, event_rewalks=32, event_min_progress=1e-9)
+        return st.run(f, 0.0, (1.0, 0.0, 1.0, 1.0, 0.0, 0.0), 4.0, opt), view
+
+    def test_a_trial_stage_in_a_band_cell_retries(self):
+        pmax = 2 * self.A / self.W
+        r0, _ = self.run_with(None)
+        r1, v1 = self.run_with(1.5 * pmax)
+        self.assertEqual(r1.stop.kind, "end")
+        self.assertLessEqual(abs(r1.y[1] - r0.y[1]), 10 * 1e-8 * max(abs(r0.y[1]), 1e-9))
+        self.assertGreaterEqual(v1.read_retried.get("grade_undeclared", 0), 1)
+        self.assertGreaterEqual(r1.counters.refused_stage, 1)
+
+    def test_the_accepted_path_in_a_band_cell_refuses_by_name(self):
+        r, v = self.run_with(0.5 * 2 * self.A / self.W)
+        self.assertNotEqual(r.stop.kind, "end")
+        self.assertIn("grade_undeclared", repr(r.stop))
+
+    def test_rule_ii_mutant_stops_the_probe_only_run(self):
+        with mock.patch.object(rv, "RETRYABLE", rv.RETRYABLE - {"grade_undeclared"}):
+            r, _v = self.run_with(1.5 * 2 * self.A / self.W)
+        self.assertNotEqual(r.stop.kind, "end")
 
 
 if __name__ == "__main__":

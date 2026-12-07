@@ -33,9 +33,11 @@ from pathlib import Path
 from solver import stepper as st
 
 Q_MAX = 0.9                                                 # reg-coexistence note 6 step 3 (68 GO, 5b9dfac53)
-RETRYABLE = frozenset({"extent", "past_deepest", "pin_unserved"})  # §4.4 + note 3 §2: a trial stage outside what is built
+RETRYABLE = frozenset({"extent", "past_deepest", "pin_unserved",    # §4.4 + note 3 §2: a trial stage outside what is built
+                       "grade_undeclared"})    # light-grid formal step 3 §2 (owner 12-07): a trial stage only probing a
+#                                                cell of a grade the record does not serve retries, as «extent» does
 KINDS = frozenset({"extent", "past_deepest", "cut", "invalid_state", "tjump_untagged", "p_negative", "field_unknown",
-                   "pin_unserved"})
+                   "pin_unserved", "grade_undeclared"})
 
 
 class ReadRefusal(Exception):
@@ -168,12 +170,13 @@ class ReadView:
         self.pinned_reads = 0               # note 3/4: forced-field reads served (every stage, trial ones included)
         self.pinned_continued = 0           # of them, served by the to-field's declared T continuation (t_continuation)
         self.side_events_landed = 0         # light-grid formal step 2 (d): the read's «lgside:» seam events landed
+        self.grades = {}                    # light-grid formal step 3 §2: reads served by grade, every stage (and «fade»)
         self.pins = {}
 
     def counts(self) -> dict:
         return {"read_retried": dict(self.read_retried), "curve_end_steps": list(self.curve_end_steps),
                 "pinned_reads": self.pinned_reads, "pinned_continued": self.pinned_continued,
-                "side_events_landed": self.side_events_landed}
+                "side_events_landed": self.side_events_landed, "grades": dict(self.grades)}
 
     # ── the read, as the engine's view ──────────────────────────────────────────────────────────────────────────
     def _refusal(self, p, t, e, kind):
@@ -215,12 +218,33 @@ class ReadView:
             self.pinned_continued += 1
         return got
 
+    def _declared_grades(self):
+        """The grades the record's read block declares (light-grid formal step 3 §1), or None: no record, or a record
+        whose read block carries no `grades` (the schema requires it on a loaded record), checks nothing."""
+        rd = ((self.record or {}).get("assemblage") or {}).get("read") if isinstance(self.record, dict) else None
+        g = rd.get("grades") if isinstance(rd, dict) else None
+        return None if g is None else frozenset(g)
+
+    def _grade(self, d):
+        """Owner 12-07 (light-grid formal step 3 §2): a read whose grade the record does not declare, or that states no
+        grade, is refused «grade_undeclared» (retryable: a trial stage retries; the accepted path stops by name). A
+        served read is counted under its grade, by the engine, not from the read's own log."""
+        g = d.get("grade") if isinstance(d, dict) else None
+        dec = self._declared_grades()
+        if dec is not None and g not in dec:
+            raise ReadRefusal("grade_undeclared", f"grade {g!r} is not among the record's declared {sorted(dec)}")
+        key = g if isinstance(g, str) else "ungraded"     # a read with no grade, under no declaration: counted apart
+        self.grades[key] = self.grades.get(key, 0) + 1
+
     def props(self, p, t):
         if self.handover is None and self.p_dataset is not None and p > self.p_dataset:
             return self._out_of_data(p, t, f"above the SLB dataset top {self.p_dataset / 1e9:g} GPa (declaration §4); "
                                            "the taper to the hand-over is not built yet (registration §3.4, note 2)")
         if self.handover is not None and p >= 1.5 * self.p_dataset:
-            return self._handover_only(p, t)                    # above the fade: the hand-over alone, the read not called
+            d = self._handover_only(p, t)                       # above the fade: the hand-over alone, the read not called
+            if not isinstance(d, st.Stop):                      # the hand-over's own grade, not the record's: counted,
+                self.grades["handover"] = self.grades.get("handover", 0) + 1   # never checked (step 3 §2)
+            return d
         if self.handover is not None and p > self.p_dataset:
             why = self._rise_check(t)
             if why is not None:
@@ -228,12 +252,15 @@ class ReadView:
         try:
             d = self.read.state(p, t)
             d = self._pinned(p, t, d) if self.pins else d
+            if not isinstance(d, st.Stop):
+                self._grade(d)                                  # plain and fade reads alike, by the read's grade (r2 H2)
         except Exception as e:                                  # noqa: BLE001 — classified below, others re-raised
             kind = _kind(e)
             if kind is None:
                 raise
             return self._refusal(p, t, e, kind)
         if self.handover is not None and p > self.p_dataset and not isinstance(d, st.Stop):
+            self.grades["fade"] = self.grades.get("fade", 0) + 1
             return self._fade(p, t, d)
         return d
 

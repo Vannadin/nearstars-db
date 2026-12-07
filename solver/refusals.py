@@ -53,6 +53,12 @@ _SOLVE = (
           "공존 구간 '{curve}' 를 빠져나온 뒤(m {exit_m}) 최소 진척 안에 옛 쪽으로 돌아왔다 (P {P}, T {T})"),
     Entry("solve.coexist_unfinished", ("curve", "m", "P", "T", "reason"),
           "공존 구간 '{curve}' 가 끝나기 전에 걸음이 멈췄다 (P {P}, T {T}): {reason}"),
+    Entry("solve.seam_side_undefined", ("event_name", "m", "nudges"),
+          "경계 '{event_name}' 에 착지한 뒤 새 쪽으로 {nudges} ulp 민 자리에서 경계 함수가 정의되지 않는다 (m {m}) "
+          "(가벼운 격자 정식화 3단계 §4)"),
+    Entry("solve.seam_side_unreached", ("event_name", "m", "nudges", "g"),
+          "경계 '{event_name}' 에 착지한 뒤 {nudges} ulp 를 밀어도 새 쪽에 닿지 않는다 (m {m}, g {g}) "
+          "(가벼운 격자 정식화 3단계 §4, NUDGE_MAX)"),
     Entry("solve.event_chatter", ("event_name", "count", "cap_name", "cap_value"),
           "경계 사건 '{event_name}' 이(가) {count} 번 되풀이돼 {cap_name} {cap_value} 에 걸렸다", optional=("g", "tol")),
     Entry("solve.layer_order", ("layer_id", "rule", "expected", "got_m", "got_r"),
@@ -251,6 +257,7 @@ STATE_REQUIRED = ("solve.material_domain", "solve.material_record", "solve.read_
                   "solve.tjump_not_cleared", "solve.tjump_in_conductive_T", "solve.melting_not_in_phase2",
                   "solve.coexist_crossed", "solve.coexist_reentered", "solve.coexist_unfinished",
                   "solve.event_chatter", "solve.unlocated_discontinuity", "solve.lid_unconverged",
+                  "solve.seam_side_undefined", "solve.seam_side_unreached",
                   "solve.basal_unconverged", "solve.closure_discontinuous")
 
 

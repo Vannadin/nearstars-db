@@ -541,7 +541,8 @@ class Filter(unittest.TestCase):
         OffPathExtent("test_retried_and_same_answer").test_retried_and_same_answer()
 
     def test_retryable_set(self):
-        self.assertEqual(rv.RETRYABLE, frozenset({"extent", "past_deepest", "pin_unserved"}))   # read-view note 3 §2
+        self.assertEqual(rv.RETRYABLE, frozenset({"extent", "past_deepest", "pin_unserved",   # read-view note 3 §2
+                                                  "grade_undeclared"}))   # light-grid formal step 3 §2 (owner 12-07)
         view = rv.ReadView(FixtureRead([]), 0.0, "fixture_read")
         for kind in sorted(rv.KINDS):
             self.assertIs(view._refusal(1.0, 1.0, ValueError("x"), kind).record["retryable"], kind in rv.RETRYABLE)
