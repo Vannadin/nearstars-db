@@ -216,7 +216,8 @@ class ReadView:
         self.pinned_reads += 1                  # counted by the engine, not taken from the read's own log (directing)
         if isinstance(got, dict) and got.get("t_continuation"):
             self.pinned_continued += 1
-        return got
+        self._grade(got)                        # light-grid formal step 3 §2: every read served under a record, the
+        return got                              # T-jump hook's direct pinned reads included (code note 1, advisor)
 
     def _declared_grades(self):
         """The grades the record's read block declares (light-grid formal step 3 §1), or None: no record, or a record
@@ -250,9 +251,9 @@ class ReadView:
             if why is not None:
                 return self._out_of_data(p, t, why)
         try:
-            d = self.read.state(p, t)
-            d = self._pinned(p, t, d) if self.pins else d
-            if not isinstance(d, st.Stop):
+            d0 = self.read.state(p, t)
+            d = self._pinned(p, t, d0) if self.pins else d0
+            if d is d0 and not isinstance(d, st.Stop):          # a read _pinned replaced was graded in pinned_state
                 self._grade(d)                                  # plain and fade reads alike, by the read's grade (r2 H2)
         except Exception as e:                                  # noqa: BLE001 — classified below, others re-raised
             kind = _kind(e)
