@@ -57,6 +57,29 @@ class TScaffold(unittest.TestCase):
         self.assertIn("the composition the record was fitted to", cli.scaffold("single", "toy"))
         self.assertGreater(len(cli.schema_comments()), 60)
 
+    def test_a_values_list_names_its_values(self):
+        """Light-grid formal step 3 note 1 n1: a `values:` list with no `of` (assemblage_read.grades) is emitted as one
+        placeholder naming the allowed values, which the checker refuses as a placeholder until filled."""
+        lines = []
+        cli._emit("assemblage_read", "", lines, cli.schema_comments(), only=["grades"])
+        self.assertEqual(len(lines), 1, lines)
+        self.assertIn(f"{mr.PLACEHOLDER}: a list, each one of ['field', 'band', 'frozen']", lines[0])
+        v = parse("\n".join(lines))["grades"]
+        self.assertTrue(isinstance(v, str) and v.startswith(mr.PLACEHOLDER), v)
+
+    def test_control_without_the_values_branch(self):
+        """Red control: without the step-3 branch the list falls to the scalar placeholder, which names no list."""
+        from solver.tests._mutants import variant
+        mut = variant(cli._emit, """        elif shape == "list" and "values" in ks and not sub:   # light-grid formal step 3 §1 (r2 n1): name the values
+            lines.append(f'{ind}{key}: "{mr.PLACEHOLDER}: a list, each one of {list(ks["values"])}"{tail}')
+""", "")
+        same, lines = variant(cli._emit), []                      # the identity copy first: names the list
+        same("assemblage_read", "", lines, cli.schema_comments(), only=["grades"])
+        self.assertIn("a list, each one of", "\n".join(lines))
+        lines = []
+        mut("assemblage_read", "", lines, cli.schema_comments(), only=["grades"])
+        self.assertNotIn("a list, each one of", "\n".join(lines))
+
     def test_assemblage_is_refused(self):
         with self.assertRaises(SystemExit):
             cli.scaffold("assemblage", "toy")

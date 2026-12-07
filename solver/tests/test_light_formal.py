@@ -5,6 +5,7 @@ lines: R2, R3, R5, R6, R7, R8, R10, R11, R12. R1 and R4 (the six block-6 grids a
 Every mutant is preceded by its identity copy (tests/_mutants.variant). No solve."""
 import ast
 import json
+import inspect
 import math
 import os
 import shutil
@@ -819,6 +820,7 @@ class S3BGrades(unittest.TestCase):
         with self.assertRaises(rv.ReadRefusal) as cm:
             v.pinned_state(10e9, 2000.0, "lo", ("z", "c", "up"))
         self.assertEqual(cm.exception.kind, "grade_undeclared")
+        self.assertEqual((v.pinned_reads, v.grades), (0, {}), "a refused pinned read is not counted served (r2 n2)")
         v = self.pinned_view("field")
         v.pinned_state(10e9, 2000.0, "lo", ("z", "c", "up"))
         self.assertEqual(v.counts()["grades"], {"field": 1})
@@ -826,6 +828,47 @@ class S3BGrades(unittest.TestCase):
         v.pins["c"] = ("lo", "lo", 9.9e9, 1e9, True, "z")
         self.assertNotIsInstance(v.props(10e9, 2000.0), st.Stop)
         self.assertEqual(v.counts()["grades"], {"field": 1})
+
+    def test_control_count_before_check_counts_a_refused_read(self):
+        """r2 n2's red control: the order before the fix (count, then check) counts a grade-refused pinned read."""
+        mut = variant(rv.ReadView.pinned_state, "    self._grade(got)", "    pass",      # variant dedents the method
+                      more=[("    return got", "    self._grade(got)\n    return got")])
+        same = variant(rv.ReadView.pinned_state)                 # the identity copy first: refuses, counts nothing
+        v = self.pinned_view("band")
+        with self.assertRaises(rv.ReadRefusal):
+            same(v, 10e9, 2000.0, "lo", ("z", "c", "up"))
+        self.assertEqual(v.pinned_reads, 0)
+        v = self.pinned_view("band")
+        with self.assertRaises(rv.ReadRefusal):
+            mut(v, 10e9, 2000.0, "lo", ("z", "c", "up"))
+        self.assertEqual(v.pinned_reads, 1)
+
+    def test_with_counts_carries_the_grades_to_the_answer(self):
+        """r2 H1: the counts reach the pass's PassOut and its Stop through with_counts, which solve's read_counts note
+        reads (`acc.read_counts.get("grades", {})`); summed over the pass's ReadViews."""
+        import types
+        from solver import solve as solve_mod
+        a, b = self.view(lambda p, t: "field"), self.view(lambda p, t: "field")
+        a.props(10e9, 2000.0)
+        b.props(10e9, 2000.0)
+        b.props(170e9, 2000.0)
+        out = rv.with_counts(types.SimpleNamespace(), {"x": a, "y": b, "z": object()})
+        self.assertEqual(out.read_counts["grades"], {"field": 3, "fade": 1})
+        stop = rv.with_counts(st.Stop("refused", None, {"k": 1}), {"x": a})
+        self.assertEqual((stop.state["k"], stop.state["grades"]), (1, {"field": 1}))
+        self.assertIn('acc.read_counts.get("grades", {})', inspect.getsource(solve_mod),
+                      "solve's note reads the key with_counts writes")
+
+    def test_control_with_counts_without_the_grades_line(self):
+        import types
+        mut = variant(rv.with_counts, """        for k, n in v.grades.items():           # light-grid formal step 3 §2: the Answer's read_counts note (r2 H1)
+            tot["grades"][k] = tot["grades"].get(k, 0) + n
+""", "")
+        a = self.view(lambda p, t: "field")
+        a.props(10e9, 2000.0)
+        same = variant(rv.with_counts)                           # the identity copy first: carries the grades
+        self.assertEqual(same(types.SimpleNamespace(), {"x": a}).read_counts["grades"], {"field": 1})
+        self.assertEqual(mut(types.SimpleNamespace(), {"x": a}).read_counts["grades"], {}, "red without the line")
 
     def test_control_without_the_pinned_check_serves_band(self):
         with mock.patch.object(rv.ReadView, "_declared_grades", lambda self: None):
