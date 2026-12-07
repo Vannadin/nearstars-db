@@ -807,6 +807,31 @@ class S3BGrades(unittest.TestCase):
                 v = self.view(lambda p_, t: "band")
                 self.assertNotIsInstance(v.props(p, 2000.0), st.Stop, p)
 
+    def pinned_view(self, grade, grades=("field",)):
+        r = GradedRead(lambda p, t: grade)
+        r.folds = [{"zone": "z", "curve": "c", "walk_t_served_up": [1000.0, 4000.0]}]
+        return rv.ReadView(r, 0.0, "r_x", "s", handover=FakeHandOver(), p_dataset=PD, record=_grades_rec(grades))
+
+    def test_a_pinned_read_is_checked_and_counted_once(self):
+        """The T-jump hook's direct pinned_state reads are served under the record too: checked, counted once; the
+        props → _pinned path does not count them twice (code note 1)."""
+        v = self.pinned_view("band")
+        with self.assertRaises(rv.ReadRefusal) as cm:
+            v.pinned_state(10e9, 2000.0, "lo", ("z", "c", "up"))
+        self.assertEqual(cm.exception.kind, "grade_undeclared")
+        v = self.pinned_view("field")
+        v.pinned_state(10e9, 2000.0, "lo", ("z", "c", "up"))
+        self.assertEqual(v.counts()["grades"], {"field": 1})
+        v = self.pinned_view("field")                    # through props: the pin replaces the plain read
+        v.pins["c"] = ("lo", "lo", 9.9e9, 1e9, True, "z")
+        self.assertNotIsInstance(v.props(10e9, 2000.0), st.Stop)
+        self.assertEqual(v.counts()["grades"], {"field": 1})
+
+    def test_control_without_the_pinned_check_serves_band(self):
+        with mock.patch.object(rv.ReadView, "_declared_grades", lambda self: None):
+            v = self.pinned_view("band")
+            v.pinned_state(10e9, 2000.0, "lo", ("z", "c", "up"))
+
     # the trial stage (rule (i)), in OffPathExtent's pattern; adaptive mode (r2 n3 on ed. 2)
     A, W = 1.0, 3.0
 
