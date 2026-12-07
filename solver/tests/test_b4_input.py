@@ -108,8 +108,8 @@ class T05BoundaryTableIndependent(unittest.TestCase):
         ("mass_earth", 1e-6, 0.0), ("potential_temperature", 1.0, 0.0), ("surface_pressure_pa", 0.0, -1.0),
         ("basal_iron_number", 100.0, 100.5), ("eccentricity", 0.99, 1.0), ("eccentricity_forced", 0.0, 1.0),
     ]
-    PINS = {"schema.yaml": "aba5ef9c29b2ba2b306e7e3469a45770401dedfb",   # crust grounding stage 1 §1 (G1a): the one later-tools record key crust_grounding (was 1f9e0a56 crust record-route D1-a: the v1 key crust_inversion_x0_records in v1_layer_keys (was 55a42601 crust step 3 Part B: density_factor (layer param, closure default 0.95–1.05) and the v1 key crust_inversion_x0; before that a0ac9621 crust step 1: density on silicate_crust_const, slot_state reserved, two v1 crust keys; before that 4a794517, 2361d193, f33d84ce)
-            "roles.yaml": "7c7796d359b86112db75c4745ba849dd3a9d268a",
+    PINS = {"schema.yaml": "2c471be81bc369f135efb98537377c5be1642290",   # iron-alloy record §1.3 (d25653c6): iron_alloy components gain H and Ni, taken by fe_alloy_2a only (was aba5ef9c crust grounding stage 1 §1 (G1a): the one later-tools record key crust_grounding (was 1f9e0a56 crust record-route D1-a: the v1 key crust_inversion_x0_records in v1_layer_keys (was 55a42601 crust step 3 Part B: density_factor (layer param, closure default 0.95–1.05) and the v1 key crust_inversion_x0; before that a0ac9621 crust step 1: density on silicate_crust_const, slot_state reserved, two v1 crust keys; before that 4a794517, 2361d193, f33d84ce))
+            "roles.yaml": "d5166b1cd22562b3398e7d574de207223379da8d",    # crust step 2 by role (07e7204e, test_types T-layers route A, owner 12-07): the moho interface, lid below and crust above (was 7c7796d3)
             "presets.yaml": "c2c366ccb236941452fcf93a13fc14f17007f8ef"}
 
     def test_table(self):
