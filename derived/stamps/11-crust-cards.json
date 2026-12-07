@@ -65,6 +65,7 @@
   "engine/water_hot.py": "abec89ba51d1c07e",
   "engine/water_table.py": "f67aa03a481123a2",
   "solver/__init__.py": "450d86193d33f37e",
+  "solver/alloy_mix.py": "321d66a1ff0846f9",
   "solver/body.py": "107f8567bb36ca69",
   "solver/closure.py": "d88a301555a8c1f8",
   "solver/coexist.py": "25cb6e4480fc3463",
@@ -78,15 +79,15 @@
   "solver/fixed_grid.py": "a522288b971dbb5d",
   "solver/from_v1.py": "0acc5c464012d3dc",
   "solver/kview.py": "3378239a6c9ae02f",
-  "solver/legacy_materials.py": "0c5376980c4db81b",
+  "solver/legacy_materials.py": "e8e0bae1fcfca096",
   "solver/lid.py": "2ac0b041312af0be",
   "solver/material_assemblage.py": "1a72767daa9cd040",
-  "solver/material_checks.py": "221bfa93603c7d09",
+  "solver/material_checks.py": "8c4f2ae6e44e28b8",
   "solver/material_joins.py": "0a5b0da1769f9069",
   "solver/material_library.py": "f6a2f3df625e17cd",
   "solver/material_notes.py": "7984de60a360b8b3",
-  "solver/material_registry.py": "8632e7ad0941ada5",
-  "solver/material_view.py": "0f7bcf127a7a7090",
+  "solver/material_registry.py": "b4f7d4abd34885c0",
+  "solver/material_view.py": "e331c055e16ca778",
   "solver/partition.py": "b096e6cb6ceb4fed",
   "solver/phase_zones.py": "6c056c2b44479368",
   "solver/read_view.py": "f77006d9915325ae",
@@ -95,9 +96,9 @@
   "solver/rhs.py": "5f8a3521d39314a1",
   "solver/signs.py": "90724af70e9b8350",
   "solver/silicate_source.py": "230a5c7af745ef9e",
-  "solver/solve.py": "681841d33eb4d4ec",
+  "solver/solve.py": "070d31873c4c7460",
   "solver/stepper.py": "a6a2b4296c0c0520",
-  "solver/validate.py": "6bb1054795a1de43",
+  "solver/validate.py": "e6426efb709e7a3f",
   "solver/yamlio.py": "7aa0bff0e93c4f9e"
  },
  "data": {
@@ -109,12 +110,12 @@
   "solver/data/crust_analogs.yaml": "2d43defe5ccfef2b107f5f98f7a6d9201d89a823",
   "solver/data/crust_bounds.yaml": "7b1578a6eb1743b5586322353cc69b16241b228d",
   "solver/data/presets.yaml": "c2c366ccb236941452fcf93a13fc14f17007f8ef",
-  "solver/data/roles.yaml": "7c7796d359b86112db75c4745ba849dd3a9d268a",
-  "solver/data/schema.yaml": "aba5ef9c29b2ba2b306e7e3469a45770401dedfb",
-  "solver/materials/schema.yaml": "37357bf8cf292642ab225dd62ec98d1dc08ee73c",
+  "solver/data/roles.yaml": "d5166b1cd22562b3398e7d574de207223379da8d",
+  "solver/data/schema.yaml": "2c471be81bc369f135efb98537377c5be1642290",
+  "solver/materials/schema.yaml": "cf2611cb5809b58837da0fefebe38acb30e2f077",
   "solver/materials/silicate_basal_const.yaml": "b36472669f2ff71a2e1b315267e85408252d1815",
   "solver/materials/silicate_crust_const.yaml": "559d576aea5147d672528ebd11b962f9f249fd50",
-  "solver/materials/sources.yaml": "b794ccdc606d15f03e406556d0502d9073c07174"
+  "solver/materials/sources.yaml": "62e039cdcec43bfe08c60568eb82bbb379a4be54"
  },
  "derived": {
   "engine/mantle_tables/0663e6a031cae4dc.json": "7e70c537710948357f498edbe96b4fdddb885f7e",
@@ -130,14 +131,14 @@
  "entry": "11-crust-cards",
  "external": {},
  "files": {
-  "solver/cards/crust/earth.crust-card.yaml": "9fc7b5bb3cc4ec26f2026b1db609707ee74383c6",
-  "solver/cards/crust/mars.crust-card.yaml": "ae2741b5518e6e1b57011fe37a6d812a23d73aa7",
-  "solver/cards/crust/venus.crust-card.yaml": "73548b78457e65c78da7a36eff167abdf5dcd7a3"
+  "solver/cards/crust/earth.crust-card.yaml": "fbd9689cbfc699014a3133942fcca8a866b31cbb",
+  "solver/cards/crust/mars.crust-card.yaml": "448079e9088c1b2d005de18a7987332d59fe7651",
+  "solver/cards/crust/venus.crust-card.yaml": "365a9e6a6e3f886c22a1a2b03355803701182a2d"
  },
  "out_of_tree": {},
  "packages": {},
  "python": "3.12.16",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "check:63ebf3388e5cf898e0634da4f81099c13361252e at 30e68825 (Darwin-arm64, Mac, first-stamps/checks-30e68825)"
+ "why": "rebuild:fbd9689cbfc699014a3133942fcca8a866b31cbb 448079e9088c1b2d005de18a7987332d59fe7651 365a9e6a6e3f886c22a1a2b03355803701182a2d at f5bb32b1 (step 6b: the three cards rebuilt once at S; diffs only solve_id, source's solve id and solve.tree)"
 }
