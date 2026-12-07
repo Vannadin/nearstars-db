@@ -348,8 +348,8 @@
 "test_a6_state.py":  # pool step (test_*); light-grid step 2 wiring: rglob of solver/**/*.py (AST scan) and body.ROLES via test_deep_frozen; measured by an open trace at 45a7d396
   globs: ["solver/**.py", "solver/data/roles.yaml"]
   hand: true
-"test_light_formal.py":  # pool step (test_*); light-grid step 2 wiring: registry and toy grids in temp dirs; reads the shipped records and the solver data (open trace at 45a7d396; rmtree's dir_fd opens of its temp git repos are not tree reads)
-  globs: ["solver/*.py", "engine/*.py", "engine/chain.yaml", "engine/reference_adiabats.json", "solver/data/*.yaml", "solver/materials/*.yaml"]
+"test_light_formal.py":  # pool step (test_*); light-grid step 2 wiring: registry and toy grids in temp dirs; reads the shipped records and the solver data (open trace at 45a7d396; rmtree's dir_fd opens of its temp git repos are not tree reads). Formal step 3 (S3-A): test_silicate_routes.copy_shipped lists and copies solver/materials/tables/* into its temp registry (reads hook on the step at dc0abc34's tip 8c5d999a: one «enumerated glob pattern solver/materials/tables/*» before, PASS after)
+  globs: ["solver/*.py", "engine/*.py", "engine/chain.yaml", "engine/reference_adiabats.json", "solver/data/*.yaml", "solver/materials/*.yaml", "solver/materials/tables/*"]
   hand: true
 "test_read_conformance.py":  # pool step (test_*); light-grid step 2 wiring: a conforming toy in memory; c8's reads only under NEARSTARS_C8_PROTO (skipped by name); no data file (open trace)
   globs: []
