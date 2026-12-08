@@ -219,16 +219,20 @@ class Routes(unittest.TestCase):
     def test_switched_record_names_need_the_switch(self):
         """registry_for: a body whose only record names require the switch loads no registry with the switch off (as
         before the record file existed); on, it loads. Mars to the record (item 5): Mars's core is the record
-        fe_alloy_2a, which needs no switch, so the premise is held on Mars without its core layer; Mars itself loads
-        exactly fe_alloy_2a with the switch off — the basal record still waits for the switch."""
+        fe_alloy_2a, which needs no switch, so the premise is held on Mars with its core renamed to an engine material
+        that is no record (fe_eps; registry_for reads layer names only); Mars itself loads exactly fe_alloy_2a with the
+        switch off — the basal record still waits for the switch."""
         mars = body("mars")
         got = sv.registry_for(mars, context.Options())
         self.assertIsInstance(got, mr.Registry)
         self.assertEqual(set(got.records), {"fe_alloy_2a"})
-        no_core = dataclasses.replace(mars, layers=tuple(l for l in mars.layers if l.material != "fe_alloy_2a"))
-        self.assertIn("silicate_basal_const", {l.material for l in no_core.layers})
-        self.assertIsNone(sv.registry_for(no_core, context.Options()))
-        self.assertIsInstance(sv.registry_for(no_core, context.Options(silicate_records=True)), mr.Registry)
+        core = next(l for l in mars.layers if l.material == "fe_alloy_2a")
+        plain = dataclasses.replace(mars, layers=tuple(dataclasses.replace(l, material="fe_eps", composition=None)
+                                                       if l is core else l for l in mars.layers))
+        self.assertNotIn("fe_eps", {f.stem for f in mr.MATERIALS_DIR.glob("*.yaml")})
+        self.assertIn("silicate_basal_const", {l.material for l in plain.layers})
+        self.assertIsNone(sv.registry_for(plain, context.Options()))
+        self.assertIsInstance(sv.registry_for(plain, context.Options(silicate_records=True)), mr.Registry)
 
     def test_registry_loads_for_silicate_routes(self):
         """R5: a body whose only record-named layers are silicate routes gets a registry only when switched on."""
