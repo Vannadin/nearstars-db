@@ -471,7 +471,7 @@ class CrustCard(unittest.TestCase):
 
     def test_base_refusals(self):
         body = self._mars_with_crust()
-        core = body.layers[0]                                      # fe_core_light with a composition: no legacy material
+        core = body.layers[0]                                      # fe_alloy_2a with a composition: no legacy material
         on_core = dataclasses.replace(body, layers=(core, body.layers[-1]))
         self.assertEqual(sv._view_for(on_core, on_core.layers[-1], None, 0.0)[1][0], "crust_base")
         ice = b.Layer(id="ice", role="ice", material="h2o", extent=b.Extent("depth_from_surface", 100e3))

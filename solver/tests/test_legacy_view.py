@@ -1,7 +1,8 @@
 # 옛 핵 노드 연결부 시험 — 지구·금성에서 옛 사슬을 새 구조로 돌리고, 읽힌 키가 등록된 출력 집합과 선언 쪽으로 정확히 갈리는지 (등록 S8)
 """S8 acceptance of rewrite/phase1-a1-impl.frozen.md §3, with its negative control.
 
-Mars is not here yet: its layers need the fe_core_light / silicate_decl builders, which land with Mars (S10).
+Mars is not here: its layers needed builders that came with Mars (S10); its core is the record fe_alloy_2a since
+Mars to the record.
 Run from the worktree root:  solver/.venv/bin/python -m unittest solver.tests.test_legacy_view
 """
 import unittest
