@@ -121,7 +121,7 @@ class CellCapValue(unittest.TestCase):
     def test_value(self):
         body, _aside = from_v1.load_v1("engine/bodies/mars.yaml")
         body, _m = mb.member_of(body)
-        ph = sv._views(body)["mantle"].mat.phase_at(5.0e9)
+        ph = sv._views(body, registry=sv.registry_for(body, context.Options()))["mantle"].mat.phase_at(5.0e9)   # Mars to the record (item 5): the record core
         self.assertEqual(ph.table_key, "0663e6a031cae4dc")
         self.assertAlmostEqual(lm.table_cell_factor(ph), 0.037189340881342625, delta=1e-15)
         self.assertAlmostEqual(lm.table_step_cap(ph, 5.0e9), 5.0e9 * 0.037189340881342625, delta=1e-3)
@@ -176,7 +176,7 @@ class StepCapBranches(unittest.TestCase):
         body, _aside = from_v1.load_v1("engine/bodies/mars.yaml")
         body, _m = mb.member_of(body)
         cls.ev = ev
-        cls.mat = sv._views(body)["mantle"].mat
+        cls.mat = sv._views(body, registry=sv.registry_for(body, context.Options()))["mantle"].mat   # Mars to the record (item 5): the record core
         cls.cap = staticmethod(ev.step_cap(cls.mat))
 
     def _raising(self, exc):
