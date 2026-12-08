@@ -236,11 +236,18 @@ class C1(unittest.TestCase):
     def test_kinks_named_and_bounded_subset(self):
         reg = mr.load()
         named = 0
+        # held red since 10-19 (d6060321; its own ruling, scan classes against SUBSET, c8 / 68, is open). Slow-test job
+        # post-freeze note 8 (directing 12-08): every record is scanned and its violation count printed first, one keyed
+        # line each, for the held C1-KINKS-HELD row; then the same assertions in the same order
+        scans = {}
         for rid, (t_lines_at, p_gpa) in SUBSET.items():
             v = _view(reg, rid)
             _ts, ps = ks.full_lines(v)
             p_lines = [min(ps, key=lambda q: abs(q / 1e9 - g)) for g in p_gpa]
-            kinks = ks.scan(v, p_lines=t_lines_at, t_lines=p_lines)
+            scans[rid] = ks.scan(v, p_lines=t_lines_at, t_lines=p_lines)
+            n = len(ks.violations(scans[rid], rid))
+            print(f"  {'[FAIL] ' if n else ''}kink subset violations: {rid} {n}")
+        for rid, kinks in scans.items():
             self.assertEqual(ks.violations(kinks, rid), [], rid)
             named += len(kinks)
         self.assertGreater(named, 0)                         # the scan sees the named classes it bounds
