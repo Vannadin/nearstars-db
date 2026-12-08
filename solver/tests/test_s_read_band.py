@@ -120,8 +120,8 @@ class BandOnRecord(unittest.TestCase):
         """§6 «across a band node on the record», as §2.3 states the claim: the blend adds no step. At T_k the field is
         today's read on both sides (cell k − 1 frozen, w = 0 in cell k), at T_k+1 the s read on both sides (w = 1 in
         cells k and k + 1), bit for bit. Those reads' own T-node steps inside (c′) windows are §8's class, not the
-        switch's (on the 24.2 GPa contours the s read steps 5e-4 to 6e-4 relative at T_k+1); today's read is
-        continuous at T_k to 1e-9 here."""
+        switch's (on the 24.2 GPa contours the s read steps 5e-4 to 6e-4 relative at T_k+1). Today's read's own continuity
+        at T_k is test_todays_read_is_continuous_at_the_band_node (split out, slow-test job)."""
         for rid, ia, k, _trap in _points():
             on, off = self.views[rid], _view(rid, s_read=False)
             p = _at(on, ia)
@@ -129,11 +129,30 @@ class BandOnRecord(unittest.TestCase):
             with self.subTest(rid=rid, ia=ia, k=k):
                 lo, hi = (_dtdp(on, p, on.ts[k] + e) for e in (-eps, eps))
                 self.assertEqual((lo, hi), tuple(_dtdp(off, p, on.ts[k] + e) for e in (-eps, eps)))
-                self.assertLess(abs(lo - hi) / abs(lo), 1e-9, (lo, hi))
                 for e in (-eps, eps):
                     t = on.ts[k + 1] + e
                     sv_ = on.s_path(p, t)
                     self.assertEqual(_dtdp(on, p, t), -(sv_.dx / p) / sv_.dt)
+
+    def test_todays_read_is_continuous_at_the_band_node(self):
+        """s-read note 3 (7cb634f6), «More tests»: «Across a band node on the record … dT/dP is continuous to 1e-9
+        relative (C⁰ of the field …)». Today's read (s off) at T_k ± 1e-9·Δ: |lo − hi| / |lo| < 1e-9. Split out of
+        test_the_switch_adds_no_step_at_either_node by the slow-test job (directing 12-08): the switch's own claim stays
+        there; this one is today's read's, the 11-15 F4 class, and is held red at bse 116/7 and khan 132/16 by its own
+        exact_lines row. Each node over the bound prints one [FAIL] line with its value to 3 significant digits, so a third
+        node or a larger value is a new red, not the held one, and a machine's last bits are not."""
+        over = []
+        for rid, ia, k, _trap in _points():
+            on = self.views[rid]
+            p = _at(on, ia)
+            eps = 1e-9 * (on.ts[k + 1] - on.ts[k])
+            lo, hi = (_dtdp(on, p, on.ts[k] + e) for e in (-eps, eps))
+            rel = abs(lo - hi) / abs(lo)
+            if not rel < 1e-9:
+                # 3 significant digits: a machine's last bits do not change the line; a larger value does
+                print(f"  [FAIL] today's read steps at the band node: {rid} ia {ia} k {k} · |Δ|/|dT/dP| {rel:.3g} ≥ 1e-9")
+                over.append((rid, ia, k, rel))
+        self.assertEqual(over, [])
 
     def test_band_read_is_the_blend_with_its_note_and_mark(self):
         """§2.2's values at the band's middle (w = 0.5), BAND_NOTE on every band read, and a BandTrap mark exactly
