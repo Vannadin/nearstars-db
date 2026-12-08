@@ -892,6 +892,10 @@ def _alloy_mix_kind(rec: Mapping, ph: Mapping, file):
         bad(f"alloy_mix rows repeat an element: {els}")
     if "Fe" in els:                                   # r2 n1 (Mars to the record, item 6): Fe is the remainder
         bad("alloy_mix has no row named Fe: Fe is the remainder of the mole conversion, never a row")
+    allowed = list(SCHEMA["alloy_mix_elements"])     # r2 n1: the record schema's list (top-level, ruling (A))
+    stray = [e for e in els if e not in allowed]
+    if stray:
+        bad(f"alloy_mix rows name elements outside the record schema's list {allowed}: {stray}")
     first = am["rows"][0]
     if first["element"] != "S" or first["kind"] != "quadratic":      # r2 n1: the Δρ total starts on the S row (A2/A3)
         bad(f"alloy_mix's first row is the quadratic S row (got {first['element']} {first['kind']})")

@@ -307,6 +307,22 @@ class GuardsKilled(unittest.TestCase):
             am_["rows"].append(r)
         self._kind_rule(fe_row, "no row named Fe")
 
+    def test_n1_rows_inside_the_schema_list(self):
+        """r2 n1: every row's element is in the record schema's alloy_mix_elements list (C4)."""
+        def si_row(rec, am_):
+            r = copy.deepcopy(am_["rows"][-1])
+            r["element"] = "Si"
+            am_["rows"].append(r)
+        self._kind_rule(si_row, "outside the record schema's list")
+
+    def test_n1_schema_list_equals_the_body_schema_components(self):
+        """r2 n1: the two lists cannot drift — solver/materials/schema.yaml's alloy_mix_elements equals
+        solver/data/schema.yaml's iron_alloy components (C4's control: the list without Ni is RED, shown in the code
+        note's mutant table)."""
+        from solver import validate as vd_
+        self.assertEqual(list(mr.SCHEMA["alloy_mix_elements"]),
+                         list(vd_.SCHEMA["composition_systems"]["iron_alloy"]["components"]))
+
     def test_n1_first_row_is_the_quadratic_s_row(self):
         """r2 n1: A2/A3 parity starts the Δρ total on the S row, so the first row is S and quadratic (C4)."""
         def s_second(rec, am_):

@@ -259,6 +259,11 @@ evaluator:
 # legacy two-anchor phase used is data here; solver/alloy_mix.py reads only this block, in the legacy order. Units: the
 # anchors and the frame in SI; the drho columns as Table S5 prints them (g/cm³ per mole fraction), because the rule
 # converts the summed Δρ ×1e3 at the end, as eos.huang_drho does.
+# The light elements an alloy_mix record may row (Mars to the record §1 item 6, r2 n1): the kind rule refuses a row
+# outside it; solver/data/schema.yaml's iron_alloy components equal it (a test). A top-level list beside the section,
+# as `kinds:` is (directing 12-08 ruling (A)): every entry of a section is read as a field spec.
+alloy_mix_elements: [S, O, C, H, Ni]
+
 alloy_mix:
   rule:          {shape: text, required: true}             # the mixing rule and the arithmetic path, in words
   anchors:       {shape: list, of: alloy_anchor, required: true, min: 2}   # the end member, in pressure order
