@@ -1,0 +1,184 @@
+# s 읽기 길 지킴 시험 — 기록 경로 x0 풀이(화성·금성)가 실제로 읽는 칸의 인공물 갈래(열린 끝 너머·평평·단일 마디·s 없음·Δs 교환 행)와 만난 가장 큰 |Δs| 를 오늘 값에 고정; 산 길에서 늘면 빨강 (슬로 시험 일, 지휘석 판정 12-08)
+"""The s-read path guard (slow-test job, directing's ruling of 12-08 on test_s_read; artifacts
+pc/ea-kernel/formal/integration/slow-triage/job1/sread-desk-reading.md §3b).
+
+test_s_read's table-wide counts (open ends, swap rows, |Δs|) were re-pinned after the 11-15 rebuild, whose rise is
+unjudged. That re-pin is accepted only with this guard: the record route's two live paths, Mars's and Venus's
+crust_x0 solve (i) (`crust_x0 --check --route records` solves them the same way), are solved here, every cell of the
+record's table their s read evaluates is classed, and each class's count and the largest |Δs| met are pinned at the
+values of 12-08. A rise in any of them on a live path is red: the next rebuild cannot add an artefact cell to a path a
+body takes unseen. A fall is printed, not red (re-pin it on purpose).
+
+Classing, per piece (r2 n1 on the probe: no representative-point shortcut). A read at (P, T) falls in cell (ia, k); on
+each of the cell's two T rows it falls in one phase region (`_partition(row).pbs`, as `_runs` assigns it). A piece is
+(ia, k, row, region): a cell cut by a region edge has a piece on each side, each classed. Run ends sit on P nodes, so a
+piece's position against its region's runs is the same for every ln P inside it, and one read per piece classes it. Per
+piece: beyond_end (past the region's first or last run; flat when that end has s∞ = 0; one_node when that end's run is a
+single node), gap (between two runs of the region), no_s (no run in the region). A cell is counted once in a class when
+any of its pieces is in it, so a cell can hold several classes. swap: a swap cut run with a row at T_k or T_k+1 whose P_b
+lies in the cell (with_ds when it carries Δs). edge_cut counts the cells with pieces in two regions on some row. Reads
+at P ≤ 0 have no cell and are counted apart.
+
+    solver/.venv/bin/python -m unittest solver.tests.test_sread_path_guard      (about 10 min on the Mac)
+"""
+import bisect
+import math
+import pathlib
+import unittest
+
+import yaml
+
+from solver import material_assemblage as ma           # crust_x0 and kview are imported by path_cells (the classing runs on older trees too)
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+BODIES = {"mars": "engine/bodies/mars.yaml", "venus": "engine/bodies/venus.yaml"}
+CLASSES = ("cells", "beyond_end", "flat", "one_node", "gap", "no_s", "swap", "swap_with_ds", "edge_cut")
+#: 12-08, the job tip (engine/ea-job1; tables of ea5e1e74), classed per piece: artifacts slow-triage/job1/
+#: reclass_pieces.out. The same path points on the tables before ea5e1e74 (928a8344) gave Mars the same and Venus
+#: beyond_end 50, no_s 35, edge_cut 19 (one cell more in each), the rest the same.
+PINNED = {
+    "mars": {"silicate_slb_mars_khan2022": {"cells": 143, "beyond_end": 17, "flat": 3, "one_node": 4, "gap": 0, "no_s": 2,
+                                            "swap": 3, "swap_with_ds": 3, "edge_cut": 14, "max_abs_delta_s": 4.547}},
+    "venus": {"silicate_slb_default_bse": {"cells": 263, "beyond_end": 49, "flat": 4, "one_node": 16, "gap": 0, "no_s": 34,
+                                           "swap": 4, "swap_with_ds": 4, "edge_cut": 18, "max_abs_delta_s": 5.443}},
+}
+
+
+def piece_key(v, p, t):
+    """(ia, k, ((row, region), (row, region))) of a read at (p, t) in view v, or None at P ≤ 0."""
+    if not p > 0.0:
+        return None
+    ia = min(max(bisect.bisect_right(v.ps, p) - 1, 0), len(v.ps) - 2)
+    k = min(max(bisect.bisect_right(v.ts, t) - 1, 0), len(v.ts) - 2)
+    return ia, k, tuple((row, bisect.bisect_left(v._partition(row).pbs, p)) for row in (k, k + 1))
+
+
+def classify(v, pieces):
+    """{class: count of cells, "cells", "edge_cut", "max_abs_delta_s"} for pieces {(ia, k, row, region): a P in it}."""
+    cls = {c: set() for c in CLASSES[1:]}
+    regions = {}
+    dsmax = 0.0
+    for (ia, k, row, reg_i), p in pieces.items():
+        regions.setdefault((ia, k, row), set()).add(reg_i)
+        x = math.log(p)
+        qs = v._runs("s", row).get(reg_i)
+        if not qs:
+            cls["no_s"].add((ia, k))
+            continue
+        first, last = qs[0], qs[-1]
+        if x < first[0][0] or x > last[0][-1]:
+            cls["beyond_end"].add((ia, k))
+            q, hi = (first, False) if x < first[0][0] else (last, True)
+            if len(q[0]) == 1:
+                cls["one_node"].add((ia, k))
+            elif (q.f_hi if hi else q.f_lo) == 0.0:
+                cls["flat"].add((ia, k))
+        elif not any(q[0][0] <= x <= q[0][-1] for q in qs):
+            cls["gap"].add((ia, k))
+    cells = {(ia, k) for ia, k, _r, _g in pieces}
+    for c in (c for c in v._cut if c.kind == "swap"):
+        for r in c.rows:
+            pb = c.p_b_ext(r["t"], v._reach)
+            if not pb:
+                continue
+            ia = bisect.bisect_right(v.ps, pb) - 1
+            for k in (v.ts.index(r["t"]) - 1, v.ts.index(r["t"])) if r["t"] in v.ts else ():
+                if (ia, k) in cells:
+                    cls["swap"].add((ia, k))
+                    if r.get("delta_s") is not None:
+                        cls["swap_with_ds"].add((ia, k))
+                        dsmax = max(dsmax, abs(r["delta_s"]))
+    edge_cut = {(ia, k) for (ia, k, _row), rs in regions.items() if len(rs) > 1}
+    return {"cells": len(cells), **{c: len(s_) for c, s_ in cls.items()}, "edge_cut": len(edge_cut),
+            "max_abs_delta_s": round(dsmax, 3)}
+
+
+def path_cells(body_yaml):
+    """{record id: (view, {(ia, k, row, region): a P in it})}, and the count of reads at P ≤ 0, over the s reads of the record-route
+    solve (i) of body_yaml; the views are the solve's own (KView or AssemblageView with s_read on)."""
+    from solver import crust_x0, kview
+    seen, nonpos = {}, [0]
+    reals = {}
+
+    def wrap(cls_):
+        real = cls_.__dict__["state"]
+        reals[cls_] = real
+
+        def state(self, p, t, guess_rho=None):
+            if getattr(self, "s_read", False):
+                if not p > 0.0:
+                    nonpos[0] += 1
+                else:
+                    ia, k, rr = piece_key(self, p, t)
+                    got = seen.setdefault(self.material_id, (self, {}))[1]
+                    for row, reg_i in rr:
+                        got.setdefault((ia, k, row, reg_i), p)
+            return real(self, p, t, guess_rho)
+        cls_.state = state
+    try:
+        wrap(ma.AssemblageView)
+        wrap(kview.KView)
+        doc = yaml.safe_load((ROOT / body_yaml).read_text(encoding="utf-8"))
+        x0, ans = crust_x0.solve_i(doc, body_yaml, "records")
+    finally:
+        for cls_, real in reals.items():
+            cls_.state = real
+    return x0, seen, nonpos[0]
+
+
+class PathGuard(unittest.TestCase):
+    def test_no_rise_on_a_live_path(self):
+        for body, path in BODIES.items():
+            x0, seen, nonpos = path_cells(path)
+            self.assertIsNotNone(x0, body)
+            self.assertEqual(sorted(seen), sorted(PINNED[body]), body)
+            for rid, (v, cells) in seen.items():
+                got = classify(v, cells)
+                want = PINNED[body][rid]
+                print(f"  {body} · {rid}: x0 {x0!r} · reads at P ≤ 0 {nonpos} · " +
+                      " · ".join(f"{c} {got[c]} (pin {want[c]})" for c in (*CLASSES, "max_abs_delta_s")))
+                with self.subTest(body=body, rid=rid):
+                    for c in CLASSES[1:]:
+                        if c != "edge_cut":                      # printed: more region edges on a path is not an artefact
+                            self.assertLessEqual(got[c], want[c], f"{body} {rid}: {c} rose on a live path")
+                    self.assertLessEqual(got["max_abs_delta_s"], want["max_abs_delta_s"],
+                                         f"{body} {rid}: a larger |Δs| on a live path")
+
+
+class Controls(unittest.TestCase):
+    """The class rules see a planted artefact (no solve: a few cells of Venus's record, by hand)."""
+
+    def test_a_planted_open_end_is_a_rise(self):
+        from solver import material_registry as mr
+        from solver.from_v1 import thaw
+        reg = mr.load()
+        rid = "silicate_slb_default_bse"
+        v = ma.view(thaw(reg.get(rid)), reg.tables[rid], 1600.0)
+        v.s_read = True
+        k = 20
+        runs = v._runs("s", k)
+        r, qs = next((r, qs) for r, qs in runs.items() if len(qs[0][0]) > 2)
+        x_in = (qs[0][0][0] + qs[0][0][1]) / 2                       # inside the region's first run
+        ia = bisect.bisect_right(v.ps, math.exp(x_in)) - 1
+        piece = {(ia, k, k, r): math.exp(x_in)}
+        base = classify(v, piece)
+        real = v._runs
+
+        def cut_first(kind, row):
+            got = real(kind, row)
+            if kind == "s" and row == k:
+                q = got[r][0]
+                got = {**got, r: [ma._Run(list(q[0][-1:]), list(q[1][-1:]), list(q[2][-1:]), q[3] if len(q) > 3 else r)]
+                       + got[r][1:]}
+            return got
+        v._runs = cut_first
+        try:
+            planted = classify(v, piece)
+        finally:
+            del v._runs
+        self.assertEqual(base["beyond_end"], 0, base)
+        self.assertGreater(planted["beyond_end"], base["beyond_end"], planted)
+
+
+if __name__ == "__main__":
+    unittest.main()
