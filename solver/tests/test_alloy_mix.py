@@ -299,6 +299,27 @@ class GuardsKilled(unittest.TestCase):
         self._kind_rule(same_tag, "two anchors with distinct tags")
         self._kind_rule(falling, "two anchors with distinct tags")
 
+    def test_n1_no_row_named_fe(self):
+        """r2 n1 on eb637696 (Mars to the record, item 6): Fe is the remainder, never a row (C4)."""
+        def fe_row(rec, am_):
+            r = copy.deepcopy(am_["rows"][-1])
+            r["element"] = "Fe"
+            am_["rows"].append(r)
+        self._kind_rule(fe_row, "no row named Fe")
+
+    def test_n1_first_row_is_the_quadratic_s_row(self):
+        """r2 n1: A2/A3 parity starts the Δρ total on the S row, so the first row is S and quadratic (C4)."""
+        def s_second(rec, am_):
+            am_["rows"][0], am_["rows"][1] = am_["rows"][1], am_["rows"][0]
+        def s_constant(rec, am_):
+            s = am_["rows"][0]
+            s["kind"] = "constant"
+            for blk in ("drho", "dkt"):
+                for c in s[blk]:
+                    c.pop("a", None)
+        self._kind_rule(s_second, "first row is the quadratic S row")
+        self._kind_rule(s_constant, "first row is the quadratic S row")
+
     def test_k1_frame_holds_the_anchors(self):
         def low(rec, am_):
             am_["frame"]["p_graded_above"]["value"] = 30e9

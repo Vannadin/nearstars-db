@@ -890,6 +890,11 @@ def _alloy_mix_kind(rec: Mapping, ph: Mapping, file):
     els = [r["element"] for r in am["rows"]]
     if len(set(els)) != len(els):
         bad(f"alloy_mix rows repeat an element: {els}")
+    if "Fe" in els:                                   # r2 n1 (Mars to the record, item 6): Fe is the remainder
+        bad("alloy_mix has no row named Fe: Fe is the remainder of the mole conversion, never a row")
+    first = am["rows"][0]
+    if first["element"] != "S" or first["kind"] != "quadratic":      # r2 n1: the Δρ total starts on the S row (A2/A3)
+        bad(f"alloy_mix's first row is the quadratic S row (got {first['element']} {first['kind']})")
     for r in am["rows"]:
         for blk in ("drho", "dkt"):
             cols = r[blk]
