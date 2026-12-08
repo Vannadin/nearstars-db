@@ -654,7 +654,9 @@ class TKnownOnlyItsRecord(unittest.TestCase):
         from solver import material_registry as mr
         with tempfile.TemporaryDirectory() as t:
             tmp = Path(t) / "materials"
-            shutil.copytree(mr.MATERIALS_DIR, tmp)
+            tmp.mkdir()
+            for f in ("sources.yaml", "schema.yaml"):           # the manifest and schema only, named: no tree listing
+                shutil.copy(mr.MATERIALS_DIR / f, tmp / f)
             (tmp / "fe_alloy_2a.yaml").write_text("id: fe_alloy_2a\nphases: [\n", encoding="utf-8")
             load = functools.partial(mr.load, tmp)
             self.assertIsInstance(load(), mr.LoadStop)
