@@ -242,7 +242,7 @@ class Mars(unittest.TestCase):
         self.assertLess(abs(el["Fe"] - 0.285), 0.002)                    # Khan p. 9 «∼28.5 wt%»
         f = 0.25 * 0.816 / el["Fe"]
         plan = pt.partition({"elements": el, "source": "Khan+ 2022 round trip", **TRIO},
-                            {"fe_metal_fraction": f, "core_material": "fe_core_light",
+                            {"fe_metal_fraction": f, "core_material": "fe_alloy_2a",
                              "core_light": {"S": 0.130, "O": 0.04, "C": 0.014}})
         self.assertNotIsInstance(plan, Refusal, getattr(plan, "text", ""))
         self.assertLessEqual(abs(plan.core_mass_fraction - 0.250), 0.005)
@@ -250,6 +250,83 @@ class Mars(unittest.TestCase):
         self.assertLessEqual(abs(plan.residual), 1e-12)
         print(f"\nMars round trip: bulk Fe {el['Fe']!r}, fe_metal_fraction {f!r}, CMF {plan.core_mass_fraction!r}, "
               f"O check {plan.o_check['sigma_o_source']}")
+
+
+class RecordCore(unittest.TestCase):
+    """Mars to the record (registration §1 item 3, M4): the declared-light core is fe_alloy_2a. Its core_light is read
+    through the record — the components its rows take (Ni accepted), the record's mole frame and light-sum refusal
+    (`input.bulk_core_light`), a mole fraction past a row's c_max graded and disclosed — and the Ni sentence says what
+    partition builds on each core material."""
+
+    @staticmethod
+    def doc(core_light, material="fe_alloy_2a"):
+        t = Mars()
+        mass = pt.BULK["atomic_mass_g_mol"]
+        by_ox = {v[0]: (k, v[1], v[2]) for k, v in pt.BULK["oxides"].items()}
+        s = math.fsum(t.MANTLE.values())
+        el = {}
+        for ox, w in t.MANTLE.items():
+            k, n_cat, n_o = by_ox[ox]
+            m = 0.75 * w / s
+            cat = m * n_cat * mass[k] / (n_cat * mass[k] + n_o * mass["O"])
+            el[k] = el.get(k, 0.0) + cat
+            el["O"] = el.get("O", 0.0) + m - cat
+        for k, x in t.CORE.items():
+            el[k] = el.get(k, 0.0) + 0.25 * x
+        return ({"elements": el, "source": "Khan+ 2022 round trip", **TRIO},
+                {"fe_metal_fraction": 0.25 * 0.816 / el["Fe"], "core_material": material, "core_light": core_light})
+
+    def test_record_components_accepted_ni_included(self):
+        b, p = self.doc({"S": 0.10, "O": 0.03, "C": 0.01, "Ni": 0.05})
+        b["elements"]["Fe"] -= 0.02                           # the bulk still sums to 1, with Ni enough for the draw
+        b["elements"]["Ni"] = 0.02
+        p["fe_metal_fraction"] = 0.25 * 0.766 / b["elements"]["Fe"]
+        plan = pt.partition(b, p)
+        self.assertNotIsInstance(plan, Refusal, getattr(plan, "text", ""))
+        self.assertEqual(plan.layers[0]["material"], "fe_alloy_2a")
+        texts = [d["text"] for d in plan.disclosures]
+        self.assertIn("Ni in the core is a declared fe_alloy_2a component: its record row carries it", texts)
+        self.assertNotIn("Ni in the core is mass only: fe_prem has no Ni slot", texts)
+
+    def test_component_outside_the_record_is_refused_with_its_rows(self):
+        b, p = self.doc({"S": 0.10, "Si": 0.02})
+        r = pt.partition(b, p)
+        self.assertIsInstance(r, Refusal)
+        self.assertEqual(r.id, "input.not_in_vocabulary")
+        self.assertEqual(r.evidence["key"], "params.core_light.Si")
+        from solver import alloy_mix as am, material_registry as mr
+        self.assertEqual(list(r.evidence["allowed"]), list(am.alloy_of(mr.load(only=["fe_alloy_2a"]).get("fe_alloy_2a")).elements))
+
+    def test_light_sum_and_negative_refused_by_the_record_frame(self):
+        for cl in ({"S": 0.6, "O": 0.3, "C": 0.1}, {"S": 0.6, "O": 0.3, "C": 0.2}, {"S": -0.01, "O": 0.04}):
+            with self.subTest(core_light=cl):
+                r = pt.partition(*self.doc(cl))
+                self.assertIsInstance(r, Refusal)
+                self.assertEqual(r.id, "input.bulk_core_light")
+                self.assertEqual(r.evidence["material"], "fe_alloy_2a")
+                self.assertEqual(dict(r.evidence["components"]), cl)
+
+    def test_past_c_max_is_graded_and_disclosed_with_the_row_text(self):
+        plan = pt.partition(*self.doc({"S": 0.10, "O": 0.10, "C": 0.01}))
+        self.assertNotIsInstance(plan, Refusal, getattr(plan, "text", ""))
+        graded = [d for d in plan.disclosures if "graded, not refused" in d["text"]]
+        self.assertEqual(len(graded), 1)
+        self.assertEqual([g["element"] for g in graded[0]["data"]["graded"]], ["O"])
+        g = graded[0]["data"]["graded"][0]
+        self.assertGreater(g["mole_fraction"], g["c_max"])
+        quiet = pt.partition(*self.doc({"S": 0.10, "O": 0.03, "C": 0.01}))
+        self.assertFalse([d for d in quiet.disclosures if "graded, not refused" in d["text"]])
+
+    def test_fe_core_light_is_no_longer_a_core_material(self):
+        r = pt.partition(*self.doc({"S": 0.13, "O": 0.04, "C": 0.014}, material="fe_core_light"))
+        self.assertIsInstance(r, Refusal)
+        self.assertEqual(r.id, "input.not_in_vocabulary")
+        self.assertEqual(list(r.evidence["allowed"]), ["fe_prem", "fe_alloy_2a"])
+
+    def test_fe_prem_ni_sentence(self):
+        b, _ = wang_bulk()
+        plan = pt.partition(b)
+        self.assertIn("Ni in the core is mass only: fe_prem has no Ni slot", [d["text"] for d in plan.disclosures])
 
 
 class Oxygen(unittest.TestCase):

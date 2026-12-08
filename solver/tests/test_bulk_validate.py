@@ -74,7 +74,7 @@ def mars_doc(radius=MARS_RADIUS, core_light=None):
     el = khan_elements()
     return {"name": "bulk_mars", "kind": "planet", "inputs": {"mass_earth": 0.107, "radius_earth": radius},
             "bulk": {"elements": el, "source": "Khan+ 2022 round trip (S0 test 3)", **E_TRIO,
-                     "params": {"fe_metal_fraction": 0.25 * 0.816 / el["Fe"], "core_material": "fe_core_light",
+                     "params": {"fe_metal_fraction": 0.25 * 0.816 / el["Fe"], "core_material": "fe_alloy_2a",
                                 "core_light": core_light or {"S": 0.130, "O": 0.04, "C": 0.014}}}}
 
 
@@ -171,7 +171,7 @@ class MarsB2(unittest.TestCase):
         self.assertEqual((b.closure.kind, b.closure.layer), ("boundary_mass", "core"))
         core, mantle = b.layers[0], b.layers[1]
         self.assertIsNone(core.extent)
-        self.assertEqual(core.material, "fe_core_light")
+        self.assertEqual(core.material, "fe_alloy_2a")             # Mars to the record (D2)
         self.assertEqual(ma.composition_key(dict(mantle.composition.value)), MARS_RECORD_KEY)
         plan = mantle.composition.extra["bulk_plan"]
         self.assertLessEqual(abs(plan["core_mass_fraction"] - 0.250), 0.005)
@@ -252,18 +252,21 @@ class Refusals(unittest.TestCase):
         self.assertIsInstance(b, vd.bd.Body, getattr(b, "text", ""))
 
     def test_mutant_without_the_core_light_check(self):
-        """The range check runs first (in _core_composition, before `core_mass = f·Fe/x_Fe` and before the O balance).
-        With it removed (`if False:`), 1.0 divides by zero (x_Fe = 0) and 1.1 surfaces as bulk_oxygen_excess (a
-        negative core mass corrupts the draw): the check is the only guard, and it names the fault before either."""
+        """The record's light-sum rule runs first (in _record_core, before `core_mass = f·Fe/x_Fe` and before the O
+        balance). With it removed (the negative check and alloy_mix.mole_fractions replaced by zeros; Mars to the
+        record, D2), 1.0 divides by zero (x_Fe = 0) and 1.1 surfaces as bulk_oxygen_excess (a negative core mass
+        corrupts the draw): the rule is the only guard, and it names the fault before either."""
         src = Path(pt.__file__).read_text()
-        old = "        if tot >= 1.0 or any(v < 0.0 for v in x.values()):"
+        old = ("        if any(v < 0.0 for v in x.values()):\n            raise ValueError(\"negative\")\n"
+               "        mol = am.mole_fractions(alloy, x)")
         self.assertEqual(src.count(old), 1)
         mod = types.ModuleType("partition_mutant")
         mod.__file__ = pt.__file__
         import sys
         sys.modules["partition_mutant"] = mod
         try:
-            exec(compile(src.replace(old, "        if False:"), "partition_mutant", "exec"), mod.__dict__)
+            exec(compile(src.replace(old, "        mol = tuple(0.0 for _ in alloy.rows)"), "partition_mutant", "exec"),
+                 mod.__dict__)
         finally:
             del sys.modules["partition_mutant"]
         d = mars_doc(core_light={"S": 0.6, "O": 0.3, "C": 0.1})

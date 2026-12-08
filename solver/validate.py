@@ -796,7 +796,7 @@ def _bulk_e_layers(raw, params, plan, got):
     by_role = {l["role"]: l for l in plan.layers}           # by role, never by stack index (W-L15-01/-02)
     mat = by_role["core"]["material"]
     core = {"id": "core", "role": "core", "material": mat}
-    if mat == "fe_core_light":
+    if mat == "fe_alloy_2a":                                  # Mars to the record (D2): the declared-light core
         core.update(system="iron_alloy", composition={"value": dict(params["core_light"]), **trio})
     wt = led["mantle_oxides_wt"]
     k = 100.0 / math.fsum(wt[c] for c in CFMASNA_SIX)          # the CFMASNa six to 100, the other six by the same k

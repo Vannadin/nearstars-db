@@ -193,8 +193,8 @@ _INPUT = (
     Entry("input.bulk_oxygen_excess", ("o_needed", "o_remaining", "delta", "sigma_delta", "sigma_o_source"),
           "선언 O {o_remaining} 이(가) 맨틀 산화물에 필요한 O {o_needed} 보다 많아 차이 {delta} 가 3σ_Δ ({sigma_delta} 의 3배) 를 "
           "넘는다 — 핵으로 몰래 넣지 않는다 (σ_O 출처: {sigma_o_source})"),
-    Entry("input.bulk_core_light", ("S", "O", "C", "total"),
-          "fe_core_light 의 가벼운 원소 S {S} · O {O} · C {C} (합 {total}) 가 맞지 않는다 — 각각 0 이상, 합은 1 미만이어야 Fe 가 남는다"),
+    Entry("input.bulk_core_light", ("material", "components", "total"),
+          "{material} 의 가벼운 원소 {components} (합 {total}) 가 맞지 않는다 — 각각 0 이상, 합은 1 미만이어야 Fe 가 남는다"),
     Entry("input.bulk_volatile_layer", ("h2o",),
           "bulk 의 H2O {h2o} 는 얼음·바다 층이 된다 — 이 솔버는 아직 그 층을 적분하지 못한다 (설계 §4.4)"),
     # S1 division audit (68 B1 on 9c4ea96b; directing 11-07): the core draw leaves no CFMASNa cation for a mantle
