@@ -689,12 +689,13 @@ class X0Route(unittest.TestCase):
 
     def test_stamp_parts_are_pinned(self):
         """68 H1 on code note 1: the stamp names every record-family view solve (i) reads, with the hand-over part:
-        Venus {core: fe_prem@sha256(record), mantle: default_bse@table sha + hand-over}; Mars {basal, mantle + hand-over}."""
+        Venus {core: fe_prem@sha256(record), mantle: default_bse@table sha + hand-over}; Mars {basal, core, mantle +
+        hand-over} — Mars's core is the record fe_alloy_2a since Mars to the record (item 2: the stamp gains core)."""
         import hashlib
         import json
         from solver import crust_x0
         reg = mr.load()
-        for name, keys in (("venus", {"core", "mantle"}), ("mars", {"basal", "mantle"})):
+        for name, keys in (("venus", {"core", "mantle"}), ("mars", {"basal", "core", "mantle"})):
             views = crust_x0.views_of(self._doc(name))
             self.assertEqual(set(views), keys, name)
             ho = reg.get("silicate_prem_zeng2016")
@@ -703,12 +704,16 @@ class X0Route(unittest.TestCase):
             rid = "fe_prem" if name == "venus" else "silicate_basal_const"
             canon = json.dumps(result.plain(reg.get(rid)), sort_keys=True, separators=(",", ":")).encode()
             self.assertEqual(views[other], f"{rid}@{hashlib.sha256(canon).hexdigest()}", name)
+            if name == "mars":                          # Mars to the record (item 2): the core part, the record's own digest
+                canon = json.dumps(result.plain(reg.get("fe_alloy_2a")), sort_keys=True, separators=(",", ":")).encode()
+                self.assertEqual(views["core"], f"fe_alloy_2a@{hashlib.sha256(canon).hexdigest()}", name)
 
     def test_each_stamp_part_is_guarded(self):
-        """68 H1: one digit changed in the hand-over part, and in the core (Venus) / basal (Mars) part, each refuses
-        crust_x0_stale with zero solves."""
+        """68 H1: one digit changed in the hand-over part, and in the core (Venus) / basal and core (Mars) part, each
+        refuses crust_x0_stale with zero solves. Mars's core part since Mars to the record (item 2)."""
         from solver import crust_x0
-        for name, part in (("venus", "core"), ("mars", "basal"), ("venus", "handover"), ("mars", "handover")):
+        for name, part in (("venus", "core"), ("mars", "basal"), ("mars", "core"), ("venus", "handover"),
+                           ("mars", "handover")):
             views = crust_x0.views_of(self._doc(name))
             bad = dict(views)
             if part == "handover":

@@ -586,7 +586,11 @@ class TableStepCap(unittest.TestCase):
                 body = got[0] if isinstance(got, tuple) else got
                 if mb.is_inverse(body):
                     body, _m = mb.member_of(body)
-                mat = sv._views(body)[layer].mat
+                # Mars to the record (item 5): Mars's core is the record fe_alloy_2a with a composition, which only the
+                # record path reads, so Mars's views are built with the solve's own registry; its mantle, the layer read
+                # here, is the legacy silicate_decl view either way. Earth's legacy views stay the subject (bare call).
+                reg = sv.registry_for(body, context.Options()) if stem == "mars" else None
+                mat = sv._views(body, registry=reg)[layer].mat
                 self.assertEqual(ev.step_cap(mat) is not None, has)
 
     def test_cell_cap_only_near_the_blend_band(self):
@@ -595,7 +599,7 @@ class TableStepCap(unittest.TestCase):
         from solver import events as ev, legacy_materials as lm
         got = from_v1.load_v1("engine/bodies/mars.yaml")
         body, _m = mb.member_of(got[0] if isinstance(got, tuple) else got)
-        mat = sv._views(body)["mantle"].mat
+        mat = sv._views(body, registry=sv.registry_for(body, context.Options()))["mantle"].mat   # Mars to the record (item 5)
         cap = ev.step_cap(mat)
         p = 5.0e9
         ph = mat.phase_at(p)
