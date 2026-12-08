@@ -19,10 +19,57 @@ from solver.tests.test_s_read import _view
 
 #: note 3 §1's contours where the band starts, as note 4's flags place them (the cell middle in P; k is the first T cell
 #: whose s path holds no frozen node, so cell k − 1 is flagged and the band is cell k), and whether the band traps:
-#: bse at 10.56 / 12.22 GPa starts at 1100 K with both reads positive; the 24.2 GPa contours have opposite signs (§1)
-POINTS = (("silicate_slb_default_bse", 113, 18, False), ("silicate_slb_default_bse", 116, 18, False),
-          ("silicate_slb_default_bse", 130, 24, True), ("silicate_slb_earth_dmm_wh2005", 130, 25, True),
-          ("silicate_slb_mars_khan2022", 130, 26, True))
+#: bse at 10.56 / 12.22 GPa with both reads positive; one trapping band per record near 24 GPa, where the two reads
+#: have opposite signs (§1).
+#: Found by property since the slow-test job (registration §1 item 1): the columns are the P-grid cells at note 3 §1's
+#: contours (the grid did not move at ea5e1e74), the k on each is the first band start the read's own flags give on it, and
+#: the trapping point is each record's one trapping band start between 20 and 30 GPa. On the tables before ea5e1e74
+#: (928a8344) `_points()` returns the old pins (bse 113/18, 116/18, 130/24; dmm 130/25; khan 130/26); on ea5e1e74's
+#: tables bse 113/14, 116/17, 130/24; dmm 130/25; khan 132/16 (artifacts slow-triage/job1/select_band.out).
+SAME_SIGN_P = {"silicate_slb_default_bse": (10.56e9, 12.22e9)}
+TRAP_WINDOW = (20.0e9, 30.0e9)
+RECORDS = ("silicate_slb_default_bse", "silicate_slb_earth_dmm_wh2005", "silicate_slb_mars_khan2022")
+_POINTS = []
+
+
+def _band_starts(v, off, ia):
+    """[(k, trap)] of every band start on column ia, in T order — cell k − 1 a frozen stencil, cells k and k + 1 free,
+    w 0 / ½ / 1 at T_k, the middle and T_k+1 — with whether its two reads have opposite signs there."""
+    p = _at(v, ia)
+    out = []
+    for k in range(1, len(v.ts) - 2):                 # every row: a band's frozen cell k − 1 can sit above _t_frozen_max
+        d = v.ts[k + 1] - v.ts[k]
+        if v._s_path(p, v.ts[k] - d / 2, p, ia, k - 1) is not None:
+            continue
+        if v._s_path(p, v.ts[k] + d / 2, p, ia, k) is None or v._s_path(p, v.ts[k + 1] + d / 2, p, ia, k + 1) is None:
+            continue
+        if (v._band_w(p, v.ts[k], p, ia, k), v._band_w(p, v.ts[k] + d / 2, p, ia, k), v._band_w(p, v.ts[k + 1], p, ia, k)) \
+                != (0.0, 0.5, 1.0):
+            continue
+        t = v.ts[k] + d / 2
+        sv_ = v.s_path(p, t)
+        out.append((k, off.state(p, t)[1] * (-(sv_.dx / p) / sv_.dt) < 0.0))
+    return out
+
+
+def _points():
+    """POINTS by property (see above), built once per process."""
+    if not _POINTS:
+        got = []
+        for rid in RECORDS:
+            v, off = _view(rid), _view(rid, s_read=False)
+            col = lambda pc: min(range(len(v.ps) - 1), key=lambda i: abs(_at(v, i) - pc))
+            for pc in SAME_SIGN_P.get(rid, ()):
+                ia = col(pc)
+                k, trap = _band_starts(v, off, ia)[0]         # the contour's first band start
+                assert not trap, (rid, ia, k)                 # a same-sign contour that traps is a finding
+                got.append((rid, ia, k, False))
+            traps = [(ia, k) for ia in range(len(v.ps) - 1) if TRAP_WINDOW[0] <= _at(v, ia) <= TRAP_WINDOW[1]
+                     for k, trap in _band_starts(v, off, ia) if trap]
+            assert len(traps) == 1, (rid, traps)              # one trapping band per record (§1); else a finding
+            got.append((rid, *traps[0], True))
+        _POINTS.append(tuple(got))
+    return _POINTS[0]
 
 
 def _at(v, ia):
@@ -39,12 +86,12 @@ class BandOnRecord(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.views = {}
-        for rid, *_ in POINTS:
+        for rid, *_ in _points():
             if rid not in cls.views:
                 cls.views[rid] = _view(rid)
 
     def test_the_band_sits_where_the_flags_say(self):
-        for rid, ia, k, _trap in POINTS:
+        for rid, ia, k, _trap in _points():
             v, = (self.views[rid],)
             p = _at(v, ia)
             d = v.ts[k + 1] - v.ts[k]
@@ -60,7 +107,7 @@ class BandOnRecord(unittest.TestCase):
     def test_w_is_c1_at_both_nodes(self):
         """§2.3 (r2 B2): w and its T-slope agree across both band nodes; S′ = 0 at each end. The slope is taken one-
         sided at h = 1e-6·Δ, where a smoothstep's own slope is 6h/Δ² — so the bound is 1e-5/Δ, not a fixed 1e-12."""
-        for rid, ia, k, _trap in POINTS:
+        for rid, ia, k, _trap in _points():
             v = self.views[rid]
             p = _at(v, ia)
             d = v.ts[k + 1] - v.ts[k]
@@ -75,7 +122,7 @@ class BandOnRecord(unittest.TestCase):
         cells k and k + 1), bit for bit. Those reads' own T-node steps inside (c′) windows are §8's class, not the
         switch's (on the 24.2 GPa contours the s read steps 5e-4 to 6e-4 relative at T_k+1); today's read is
         continuous at T_k to 1e-9 here."""
-        for rid, ia, k, _trap in POINTS:
+        for rid, ia, k, _trap in _points():
             on, off = self.views[rid], _view(rid, s_read=False)
             p = _at(on, ia)
             eps = 1e-9 * (on.ts[k + 1] - on.ts[k])
@@ -91,7 +138,7 @@ class BandOnRecord(unittest.TestCase):
     def test_band_read_is_the_blend_with_its_note_and_mark(self):
         """§2.2's values at the band's middle (w = 0.5), BAND_NOTE on every band read, and a BandTrap mark exactly
         where the two reads have opposite signs (§2.4)."""
-        for rid, ia, k, trap in POINTS:
+        for rid, ia, k, trap in _points():
             on, off = self.views[rid], _view(rid, s_read=False)
             p = _at(on, ia)
             t = on.ts[k] + (on.ts[k + 1] - on.ts[k]) / 2
@@ -117,7 +164,7 @@ class BandOnRecord(unittest.TestCase):
         self.assertEqual(src.count("if got[1] * dtdp_s < 0.0:"), 1)
         ns = dict(vars(ma))
         exec(src.replace("if got[1] * dtdp_s < 0.0:", "if True:"), ns)
-        rid, ia, k, trap = POINTS[0]
+        rid, ia, k, trap = _points()[0]
         self.assertFalse(trap)
         v = _view(rid)
         p = _at(v, ia)
@@ -147,7 +194,7 @@ class BandOnRecord(unittest.TestCase):
     def test_island_one_row(self):
         """68 n3: a planted one-row island, a free cell between two flagged ones: w ≤ 0.25 at its middle (S(½)²),
         today's read in the flagged cells, and w C¹ at both of its nodes (0 with zero slope)."""
-        rid, ia, k, _trap = POINTS[2]
+        rid, ia, k, _trap = _points()[2]
         v = _view(rid)
         p = _at(v, ia)
         real = v._s_path
@@ -196,7 +243,7 @@ class BasalAndQuietCheck(unittest.TestCase):
     def test_basal_forwards_the_band_note_by_type(self):
         """X3 (r2 on the a8e37d1b suite): BasalView forwards a band read's note by its class (BandReadNote), so a plain
         DeclaredNote carrying the same text is not forwarded, and the forwarded note keeps the class."""
-        rid, ia, k, _trap = POINTS[0]
+        rid, ia, k, _trap = _points()[0]
         over, b = self._basal(rid)
         p = _at(over, ia)
         t = over.ts[k] + (over.ts[k + 1] - over.ts[k]) / 2
@@ -218,7 +265,7 @@ class BasalAndQuietCheck(unittest.TestCase):
                           and n.text == ma.BAND_NOTE])
 
     def test_basal_trapping_refuses_and_same_sign_answers(self):
-        for rid, ia, k, trap in (POINTS[2], POINTS[0]):
+        for rid, ia, k, trap in (_points()[2], _points()[0]):
             over, b = self._basal(rid)
             p = _at(over, ia)
             t = over.ts[k] + (over.ts[k + 1] - over.ts[k]) / 2
@@ -244,7 +291,7 @@ class BasalAndQuietCheck(unittest.TestCase):
                 dict(getattr(v, "s_counts", {})), dict(getattr(v, "cut_counts", {})), list(v.notes))
 
     def test_the_scan_leaves_no_trace(self):
-        rid, ia, k, _trap = POINTS[2]
+        rid, ia, k, _trap = _points()[2]
         over, b = self._basal(rid)
         p = _at(over, ia)
         mid = over.ts[k] + (over.ts[k + 1] - over.ts[k]) / 2
@@ -259,7 +306,7 @@ class BasalAndQuietCheck(unittest.TestCase):
     def test_without_the_restore_is_red(self):
         """Mutant: _band_trap without _quiet_views; the trap-free path's re-reads move the counts."""
         import contextlib
-        rid, ia, _k, _trap = POINTS[2]
+        rid, ia, _k, _trap = _points()[2]
         over = _view(rid)
         p = _at(over, ia)
         before = self._state(over)
