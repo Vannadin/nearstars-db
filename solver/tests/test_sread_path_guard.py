@@ -126,27 +126,84 @@ def path_cells(body_yaml):
     return x0, seen, nonpos[0]
 
 
+#: the classes a rise in is red (edge_cut and cells are printed only: more region edges on a path is not an artefact)
+JUDGED = ("beyond_end", "flat", "one_node", "gap", "no_s", "swap", "swap_with_ds", "max_abs_delta_s")
+SKIP_LINE = "SKIP: the s-read path guard binds the record route's declaring platform {decl}; this is {this}"
+
+
+def rises(got, want):
+    """The guard's verdict: the judged classes whose value on the path is above its pin (r2 H1: one helper, used by the
+    guard and driven red by its controls)."""
+    return [c for c in JUDGED if got[c] > want[c]]
+
+
+def declared(body_yaml):
+    """(declared crust_inversion_x0_records value, its declaring platform) of the body file."""
+    from solver import crust_x0
+    d = yaml.safe_load((ROOT / body_yaml).read_text(encoding="utf-8"))["inputs"]["crust_inversion_x0_records"]
+    m = crust_x0.PLATFORM_RE.search(str(d.get("source", "")))
+    return d["value"], (m.group(1) if m else None)
+
+
+def guard(body, out=print):
+    """[(record id, rises)] for one body, or None when this machine is not the declaring platform: then one fixed SKIP line
+    is printed and nothing is solved, as crust_x0's binding does (placement (i), directing 12-08; send-doc rule 1)."""
+    from solver import crust_x0
+    path = BODIES[body]
+    dv, decl = declared(path)
+    if decl != crust_x0.this_platform():
+        out(SKIP_LINE.format(decl=decl, this=crust_x0.this_platform()))
+        return None
+    x0, seen, nonpos = path_cells(path)
+    if x0 != float(dv):                                   # r2 n2: a path change is its own red, not moved classes
+        raise AssertionError(f"{body}: solve (i) x0 {x0!r} is not the declared {dv!r}; the pins are for the declared path")
+    if sorted(seen) != sorted(PINNED[body]):
+        raise AssertionError(f"{body}: records read {sorted(seen)} ≠ pinned {sorted(PINNED[body])}")
+    found = []
+    for rid, (v, pieces) in seen.items():
+        got, want = classify(v, pieces), PINNED[body][rid]
+        out(f"  {body} · {rid}: x0 {x0!r} · reads at P ≤ 0 {nonpos} · " +
+            " · ".join(f"{c} {got[c]} (pin {want[c]})" for c in (*CLASSES, "max_abs_delta_s")))
+        found.append((rid, rises(got, want)))
+    return found
+
+
 class PathGuard(unittest.TestCase):
     def test_no_rise_on_a_live_path(self):
-        for body, path in BODIES.items():
-            x0, seen, nonpos = path_cells(path)
-            self.assertIsNotNone(x0, body)
-            self.assertEqual(sorted(seen), sorted(PINNED[body]), body)
-            for rid, (v, cells) in seen.items():
-                got = classify(v, cells)
-                want = PINNED[body][rid]
-                print(f"  {body} · {rid}: x0 {x0!r} · reads at P ≤ 0 {nonpos} · " +
-                      " · ".join(f"{c} {got[c]} (pin {want[c]})" for c in (*CLASSES, "max_abs_delta_s")))
+        for body in BODIES:
+            for rid, up in guard(body) or ():
                 with self.subTest(body=body, rid=rid):
-                    for c in CLASSES[1:]:
-                        if c != "edge_cut":                      # printed: more region edges on a path is not an artefact
-                            self.assertLessEqual(got[c], want[c], f"{body} {rid}: {c} rose on a live path")
-                    self.assertLessEqual(got["max_abs_delta_s"], want["max_abs_delta_s"],
-                                         f"{body} {rid}: a larger |Δs| on a live path")
+                    self.assertEqual(up, [], f"{body} {rid}: rose on a live path: {up}")
 
 
 class Controls(unittest.TestCase):
-    """The class rules see a planted artefact (no solve: a few cells of Venus's record, by hand)."""
+    """The verdict and the class rules each go red on a planted artefact, and the binding skips by its fixed line; no solve
+    (r2 H1 on 145c9ea3: a guard's control drives the guard's own verdict, not only its classifier)."""
+
+    def test_verdict_identity_then_a_planted_rise(self):
+        for body, recs in PINNED.items():
+            for rid, want in recs.items():
+                self.assertEqual(rises(dict(want), want), [], (body, rid))                     # identity
+                self.assertEqual(rises({**want, "beyond_end": want["beyond_end"] + 1}, want), ["beyond_end"])
+                self.assertEqual(rises({**want, "max_abs_delta_s": want["max_abs_delta_s"] + 0.001}, want),
+                                 ["max_abs_delta_s"])
+                self.assertEqual(rises({**want, "edge_cut": want["edge_cut"] + 5, "cells": want["cells"] + 5}, want), [])
+                self.assertEqual(rises({**want, "no_s": want["no_s"] - 1}, want), [])         # a fall is not red
+
+    def test_binding_skips_off_platform_and_solves_on_it(self):
+        from unittest import mock
+        from solver import crust_x0
+        lines = []
+        with mock.patch.object(crust_x0, "this_platform", return_value="Linux-x86_64"), \
+                mock.patch(f"{__name__}.path_cells", side_effect=AssertionError("solved off platform")):
+            self.assertIsNone(guard("mars", lines.append))
+        self.assertEqual(lines, [SKIP_LINE.format(decl="Darwin-arm64", this="Linux-x86_64")])
+        sentinel = AssertionError("reached the solve")
+        with mock.patch.object(crust_x0, "this_platform", return_value="Darwin-arm64"), \
+                mock.patch(f"{__name__}.path_cells", side_effect=sentinel):
+            with self.assertRaises(AssertionError) as cm:
+                guard("mars", lines.append)
+        self.assertIs(cm.exception, sentinel)
 
     def test_a_planted_open_end_is_a_rise(self):
         from solver import material_registry as mr
@@ -178,6 +235,8 @@ class Controls(unittest.TestCase):
             del v._runs
         self.assertEqual(base["beyond_end"], 0, base)
         self.assertGreater(planted["beyond_end"], base["beyond_end"], planted)
+        self.assertEqual(rises(base, base), [])
+        self.assertIn("beyond_end", rises(planted, base))
 
 
 if __name__ == "__main__":
