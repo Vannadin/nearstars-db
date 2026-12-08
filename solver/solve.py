@@ -247,8 +247,8 @@ def _moho_lid(body):
     top = body.layers[-1]
     for b in body.boundaries:
         if b.interface == "moho" and b.upper == top.id:
-            lid = next(l for l in body.layers if l.id == b.lower)
-            if top.thermal == "conductive" and lid.thermal == "conductive":
+            lid = next((l for l in body.layers if l.id == b.lower), None)     # r2 n2 (Mars to the record, item 6)
+            if lid is not None and top.thermal == "conductive" and lid.thermal == "conductive":
                 return lid
     return None
 
@@ -1256,6 +1256,11 @@ def _quantities(body, p: PassOut, sid: str, x, views=None):
 def _not_yet(body):
     """(rule, detail) for a declaration phase 1 does not implement, else None (r2 S7 B2/B3). Each is a named
     refusal until its step lands, never a silent misreading."""
+    ids = {l.id for l in body.layers}
+    for b in body.boundaries:                         # r2 n2 (Mars to the record, item 6): validate orders this, but a
+        if b.interface == "moho" and b.lower not in ids:     # Body that skipped it must not reach _moho_lid's next()
+            return ("moho_layer_missing", f"boundary '{b.name}' (moho) names lower layer '{b.lower}', which the body "
+                                          "does not have")
     for i, l in enumerate(body.layers):
         if l.thermal == "isothermal":
             return ("thermal_isothermal_not_in_phase1",

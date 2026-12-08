@@ -432,6 +432,8 @@ class X0Readers(unittest.TestCase):
     #: fe_core_light branch (the S, O, C key test, the pin check, the legacy build) and one name in a refusal text;
     #: no read is added or moved, its remaining reads are as reviewed above. _held_x0's docstring drops fe_core_light
     #: from the composition-axis sentence; its code is unchanged.
+    #: _not_yet gains r2 n2's check (item 6): a moho boundary whose lower id is not a layer id refuses by name; it reads
+    #: boundaries and layer ids only, no extent or composition, so its eight reviewed extent reads stand.
     PINS = {
         ("scripts/refs/emit_atmosphere_color.py", "main"): "6e952bddf8353785",
         ("scripts/refs/reentry_color.py", "main"): "92020d242d6e021c",
@@ -452,7 +454,7 @@ class X0Readers(unittest.TestCase):
         ("solver/solve.py", "_crust_record_view"): "70bfbddf20d3c627",
         ("solver/solve.py", "_crust_view"): "7c81772f48b8a57a",
         ("solver/solve.py", "_fractions"): "b32b53281ab6265d",
-        ("solver/solve.py", "_not_yet"): "97f7491e487da071",
+        ("solver/solve.py", "_not_yet"): "e029b121007f67d9",
         ("solver/solve.py", "_record_view"): "2adc445a2a83771e",
         ("solver/solve.py", "_alloy_view"): "b93e4ed2457880ef",
         ("solver/solve.py", "_silicate_route"): "bd006903bdde33d8",

@@ -271,6 +271,28 @@ class TLayers(unittest.TestCase):
             self.assertIs(sv._moho_lid(body), ls[-2] if old else None)
         self.assertEqual((len(bodies), sum(sv._crust_lid_pair(b) for b in bodies)), (17, 4))   # 68 H4: none dropped
 
+    def test_moho_naming_a_missing_layer_is_a_named_refusal(self):
+        """r2 n2 on eb637696 (Mars to the record, item 6): a moho boundary whose lower layer the body does not have —
+        validate orders boundaries, so only a hand-built Body that skipped it gets here — is refused by name in
+        _not_yet (input.cross_field, rule moho_layer_missing) before any solve, and _moho_lid returns None instead of
+        raising StopIteration. Control: the same body with its moho intact is not refused for it."""
+        import copy
+        import dataclasses
+        from solver import context, solve as sv
+        from solver.result import Refusal
+        body = next(b for b in _pair_bodies() if sv._crust_lid_pair(b))
+        moho = next(b for b in body.boundaries if b.interface == "moho")
+        broken = copy.copy(body)
+        object.__setattr__(broken, "boundaries", tuple(dataclasses.replace(b, lower="gone") if b is moho else b
+                                                       for b in body.boundaries))
+        self.assertIsNone(sv._moho_lid(broken))
+        self.assertEqual(sv._not_yet(broken)[0], "moho_layer_missing")
+        out = sv.solve(broken, context.Options())
+        out = out[0] if isinstance(out, tuple) else out
+        self.assertIsInstance(out, Refusal)
+        self.assertEqual((out.id, out.evidence["rule"]), ("input.cross_field", "moho_layer_missing"))
+        self.assertNotEqual((sv._not_yet(body) or ("",))[0], "moho_layer_missing")
+
     def test_layer_count_planted_control(self):
         planted = ("if 3 == len(layers): pass\n"
                    "if 1 < len(body.layers) < 4: pass\n"
