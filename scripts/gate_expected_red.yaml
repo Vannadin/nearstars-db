@@ -163,9 +163,10 @@
   # Held red (slow-test job, post-freeze note 7; directing 12-08): test_edge_extension's ψ control (silicate note 8
   #   delta 1) asserts the ψ mutant puts a ρ fall at bse 875 K, ia 115→116. On ea5e1e74's tables no interior end shows
   #   a fall under the mutant (11-16 F2: 472 / 392 / 651 pairs moved, smallest mutant step +3.1e-4); at this pair the
-  #   mutant does not move the step. The claim is not reworded. PsiMoves (beside it) catches a return to ψ tracking by
-  #   its effect on the read. A planted interior-end curve whose mutant falls retires this row (job follow-up). Another
-  #   failure in the module, or a changed step, is a new red.
+  #   mutant does not move the step. The claim is not reworded. A change to production _edge_ext is refused first by the
+  #   records' read stamp (LoadStop); PsiMoves (beside it) catches ψ tracking by its effect on the read wherever the read
+  #   runs unstamped. A planted interior-end curve whose mutant falls retires this row (job follow-up). Another failure
+  #   in the module, or a changed step, is a new red.
   step: "test_edge_extension.py"
   lines:
     - "[FAIL] the ψ mutant puts no fall at bse 875 K ia 115→116: step +0.00108 ≥ −1e-4"

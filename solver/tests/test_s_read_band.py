@@ -25,7 +25,7 @@ from solver.tests.test_s_read import _view
 #: contours (the grid did not move at ea5e1e74), the k on each is the first band start the read's own flags give on it, and
 #: the trapping point is each record's one trapping band start between 20 and 30 GPa. On the tables before ea5e1e74
 #: (928a8344) `_points()` returns the old pins (bse 113/18, 116/18, 130/24; dmm 130/25; khan 130/26); on ea5e1e74's
-#: tables bse 113/14, 116/17, 130/24; dmm 130/25; khan 132/16 (artifacts slow-triage/job1/select_band.out).
+#: tables bse 113/7, 116/7, 130/24; dmm 130/25; khan 132/16 (artifacts slow-triage/job1/select_band.out).
 SAME_SIGN_P = {"silicate_slb_default_bse": (10.56e9, 12.22e9)}
 TRAP_WINDOW = (20.0e9, 30.0e9)
 RECORDS = ("silicate_slb_default_bse", "silicate_slb_earth_dmm_wh2005", "silicate_slb_mars_khan2022")
