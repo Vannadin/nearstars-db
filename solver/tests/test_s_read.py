@@ -330,13 +330,17 @@ class Notes(unittest.TestCase):
 
 
 class SwapDeltaS(unittest.TestCase):
-    """Note 1 (68 n2, and 68 on the count): the cut runs read as swaps hold 42 / 35 / 38 rows (bse / dmm / khan); the
-    swap-class rows among them carry delta_s (32 / 33 / 32, |Δs| 1.005–7.461 / 1.404–11.032 / 3.581–30.029 J/kg/K);
-    the rest are coincident edge runs read as swaps, with none."""
+    """Note 1 (68 n2, and 68 on the count): the cut runs read as swaps hold rows; the swap-class rows among them carry
+    delta_s; the rest are coincident edge runs read as swaps, with none.
+
+    Pinned values, form (b) of the slow-test job (registration §1 item 5): re-derived offline once per table rebuild by
+    artifacts `pc/ea-kernel/formal/integration/slow-triage/job1/derive_s_read.py`, which computes them as this test does.
+    At 928a8344 (the tables before ea5e1e74) it gives the old pins 42 / 35 / 38 rows, 32 / 33 / 32 with delta_s,
+    |Δs| 1.005–7.461 / 1.404–11.032 / 3.581–30.029; at the job tip (tables of ea5e1e74) the values below."""
 
     def test_rows_carry_delta_s(self):
-        want = {"silicate_slb_default_bse": (42, 32, 1.005, 7.461), "silicate_slb_earth_dmm_wh2005": (35, 33, 1.404, 11.032),
-                "silicate_slb_mars_khan2022": (38, 32, 3.581, 30.029)}
+        want = {"silicate_slb_default_bse": (62, 54, 1.005, 17.257), "silicate_slb_earth_dmm_wh2005": (59, 55, 1.404, 17.529),
+                "silicate_slb_mars_khan2022": (65, 59, 1.178, 35.635)}
         for rid, (n_all, n, lo, hi) in want.items():
             v = _view(rid)
             rows = [r for c in v._cut if c.kind == "swap" for r in c.rows]
@@ -433,10 +437,12 @@ class OpenEnds(unittest.TestCase):
 
     #: on Job A's records (engine 8fc7ee28; r2's Job B triage c83d296d, class 2): the gap marks cut 39 / 42 / 40 rows,
     #: which splits runs and adds ends; on 1af9bf1b's records the counts were 1022 / 131 / 173, 1104 / 123 / 217 and
-    #: 1092 / 100 / 181
-    PINNED = {"silicate_slb_default_bse": {"ends": 1100, "flat": 129, "one_node": 227},
-              "silicate_slb_earth_dmm_wh2005": {"ends": 1188, "flat": 114, "one_node": 279},
-              "silicate_slb_mars_khan2022": {"ends": 1170, "flat": 100, "one_node": 213}}
+    #: 1092 / 100 / 181; on the tables before ea5e1e74 (928a8344) 1100 / 129 / 227, 1188 / 114 / 279, 1170 / 100 / 213.
+    #: Form (b) of the slow-test job: re-derived once per table rebuild by artifacts
+    #: `pc/ea-kernel/formal/integration/slow-triage/job1/derive_s_read.py` (it reproduces the 928a8344 pins there).
+    PINNED = {"silicate_slb_default_bse": {"ends": 1272, "flat": 144, "one_node": 251},
+              "silicate_slb_earth_dmm_wh2005": {"ends": 1344, "flat": 133, "one_node": 301},
+              "silicate_slb_mars_khan2022": {"ends": 1460, "flat": 120, "one_node": 251}}
 
     def test_count_per_record(self):
         reg = _reg()
@@ -445,6 +451,18 @@ class OpenEnds(unittest.TestCase):
                 self.assertEqual(_view(rid).s_open_ends(), want)
                 d = ma.boundary_disclosures(thaw(reg.get(rid)), mv.thaw_plain(reg.tables[rid]))
                 self.assertEqual(d["s_open_ends"], want)
+
+    def test_a_planted_open_end_moves_the_count(self):
+        """Control (slow-test job §2): one planted run in one row adds two open ends, so the pinned count goes red."""
+        v = _view()
+        real = v._runs
+        planted = {"planted": [real("s", 0)[next(iter(real("s", 0)))][0]]}
+        with mock.patch.object(type(v), "_runs", lambda self, kind, k: {**real(kind, k), **planted} if k == 0 else real(kind, k)):
+            v._open_ends = None
+            got = v.s_open_ends()
+        v._open_ends = None
+        self.assertNotEqual(got, self.PINNED[v.material_id])
+        self.assertEqual(got["ends"], self.PINNED[v.material_id]["ends"] + 2)
 
     def test_flat_means_flat(self):
         """Each counted end reads constant in P past L: the run's s∞ is 0, so the line part adds nothing."""
