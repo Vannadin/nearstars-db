@@ -67,8 +67,11 @@ class Plants(_Base):
         self.assertEqual(sorted(j["curve"] for j in mine), self.pair)
         for j in mine:
             self.assertTrue(j.get("zero_height"))
-            self.assertAlmostEqual(j["rel"], -8.9056e-05, delta=1e-9)
+            # form (c) of the slow-test job (registration §1 item 5): the plant's own property, a downward step inside
+            # τ_e, not a pinned rel. Measured rel: -8.9056e-05 on the tables before ea5e1e74 (928a8344), -3.4729e-04 on
+            # ea5e1e74's; both inside 7.5e-4. A rel outside τ_e or not downward is not zero height (P5, M2–M5).
             self.assertEqual(j["tol"], 7.5e-4)
+            self.assertTrue(-j["tol"] <= j["rel"] < 0.0, j["rel"])
             self.assertEqual(j["pair"], self.pair)
         self.assertEqual(stops, [])
         self.assertFalse(any(a < X_S < b for a, b, *_ in ivs))
