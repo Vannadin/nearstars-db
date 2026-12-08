@@ -431,17 +431,10 @@ def resolve(layer, t_pot: float, p_stop: float, column_steam: bool = False):
 # ── S10 builders (registration note 5 item 3b/3c): composition-built materials, made as the old context managers make
 #    them, but never registered in MATERIALS and never swapping COMPOSITIONS (FLAG state) ──────────────────────────────
 
-def _pin_of(o: float, c: float) -> str:
-    for pin, v in interior.LIGHT_ELEMENT_PINS.items():
-        if v["O"] == o and v["C"] == c:
-            return pin
-    return f"o{o}_c{c}"
-
-
 class LegacyMaterials:
     """validate's Materials (D-A7-4) for the production loads (phase-1 design note 14 item 4, r2 H1 on note A6).
 
-    `known`: an engine MATERIALS id, one of the three built ids, or a record id. Record ids come from the registry
+    `known`: an engine MATERIALS id, one of the built ids, or a record id. Record ids come from the registry
     the run already loaded (`registry`, switch-over note 5: one load per run, passed down). Without one, the registry
     is loaded `only` the id asked about, once per id (Mars to the record, named item). If that load stops, `known`
     answers True for a non-engine id, so solve refuses it by name (`input.material_registry`) as today, not a second,
@@ -450,7 +443,7 @@ class LegacyMaterials:
     `pressure_floor`: the engine material's p_floor (0 when absent); a built id reads its base material; a record
     gives None until records carry one."""
 
-    BUILT = MappingProxyType({"fe_core_light": "fe_prem", "silicate_decl": "silicate", BASAL_CONST: "silicate"})
+    BUILT = MappingProxyType({"silicate_decl": "silicate", BASAL_CONST: "silicate"})    # fe_core_light retired (D3)
 
     def __init__(self, registry=None):
         self._reg, self._loaded = registry, registry is not None
@@ -504,20 +497,6 @@ class LegacyMaterials:
         if parts:
             return max((float(getattr(m, "p_floor", 0.0) or 0.0) for m, w in parts if w > 0.0), default=0.0)
         return float(getattr(mat, "p_floor", 0.0) or 0.0)
-
-
-def build_fe_core_light(s: float, o: float, c: float):
-    """The liquid Fe–S–O–C core material at S = s, O = o, C = c (mass fractions), as `interior._sulphur_core` builds it
-    (core_mole_fractions → the two-anchor Huang+ 2023 phases in a Material with the fit-floor reasons; core two-anchor
-    registration §1–§2; at 097a8aa3 it was huang_core_phase(x, "19GPa"), one anchor)."""
-    x = eos.core_mole_fractions({"S": s, "O": o, "C": c})
-    name = f"fe_core_fit_s{s * 100:.4f}_{_pin_of(o, c)}"
-    return eos.Material(
-        name, f"액체 Fe–S–O–C · S {s * 100:.4f} wt% ({_pin_of(o, c)})",
-        (eos.huang_core_phase(x),), fit_composition="Fe-S-O-C", role="core",
-        gap_reason="이 재질은 상이 하나라 상 **사이** 빈 구간이 없다",
-        under_reason=eos.FE_S_FIT_FLOOR_REASON, floor_source=eos.FE_S_FIT_FLOOR_SOURCE,
-        over_reason=eos.HUANG_CEILING_REASON)
 
 
 class _MeltPhase:

@@ -99,6 +99,14 @@ def parity_misses(alloy, limit=None):
     return misses
 
 
+
+def _engine_core(s):
+    """The old engine's own liquid Fe–S–O–C core at S = s (interior._sulphur_core at the box_ceiling O 0.04, C 0.014):
+    the legacy reference these parity tests read since legacy_materials.build_fe_core_light, which built the same
+    material bit for bit (test_s10 Builders until then), retired with fe_core_light (Mars to the record, item 4, D3)."""
+    with lm.interior._sulphur_core(s, "box_ceiling"):
+        return lm.interior.MATERIALS[lm.interior.COMPOSITIONS["earth_like"][3]]
+
 class A1Transcription(unittest.TestCase):
     """A1: the record equals today's eos constants float for float (==), and its texts word for word."""
 
@@ -133,7 +141,7 @@ class A1Transcription(unittest.TestCase):
                           AL.text("over_reason")),
                          (eos.HUANG_GRADED_REASON, eos.FE_S_FIT_FLOOR_REASON, eos.FE_S_FIT_FLOOR_SOURCE,
                           eos.HUANG_CEILING_REASON))
-        self.assertEqual(AL.text("gap_reason"), lm.build_fe_core_light(0.14, 0.04, 0.014).gap_reason)
+        self.assertEqual(AL.text("gap_reason"), _engine_core(0.14).gap_reason)
         gap = {"S": 0.0, "O": 2.0, "C": 0.0}                       # a bracket ≤ 0: both phases' PhaseGap texts
         with self.assertRaises(eos.PhaseGap) as a:
             eos.huang_core_phase(gap).density(27e9, 0.0)
@@ -191,9 +199,9 @@ class A2Parity(unittest.TestCase):
         self.assertLess(xc, 0.148)
 
     def test_material_refusals(self):
-        """The Material's floor and ceiling refusals and its density, against build_fe_core_light (A2's refusal texts)."""
+        """The Material's floor and ceiling refusals and its density, against the engine's own core (A2's refusal texts)."""
         for s in (0.12, 0.1473127111806394, 0.2):
-            L = lm.build_fe_core_light(s, 0.04, 0.014)
+            L = _engine_core(s)
             R = am.material(AL, {"S": s, "O": 0.04, "C": 0.014})
             for p in (-1e9, 0.0, 20e9, 51e9, math.nextafter(51e9, math.inf), 51.5e9, 60e9):
                 for t in (0.0, 2300.0):
@@ -236,7 +244,7 @@ class A5NewRows(unittest.TestCase):
 
     def test_ceiling_refused_with_todays_text(self):
         m = am.material(AL, {"S": 0.10, "O": 0.04, "C": 0.014, "H": 0.002})
-        legacy = lm.build_fe_core_light(0.10, 0.04, 0.014)
+        legacy = _engine_core(0.10)
         msgs = []
         for mat in (m, legacy):
             with self.assertRaises(eos.PhaseGap) as e:
@@ -479,7 +487,7 @@ class ReadersFoundByA3(unittest.TestCase):
         """closure.opposite_walls keys on the refusing view's material id; the legacy core's id carries its S (wt% to 4
         decimals), so the record's must change exactly where the legacy one does."""
         for s1, s2 in ((0.13, 0.25), (0.1473127111806394, 0.1473127111805925), (0.147312, 0.147313)):
-            legacy = [lm.build_fe_core_light(s, 0.04, 0.014).name for s in (s1, s2)]
+            legacy = [_engine_core(s).name for s in (s1, s2)]
             record = [am.material_name(AL, {"S": s, "O": 0.04, "C": 0.014}) for s in (s1, s2)]
             self.assertEqual(legacy[0] == legacy[1], record[0] == record[1], (s1, s2, legacy, record))
         v = mv.alloy_view(REC, {"S": 0.15, "O": 0.04, "C": 0.014}, 1600.0)

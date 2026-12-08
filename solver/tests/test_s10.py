@@ -41,19 +41,9 @@ def _crustless(name):
 class Builders(unittest.TestCase):
     """3b/3c: the builders give the same material as the old context managers, bit for bit, without the swap."""
 
-    def test_fe_core_light(self):
-        for s in (ANCHOR_S, 0.15, 0.22):
-            new = lm.build_fe_core_light(s, 0.04, 0.014)
-            with I._sulphur_core(s, "box_ceiling"):
-                old = I.MATERIALS[I.COMPOSITIONS["earth_like"][3]]
-                ref = [_dens(old, p, t) for p, t in _pts()]
-            self.assertEqual([_dens(new, p, t) for p, t in _pts()], ref, s)
-            self.assertNotIn(new.name, I.MATERIALS)                     # never registered
-
-    def test_control_other_s_differs(self):
-        a = lm.build_fe_core_light(ANCHOR_S, 0.04, 0.014)
-        c = lm.build_fe_core_light(0.15, 0.04, 0.014)
-        self.assertNotEqual([_dens(a, p, t) for p, t in _pts(20)], [_dens(c, p, t) for p, t in _pts(20)])
+    # test_fe_core_light and test_control_other_s_differs retired with build_fe_core_light (Mars to the record, item 4,
+    # D3): the builder they held to the engine's _sulphur_core is gone; test_alloy_mix reads _sulphur_core directly
+    # as its legacy reference, and the record's parity with it is A2 (test_alloy_mix) and M1.
 
     def test_silicate_decl(self):
         new, why = lm.build_silicate_decl(MARS_OXIDES)
