@@ -147,10 +147,14 @@ def declared(body_yaml):
 
 def guard(body, out=print):
     """[(record id, rises)] for one body, or None when this machine is not the declaring platform: then one fixed SKIP line
-    is printed and nothing is solved, as crust_x0's binding does (placement (i), directing 12-08; send-doc rule 1)."""
+    for this body is printed (so one per body) and nothing is solved, as crust_x0's binding does (placement (i), directing
+    12-08; send-doc rule 1). A declaration whose source names no platform is red, never a SKIP (r2 H1 on 79aec466)."""
     from solver import crust_x0
     path = BODIES[body]
     dv, decl = declared(path)
+    if decl is None:                                      # r2 H1 on 79aec466: never «another platform»; refuse as crust_x0 does
+        raise AssertionError(f"{body}: crust_inversion_x0_records' source names no platform; the guard cannot bind it "
+                             "(re-declare with solver/crust_x0.py)")
     if decl != crust_x0.this_platform():
         out(SKIP_LINE.format(decl=decl, this=crust_x0.this_platform()))
         return None
@@ -204,6 +208,16 @@ class Controls(unittest.TestCase):
             with self.assertRaises(AssertionError) as cm:
                 guard("mars", lines.append)
         self.assertIs(cm.exception, sentinel)
+
+    def test_a_declaration_with_no_platform_is_red_not_a_skip(self):
+        from unittest import mock
+        lines = []
+        with mock.patch(f"{__name__}.declared", return_value=(0.15982523090973674, None)), \
+                mock.patch(f"{__name__}.path_cells", side_effect=AssertionError("solved")):
+            with self.assertRaises(AssertionError) as cm:
+                guard("mars", lines.append)
+        self.assertIn("names no platform", str(cm.exception))
+        self.assertEqual(lines, [])
 
     def test_a_planted_open_end_is_a_rise(self):
         from solver import material_registry as mr
