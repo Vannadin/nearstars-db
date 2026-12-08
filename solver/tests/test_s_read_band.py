@@ -140,7 +140,10 @@ class BandOnRecord(unittest.TestCase):
         test_the_switch_adds_no_step_at_either_node by the slow-test job (directing 12-08): the switch's own claim stays
         there; this one is today's read's, the 11-15 F4 class, and is held red at bse 116/7 and khan 132/16 by its own
         exact_lines row. Each node over the bound prints one [FAIL] line with its value to 3 significant digits, so a third
-        node or a larger value is a new red, not the held one, and a machine's last bits are not."""
+        node or any change in the third digit, larger or smaller, is a new red (an improvement too needs the row
+        re-registered, by design; r2 n2 on note 6), and a machine's last bits are not: the full values 1.2557e-9 (bse)
+        and 1.5866e-9 (khan) sit 5.7e-4 and 1.0e-3 (relative) from their rounding edges, against ~1e-7 for a 1-ulp change
+        in lo or hi (r2 n1 on note 6)."""
         over = []
         for rid, ia, k, _trap in _points():
             off = _view(rid, s_read=False)               # today's read itself (r2 n3 on note 6), not the s view's equal
@@ -149,7 +152,7 @@ class BandOnRecord(unittest.TestCase):
             lo, hi = (_dtdp(off, p, off.ts[k] + e) for e in (-eps, eps))
             rel = abs(lo - hi) / abs(lo)
             if not rel < 1e-9:
-                # 3 significant digits: a machine's last bits do not change the line; a larger value does
+                # 3 significant digits: a machine's last bits do not change the line; a third-digit change either way does
                 print(f"  [FAIL] today's read steps at the band node: {rid} ia {ia} k {k} · |Δ|/|dT/dP| {rel:.3g} ≥ 1e-9")
                 over.append((rid, ia, k, rel))
         self.assertEqual(over, [])
