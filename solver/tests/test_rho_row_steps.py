@@ -26,15 +26,46 @@ def _ib(v, t):
     return min(max(i for i, q in enumerate(v.ts) if q <= t), len(v.ts) - 2)
 
 
+#: the window around a selected row step, in ln P (the PC STOP cells' windows were 0.02–0.06 wide)
+W = 0.02
+_STEPS = {}
+
+
+def _row_steps_by_sign(v):
+    """[(t, ib, x, jump)] of the record's reach-0 holding-row steps, found by property (slow-test job, registration §1
+    item 1; the PC 10-19 cells, bse 656.25 K / 5.0–5.3 GPa and its kin, moved at ea5e1e74): for every row step and every
+    cell centre T whose stencil holds its row (`_row_step_p`), the step as falls_at lists it in a ±W window, in ascending
+    (T, ln P). Built once per record."""
+    key = v.material_id
+    if key not in _STEPS:
+        cand = sorted({((v.ts[ib] + v.ts[ib + 1]) / 2, ib, math.log(q))
+                       for i, (_c, k) in enumerate(v._row_steps) for ib in range(max(k - 2, 0), min(k + 2, len(v.ts) - 1))
+                       if (q := v._row_step_p(i, (v.ts[ib] + v.ts[ib + 1]) / 2)) is not None})
+        got = []
+        for t, ib, x in cand:
+            _iv, _un, stops, _fl, _sj, ex = rb.falls_at(v, t, ib, x - W, x + W)
+            for r in ex["row_steps"]:
+                if abs(r["x"] - x) < 1e-12:
+                    got.append((t, ib, x, r["jump"]))
+        _STEPS[key] = got
+    return _STEPS[key]
+
+
+def _first(v, down):
+    """The first (lowest T, then ln P) downward (down) or upward row step of the record: (t, ib, x, jump)."""
+    return next(s_ for s_ in _row_steps_by_sign(v) if (s_[3] < 0.0) == down)
+
+
 class BuildKnowsRowSteps(unittest.TestCase):
     def test_the_first_stop_cells_build(self):
-        # PC 10-19: bse 656.25 K at ln P 22.351331646, dmm 1062.5 at 23.379150256, khan 721.875 at 22.452545210 —
-        # each a downward holding-row step (−0.484 / −0.396 / −0.065 kg/m³); dmm's also STOPped on the shipped records
-        for rid, t, lo, hi in ((BSE, 656.25, 5.0, 5.3), ("silicate_slb_earth_dmm_wh2005", 1062.5, 14.2, 14.5),
-                               ("silicate_slb_mars_khan2022", 721.875, 5.5, 5.75)):
+        # PC 10-19's first STOP cells (bse 656.25 K at ln P 22.351331646, dmm 1062.5 at 23.379150256, khan 721.875 at
+        # 22.452545210, each a downward holding-row step) moved at ea5e1e74; each record's first downward row step is
+        # found by property (_first), a ±W window around it
+        for rid in (BSE, "silicate_slb_earth_dmm_wh2005", "silicate_slb_mars_khan2022"):
             with self.subTest(rid=rid):
                 v = _view(rid)
-                iv, _un, stops, _fl, _sj, ex = rb.falls_at(v, t, _ib(v, t), math.log(lo * 1e9), math.log(hi * 1e9))
+                t, ib, x, _j = _first(v, down=True)
+                iv, _un, stops, _fl, _sj, ex = rb.falls_at(v, t, ib, x - W, x + W)
                 self.assertEqual(stops, [])
                 downs = [r for r in ex["row_steps"] if r["jump"] < 0.0]
                 self.assertTrue(downs)
@@ -43,21 +74,31 @@ class BuildKnowsRowSteps(unittest.TestCase):
 
     def test_an_upward_step_is_landed_not_bridged(self):
         v = _view(BSE)
-        t = 656.25
-        iv, _un, stops, _fl, sj, ex = rb.falls_at(v, t, _ib(v, t), math.log(5.0e9), math.log(5.3e9))
+        t, ib, x, _j = _first(v, down=False)           # bse's first upward row step (row 650's +10.8 kg/m³ before ea5e1e74)
+        iv, _un, stops, _fl, sj, ex = rb.falls_at(v, t, ib, x - W, x + W)
         ups = [r for r in ex["row_steps"] if r["jump"] >= 0.0]
-        self.assertTrue(ups)                             # row 650's +10.8 kg/m³
+        self.assertTrue(ups)
         for r in ups:
             self.assertFalse(any(a < r["x"] < b for a, b, _a, _c in iv), (r, iv))
         self.assertFalse(any(isinstance(j.get("curve"), str) for j in sj))   # never in the swap gate's list
 
     def test_the_old_build_stops_there(self):
         # the mutant: no row steps known (as before the fix) — the downward step reaches the floor and STOPs
+        # property, not one cell (slow-test job): among bse's downward row steps (each resolved by the real build,
+        # test_the_first_stop_cells_build) at least one STOPs once the build knows no row steps; on the old tables the PC's
+        # cell (656.25 K, 5.0–5.3 GPa) was one. The cells that STOP are printed.
         v = _view(BSE)
-        t = 656.25
+        downs = [s_ for s_ in _row_steps_by_sign(v) if s_[3] < 0.0]     # listed before the mutant (it hides them)
+        stopped = []
         with mock.patch.object(type(v), "_row_step_p", lambda self, i, t, ib=None: None):
-            with self.assertRaises(rb.Unresolved):
-                rb.falls_at(v, t, _ib(v, t), math.log(5.0e9), math.log(5.3e9))
+            for t, ib, x, j in downs:
+                try:
+                    rb.falls_at(v, t, ib, x - W, x + W)
+                except rb.Unresolved:
+                    stopped.append((t, round(x, 6)))
+                    break
+        print(f"  the old build STOPs at {stopped}")
+        self.assertTrue(stopped)
 
 
 class SwapOnTheGrid(unittest.TestCase):
@@ -102,13 +143,19 @@ class SwapOnTheGrid(unittest.TestCase):
 
 class RepairSplitsAtUpwardSteps(unittest.TestCase):
     def test_upward_split_downward_bridged(self):
+        # a cell centre holding a downward step and exactly one upward step, the upward one above it in ln P with no step
+        # between and with a read step above the 1.0 kg/m³ this test reads it by: of those, the narrowest pair (found by
+        # property; bse 656.25 K's rows 600 and 650 before ea5e1e74, 0.033 wide in ln P). The planted interval is the
+        # plant's: narrow, over both. A wide pair is the 11-16 classification's F3 (the upward step not always kept
+        # under a wide planted interval; on both trees), an open item of its own, not this test's plant.
         v = _view(BSE)
-        t = 656.25
-        ib = _ib(v, t)
-        up = next(math.log(q) for i in range(len(v._row_steps)) if (q := v._row_step_p(i, t)) is not None
-                  and v.ts[v._row_steps[i][1]] == 650.0)
-        down = next(math.log(q) for i in range(len(v._row_steps)) if (q := v._row_step_p(i, t)) is not None
-                    and v.ts[v._row_steps[i][1]] == 600.0)
+        steps = _row_steps_by_sign(v)
+        pairs = [(x2 - x, t, ib, x, x2) for (t, ib, x, j) in steps if j < 0.0
+                 for (t2, ib2, x2, j2) in steps if (t2, ib2) == (t, ib) and j2 >= 0.0 and x2 > x
+                 and not any((t3, ib3) == (t, ib) and x < x3 < x2 for (t3, ib3, x3, _j3) in steps)
+                 and v._row_steps_up(t, ib) == [x2]
+                 and v.state(math.exp(x2 + 2e-9), t)[0] - v.state(math.exp(x2 - 2e-9), t)[0] > 1.0]
+        _w, t, ib, down, up = min(pairs)
         sets = {ib: [(down - 0.004, up + 0.004)], ib + 1: [(down - 0.004, up + 0.004)]}  # one interval over both
         with mock.patch.object(ma, "RHO_BRIDGE", True), mock.patch.object(type(v), "_fall_set_load", lambda self: sets):
             self.assertEqual(v._row_steps_up(t, ib), [up])
