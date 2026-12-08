@@ -522,6 +522,37 @@ def test_exact_norm_strips_only_clock_and_wall():
     assert ld.exact_norm("nmoi 0.17408093063262553 · 4 자리 · 1e-05 s") != ld.exact_norm("nmoi 0.17408093063262554 · 4 자리 · 1e-05 s")
 
 
+# ── unittest progress marks glued onto a [FAIL] line (job 1's PC gate at 44be9f58, 12-08: «......  [FAIL] …») ─────────
+def _glue(ls, i, marks="......"):
+    return ls[:i] + [marks + ls[i]] + ls[i + 1:]
+
+
+def test_glued_registered_line_is_the_rows():
+    # the row's first [FAIL] line behind progress marks, as the gate writes it: still the registered line
+    for marks in (".", "......", "F.s", "x.u.E"):
+        ok, notes = ld.expected_red_only(log(_glue(_ig(), 1, marks)), [EX])
+        assert ok and any("IG-DRIFT 만 있음 (4 줄 그대로)" in n for n in notes), (marks, notes)
+
+
+def test_glued_unlisted_line_is_a_red():
+    # negative control: a glued [FAIL]/[RED] line that no row lists is 불인정, in the row's range and as a lone FAIL
+    ok, why = ld.expected_red_only(log(_ig(lambda ls: ls[:2] + ["..  [FAIL] Saturn — 전체 풀이 9 s: 움직였다: nmoi"] + ls[2:])), [EX])
+    assert not ok and "등록 밖 줄" in why[0] and "Saturn" in why[0], why
+    ok, why = ld.expected_red_only(log(_ig(lambda ls: ls[:2] + ["F[RED] x — moved"] + ls[2:])), [EX])
+    assert not ok and "등록 밖 줄" in why[0], why
+    ok, why = ld.expected_red_only(log(["...  [FAIL] lone — glued"], _ig()), [EX])
+    assert not ok and "기대 밖 FAIL: [FAIL] lone — glued" in why[0], why
+
+
+def test_glue_cut_is_only_progress_marks():
+    # a [PASS] fixture line quoting a [FAIL] text, or any other prefix, is not a red (19 such lines in gate.log 8e7da0d3)
+    for line in ("  [PASS] fixture S-guard: no line → [FAIL] interface_side_labels — engine/x.py", "abc  [FAIL] not a mark run",
+                 "Fail [FAIL] a word, not marks", "  ..  [FAIL] marks after spaces are not unittest's"):
+        ok, notes = ld.expected_red_only(log(_ig(lambda ls: ls[:2] + [line] + ls[2:])), [EX])
+        assert ok, (line, notes)
+    assert ld.unglue("..\n  [FAIL] x") == "..\n  [FAIL] x"        # a marks-only line is not joined to the next
+
+
 # ── C59 pin (frozen registration + post-freeze note 1): the block line from scripts/run_body.py, abs_tol 5e-5 ─────────
 EXIT_M = f"  [FAIL] {M} — 비0 종료 (이 단계가 fail=1 을 세웠다)"
 

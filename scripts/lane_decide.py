@@ -243,6 +243,19 @@ def exact_norm(line: str) -> str:
     return EXACT_WALL.sub("N s", EXACT_CLOCK.sub("HH:MM:SS", line.strip()))
 
 
+#: unittest writes one progress mark per test (. F E s x u) to stderr with no newline. In the gate both streams go to one
+#: file unbuffered (check.sh: PYTHONUNBUFFERED=1, `2>&1`), so a test's own print lands on the marks' physical line:
+#: «......  [FAIL] today's read steps …» (job 1's PC gate at 44be9f58, 12-08: three held rows' first lines, unseen as reds).
+#: Only a run of progress marks at line start, directly before a [FAIL]/[RED] mark, is cut; any other prefix stays, so a
+#: «[PASS] fixture … → [FAIL] …» line is still not a red.
+PROGRESS_GLUE = re.compile(r"^[.FEsxu]+(?=[ \t]*\[(?:FAIL|RED)\])", re.M)
+
+
+def unglue(text: str) -> str:
+    """The log with unittest's progress marks cut from the front of every [FAIL]/[RED] line they ran onto."""
+    return PROGRESS_GLUE.sub("", text)
+
+
 def _exact_rows(lines, table, notes, key=None):
     """(claimed FAIL line indices, None) or (None, why) for the rows pinned to an exact set of lines (s4r ruling 3,
     directing 11-08):
@@ -423,7 +436,9 @@ def expected_red_only(text: str, table: list[dict]) -> tuple[bool, list[str]]:
     """`rc≠0` 로그의 **모든** `[FAIL]` 줄이 기대 칸의 단계 FAIL 줄이고, 그 단계 구간의 `[어긋남]` 키
     집합이 칸의 `mismatch_keys` 와 정확히 같을 때만 참. ⚠ `[FAIL]` 이 0 줄이면 불인정 — 빈 집합에서
     «전부가 기대 줄» 이 참이 되는 꼴을 막는다 (합성 ④). 불인정이면 이유 뒤에 값 알림(`_value_notes`)을 «참고:» 로
-    붙인다 — 다른 빨강 뒤에서 등록 값이 말없이 바뀌지 않게 (s4r C59-NOTE-DROPPED)."""
+    붙인다 — 다른 빨강 뒤에서 등록 값이 말없이 바뀌지 않게 (s4r C59-NOTE-DROPPED). 판정 전에 unittest 진행 표시가
+    붙은 빨강 줄을 떼어 낸다(`unglue`) — 모든 칸 종류와 미등록 FAIL 셈이 같은 줄을 본다."""
+    text = unglue(text)
     ok, why = _expected_red_only(text, table)
     if not ok:
         why = why + [f"참고: {n}" for n in _value_notes(text.split("\n"), table) if n not in why]   # the reason itself once
