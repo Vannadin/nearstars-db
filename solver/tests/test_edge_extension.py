@@ -279,6 +279,7 @@ def _interior_steps(rid, patch=None):
                        if 0 < ((t - c.rows[-1]["t"]) if hi else (c.rows[0]["t"] - t)) <= v._reach})
         cc = [math.sqrt(v.ps[j] * v.ps[j + 1]) for j in range(len(v.ps) - 1)]
         out = {}
+        none = 0
         for t in cand:
             vals = []
             for p in cc:
@@ -287,19 +288,36 @@ def _interior_steps(rid, patch=None):
                     vals.append(r[0] if r else None)
                 except Exception:
                     vals.append(None)
+            none += vals.count(None)
             for j in range(len(cc) - 1):
                 if vals[j] and vals[j + 1]:
                     out[(j, t)] = vals[j + 1] / vals[j] - 1.0
+        out["_none"] = none                              # reads that gave no ρ (r2 n3 on note 7): a shrinking census shows
         return out
+
+
+def _psi_pair(real, mut):
+    """The pair where the mutant moves the step most, among pairs whose real step rises (r2 n1 on note 7: a pair whose
+    real step already falls is the base's fall, G3's, and would turn the guard red with no ψ return)."""
+    return max((k for k in real if k != "_none" and k in mut and real[k] > 0.0), key=lambda k: abs(mut[k] - real[k]))
+
+
+def _psi_moved(real, mut, key):
+    """The guard's verdict: the mutant changes the step at `key` by more than PSI_MARGIN."""
+    return abs(mut[key] - real[key]) > PSI_MARGIN
 
 
 class PsiMoves(unittest.TestCase):
     """Directing 12-08 (slow-test job, ruling on 11-16 F2): beside the held ψ control above (red: on ea5e1e74's tables
     no interior end shows a fall under the mutant), a guard that a return to ψ tracking is caught by its effect on the
     read. At the interior-end cell pair (bse) where the mutant moves the step most, chosen by property: the real read
-    has no fall, and the mutant changes the step by more than PSI_MARGIN. Identity first: a copy of the real _edge_ext
-    in the mutant's place moves nothing, so the assertion is shown red when the read IS the mutant's. It does not claim
-    the held control is met."""
+    has no fall, and the mutant changes the step by more than PSI_MARGIN (the pair chosen among rising real steps).
+    Identity first: a copy of the real _edge_ext in the mutant's place moves nothing, and the guard's own verdict
+    (_psi_moved) is red on it. A change to production _edge_ext (PSI[1] planted in a scratch copy, r2 n2 on note 7) is caught
+    first by the records' read stamp: the registry refuses to load them (LoadStop) and setUpClass errors, before
+    `_mutant` or this guard run (artifacts slow-triage/job1/psi_textual_plant.out). The guard catches ψ tracking by its
+    effect on the read wherever the read runs unstamped, as here under the mock. It does not claim the held control is
+    met."""
 
     @classmethod
     def setUpClass(cls):
@@ -307,17 +325,19 @@ class PsiMoves(unittest.TestCase):
         cls.real = _interior_steps(rid)
         cls.mut = _interior_steps(rid, _mutant(*PSI))
         cls.same = _interior_steps(rid, _mutant(PSI[0], PSI[0]))
-        cls.key = max((k for k in cls.real if k in cls.mut), key=lambda k: abs(cls.mut[k] - cls.real[k]))
+        cls.key = _psi_pair(cls.real, cls.mut)
+        print(f"  ψ guard census reads with no ρ: real {cls.real['_none']} · mutant {cls.mut['_none']} · identity copy "
+              f"{cls.same['_none']}")
         print(f"  ψ guard pair ia {cls.key[0]}→{cls.key[0] + 1} at {cls.key[1]} K: real {cls.real[cls.key]:+.4e} · "
               f"mutant {cls.mut[cls.key]:+.4e} · identity copy {cls.same[cls.key]:+.4e}")
 
     def test_identity_copy_moves_nothing(self):
         self.assertEqual(self.same, self.real)
-        self.assertLessEqual(abs(self.same[self.key] - self.real[self.key]), PSI_MARGIN)   # the guard's form: red here
+        self.assertFalse(_psi_moved(self.real, self.same, self.key))     # the guard's own verdict, red on the identity
 
     def test_the_held_boundary_differs_from_the_psi_mutant(self):
         self.assertGreater(self.real[self.key], 0.0)                     # the real read: no fall at the pair
-        self.assertGreater(abs(self.mut[self.key] - self.real[self.key]), PSI_MARGIN)
+        self.assertTrue(_psi_moved(self.real, self.mut, self.key))
 
 
 class _Null:
