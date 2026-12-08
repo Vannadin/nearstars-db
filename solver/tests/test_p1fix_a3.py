@@ -127,7 +127,7 @@ class LidStepCap(unittest.TestCase):
 
     def test_capped_lid_takes_more_steps(self):
         body = _mars_with_lid()
-        views = sv._views(body)
+        views = sv._views(body, registry=sv.registry_for(body, context.Options()))   # Mars to the record (item 5): Mars's core is the record fe_alloy_2a with a composition, read on the record path
         x = 0.5 * (body.closure.lo + body.closure.hi)
         real = lid.lid_pass
 

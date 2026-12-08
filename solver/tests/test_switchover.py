@@ -577,8 +577,13 @@ class Resolution(unittest.TestCase):
         self.assertIsInstance(off["core"], lm.LegacyView)
 
     def test_a_body_naming_no_record_loads_no_registry(self):
+        """Mars to the record (item 5): Mars names the record fe_alloy_2a now, so the premise is held on Dante, which
+        names no record; Mars's registry is exactly that record (the switch off)."""
+        dante, _aside = from_v1.load_v1("engine/bodies/dante_fixture.yaml")
+        self.assertFalse({l.material for l in dante.layers} & {f.stem for f in mr.MATERIALS_DIR.glob("*.yaml")})
+        self.assertIsNone(sv.registry_for(dante, context.Options()))
         mars, _aside = from_v1.load_v1("engine/bodies/mars.yaml")
-        self.assertIsNone(sv.registry_for(mars, context.Options()))
+        self.assertEqual(set(sv.registry_for(mars, context.Options()).records), {"fe_alloy_2a"})
 
     def test_an_unavailable_record_refuses_and_never_falls_back(self):
         from types import SimpleNamespace as NS

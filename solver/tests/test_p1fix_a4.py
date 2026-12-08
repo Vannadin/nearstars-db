@@ -244,7 +244,8 @@ class BandTest(unittest.TestCase):
 
 
 class BandTestScope(unittest.TestCase):
-    """13a item 5 and acceptance: no band test without a table phase (Earth, Venus); none in the fixed mode."""
+    """13a item 5 and acceptance: no band test without a table phase (Earth, Venus); none in the fixed mode. Mars's views
+    are built with the solve's own registry since Mars to the record (item 5: its core is the record fe_alloy_2a)."""
 
     def test_earth_has_no_band_test(self):
         from solver import from_v1, solve as sv
@@ -258,9 +259,9 @@ class BandTestScope(unittest.TestCase):
         body, _m = mb.member_of(body)
         opt = context.Options(sensitivity_dt=0.0, fixed_dr=2000.0)
         x = 0.5 * (body.closure.lo + body.closure.hi)
-        a = sv.inward(body, sv._views_at(body, sv._views(body), x), x, opt)
+        a = sv.inward(body, sv._views_at(body, sv._views(body, registry=sv.registry_for(body, context.Options())), x), x, opt)
         with mock.patch.object(events, "band_check", lambda *aa, **kk: None):
-            b = sv.inward(body, sv._views_at(body, sv._views(body), x), x, opt)
+            b = sv.inward(body, sv._views_at(body, sv._views(body, registry=sv.registry_for(body, context.Options())), x), x, opt)
         self.assertIsInstance(a, sv.PassOut, a)
         self.assertEqual((a.F, a.y), (b.F, b.y))
 
@@ -273,9 +274,9 @@ class BandTestScope(unittest.TestCase):
         body = dataclasses.replace(body, surface=dataclasses.replace(body.surface, t_pot=1900.0))
         opt = context.Options(sensitivity_dt=0.0)
         _ans, x = sv.solve(body, opt)
-        a = sv.inward(body, sv._views_at(body, sv._views(body), x), x, opt)
+        a = sv.inward(body, sv._views_at(body, sv._views(body, registry=sv.registry_for(body, context.Options())), x), x, opt)
         with mock.patch.object(events, "band_check", lambda *aa, **kk: None):
-            b = sv.inward(body, sv._views_at(body, sv._views(body), x), x, opt)
+            b = sv.inward(body, sv._views_at(body, sv._views(body, registry=sv.registry_for(body, context.Options())), x), x, opt)
         self.assertGreater(a.counters.get("band_halved", 0), 0)
         self.assertNotEqual(a.F, b.F)
 
@@ -284,10 +285,10 @@ class LidReadsItsOwnT(unittest.TestCase):
     """13a item 4: in a lid the cap reads y[3] (the profile T), in a segment y[2]."""
 
     def test_t_index(self):
-        from solver import from_v1, member as mb, solve as sv
+        from solver import context, from_v1, member as mb, solve as sv
         body, _aside = from_v1.load_v1("engine/bodies/mars.yaml")
         body, _m = mb.member_of(body)
-        mat = sv._views(body)["mantle"].mat
+        mat = sv._views(body, registry=sv.registry_for(body, context.Options()))["mantle"].mat   # Mars to the record (item 5): Mars's core is the record fe_alloy_2a with a composition, read on the record path
         p = 5.0e9
         ph = mat.phase_at(p)
         from solver import legacy_materials as lm

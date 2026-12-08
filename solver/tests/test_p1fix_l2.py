@@ -107,7 +107,7 @@ class BasalLayerTakesTheTableRules(unittest.TestCase):
     def test_basal_view_has_cap_and_band(self):
         body, _aside = from_v1.load_v1("engine/bodies/mars.yaml")
         body, _m = mb.member_of(body)
-        v = sv._views(body)["basal"]
+        v = sv._views(body, registry=sv.registry_for(body, context.Options()))["basal"]   # Mars to the record (item 5): Mars's core is the record fe_alloy_2a with a composition, read on the record path
         self.assertIsNotNone(events.step_cap(v.mat))
         self.assertIsNotNone(sv._band(v))
 
