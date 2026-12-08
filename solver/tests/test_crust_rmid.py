@@ -428,6 +428,10 @@ class X0Readers(unittest.TestCase):
     #: and _inward takes the pair's lid from _moho_lid; neither gained a read of extent or composition (_not_yet's eight
     #: extent reads are kinds; _inward's two read the conductive piece's depth after the guard), so both reasons stand;
     #: _moho_lid and _crust_lid_pair read boundaries, role, thermal and id only, and are not readers
+    #: Re-reviewed and re-pinned for Mars to the record (c8, 12-08; registration §1 item 4, D3): _view_for loses its
+    #: fe_core_light branch (the S, O, C key test, the pin check, the legacy build) and one name in a refusal text;
+    #: no read is added or moved, its remaining reads are as reviewed above. _held_x0's docstring drops fe_core_light
+    #: from the composition-axis sentence; its code is unchanged.
     PINS = {
         ("scripts/refs/emit_atmosphere_color.py", "main"): "6e952bddf8353785",
         ("scripts/refs/reentry_color.py", "main"): "92020d242d6e021c",
@@ -454,9 +458,9 @@ class X0Readers(unittest.TestCase):
         ("solver/solve.py", "_silicate_route"): "bd006903bdde33d8",
         ("solver/solve.py", "_solve"): "092e084ff3ad38bb",   # light-grid formal step 3 §2, re-reviewed on 8d2663c4: the
         #   read_counts note gains «grades» from acc.read_counts, after the solve-entry guard; no read takes a placeholder x₀
-        ("solver/solve.py", "_held_x0"): "9ddd497b863590e8",
+        ("solver/solve.py", "_held_x0"): "27574274cac3c746",
         ("solver/solve.py", "_top_of"): "213a28b28dc80094",
-        ("solver/solve.py", "_view_for"): "08ef8385bcf8dd54",
+        ("solver/solve.py", "_view_for"): "c222ed04a14830fc",
         ("solver/solve.py", "_inward"): "82be18f5b4735256",
         ("solver/solve.py", "solve"): "a1cf352d62128289",
         ("solver/validate.py", "_closure"): "8d1684376e556ea8",

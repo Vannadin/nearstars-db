@@ -385,20 +385,22 @@ class A6Refusals(unittest.TestCase):
         return sv._view_for(body, layer, 0.15 if on_me else None, 0.0, registry=mr.load(only=["fe_alloy_2a"]))
 
     def test_h_or_ni_on_fe_core_light(self):
-        """Refused at load (68 H1: as at 30e68825, input.composition_component), and by the builder as a second line on
-        a Body that skipped validate (A3's temporary bodies are made by dataclasses.replace)."""
+        """Refused at load (68 H1: as at 30e68825, input.composition_component; a name no resolver lists takes
+        IRON_ALLOY_BASE). Mars to the record, item 4 (D3): the builder's second line is retired with fe_core_light, so
+        a Body that skipped validate and names it gets no view at all, H or not (composition_not_consumed: nothing
+        builds that name any more). The H refusal this test held on the builder is gone with the builder."""
         for el in ("H", "Ni"):
             refused(self, vd.validate(_native({"S": 0.15, "O": 0.04, "C": 0.014, el: 0.001}, "fe_core_light"),
                                       materials=_Res()), "input.composition_component", component=el)
             ok = vd.validate(_native({"S": 0.15, "O": 0.04, "C": 0.014}, "fe_core_light"), materials=_Res())
-            core = ok.layers[0]
-            core = dataclasses.replace(core, composition=dataclasses.replace(
-                core.composition, value={**dict(core.composition.value), el: 0.001}))
-            body = dataclasses.replace(ok, layers=(core,) + ok.layers[1:])
-            view, why = self._view(body)
-            self.assertIsNone(view)
-            self.assertEqual(why[0], "core_light_elements")
-            self.assertIn("fe_alloy_2a", why[1])
+            for extra in ({}, {el: 0.001}):
+                core = ok.layers[0]
+                core = dataclasses.replace(core, composition=dataclasses.replace(
+                    core.composition, value={**dict(core.composition.value), **extra}))
+                body = dataclasses.replace(ok, layers=(core,) + ok.layers[1:])
+                view, why = self._view(body)
+                self.assertIsNone(view)
+                self.assertEqual(why[0], "composition_not_consumed")
 
     def test_h_and_ni_per_material(self):
         """68 H1: every material that takes an iron_alloy composition, with H and Ni. fe_core_light and any other

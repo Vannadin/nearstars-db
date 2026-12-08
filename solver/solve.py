@@ -617,7 +617,7 @@ def _alloy_mix():
     return alloy_mix
 
 
-#: the alloy_mix record's one fit axis (iron-alloy record registration §1.3: as on fe_core_light, S only)
+#: the alloy_mix record's one fit axis (iron-alloy record registration §1.3: S only, as the retired fe_core_light)
 ALLOY_FIT_AXIS = "S"
 
 
@@ -672,25 +672,6 @@ def _view_for(body, layer, x, p_stop, registry=None, silicate=False):
         got = _record_view(body, layer, on_me, p_stop, registry, x)
         if got is not None:
             return got
-    if layer.material == "fe_core_light":                       # note 5 item 3b
-        comp = _comp(layer)
-        extra = sorted(set(comp) - {"S", "O", "C"})
-        if extra:                                               # iron-alloy record §1.3: the schema now admits H and Ni
-            return None, ("core_light_elements", f"fe_core_light takes S, O and C only, not {extra}: a core with "
-                                                 "these components names the record fe_alloy_2a")
-        if on_me and body.closure.name != "S":
-            return None, ("closure_axis", f"fe_core_light fits S only, not {body.closure.name!r}")
-        o, c = comp.get("O"), comp.get("C")
-        if not isinstance(o, (int, float)) or not isinstance(c, (int, float)):
-            return None, ("core_light_elements", "fe_core_light needs declared O and C (no silent 0)")
-        if not any(v["O"] == o and v["C"] == c for v in lm.interior.LIGHT_ELEMENT_PINS.values()):
-            return None, ("core_light_elements", f"O {o}, C {c} is not one of the old engine's box ends "
-                                                 f"{dict(lm.interior.LIGHT_ELEMENT_PINS)}")
-        s = x if on_me else comp.get("S")
-        if not isinstance(s, (int, float)):
-            return None, ("core_light_elements", "core S neither declared nor the closure axis")
-        mat = lm.build_fe_core_light(float(s), float(o), float(c))
-        return lm.LegacyView(mat.name, mat, t_pot, p_stop), None
     if layer.material == "silicate_decl":                      # note 5 item 3c
         if on_me and body.closure.name != DENSITY_FACTOR:
             return None, ("closure_axis", "silicate_decl has no fit axis in phase 1")
@@ -704,7 +685,7 @@ def _view_for(body, layer, x, p_stop, registry=None, silicate=False):
     if layer.composition is not None:                          # P1R-G4-C-01: only the two builders read one
         return None, ("composition_not_consumed",
                       f"layer '{layer.id}' declares a composition on material {layer.material!r}, which the phase-1 "
-                      "adapter builds without one; use fe_core_light (iron_alloy) or silicate_decl (silicate), or a "
+                      "adapter builds without one; use silicate_decl (silicate), or a "
                       "material record that takes a composition")
     if layer.material == lm.BASAL_CONST:                       # r2 S10 B1: the basal layer's thermal base
         rho = _param(layer, "density")
@@ -1056,7 +1037,7 @@ def _views(body, x=None, registry=None, silicate=False):
 def _held_x0(body, core):
     """Crust step 3 Part B's x₀ on the Answer note: the value the core holds. Read on the axis the crust marker names
     when it names one (the record route's marker carries `x0_axis`); else the core's declared S when it is a number (the
-    composition axis: fe_core_light's S or an alloy_mix record's S, iron-alloy record A3; not keyed on the material's
+    composition axis: an alloy_mix record's S, iron-alloy record A3 (fe_core_light retired, Mars to the record); not keyed on the material's
     name); else the core's extent (Venus: boundary_mass)."""
     mantle = next(l for l in body.layers if l.id == body.closure.layer)
     axis = dict(getattr((mantle.params or {}).get(DENSITY_FACTOR), "extra", None) or {}).get("x0_axis")
