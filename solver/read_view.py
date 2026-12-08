@@ -213,7 +213,9 @@ class ReadView:
         if not lo <= t <= hi:
             raise ReadRefusal("pin_unserved", f"pinned field {field} served only on [{lo!r}, {hi!r}] K, t {t!r}")
         got = self.read.state(p, t, field=field, pin=(zone, curve, d))
-        self._grade(got)                        # light-grid formal step 3 §2: every read served under a record, the
+        if not isinstance(got, st.Stop):         # r2 n4 (carried to the landing): a Stop is no served read; it passes
+            self._grade(got)                    # through as props' Stops do (props guards the same way, :248/:258)
+        # light-grid formal step 3 §2: every read served under a record, the
         #                                         T-jump hook's direct pinned reads included (code note 1); checked
         #                                         before it is counted, so a refused read is not counted served (r2 n2)
         self.pinned_reads += 1                  # counted by the engine, not taken from the read's own log (directing)

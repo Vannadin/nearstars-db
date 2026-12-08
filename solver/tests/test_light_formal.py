@@ -829,6 +829,25 @@ class S3BGrades(unittest.TestCase):
         self.assertNotIsInstance(v.props(10e9, 2000.0), st.Stop)
         self.assertEqual(v.counts()["grades"], {"field": 1})
 
+    def test_a_pinned_stop_passes_through_ungraded(self):
+        """r2 n4: a Stop from the read is not a served read. pinned_state returns it as it came, with no
+        grade_undeclared and no grade counted; props' own guard (`not isinstance(d, st.Stop)`) is the model."""
+        class StopRead(GradedRead):
+            def state(self, p, t, field=None, pin=None):
+                return st.Stop("read_refusal", {"kind": "extent", "p": p, "t": t})
+        r = StopRead(lambda p, t: "field")
+        r.folds = [{"zone": "z", "curve": "c", "walk_t_served_up": [1000.0, 4000.0]}]
+        v = rv.ReadView(r, 0.0, "r_x", "s", handover=FakeHandOver(), p_dataset=PD, record=_grades_rec(("field",)))
+        got = v.pinned_state(10e9, 2000.0, "lo", ("z", "c", "up"))
+        self.assertIsInstance(got, st.Stop)
+        self.assertEqual(got.kind, "read_refusal")
+        self.assertEqual(v.grades, {})
+        mut = variant(rv.ReadView.pinned_state, "    if not isinstance(got, st.Stop):", "    if True:")  # red control
+        v = rv.ReadView(r, 0.0, "r_x", "s", handover=FakeHandOver(), p_dataset=PD, record=_grades_rec(("field",)))
+        with self.assertRaises(rv.ReadRefusal) as cm:
+            mut(v, 10e9, 2000.0, "lo", ("z", "c", "up"))
+        self.assertEqual(cm.exception.kind, "grade_undeclared")
+
     def test_control_count_before_check_counts_a_refused_read(self):
         """r2 n2's red control: the order before the fix (count, then check) counts a grade-refused pinned read."""
         mut = variant(rv.ReadView.pinned_state, "    self._grade(got)", "    pass",      # variant dedents the method
