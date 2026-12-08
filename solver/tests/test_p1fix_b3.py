@@ -180,7 +180,13 @@ class StepCapBranches(unittest.TestCase):
         cls.cap = staticmethod(ev.step_cap(cls.mat))
 
     def _raising(self, exc):
-        return mock.patch.object(type(self.mat), "phase_at", side_effect=exc)
+        """Patch phase_at on the class that defines it. Mars's mantle view is a solve.DensityFactor wrapper since 2789329e
+        (crust step 3 Part B), which reaches its base's phase_at through __getattr__ and has no such class attribute;
+        so the patch goes on the wrapped view's class (slow-test job, registration §2, test_p1fix_b3 row)."""
+        mat = self.mat
+        while "phase_at" not in vars(type(mat)) and hasattr(mat, "_base"):
+            mat = mat._base
+        return mock.patch.object(type(mat), "phase_at", side_effect=exc)
 
     def test_gaps_give_no_cap(self):
         k1 = (0.0, 1.0, 1.0e-8)
