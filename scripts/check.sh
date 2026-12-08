@@ -1477,7 +1477,12 @@ step "dynamo_table" python3 engine/dynamo_table.py --check
 #   engine/ 표를 다시 쓰는 동안 그 표를 읽는 풀 시험이 돌 수 있었다. 그래서 쓰는 직렬 단계는 여기, 배리어 뒤에 모은다.
 #   이 묶음의 구성원은 scripts/test_gate_serial_writes.py 가 아래 목록과 대조한다(직렬 단계마다 쓰기 판정은 그 커밋 글).
 step_flush
-step "tools/core_items.py" bash -c 'cd engine && exec python3 tools/core_items.py "$0"' "$gate_sha"
+# tools/core_items.py writes its page into its cwd («쓰는 곳은 현재 디렉터리 하나다»), which left «tree after: dirty 1» on
+#   every gate (gate A at 19460353: `?? engine/core-items-1208.html`). It runs by its engine/ path with its cwd in a
+#   tempfile.TemporaryDirectory, which removes itself; the step keeps the tool's exit code. The tool reads by its own
+#   path and by `git -C <its dir>`, and its one git call without -C hashes an absolute path, so the cwd moves nothing it
+#   reads. The tool is not edited (slow-test job, post-freeze note 2 D, 12-08).
+step "tools/core_items.py" python3 -c 'import subprocess, sys, tempfile; d = tempfile.TemporaryDirectory(prefix="gate-core-items."); rc = subprocess.call([sys.executable, sys.argv[1], sys.argv[2]], cwd=d.name); d.cleanup(); sys.exit(rc)' "$PWD/engine/tools/core_items.py" "$gate_sha"
 # 파생 파일 관문(sg-gate prereg 1765b55c G5) — 단계는 derived/files.yaml 에서 생성한다: 항목마다 하나(스탬프 대조, 움직였으면
 #   그 항목의 값·재빌드 검사) + 기본 거부 조사. 목록에서 빠진 항목은 조사가 잡는다(r2 N1). 위의 check_graph_page 단계는 그대로 둔다(quick 층이 이름으로 부른다).
 while IFS=$'\t' read -r _dn _dcmd; do

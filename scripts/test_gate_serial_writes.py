@@ -16,7 +16,7 @@ STEP_RE = re.compile(r'^\s*(?:step|_step_serial) "([^"]+)"', re.M)
 BLOCK_MARK = "# ── 풀이 다 빈 뒤에만 트리에 쓰는 직렬 단계"
 
 WRITERS = [
-    "tools/core_items.py",          # writes engine/core-items-<MMDD>.html (s4r gate.log l.4841)
+    "tools/core_items.py",          # wrote engine/core-items-<MMDD>.html (s4r gate.log l.4841); runs from a temp cwd since note 2 D
     "derived *",                    # a moved stamp runs the entry's build census with --restore (rewrites, then puts back)
     "derived/test_derived.py",      # its restore fixtures rewrite engine/chain-explorer.html and leave a probe file
 ]
