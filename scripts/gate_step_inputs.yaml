@@ -402,6 +402,29 @@
 "test_skip_guards.py":  # pool step (test_*); PC block 1 triage wiring (directing 12-07 (c)): an AST scan of every solver/tests/*.py, then the data-skip probes import their test modules (which read engine/*.py and solver/*.py sources) and run named tests; measured by an open trace at 30e68825 + REGISTRY rows (artifacts skip-guards-wire/reads.jsonl)
   globs: ["solver/**.py", "engine/*.py"]
   hand: true
+"test_assemblage_c1.py":  # pool step (test_*); slow-test job 1 wiring: measured with the reads hook on the Mac at the job tip (artifacts slow-triage/job1/reads/test_assemblage_c1.jsonl; 65 pass-class files read)
+  globs: ["engine/*.py", "solver/*.py", "solver/tests/landing_kink_scan.py"]
+"test_edge_extension.py":  # pool step (test_*); slow-test job 1 wiring: measured with the reads hook on the Mac at the job tip (artifacts slow-triage/job1/reads/test_edge_extension.jsonl; 64 pass-class files read)
+  globs: ["engine/*.py", "solver/*.py"]
+"test_p1fix_b3.py":  # pool step (test_*); slow-test job 1 wiring: measured with the reads hook on the Mac at the job tip (artifacts slow-triage/job1/reads/test_p1fix_b3.jsonl; 4 pass-class files read)
+  globs: ["engine/*.py"]
+"test_rho_net_fall.py":  # pool step (test_*); slow-test job 1 wiring: measured with the reads hook on the Mac at the job tip (artifacts slow-triage/job1/reads/test_rho_net_fall.jsonl; 65 pass-class files read)
+  globs: ["engine/*.py", "solver/*.py"]
+"test_rho_row_steps.py":  # pool step (test_*); slow-test job 1 wiring: measured with the reads hook on the Mac at the job tip (artifacts slow-triage/job1/reads/test_rho_row_steps.jsonl; 65 pass-class files read)
+  globs: ["engine/*.py", "solver/*.py"]
+"test_rho_zero_height.py":  # pool step (test_*); slow-test job 1 wiring: measured with the reads hook on the Mac at the job tip (artifacts slow-triage/job1/reads/test_rho_zero_height.jsonl; 65 pass-class files read)
+  globs: ["engine/*.py", "solver/*.py"]
+"test_s_read.py":  # pool step (test_*); slow-test job 1 wiring: measured with the reads hook on the Mac at the job tip (artifacts slow-triage/job1/reads/test_s_read.jsonl; 65 pass-class files read)
+  globs: ["engine/*.py", "solver/*.py"]
+"test_s_read_band.py":  # pool step (test_*); slow-test job 1 wiring: measured with the reads hook on the Mac at the job tip (artifacts slow-triage/job1/reads/test_s_read_band.jsonl; 65 pass-class files read)
+  globs: ["engine/*.py", "solver/*.py"]
+"test_b4_input.py":  # pool step (test_*); slow-test job 1 post-freeze note 1: hash-pins solver/data/schema.yaml, roles.yaml and presets.yaml (git hash-object) and loads BASE through yamlio (bse_ms95.yaml); by hand per note 1, the reads hook at the job tip sees the four opens (artifacts slow-triage/job1/reads/test_b4_input.jsonl)
+  globs: ["solver/data/schema.yaml", "solver/data/roles.yaml", "solver/data/presets.yaml", "solver/data/bse_ms95.yaml"]
+  hand: true
+"test_switchover.py":  # pool step (test_*); slow-test job 1 wiring: measured with the reads hook on the Mac at the job tip (artifacts slow-triage/job1/reads/test_switchover.jsonl; 64 pass-class files read)
+  globs: ["engine/*.py", "solver/*.py"]
+"test_sread_path_guard.py":  # pool step (test_*); slow-test job 1 wiring: measured with the reads hook on the Mac at the job tip (artifacts slow-triage/job1/reads/test_sread_path_guard.jsonl; 64 pass-class files read)
+  globs: ["engine/*.py", "solver/*.py"]
 "solver/tests/test_env_tiers.py":  # HEAVY-onctl P2 census: reads every engine/, solver/, scripts/ and derived/ .py as text (env names, tier sites); measured with sg-gate trace_reads on the Mac
   globs: ["engine/**.py", "solver/**.py", "scripts/**.py", "derived/**.py"]   # s4r l.5735–5736: derived/census_site/ too
   hand: true

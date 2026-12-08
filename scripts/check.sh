@@ -1377,6 +1377,20 @@ step "test_read_view.py" bash -c 'exec python3 -m unittest solver/tests/test_rea
 step "test_stepper_exact.py" bash -c 'exec python3 -m unittest solver/tests/test_stepper_exact.py'
 step "test_tjump.py" bash -c 'exec python3 -m unittest solver/tests/test_tjump.py'
 step "test_crust_ground.py" bash -c 'exec python3 -m unittest solver/tests/test_crust_ground.py'
+# 잡 1 — 낡은 슬로 시험 고쳐 엮기(등록 + 사후 메모 1–8, 오너 12-07 · 지휘석 12-08). 표가 다시 지어지며 엉뚱한 곳을 짚던
+#   위치 핀을 성질 선택자로 바꾸고(옛 표 928a8344 대조), test_b4_input(메모 1)과 test_switchover(메모 4)를 함께 엮는다.
+#   붙든 빨강 셋: test_s_read_band(SREAD-BAND-TODAY-F4) · test_edge_extension(EDGE-PSI-F2) · test_assemblage_c1(C1-KINKS-HELD, 메모 8). test_rho_rev3d 는 UNWIRED 에 남음.
+#   맥 실측(읽기 후크 켠 단독 실행, nice 19): assemblage_c1 801 · edge_extension 23 · p1fix_b3 280 · rho_net_fall 232 · rho_row_steps 321 · rho_zero_height 201 · s_read 156 · s_read_band 145 · b4_input 1 · switchover 618 초, 합 2778 초
+step "test_assemblage_c1.py" bash -c 'exec python3 -m unittest solver/tests/test_assemblage_c1.py'
+step "test_edge_extension.py" bash -c 'exec python3 -m unittest solver/tests/test_edge_extension.py'
+step "test_p1fix_b3.py" bash -c 'exec python3 -m unittest solver/tests/test_p1fix_b3.py'
+step "test_rho_net_fall.py" bash -c 'exec python3 -m unittest solver/tests/test_rho_net_fall.py'
+step "test_rho_row_steps.py" bash -c 'exec python3 -m unittest solver/tests/test_rho_row_steps.py'
+step "test_rho_zero_height.py" bash -c 'exec python3 -m unittest solver/tests/test_rho_zero_height.py'
+step "test_s_read.py" bash -c 'exec python3 -m unittest solver/tests/test_s_read.py'
+step "test_s_read_band.py" bash -c 'exec python3 -m unittest solver/tests/test_s_read_band.py'
+step "test_b4_input.py" bash -c 'exec python3 -m unittest solver/tests/test_b4_input.py'
+step "test_switchover.py" bash -c 'exec python3 -m unittest solver/tests/test_switchover.py'
 # 건너뜀 자리 등록 조사(지휘석 11-18 (B), 12-07 (c)) — solver/tests 의 모든 건너뜀 자리가 종류별로 등록됐는지, 출하 데이터 건너뜀이 기록 실린
 #   팁에서 참인지. UNWIRED 였던 탓에 test_crust_rmid 의 미등록 자리 둘이 초록 맥 게이트로 착지해 PC 블록 1 에서 처음 빨강(1dc71ec5). 맥 실측 226 초
 step "test_skip_guards.py" bash -c 'exec python3 -m unittest solver/tests/test_skip_guards.py'
@@ -1388,6 +1402,10 @@ step "solver/crust_x0.py --check venus" bash -c 'exec python3 -m solver.crust_x0
 #   먼저 견줌(낡으면 풀이 없이 DIFFER). 선언 플랫폼에서만 판정, 다른 플랫폼은 SKIP. 맥 금성 ~3 분 · 화성 ~6 분
 step "solver/crust_x0.py --check --route records mars" bash -c 'exec python3 -m solver.crust_x0 --check --route records engine/bodies/mars.yaml'
 step "solver/crust_x0.py --check --route records venus" bash -c 'exec python3 -m solver.crust_x0 --check --route records engine/bodies/venus.yaml'
+# s 읽기 길 지킴(잡 1 사후 메모 5, 지휘석 12-08 (a)·(i)) — 기록 경로 x₀ 풀이 둘(화성·금성)이 읽는 칸 조각의 인공물 갈래가 오늘 값보다
+#   늘면 빨강. 기록 경로 x₀ 를 선언한 플랫폼(Darwin-arm64)에서만 판정, 다른 플랫폼은 몸마다 SKIP 줄 하나에 rc 0 — PC 착지는 맥 전용
+#   묶음(send-doc 규칙 8)이 맡는다. 맥 실측 633 초(풀이 둘이 위 두 단계의 풀이를 되풀이)
+step "test_sread_path_guard.py" bash -c 'exec python3 -m unittest solver/tests/test_sread_path_guard.py'
 step "test_answer_verdict.py" bash -c 'cd engine && exec python3 test_answer_verdict.py'
 step "test_convergence_meaning.py" bash -c 'cd engine && exec python3 test_convergence_meaning.py'
 step "test_rootfind.py" bash -c 'cd engine && exec python3 test_rootfind.py'
