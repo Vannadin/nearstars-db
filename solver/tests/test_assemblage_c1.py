@@ -39,6 +39,29 @@ def _view(reg, rid):
 
 #: r2 4a60fad7: the edges where the s read crosses the narrow bg→ppv loops, checked by name
 NAMED_EDGES = {"silicate_slb_default_bse": (34, 36, 42, 43)}
+
+
+def _loop_edge(v, t, p_min=100.0e9, sliver=0.1e9):
+    """c0's plant site, found by property (slow-test job, registration §1 item 1): the bg→ppv loop on bse is a pair of cut
+    edges whose P_b agree within `sliver` at a row they share, above `p_min`; of the pair whose P_b at `t` are both
+    defined, the upper edge. On the tables before ea5e1e74 (928a8344) it returns edge 34 (P_b_ext(1650 K) 118.087 GPa,
+    its pair 36); on ea5e1e74's tables edge 48, the same edge renumbered (the same rows and P_b; artifacts slow-triage/job1/
+    probe_named_edges-*.out)."""
+    edges = [c for c in v._cut if c.kind == "edge"]
+    found = []
+    for a in edges:
+        for b in edges:
+            if a.id >= b.id:
+                continue
+            pa_t, pb_t = a.p_b_ext(t, v._reach), b.p_b_ext(t, v._reach)
+            if not (pa_t and pb_t and min(pa_t, pb_t) > p_min):
+                continue
+            shared = {r["t"] for r in a.rows} & {r["t"] for r in b.rows}
+            if any(abs(a.p_b_ext(u, v._reach) - b.p_b_ext(u, v._reach)) < sliver for u in shared
+                   if a.p_b_ext(u, v._reach) and b.p_b_ext(u, v._reach)):
+                found.append(max((a, b), key=lambda c: c.p_b_ext(t, v._reach)))
+    assert len(found) == 1, [c.id for c in found]           # one bg→ppv sliver reaching t; more or none is a finding
+    return found[0]
 #: the J₄ ladder in ln P (start, floor: reads down to ±floor/8; under the s read the loop edges 43 resolve at 7.8e-9) and the round-off floor's multiplier on ε|v| (stage 5c,
 #: r2 32cf0efe: J₄'s weights (|8| + |6| + |1|)/3 = 5 over two-read differences, 1.6 ε|v| each: 16)
 C0_H0, C0_H_FLOOR, C0_FLOOR_K = 1e-6, 1e-10, 16.0
@@ -139,15 +162,16 @@ class C1(unittest.TestCase):
 
     @unittest.skipUnless(_shipped(), "no shipped assemblage records with their tables")
     def test_c0_plants_go_red(self):
-        """r2 4a60fad7 (a): a jump planted at bse edge 34's P_b_ext (1650 K) in dT/dP, 1e-6 and 1e-8 of the field's size,
+        """r2 4a60fad7 (a): a jump planted at the bse bg→ppv loop edge's P_b_ext (1650 K; edge 34 on the old tables, found
+        by property since the slow-test job, `_loop_edge`) in dT/dP, 1e-6 and 1e-8 of the field's size,
         goes red (resolved, not ok); the same point unplanted passes. The 1e-8 plant shows the floor sits below the band
         the test claims (1e-9 of the field's size). On the s read, explicitly (r2 n1 on 19178a16): the read F13 ships,
         where the loop edges need the deepest resolution."""
         reg = mr.load()
         v = _view(reg, "silicate_slb_default_bse")
         v.s_read = True
-        c = next(c for c in v._cut if c.id == 34)
         t = 1650.0
+        c = _loop_edge(v, t)
         xb = math.log(c.p_b_ext(t, v._reach))
         clean = _edge_c0(v, xb, t)
         self.assertTrue(all(q["ok"] for q in clean), clean)
