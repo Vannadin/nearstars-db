@@ -1099,6 +1099,33 @@ echo ""
 echo "── 12. 방법론 등재 게이트 (EN 인덱스 / KO 미러 / 위키 포털) ──"
 step "scripts/check_methodology_coverage.py" bash -c 'python3 scripts/check_methodology_coverage.py'
 
+# 긴 풀 단계 여섯을 먼저 띄움(잡 1 사후 메모 3, 지휘석 12-08) — 게이트 A 벽시계 순, 리눅스에서 맨 앞에 뜸(맥은 순서 파일 순위 그대로)
+# 화성 핵 황 맞춤 — 굳힌 답(`mars_sulphur_anchor.json`)과 지금 코드가 같은 황을 내는가.
+# ⚠ **맞춤을 돌리는 자리는 여기 하나다**: 한 맞춤이 사원계 역산 아홉 번이라, 노드를 푸는 자리마다
+# 물리면 한 게이트가 역산을 열세 번 더 푼다 (측정 2026-09-20: 픽스처만으로 +814 s). 노드와
+# 픽스처는 굳힌 값을 읽고, 이 단계가 그 값을 다시 대본다. 역산 16 회 ~1090 s.
+step "test_mars_sulphur.py" bash -c 'cd engine && exec python3 test_mars_sulphur.py'
+# 취미용 표 가속이 값을 안 바꾸는가 — 압력식 재배열 · 따뜻한 근 찾기 · 풀이마다 초기화 · 빠른 판 (C161). ~21 s.
+step "test_hobby_table.py" bash -c 'cd engine && exec python3 test_hobby_table.py'
+# ⚠ ANSWER 시험 — 그 시간이 사는 곳이다. ⚠ **2026-09-18 부터 이 파일은 둘이다** — 바다 절이
+#   `test_interior_ocean.py` 로 나갔다. 옮기기 전 단독 실행 측정: 전체 1 425 s 중 바다 절 845 s
+#   (59.3 %), 남는 쪽 580 s 급. ⚠ 초는 기계 상태를 타고 몫은 안 탄다. ⚠ 몫의 분모는 **단계 시간
+#   합**이지 벽시계가 아니다 — 풀에서 단계가 겹친다.
+#   ⚠ **옛 문구는 `4e4b08af` 까지 이렇게 읽혔다**: 「게이트에서 가장 긴 단일 구간 — 1 484–1 733 s ·
+#   단계 시간 합의 40.5–41.7 %, 게이트 다섯의 `[TIME]` 실측 2026-09-17~18」. 쪼갠 뒤로 그 시간을
+#   가진 단계는 없다. 그 앞의 「약 459 초, 전체의 31 %」는 더 낡았고 분모를 안 적었다.
+# 이 시험만이 엔진을 **현실**과 대조한다. 자기 헤더가 그렇게 적는다 — 앵커는 전부 측정값이고
+# (반지름은 측지, C/MR² 는 중력장·세차), "우리 출력으로 우리를 시험하면 아무것도 검증되지 않는다".
+# 다른 시험들은 배선이 도는지 본다. 이것은 답이 맞는지 본다.
+# ⇒ 층을 나눌 때 **"느린 시험"으로 분류해 빼면 안 된다.** 뺄 수 있는 유일한 경우는 코드가 하나도
+#    안 바뀐 커밋이고, 그 판단은 사람이 아니라 바뀐 경로 목록이 한다 (12b 위 주석 참조).
+step "test_interior.py" bash -c 'cd engine && exec python3 test_interior.py'
+# 재료 경계 온도 점프 (prereg-interface-jumps). 옛 얼음→외피 점프와 새 이름이 비트 같음 · 거절 여섯 · 지구 core/rock 방향. ~3 분.
+step "test_interface_jumps.py" bash -c 'cd engine && exec python3 test_interface_jumps.py'
+step "test_core_light_elements.py" bash -c 'cd engine && exec python3 test_core_light_elements.py'
+# 얼음거대행성 앵커. 천왕성·해왕성을 실제로 풀어(각 ~50 초) 굳힌 값과 비트까지 대조하고,
+# 격자 위상·격자 수렴도 본다. 답을 바꾸는 작업은 --refresh 로 다시 굳혀 diff 에 남긴다.
+step "test_ice_giant.py" bash -c 'cd engine && exec python3 test_ice_giant.py'
 echo ""
 echo "── 12b. 계약 · 인용 앵커 · 밴드 (문서가 깨뜨릴 수 있는 것들, 물리보다 먼저) ──"
 # 2026-09-06 에 게이트 맨 끝에서 여기로 옮겼다. 빨라져서가 아니다 — 총 시간은 그대로다.
@@ -1226,26 +1253,10 @@ step "test_fermi.py" bash -c 'cd engine && exec python3 test_fermi.py'
 step "test_water_hot.py" bash -c 'cd engine && exec python3 test_water_hot.py'
 step "test_ammonia.py" bash -c 'cd engine && exec python3 test_ammonia.py'
 step "test_water2.py" bash -c 'cd engine && exec python3 test_water2.py'
-# ⚠ ANSWER 시험 — 그 시간이 사는 곳이다. ⚠ **2026-09-18 부터 이 파일은 둘이다** — 바다 절이
-#   `test_interior_ocean.py` 로 나갔다. 옮기기 전 단독 실행 측정: 전체 1 425 s 중 바다 절 845 s
-#   (59.3 %), 남는 쪽 580 s 급. ⚠ 초는 기계 상태를 타고 몫은 안 탄다. ⚠ 몫의 분모는 **단계 시간
-#   합**이지 벽시계가 아니다 — 풀에서 단계가 겹친다.
-#   ⚠ **옛 문구는 `4e4b08af` 까지 이렇게 읽혔다**: 「게이트에서 가장 긴 단일 구간 — 1 484–1 733 s ·
-#   단계 시간 합의 40.5–41.7 %, 게이트 다섯의 `[TIME]` 실측 2026-09-17~18」. 쪼갠 뒤로 그 시간을
-#   가진 단계는 없다. 그 앞의 「약 459 초, 전체의 31 %」는 더 낡았고 분모를 안 적었다.
-# 이 시험만이 엔진을 **현실**과 대조한다. 자기 헤더가 그렇게 적는다 — 앵커는 전부 측정값이고
-# (반지름은 측지, C/MR² 는 중력장·세차), "우리 출력으로 우리를 시험하면 아무것도 검증되지 않는다".
-# 다른 시험들은 배선이 도는지 본다. 이것은 답이 맞는지 본다.
-# ⇒ 층을 나눌 때 **"느린 시험"으로 분류해 빼면 안 된다.** 뺄 수 있는 유일한 경우는 코드가 하나도
-#    안 바뀐 커밋이고, 그 판단은 사람이 아니라 바뀐 경로 목록이 한다 (12b 위 주석 참조).
-step "test_interior.py" bash -c 'cd engine && exec python3 test_interior.py'
 # 바다 절. `test_interior.py` 에서 떼어 온 **같은 세 검사**다 — 옮기기 전 그 파일 1 425 s 중
 # **845 s (59.3 %)** 가 이 절이었고(2026-09-18 단독 실행 측정), 한 단계 안에 있는 동안은 풀을
 # 아무리 키워도 게이트 벽시계가 그 아래로 못 내려갔다. ⚠ 이름이 `test_*` 라야 풀에 든다.
 step "test_interior_ocean.py" bash -c 'cd engine && exec python3 test_interior_ocean.py'
-# 얼음거대행성 앵커. 천왕성·해왕성을 실제로 풀어(각 ~50 초) 굳힌 값과 비트까지 대조하고,
-# 격자 위상·격자 수렴도 본다. 답을 바꾸는 작업은 --refresh 로 다시 굳혀 diff 에 남긴다.
-step "test_ice_giant.py" bash -c 'cd engine && exec python3 test_ice_giant.py'
 step "test_core_state.py" bash -c 'cd engine && exec python3 test_core_state.py'
 step "test_body_class.py" bash -c 'cd engine && exec python3 test_body_class.py'
 step "test_porosity.py" bash -c 'cd engine && exec python3 test_porosity.py'
@@ -1274,11 +1285,6 @@ step "test_rheology.py" bash -c 'cd engine && exec python3 test_rheology.py'
 # 그리고 ⚠ **ρ₀ 가 인쇄되지 않아 재질을 짓지 않는다는 거절**이 앵커다 — R4–R6 은 SI 도착 전까지
 # 거절이 기대 결과다. Mori 공백(19 GPa → None)도 여기서 지킨다. ~0 s.
 step "test_fe_s.py" bash -c 'cd engine && exec python3 test_fe_s.py'
-# 화성 핵 황 맞춤 — 굳힌 답(`mars_sulphur_anchor.json`)과 지금 코드가 같은 황을 내는가.
-# ⚠ **맞춤을 돌리는 자리는 여기 하나다**: 한 맞춤이 사원계 역산 아홉 번이라, 노드를 푸는 자리마다
-# 물리면 한 게이트가 역산을 열세 번 더 푼다 (측정 2026-09-20: 픽스처만으로 +814 s). 노드와
-# 픽스처는 굳힌 값을 읽고, 이 단계가 그 값을 다시 대본다. 역산 16 회 ~1090 s.
-step "test_mars_sulphur.py" bash -c 'cd engine && exec python3 test_mars_sulphur.py'
 # 밀도 적합 ↔ 녹는곡선의 조성·물질상 선언 (Brief 41). 다른 조인을 말없이 잇는 상이 생기면 여기서 잡힌다.
 step "test_eos_joins.py" bash -c 'cd engine && exec python3 test_eos_joins.py'
 # hcp 철 열 세트 (브리프 187). 저자의 Table S3 재현(보유 SI 에서 시험 시점에 읽는다) · g 와 g(1−g)
@@ -1326,8 +1332,6 @@ step "test_preset_override.py" bash -c 'cd engine && exec python3 test_preset_ov
 step "test_litho_bracket.py" bash -c 'cd engine && exec python3 test_litho_bracket.py'
 # 적분기 기록 인자 (열진화 v2-7). record 를 켜도 Structure 스칼라 전부가 비트 동일 — 기록만 한다. ~1 s.
 step "test_interior_record.py" bash -c 'cd engine && exec python3 test_interior_record.py'
-# 재료 경계 온도 점프 (prereg-interface-jumps). 옛 얼음→외피 점프와 새 이름이 비트 같음 · 거절 여섯 · 지구 core/rock 방향. ~3 분.
-step "test_interface_jumps.py" bash -c 'cd engine && exec python3 test_interface_jumps.py'
 # 구조 표 (prereg-structure-grid). 굳힌 표의 방아쇠 대조(풀이 없음) · 거절 문구 · 보간 · 뜀 칸. ~수 초.
 step "structure_grid.py --check" bash -c 'cd engine && exec python3 structure_grid.py --check'
 step "test_structure_grid.py" bash -c 'cd engine && exec python3 test_structure_grid.py'
@@ -1420,7 +1424,6 @@ step "tools/c55_cells.py" bash -c 'cd engine && exec python3 tools/c55_cells.py'
 step "test_payload.py" bash -c 'cd engine && exec python3 test_payload.py'
 step "test_provenance.py" bash -c 'cd engine && exec python3 test_provenance.py'
 step "test_lithosphere.py" bash -c 'cd engine && exec python3 test_lithosphere.py'
-step "test_core_light_elements.py" bash -c 'cd engine && exec python3 test_core_light_elements.py'
 # 맨틀 조성 선언 (C74-2). 읽기 · 거절 · 선언 없는 몸 비트 동일 · A′-배관(표 격자점 대 BurnMan 직접, ≤ 1e-6) — 몸 파일은 아직 안 켬(지휘 ⓒ).
 step "test_mantle_composition.py" bash -c 'cd engine && exec python3 test_mantle_composition.py'
 # M1 «declared mass vs formula» (S3 D2 등록 §2.0, 동결 d65eb6c8; r2 B4 · 지휘석 11-04): 엔진이 만드는 BurnMan 광물의 끝성분 질량이
@@ -1429,8 +1432,6 @@ step "scripts/test_check_mass_formula.py" bash -c 'python3 scripts/test_check_ma
 step "scripts/check_mass_formula.py" bash -c 'python3 scripts/check_mass_formula.py'
 # 맨틀 조성 표의 열이 수렴한 이웃을 따르는가 — 규칙 갈래 · 1 bar 와즐리아이트 막이 · 이름 대고 굳힘 (C160). BurnMan, ~7 s.
 step "test_column_rule.py" bash -c 'cd engine && exec python3 test_column_rule.py'
-# 취미용 표 가속이 값을 안 바꾸는가 — 압력식 재배열 · 따뜻한 근 찾기 · 풀이마다 초기화 · 빠른 판 (C161). ~21 s.
-step "test_hobby_table.py" bash -c 'cd engine && exec python3 test_hobby_table.py'
 # 공용 표 보간(smooth_table)의 판정 행 — 격자점 그대로 · 넘침 없음 · C¹(들쭉날쭉한 가장자리 포함) · 꺾인 표의 계단 (C157 메모 10 §3 행 5–6).
 #   97c8031c 부터 있었으나 이 단계가 없어 C129(check_unwired_tests)가 빨갛게 잡았다 — 가드 행 센서스 H4.
 step "test_smooth_table.py" bash -c 'cd engine && exec python3 test_smooth_table.py'
