@@ -39,6 +39,9 @@ def thaw(x):
 
 #: interior.LIGHT_ELEMENT_PINS at 097a8aa3 (interior.py:5838–5839): the owner box's fixed O · C ends (R-CLE-6).
 LIGHT_ELEMENT_PINS = freeze({"box_floor": {"O": 0.01, "C": 0.005}, "box_ceiling": {"O": 0.04, "C": 0.014}})
+#: The components a v1 core_light_elements may name (owner 12-08, Mars-to-record note 3, iron-alloy note 6): S, O and C.
+#: H and Ni go on the record only in the native form; a v1 file naming them is refused here, by name, before validate.
+V1_CORE_LIGHT = ("S", "O", "C")
 #: porosity.P_LAB_MAX at 097a8aa3 (porosity.py:84): the compaction experiments' highest pressure (Durham+ 2005). The
 #: old porous-rock inversion reads the porosity law only below it (interior.py:5180–5236; c8 note 1 §2 (a)).
 P_LAB_MAX_PA = 150.0e6
@@ -280,6 +283,10 @@ def _mars(inp, where, notes):
         _no("input.v1_unmapped", where, key="core_plus_layer_radius_km",
             detail="the fixed table's Mars row needs core_light_elements, the basal layer and mantle_composition")
     comp = _val(cle)
+    extra = [k for k in comp if k not in V1_CORE_LIGHT]
+    if extra:
+        _no("input.composition_component", where, layer_id="core", system="iron_alloy", component=str(extra[0]),
+            known=list(V1_CORE_LIGHT))
     pin = next((n for n, oc in LIGHT_ELEMENT_PINS.items() if comp.get("O") == oc["O"] and comp.get("C") == oc["C"]), None)
     fix = _val(inp.get("light_element_fixing"))
     if fix is not None and fix != pin:

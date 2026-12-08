@@ -483,15 +483,35 @@ class A6Refusals(unittest.TestCase):
         self.assertEqual(why[0], "closure_axis")
 
     def test_v1_h_still_refused(self):
-        """Frozen A6: a v1 body with H in core_light_elements is refused at load, as at 30e68825 (from_v1 maps the Mars
-        row to fe_core_light; validate refuses H with input.composition_component, 68 H1); the old engine refuses it by
-        its own vocabulary, unchanged."""
+        """Frozen A6: a v1 body with H in core_light_elements is refused at load, as at 30e68825. Kept and strengthened
+        after Mars moved to the record (owner 12-08, Mars note 3, iron-alloy note 6): the v1 row maps to fe_alloy_2a,
+        which takes H and Ni, so from_v1 itself refuses any component beyond S, O, C, by name, before validate — for H
+        and Ni, on the production load in both switch states and on the conversion; the old engine refuses H by its own
+        vocabulary, unchanged."""
+        import pathlib
+        import tempfile
         from solver import from_v1 as fv, yamlio
-        raw = thaw(yamlio.load_data(str(__import__("pathlib").Path(__file__).resolve().parents[2] / "engine" / "bodies" / "mars.yaml")))
+        mars = pathlib.Path(__file__).resolve().parents[2] / "engine" / "bodies" / "mars.yaml"
+        for el in ("H", "Ni"):
+            raw = thaw(yamlio.load_data(str(mars)))
+            raw["inputs"]["core_light_elements"]["value"][el] = 0.001
+            with self.subTest(element=el, path="from_v1"):
+                got = fv.from_v1(raw)
+                got = got[0] if isinstance(got, tuple) else got
+                refused(self, got, "input.composition_component", layer_id="core", system="iron_alloy", component=el,
+                        known=("S", "O", "C"))
+            with tempfile.TemporaryDirectory() as t:
+                p = pathlib.Path(t) / "mars.yaml"
+                p.write_text(mars.read_text(encoding="utf-8").replace("value: {S: fit, O: 0.04, C: 0.014}",
+                                                                      f"value: {{S: fit, O: 0.04, C: 0.014, {el}: 0.001}}"),
+                             encoding="utf-8")
+                for switch in (False, True):
+                    with self.subTest(element=el, path="load_v1", silicate_records=switch):
+                        got = fv.load_v1(str(p), silicate_records=switch)
+                        got = got[0] if isinstance(got, tuple) else got
+                        refused(self, got, "input.composition_component", component=el)
+        raw = thaw(yamlio.load_data(str(mars)))
         raw["inputs"]["core_light_elements"]["value"]["H"] = 0.001
-        doc, _notes, _aside = fv.from_v1(raw)
-        for res in (_Res(), lm.LegacyMaterials(mr.load(only=["fe_alloy_2a"])), None):
-            refused(self, vd.validate(doc, materials=res), "input.composition_component", component="H")
         got, reason = interior.read_core_light_elements(raw["inputs"]["core_light_elements"])
         self.assertIsNone(got)
         self.assertIn("core_light_elements.H", reason)
