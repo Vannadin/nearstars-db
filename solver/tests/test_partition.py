@@ -409,6 +409,10 @@ class SchemaBulk(unittest.TestCase):
         self.assertEqual(fm["sigma"], 0.042)
         fm["sigma"] = 0.0046
         fm["source"] += "; σ: Wang+ 2018 eq. A.5 dependence kept (3f, artifacts e38928ebe; S0 post-freeze note 3)"
+        # Mars to the record (registration §1 items 3–4, D2/D3): fe_core_light's role goes with it; fe_alloy_2a takes it
+        roles = want["material_roles"]
+        self.assertEqual(roles.pop("fe_core_light"), "core")
+        want["material_roles"] = {"fe_prem": roles.pop("fe_prem"), "fe_alloy_2a": "core", **roles}
         self.assertEqual(want, thaw(pt.BULK))
         self.assertFalse((ROOT / "solver" / "data" / "bulk.yaml").exists())
 
