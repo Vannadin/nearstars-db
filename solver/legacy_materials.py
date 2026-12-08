@@ -443,8 +443,9 @@ class LegacyMaterials:
 
     `known`: an engine MATERIALS id, one of the three built ids, or a record id. Record ids come from the registry
     the run already loaded (`registry`, switch-over note 5: one load per run, passed down). Without one, the registry
-    is loaded once, read-only, for its ids only. If that load stops, `known` answers True for a non-engine id, so solve
-    refuses it by name (`input.material_registry`) as today, not a second, different id at load.
+    is loaded `only` the id asked about, once per id (Mars to the record, named item). If that load stops, `known`
+    answers True for a non-engine id, so solve refuses it by name (`input.material_registry`) as today, not a second,
+    different id at load.
     `composition_window`: None for every id until D2 gives windows (no window check changes in this batch).
     `pressure_floor`: the engine material's p_floor (0 when absent); a built id reads its base material; a record
     gives None until records carry one."""
@@ -453,17 +454,26 @@ class LegacyMaterials:
 
     def __init__(self, registry=None):
         self._reg, self._loaded = registry, registry is not None
+        self._only = {}                                  # id → the registry loaded `only` that id (Mars to the record)
 
-    def _registry(self):
-        if not self._loaded:
+    def _registry(self, material_id: str):
+        """The registry the run passed, else one loaded `only=[material_id]` (the record and what it names), once per id
+        and instance. Mars to the record (named item, directing 12-08): a full load parsed and checked every record —
+        three assemblage tables' check_table / s_monotone, ≈ 5.5 s on the Mac — on every v1 Mars load, for one id. An
+        unknown id gives a registry without it (known False, as before); a stop in that record's own file is a LoadStop
+        (known True, solve names it, as before). The full load and its table checks still run in the wired steps that
+        load the whole registry (test_run_oracle, test_crust_rr, test_d2_store, derived 7-fall-sets' stamp check)."""
+        if self._loaded:
+            return self._reg
+        if material_id not in self._only:
             from solver import material_registry as mr
-            self._reg, self._loaded = mr.load(), True
-        return self._reg
+            self._only[material_id] = mr.load(only=[material_id])
+        return self._only[material_id]
 
     def known(self, material_id: str) -> bool:
         if material_id in interior.MATERIALS or material_id in self.BUILT:
             return True
-        reg = self._registry()
+        reg = self._registry(material_id)
         if not hasattr(reg, "known"):                      # the registry stopped: solve names it
             return True
         return reg.known(material_id) or reg.get(material_id) is not None
@@ -476,7 +486,7 @@ class LegacyMaterials:
         built id, a record of any other form, or a registry that stopped (solve then names the stop)."""
         if material_id in interior.MATERIALS or material_id in self.BUILT:
             return None
-        reg = self._registry()
+        reg = self._registry(material_id)
         rec = reg.get(material_id) if hasattr(reg, "known") else None
         if not hasattr(rec, "get") or "phases" not in rec:
             return None

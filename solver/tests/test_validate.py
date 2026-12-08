@@ -622,5 +622,47 @@ class TLoadAll(unittest.TestCase):
             refused(self, out[str(good)], "input.duplicate_name", name="T")
 
 
+
+class TKnownOnlyItsRecord(unittest.TestCase):
+    """Mars to the record, named item (directing 12-08 ruling 1 (iii)): LegacyMaterials.known loads the registry `only`
+    the id it is asked about. An unknown id and a malformed record still give the same validate outcome as the full
+    load (a registry passed in, the old path), and the full load still stops on the malformed file."""
+
+    @staticmethod
+    def _core(material):
+        d = doc()
+        d["layers"][0]["material"] = material
+        return d
+
+    def _both(self, d, load):
+        from solver import legacy_materials as lm
+        with mock.patch("solver.material_registry.load", load):
+            full = vd.validate(copy.deepcopy(d), materials=lm.LegacyMaterials(load()))     # the old path: everything
+            only = vd.validate(copy.deepcopy(d), materials=lm.LegacyMaterials())           # the new path: only the id
+        return full, only
+
+    def test_unknown_id_refuses_as_at_the_base(self):
+        """The outcome at S′ 19460353 (full load, LegacyMaterials()): input.unknown_material on the layer. Pinned here,
+        because at a tip whose fall sets are not yet rebuilt the full load stops and answers known True for any id."""
+        from solver import legacy_materials as lm
+        out = vd.validate(self._core("no_such_material"), materials=lm.LegacyMaterials())
+        refused(self, out, "input.unknown_material", layer_id="core", material="no_such_material")
+
+    def test_malformed_record_same_outcome_and_the_full_load_stops(self):
+        import functools
+        import shutil
+        from solver import material_registry as mr
+        with tempfile.TemporaryDirectory() as t:
+            tmp = Path(t) / "materials"
+            shutil.copytree(mr.MATERIALS_DIR, tmp)
+            (tmp / "fe_alloy_2a.yaml").write_text("id: fe_alloy_2a\nphases: [\n", encoding="utf-8")
+            load = functools.partial(mr.load, tmp)
+            self.assertIsInstance(load(), mr.LoadStop)
+            self.assertIsInstance(load(only=["fe_alloy_2a"]), mr.LoadStop)
+            full, only = self._both(self._core("fe_alloy_2a"), load)
+        self.assertEqual(type(only), type(full))
+        if isinstance(full, Refusal):
+            self.assertEqual((only.id, dict(only.evidence)), (full.id, dict(full.evidence)))
+
 if __name__ == "__main__":
     unittest.main()
