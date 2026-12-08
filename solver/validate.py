@@ -64,14 +64,14 @@ class Materials(Protocol):
 
 
 #: The iron_alloy components every material takes unless its record names more (iron-alloy record §1.3 and A6, 68 H1
-#: on 426c7b11, directing 12-07): the retired fe_core_light's S, O, C, the schema's iron_alloy list at 30e68825. The
+#: on 426c7b11, directing 12-07): the retired legacy core's S, O, C, the schema's iron_alloy list at 30e68825. The
 #: schema now lists H and Ni too, for the alloy_mix record only; a material whose resolver names no components (or no
-#: resolver) takes this base list (Mars to the record, item 4: fe_core_light retired, D3).
+#: resolver) takes this base list (Mars to the record, item 4, D3).
 IRON_ALLOY_BASE = ("S", "O", "C")
 
 
 #: the three ids the phase-1 adapter builds itself (solve._view_for); «plain» params are refused on them (note 14)
-BUILT_MATERIALS = ("silicate_basal_const", "silicate_decl", "silicate_crust_const")      # fe_core_light retired (D3)
+BUILT_MATERIALS = ("silicate_basal_const", "silicate_decl", "silicate_crust_const")      # Mars to the record (D3)
 CRUST_CARD = "silicate_crust_const"     # crust step 1 (rewrite/layers/crust-s1-prereg.frozen.md)
 
 #: the production loads' default (note 14 item 4): `load` / `from_v1.load_v1` resolve it to the legacy adapter's

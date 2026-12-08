@@ -48,7 +48,7 @@ FLUID_CLASSES = ("brown_dwarf", "star")
 INFERABLE_CLASSES = ("rocky", "moon", None)
 
 #: Mantle and declared-core material ids the adapter builds from (system, composition) (c8 note 1 §3a; b9 S7).
-CORE_LIGHT_MATERIAL = "fe_alloy_2a"          # Mars to the record (D1): the iron-alloy record replaces fe_core_light
+CORE_LIGHT_MATERIAL = "fe_alloy_2a"          # Mars to the record (D1): the iron-alloy record, not the retired builder
 MANTLE_DECL_MATERIAL = "silicate_decl"
 BASAL_MATERIAL = "silicate_basal_const"
 CRUST_MATERIAL = "silicate_crust_const"     # crust step 1 (rewrite/layers/crust-s1-prereg.frozen.md)

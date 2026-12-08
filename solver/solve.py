@@ -617,7 +617,7 @@ def _alloy_mix():
     return alloy_mix
 
 
-#: the alloy_mix record's one fit axis (iron-alloy record registration §1.3: S only, as the retired fe_core_light)
+#: the alloy_mix record's one fit axis (iron-alloy record registration §1.3: S only, as the retired legacy core)
 ALLOY_FIT_AXIS = "S"
 
 
@@ -1037,7 +1037,7 @@ def _views(body, x=None, registry=None, silicate=False):
 def _held_x0(body, core):
     """Crust step 3 Part B's x₀ on the Answer note: the value the core holds. Read on the axis the crust marker names
     when it names one (the record route's marker carries `x0_axis`); else the core's declared S when it is a number (the
-    composition axis: an alloy_mix record's S, iron-alloy record A3 (fe_core_light retired, Mars to the record); not keyed on the material's
+    composition axis: an alloy_mix record's S, iron-alloy record A3 (the legacy core retired, Mars to the record); not keyed on the material's
     name); else the core's extent (Venus: boundary_mass)."""
     mantle = next(l for l in body.layers if l.id == body.closure.layer)
     axis = dict(getattr((mantle.params or {}).get(DENSITY_FACTOR), "extra", None) or {}).get("x0_axis")

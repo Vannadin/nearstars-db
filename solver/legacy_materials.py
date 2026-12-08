@@ -443,7 +443,7 @@ class LegacyMaterials:
     `pressure_floor`: the engine material's p_floor (0 when absent); a built id reads its base material; a record
     gives None until records carry one."""
 
-    BUILT = MappingProxyType({"silicate_decl": "silicate", BASAL_CONST: "silicate"})    # fe_core_light retired (D3)
+    BUILT = MappingProxyType({"silicate_decl": "silicate", BASAL_CONST: "silicate"})    # Mars to the record (D3)
 
     def __init__(self, registry=None):
         self._reg, self._loaded = registry, registry is not None
