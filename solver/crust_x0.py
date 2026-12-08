@@ -78,15 +78,22 @@ def solve_i(doc: dict, where: str = "crust_x0", route: str = "legacy"):
     return float(x), ans
 
 
-def views_of(doc: dict, where: str = "crust_x0") -> dict:
-    """solve.views_stamp of the record-route views solve (i) reads (zero-solve: the views are built, nothing is solved)."""
+def views_of(doc: dict, where: str = "crust_x0"):
+    """solve.views_stamp of the record-route views solve (i) reads (zero-solve: the views are built, nothing is solved),
+    or the Refusal of the registry or of a view. Mars to the record, directing P2: a registry refusal is returned by
+    name, as crust_x0_mid.key_terms does, never turned into registry=None (whose bare views on a record core refuse,
+    and whose {} --check reported as a stale block)."""
     body = load_without_crust(doc, where)
     if isinstance(body, result.Refusal):
         return {}
     opt = solve_i_options("records")
     reg = sv.registry_for(body, opt)
-    views = sv._views(body, registry=reg if not isinstance(reg, result.Refusal) else None, silicate=True)
-    return sv.views_stamp(views) if isinstance(views, dict) else {}
+    if isinstance(reg, result.Refusal):
+        return reg
+    views = sv._views(body, registry=reg, silicate=True)
+    if isinstance(views, result.Refusal):
+        return views
+    return sv.views_stamp(views)
 
 
 def block(x0: float, ans, route: str = "legacy", views=None) -> str:
@@ -136,6 +143,9 @@ def main(argv=None) -> int:
                   "declaring platform")
             return 0
     views = views_of(doc, str(path)) if route == "records" else None
+    if isinstance(views, result.Refusal):      # P2: the cause by name, not a «stale» DIFFER or a block with no views
+        print(f"STOP: the record-route views refused: {views.id} {dict(views.evidence)}"[:400])
+        return 1
     if check and route == "records":           # the stamp first, zero-solve: a stale block is DIFFER before any solve
         dviews = declared.get("views") if isinstance(declared, dict) else None
         if dviews != views:

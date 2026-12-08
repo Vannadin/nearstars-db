@@ -242,8 +242,7 @@ def walk_rho_m(doc, crusted_r: float, mass: float, h_m: float, t_s: float, d_lid
     body0 = crust_x0.load_without_crust(doc, "crust_ground")
     if isinstance(body0, result.Refusal):
         raise Refused("crust_ground.walk", f"the crust-free load refused: {body0.id}")
-    reg = sv.registry_for(body0, context.Options())
-    views = sv._views(body0, registry=None if isinstance(reg, result.Refusal) else reg, silicate=False)
+    views = _views_or_refuse(body0, context.Options(), False, "walk")
     top = body0.layers[-1]
     view = views[top.id]
     conductive = top.thermal == "conductive"
@@ -452,6 +451,20 @@ def _git_head() -> str:
 
 
 # ── the two modes ───────────────────────────────────────────────────────────────────────────────────────────────
+def _views_or_refuse(body, opts, silicate, where):
+    """The solve's own views of `body` (its registry, then solve._views), or a named Refused: a registry-level
+    refusal, or a view that refuses, is named here, never passed on as registry=None (Mars to the record, directing
+    P2: from the adapter on, a bare _views call on Mars's record core is itself a Refusal, which the callers used to
+    subscript or hash). Failure path only: with a registry, the views are the ones built before."""
+    reg = sv.registry_for(body, opts)
+    if isinstance(reg, result.Refusal):
+        raise Refused("crust_ground.registry", f"{where}: the registry refused: {reg.id} {dict(reg.evidence)}")
+    views = sv._views(body, registry=reg, silicate=silicate)
+    if isinstance(views, result.Refusal):
+        raise Refused("crust_ground.views", f"{where}: the views refused: {views.id} {dict(views.evidence)}")
+    return views
+
+
 def _load(body_path):
     got = from_v1.load_v1(str(body_path))
     body = got[0] if isinstance(got, tuple) else got
@@ -467,8 +480,7 @@ def card_path(body_path) -> Path:
 def solve_id_now(body) -> str:
     """solve_id as solve.py forms it for the default Options, without a solve (§2.4 check 2)."""
     opts = context.Options()
-    reg = sv.registry_for(body, opts)
-    views = sv._views(body, registry=None if isinstance(reg, result.Refusal) else reg, silicate=opts.silicate_records)
+    views = _views_or_refuse(body, opts, opts.silicate_records, "solve_id_now")
     return context.solve_id_of(sv._canonical(body), sv._material_bytes(views), opts)
 
 
@@ -498,8 +510,7 @@ def write(body_path) -> int:
     ans = ans[0] if isinstance(ans, tuple) else ans
     if not isinstance(ans, result.Answer):
         raise Refused("crust_ground.no_answer", f"the body's solve gave no Answer: {getattr(ans, 'id', ans)}")
-    reg = sv.registry_for(body, opts)
-    views = sv._views(body, registry=None if isinstance(reg, result.Refusal) else reg, silicate=opts.silicate_records)
+    views = _views_or_refuse(body, opts, opts.silicate_records, "write")
     views = views_at_solution(body, answer_reads(body, ans), views)
     card = build_card(body_path, body, doc, ans, views)
     CARD_DIR.mkdir(parents=True, exist_ok=True)

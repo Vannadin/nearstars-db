@@ -342,5 +342,66 @@ class G10CheckIsStrict(unittest.TestCase):
             self.assertEqual(cg.check(self.body), 1)
 
 
+class RegistryStopIsNamed(unittest.TestCase):
+    """Mars to the record, directing P2: a registry-level stop on Mars reaches each of the four callers that used to
+    pass registry=None on a refusal, and each names it — never a TypeError from subscripting a bare-views Refusal, never
+    {} that --check reports as a stale block. The stop is planted at material_registry.load (a LoadStop), so
+    registry_for makes its own input.material_registry refusal; no solve runs."""
+
+    MARS = Path(cg.TREE) / "engine" / "bodies" / "mars.yaml"
+    PLANTED = "material.library_pin"                     # a registered stop id (STOPS), planted with its fields
+
+    def _stop(self):
+        from solver import material_registry as mr
+        return mock.patch.object(mr, "load", lambda *a, **k: mr.LoadStop(self.PLANTED, {"file": "fe_alloy_2a.yaml",
+                                                                                 "why": "planted (P2 test)"}))
+
+    def _doc(self):
+        return yaml.safe_load(self.MARS.read_text(encoding="utf-8"))
+
+    def _named(self, cm, where):
+        self.assertEqual(cm.exception.rid, "crust_ground.registry")
+        self.assertIn(where, cm.exception.detail)
+        self.assertIn(self.PLANTED, cm.exception.detail)
+
+    def test_walk_names_the_registry_stop(self):
+        with self._stop(), self.assertRaises(cg.Refused) as cm:
+            cg.walk_rho_m(self._doc(), 3.39e6, 6.4e23, 5.0e4, 210.0, None, None, None)
+        self._named(cm, "walk")
+
+    def test_solve_id_now_names_the_registry_stop(self):
+        got = from_v1.load_v1(str(self.MARS))
+        body = got[0] if isinstance(got, tuple) else got
+        with self._stop(), self.assertRaises(cg.Refused) as cm:
+            cg.solve_id_now(body)
+        self._named(cm, "solve_id_now")
+
+    def test_write_names_the_registry_stop(self):
+        answer = object.__new__(result.Answer)              # the solve is not this test's subject: a stand-in Answer
+        with self._stop(), mock.patch.object(cg.sv, "solve", lambda *a, **k: (answer, None)), \
+                mock.patch.object(cg, "CARD_DIR", Path(tempfile.mkdtemp())), self.assertRaises(cg.Refused) as cm:
+            cg.write(self.MARS)
+        self._named(cm, "write")
+
+    def test_views_of_returns_the_registry_refusal(self):
+        from solver import crust_x0
+        with self._stop():
+            got = crust_x0.views_of(self._doc())
+        self.assertIsInstance(got, result.Refusal)
+        self.assertEqual(got.id, "input.material_registry")
+        self.assertEqual(got.evidence["load_stop"], self.PLANTED)
+
+    def test_check_records_names_the_cause_not_stale(self):
+        import contextlib
+        import io
+        from solver import crust_x0
+        out = io.StringIO()
+        with self._stop(), contextlib.redirect_stdout(out):
+            rc = crust_x0.main(["--check", "--route", "records", str(self.MARS)])
+        self.assertEqual(rc, 1)
+        self.assertIn("STOP: the record-route views refused: input.material_registry", out.getvalue())
+        self.assertNotIn("DIFFER", out.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()
