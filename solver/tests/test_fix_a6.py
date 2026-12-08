@@ -58,7 +58,7 @@ class CompositionAxisIsAFraction(unittest.TestCase):
     def _doc(self, lo, hi):
         d = doc()
         d["inputs"]["radius_earth"] = 0.532
-        d["layers"][0] = {"id": "core", "role": "core", "material": "fe_core_light", "system": "iron_alloy",
+        d["layers"][0] = {"id": "core", "role": "core", "material": "fe_alloy_2a", "system": "iron_alloy",
                           "composition": {"value": {"S": "fit", "O": 0.04, "C": 0.014}, **BLOCK},
                           "extent": {"mass_fraction": 0.25}}
         d["closure"] = {"kind": "composition", "layer": "core", "name": "S", "lo": lo, "hi": hi}

@@ -141,7 +141,7 @@ class T06TrioRefused(unittest.TestCase):
 
     def test_composition_without_counter_evidence(self):
         d = doc()
-        d["layers"][0] = {"id": "core", "role": "core", "material": "fe_core_light", "system": "iron_alloy",
+        d["layers"][0] = {"id": "core", "role": "core", "material": "fe_alloy_2a", "system": "iron_alloy",
                           "extent": {"mass_fraction": 0.25},
                           "composition": {"value": {"S": 0.15, "O": 0.04, "C": 0.014}, "grade": "analog",
                                           "source": "s"}}
@@ -204,7 +204,7 @@ class T09PreChecks(unittest.TestCase):
 
     def test_composition_without_system(self):
         d = doc()
-        d["layers"][0] = {"id": "core", "role": "core", "material": "fe_core_light", "extent": {"mass_fraction": 0.3},
+        d["layers"][0] = {"id": "core", "role": "core", "material": "fe_alloy_2a", "extent": {"mass_fraction": 0.3},
                           "composition": {"value": {"S": 0.15, "O": 0.04, "C": 0.014}, **TRIO}}
         refused(self, vd.validate(d), "input.cross_field", rule="composition needs a system (R-LAYERGEN-1)")
 
