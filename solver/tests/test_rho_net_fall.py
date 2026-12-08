@@ -221,7 +221,13 @@ DMM, BSE = "silicate_slb_earth_dmm_wh2005", "silicate_slb_default_bse"
 
 class FloorOnTheFallLine(unittest.TestCase):
     # r2 8e0d13fa (rev3b class 2): a floor cell whose ends and secant are ≥ THR is no fall though R decreases
-    CELLS = ((DMM, 1946.875, 23.202116088), (BSE, 884.375, 20.491211847))
+    #: form (b) of the slow-test registration: each record's first slow-floor cell in ascending T, found by the build's
+    #: own sampler (cell_falls) over the whole P range — artifacts pc/ea-kernel/formal/integration/slow-triage/job1/
+    #: derive_net_fall.py, re-run once per table rebuild; derive_net_fall-69bbf736.out on ea5e1e74's tables. Before:
+    #: (DMM, 1946.875, 23.202116088), (BSE, 884.375, 20.491211847), the rev3b PC's cells; dmm's is no slow floor since
+    #: ea5e1e74 (classification 11-16)
+    CELLS = ((DMM, 1168.75, 22.673047745365608), (BSE, 653.125, 22.37268329719754),
+             ("silicate_slb_mars_khan2022", 653.125, 23.83943835201991))
     #: the rev3b PC's third cell; silicate note 8's edge extension (8bfb1c15) changed the read there, and it now screens
     #: as fall-free (no slow descent left): it must still build with no STOP
     GONE = ((BSE, 3675.0, 24.070046623),)
@@ -279,13 +285,17 @@ class CoincidentEdgeCensus(unittest.TestCase):
         v = rb._view(BSE)
         pair = _pair850(v)
         t = 850.0
-        _iv, _un, _st, _fl, sj, _ex = rb.falls_at(v, t, _ibt(v, t), 23.774, 23.794)
+        # the window around the pair's own P_b (slow-test job note 4, sweep #15): the fixed 23.774–23.794 let the
+        # 753.125 K «none past its row» check pass on any window the pair had left
+        (xs,) = {math.log(v._events[i].p_b(t)) for i in pair}
+        lo, hi = xs - 0.01, xs + 0.01
+        _iv, _un, _st, _fl, sj, _ex = rb.falls_at(v, t, _ibt(v, t), lo, hi)
         ce = [j for j in sj if j["curve"] in pair]
         self.assertEqual(len(ce), 2)
         self.assertTrue(all(j["coincident_edge"] and j["extrap_k"] == 0.0 for j in ce), ce)
         census = rb._coincident_edge_census(sj, [], [])
         self.assertEqual((census["n"], census["on_rows"], census["extrapolated"]), (2, 2, 0))
-        _iv, _un, _st, _fl, sj2, _ex = rb.falls_at(v, 753.125, _ibt(v, 753.125), 23.774, 23.794)
+        _iv, _un, _st, _fl, sj2, _ex = rb.falls_at(v, 753.125, _ibt(v, 753.125), lo, hi)
         self.assertEqual([j for j in sj2 if j["curve"] in pair], [])     # none 97 K past its row
         self.assertTrue(all(not j["coincident_edge"] for j in sj if j["curve"] not in pair))
 
