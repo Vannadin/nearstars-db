@@ -143,10 +143,10 @@ class BandOnRecord(unittest.TestCase):
         node or a larger value is a new red, not the held one, and a machine's last bits are not."""
         over = []
         for rid, ia, k, _trap in _points():
-            on = self.views[rid]
-            p = _at(on, ia)
-            eps = 1e-9 * (on.ts[k + 1] - on.ts[k])
-            lo, hi = (_dtdp(on, p, on.ts[k] + e) for e in (-eps, eps))
+            off = _view(rid, s_read=False)               # today's read itself (r2 n3 on note 6), not the s view's equal
+            p = _at(off, ia)
+            eps = 1e-9 * (off.ts[k + 1] - off.ts[k])
+            lo, hi = (_dtdp(off, p, off.ts[k] + e) for e in (-eps, eps))
             rel = abs(lo - hi) / abs(lo)
             if not rel < 1e-9:
                 # 3 significant digits: a machine's last bits do not change the line; a larger value does
