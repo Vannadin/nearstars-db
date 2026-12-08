@@ -37,8 +37,22 @@ def _view(reg, rid):
     return ma.view(thaw(reg.get(rid)), reg.tables[rid], 1600.0)
 
 
-#: r2 4a60fad7: the edges where the s read crosses the narrow bg→ppv loops, checked by name
-NAMED_EDGES = {"silicate_slb_default_bse": (34, 36, 42, 43)}
+#: r2 4a60fad7: the edges where the s read crosses the narrow loops, checked by name. Found by property since the
+#: slow-test job (note 4 #1; the ids 34/36/42/43 named other edges after ea5e1e74 and the test stayed green): every cut
+#: edge with a row whose phase labels (left | right) are one of the narrow loops' transitions. On 928a8344 they are
+#: 33–36 and 42–45, the old four among them; on ea5e1e74's tables 47–50 and 56–59 (artifacts slow-triage/job1/
+#: probe_loop_checked-*.out)
+LOOP_LABELS = {"silicate_slb_default_bse": (("bg+capv+fp+ppv", "capv+cf+fp+ppv"), ("bg+capv+gt+ri", "bg+capv+fp+gt"))}
+#: the mapped-id check (note 4 §3 item 3): the old named four (34, 36, 42, 43) on ea5e1e74's tables, the same rows and
+#: P_b; a renumbering shows here as a changed id beside an unchanged feature
+MAPPED_EDGES = {"silicate_slb_default_bse": (48, 50, 56, 57)}
+
+
+def _loop_edges(v, rid):
+    """The ids of the cut edges with a row labelled by one of `rid`'s narrow-loop transitions (LOOP_LABELS)."""
+    want = set(LOOP_LABELS.get(rid, ()))
+    lab = lambda r: ("+".join(sorted(r.get("left") or ())), "+".join(sorted(r.get("right") or ())))   # noqa: E731
+    return tuple(sorted(c.id for c in v._cut if c.kind == "edge" and any(lab(r) in want for r in c.rows)))
 
 
 def _loop_edge(v, t, p_min=100.0e9, sliver=0.1e9):
@@ -123,9 +137,9 @@ class C1(unittest.TestCase):
     def test_continuous_at_every_cut_edge(self):
         """C⁰ in ln P across every cut edge's P_b_ext (every third row, T and T + 17 K), each field, by the J₄ test (r2
         4a60fad7: the stage 5c form): a field whose steps don't resolve its jump to the floor is «C⁰ unresolved», a
-        FINDING, never a pass. The four edges where the s read crosses the narrow bg→ppv loops (bse 34/36 at 118 GPa,
-        42/43 at 23.5–24 GPa: two-phase slivers ~1/230 of the blend width, the read C¹ with a steep slope across them)
-        must be among those checked; their resolved h and allowance are printed. Both reads, s on and off, explicitly
+        FINDING, never a pass. The narrow-loop edges where the s read crosses the loops (by label, LOOP_LABELS: on the old tables bse 34/36 at 118
+        GPa and 42/43 at 23.5–24 GPa, with their sliver partners; two-phase slivers ~1/230 of the blend width, the read C¹
+        with a steep slope across them) must be among those checked; their resolved h and allowance are printed. Both reads, s on and off, explicitly
         (r2 n1 on 19178a16: the records' default doesn't leave the other unchecked)."""
         reg = mr.load()
         for rid, s_on in ((r, m) for r in RECORDS for m in (False, True)):
@@ -133,6 +147,9 @@ class C1(unittest.TestCase):
             v.s_read = s_on
             rid_m = f"{rid} (s read {'on' if s_on else 'off'})"
             n, bad, unres, named = 0, [], [], {}
+            loop = _loop_edges(v, rid)
+            print(f"{rid_m}: narrow-loop edges by label {loop}")
+            self.assertTrue(set(MAPPED_EDGES.get(rid, ())) <= set(loop), (rid_m, loop))
             for c in v._cut:
                 if c.kind != "edge":
                     continue
@@ -151,12 +168,12 @@ class C1(unittest.TestCase):
                                 unres.append((c.id, pb / 1e9, t, f, q["h"], q["allowance"]))
                             elif not q["ok"]:
                                 bad.append((c.id, pb / 1e9, t, f, q["J"], q["tol"] + q["allowance"]))
-                        if c.id in NAMED_EDGES.get(rid, ()):
+                        if c.id in loop:
                             named.setdefault(c.id, []).append((t, [(q["h"], q["allowance"]) for q in got]))
             for cid in sorted(named):
                 print(f"{rid_m} edge {cid}: (T, [(resolved h, allowance) per field]) {named[cid][:2]}")
             self.assertGreater(n, 100, rid_m)
-            self.assertEqual(sorted(named), sorted(NAMED_EDGES.get(rid, ())), rid_m)
+            self.assertEqual(sorted(named), list(loop), rid_m)
             self.assertEqual(unres[:5], [], f"{rid_m}: C⁰ unresolved at the floor (a FINDING for review)")
             self.assertEqual(bad[:5], [], rid_m)
 
