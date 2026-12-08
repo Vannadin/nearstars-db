@@ -92,7 +92,10 @@ def refused(tc, got, rid):
 
 class BitIdentity(unittest.TestCase):
     """Test 1 (gate): every v1 body and every v2 test doc validates to the same Body as at ea3ae617 (the fixture is
-    NearStars-artifacts rewrite/layers/s1/body_canon.py, blob 657769a3, run on a clean ea3ae617 worktree)."""
+    NearStars-artifacts rewrite/layers/s1/body_canon.py, blob 657769a3, run on a clean ea3ae617 worktree).
+    Mars to the record (registration §1 item 5, M4): mars.yaml's digest is the one predicted before the run — the base
+    tree's Mars Body with only its core Layer's material replaced by fe_alloy_2a (the adapter, item 1). The docs' digests
+    do not move: test_b4_input and test_fix_a6 name fe_core_light in test methods, not in doc()."""
 
     def test_every_body_and_doc_equal_to_the_base(self):
         ref = json.loads(CANON.read_text())
