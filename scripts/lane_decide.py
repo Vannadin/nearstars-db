@@ -196,6 +196,41 @@ def _table_trigger_rows(lines, table, notes):
 
 UNWIRED_LINE = re.compile(r"^\[FAIL\] 안 엮인 시험 (\S+)$")
 DEADLINE_LINE = re.compile(r"^\[FAIL\] pool_barrier_deadline — 살아 있지만 조용한 워커 (\d+) 개를 \d+ s 기다렸다 \(천장 \d+ s\)\.$")
+#: check.sh's machine line, printed once right after GATE START (C134): `echo "  [기록] gate_machine: $GATE_MACHINE"`
+GATE_MACHINE_LINE = re.compile(r"^\[기록\] gate_machine: (\S+)$")
+#: the row kinds that may carry `machine` (slow-test job, post-freeze note 2 A): a row bound to one machine's output
+MACHINE_KINDS = ("exact_lines", "pool_deadline")
+
+
+def _gate_machines(lines: list[str]) -> list[str]:
+    """every machine key the log's gate_machine lines name, in order (one line in a check.sh log since C134)"""
+    return [m.group(1) for m in (GATE_MACHINE_LINE.match(l.strip()) for l in lines) if m]
+
+
+def _machine_of(lines: list[str], table: list[dict]):
+    """(machine key or None, why or None) for a log judged against `table` (note 2 A, fail-closed):
+    - a row with `machine` on a kind outside MACHINE_KINDS, a `machine` that is not a non-empty string, or an
+      exact_lines row with `machine` and no `step` → why;
+    - while any row has `machine`: no gate_machine line, or more than one → why;
+    - otherwise the one key (or None when the log has none and no row is keyed)."""
+    keyed = [r for r in table if "machine" in r]
+    for r in keyed:
+        kind = r.get("kind", "step_mismatch")
+        if kind not in MACHINE_KINDS:
+            return None, f"{r.get('id')} — machine 은 {'/'.join(MACHINE_KINDS)} 칸에만 (이 칸은 {kind}) → 불인정"
+        if not isinstance(r["machine"], str) or not r["machine"].strip():
+            return None, f"{r.get('id')} — machine 이 빈 값이거나 문자열이 아님 ({r['machine']!r}) → 불인정"
+        if kind == "exact_lines" and not r.get("step"):
+            return None, f"{r.get('id')} — machine 이 있는 exact_lines 칸에 step 이 없음 → 불인정"
+    keys = _gate_machines(lines)
+    if keyed and len(keys) != 1:
+        return None, f"gate_machine 줄 {len(keys)} 개 — 기계 키 칸({', '.join(r['id'] for r in keyed)})을 못 가림 → 불인정"
+    return (keys[0] if keys else None), None
+
+
+def _machine_tag(key) -> str:
+    """the machine field every «가 초록» note carries (note 2 B)"""
+    return f"gate_machine {key}" if key else "gate_machine 없음"
 
 
 #: kind exact_lines (directing 12-03, owner «제안대로»): the clock and wall-time fields of a line, which move run to run
@@ -208,7 +243,7 @@ def exact_norm(line: str) -> str:
     return EXACT_WALL.sub("N s", EXACT_CLOCK.sub("HH:MM:SS", line.strip()))
 
 
-def _exact_rows(lines, table, notes):
+def _exact_rows(lines, table, notes, key=None):
     """(claimed FAIL line indices, None) or (None, why) for the rows pinned to an exact set of lines (s4r ruling 3,
     directing 11-08):
     - kind `unwired_set` (`step`, `paths`): the «안 엮인 시험 <path>» lines must name exactly `paths` — a new unwired
@@ -216,6 +251,10 @@ def _exact_rows(lines, table, notes):
     - kind `pool_deadline` (`live`): a pool_barrier_deadline line whose live names are exactly `live`, and each
       reaped worker's exit line «<name> — 비0 종료», are claimed. No deadline at all is a note (the row may go).
     Any other pool line (pool_incomplete, pool_reap_stuck, pool_orphan) stays unclaimed, so it is 불인정.
+    A row with `machine` (note 2 A; `key` is the log's gate_machine, from `_machine_of`) is judged as above on its
+    machine. Off it the row claims nothing: its step (exact_lines) must have no [FAIL]/[RED] line, and there must be
+    no pool_barrier_deadline line (pool_deadline), else 불인정; when green it gives a record line, not the ⚠ note.
+    So keying never widens what any machine accepts. Every ⚠ «가 초록» note names the machine (note 2 B).
     - kind `exact_lines` (`step`, `lines`): in the step's range every [FAIL]/[RED] line must be one of `lines`, and every
       one of `lines` must be in the range, both after `exact_norm`. `lines` may hold non-[FAIL] lines (a failure block's
       digits): they are required, not claimed. A range with no [FAIL]/[RED] line at all is a note (the row may go)."""
@@ -226,8 +265,15 @@ def _exact_rows(lines, table, notes):
             return None, f"{row['id']} — {row['step']} 의 [COST] 줄 없음, 구간을 못 정함 → 불인정"
         rng = range(b[0], b[1] + 1)
         reds = [i for i in rng if re.match(r"\s*\[(FAIL|RED)\]", lines[i])]
+        if "machine" in row and row["machine"] != key:
+            if reds:
+                return None, (f"{row['id']} — {row['machine']} 전용 칸인데 이 기계 {key} 에서 {row['step']} 구간에 "
+                              f"빨강: {lines[reds[0]].strip()[:80]} → 불인정")
+            notes.append(f"기대 빨강 {row['id']} 은 {row['machine']} 전용 — 이 기계 {key} 에서 초록 → 인정")
+            continue
         if not reds:
-            notes.append(f"⚠ 기대 빨강 {row['id']} 가 초록 ({row['step']} 에 [FAIL]/[RED] 없음) — 목록에서 빼는 등록이 필요")
+            notes.append(f"⚠ 기대 빨강 {row['id']} 가 초록 ({row['step']} 에 [FAIL]/[RED] 없음 · {_machine_tag(key)}) "
+                         f"— 목록에서 빼는 등록이 필요 (이 기계의 관찰)")
             continue
         want = [exact_norm(l) for l in row["lines"]]
         have = {exact_norm(lines[i]) for i in rng}
@@ -256,8 +302,14 @@ def _exact_rows(lines, table, notes):
     for row in (r for r in table if r.get("kind") == "pool_deadline"):
         live = set(row["live"])
         dl = [i for i, l in enumerate(lines) if DEADLINE_LINE.match(l.strip())]
+        if "machine" in row and row["machine"] != key:
+            if dl:
+                return None, f"{row['id']} — {row['machine']} 전용 칸인데 이 기계 {key} 에 천장 줄이 있음 → 불인정"
+            notes.append(f"기대 빨강 {row['id']} 은 {row['machine']} 전용 — 이 기계 {key} 에서 초록 → 인정")
+            continue
         if not dl:
-            notes.append(f"⚠ 기대 빨강 {row['id']} 가 초록 (천장에 걸린 워커 없음) — 목록에서 빼는 등록이 필요")
+            notes.append(f"⚠ 기대 빨강 {row['id']} 가 초록 (천장에 걸린 워커 없음 · {_machine_tag(key)}) "
+                         f"— 목록에서 빼는 등록이 필요 (이 기계의 관찰)")
             continue
         for i in dl:
             n = int(DEADLINE_LINE.match(lines[i].strip()).group(1))
@@ -384,10 +436,13 @@ def _expected_red_only(text: str, table: list[dict]) -> tuple[bool, list[str]]:
     if not fails:
         return False, ["rc≠0 인데 [FAIL] 줄 0 → 불인정"]
     notes: list[str] = []
+    key, why = _machine_of(lines, table)
+    if why:
+        return False, [why]
     claimed, why = _table_trigger_rows(lines, table, notes)
     if why:
         return False, [why]
-    exact, why = _exact_rows(lines, table, notes)
+    exact, why = _exact_rows(lines, table, notes, key)
     if why:
         return False, [why]
     claimed |= exact
@@ -465,10 +520,19 @@ def full_ran_today(logs_dir: pathlib.Path, day: str) -> tuple[bool, list[str]]:
         if "lane=full" not in line:
             continue
         if re.search(r"\brc=0\b", line):
+            # note 2 A/B: each log's own gate_machine line; a keyed row off that log's machine is a record line, and
+            # a log whose machine cannot be read while any row is keyed is not counted (the «안 셈» form)
+            key, why = _machine_of(text.split("\n"), table)
+            if why:
+                notes.append(f"{log.name} — {'gate_machine 없음' if '줄 0 개' in why else why.removesuffix(' → 불인정')} → 안 셈")
+                continue
             done += 1
             notes.append(f"{log.name} — 오늘 끝난 full (rc=0, sha={sha.group(1)})")
             for r in table:
-                notes.append(f"⚠ 기대 빨강 {r['id']} 가 초록 — 목록에서 빼는 등록이 필요")
+                if "machine" in r and r["machine"] != key:
+                    notes.append(f"기대 빨강 {r['id']} 은 {r['machine']} 전용 — {log.name} 의 기계 {key} 에서 초록 → 인정")
+                else:
+                    notes.append(f"⚠ 기대 빨강 {r['id']} 가 초록 ({_machine_tag(key)}) — 목록에서 빼는 등록이 필요 (이 기계의 관찰)")
             continue
         ok, why = expected_red_only(text, table)
         notes += [f"{log.name} — {w}" for w in why]

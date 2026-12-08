@@ -1,5 +1,5 @@
 # auto-lane 기대 빨강 인정 규칙(C128)의 합성 로그 자기 시험 다섯
-import json, sys, pathlib
+import json, sys, pathlib, types
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import lane_decide as ld
 
@@ -762,6 +762,152 @@ def test_a9_g5_returns_normally_without_compare():
 def test_a9_usage_exit_passes_through():
     rc, out = _stub_run(RUN_STUB.replace("    print(sys.path[0])\n", "    print(sys.path[0])\n    sys.exit(2)\n"), "red")
     assert rc == 2 and "[래퍼 거절]" not in out, (rc, out)
+
+
+# ── slow-test job, post-freeze note 2 A/B (12-08): a row keyed to one machine; every «가 초록» note names the machine ──
+LX, DW = "Linux-x86_64", "Darwin-arm64"
+EXK = dict(EX, machine=DW)
+HBK = dict(HB, machine=DW)
+
+
+def _gm(*keys):
+    return [f"  [기록] gate_machine: {k}" for k in keys]
+
+
+def _ig_green():
+    return _ig(lambda ls: [l for l in ls if "[FAIL]" not in l])
+
+
+# site 1: expected_red_only's exact_lines branch
+def test_machine_site1_on_machine_red_accepted_as_now():
+    ok, notes = ld.expected_red_only(log(_gm(DW), _ig()), [EXK])
+    assert ok and any("IG-DRIFT 만 있음 (4 줄 그대로)" in n for n in notes), notes
+
+
+def test_machine_site1_off_machine_green_is_a_record_line_not_a_warning():
+    ok, notes = ld.expected_red_only(log(_gm(LX), _ig_green(), body(M, [("nmoi", "0.3571", "0.3634")])), [EXK] + T)
+    assert ok, notes
+    assert any(n == f"기대 빨강 IG-DRIFT 은 {DW} 전용 — 이 기계 {LX} 에서 초록 → 인정" for n in notes), notes
+    assert not any("⚠" in n and "IG-DRIFT" in n for n in notes), notes
+
+
+def test_machine_site1_off_machine_with_the_rows_lines_refused():
+    # unkeyed, the same log is accepted (the row claims its own lines); keyed to another machine, it is refused
+    assert ld.expected_red_only(log(_gm(LX), _ig()), [EX])[0]
+    ok, why = ld.expected_red_only(log(_gm(LX), _ig()), [EXK])
+    assert not ok and f"{DW} 전용 칸인데 이 기계 {LX}" in why[0], why
+
+
+def test_machine_site1_no_or_two_gate_machine_lines_refused():
+    for head in ([], _gm(DW, DW), _gm(DW, LX)):
+        ok, why = ld.expected_red_only(log(head, _ig()), [EXK])
+        assert not ok and f"gate_machine 줄 {len(head)} 개" in why[0], (head, why)
+
+
+def test_machine_value_must_be_a_non_empty_string():
+    for bad in ("", "  ", None, 1, ["Darwin-arm64"]):
+        ok, why = ld.expected_red_only(log(_gm(DW), _ig()), [dict(EX, machine=bad)])
+        assert not ok and "빈 값이거나 문자열이 아님" in why[0], (bad, why)
+
+
+def test_machine_on_any_other_kind_refused():
+    trig = {"id": "SG-MARS-HOLD-ENGINE", "kind": "table_triggers", "steps": ["structure_grid.py --check"]}
+    for row in (dict(UW, machine=DW), dict(T[0], machine=DW), dict(D, machine=DW), dict(trig, machine=DW)):
+        ok, why = ld.expected_red_only(log(_gm(DW), _ig()), [EXK, row])
+        kind = row.get("kind", "step_mismatch")
+        assert not ok and f"(이 칸은 {kind})" in why[0], (row["id"], why)
+
+
+def test_machine_exact_lines_row_without_step_refused():
+    row = {k: v for k, v in EXK.items() if k != "step"}
+    ok, why = ld.expected_red_only(log(_gm(DW), _ig()), [row])
+    assert not ok and "step 이 없음" in why[0], why
+
+
+def test_machine_site1_unkeyed_green_note_names_the_machine():
+    ok, notes = ld.expected_red_only(log(_gm(LX), _ig_green(), body(M, [("nmoi", "0.3571", "0.3634")])), [EX] + T)
+    assert ok and any(n.startswith("⚠ 기대 빨강 IG-DRIFT 가 초록 (test_ice_giant.py 에 [FAIL]/[RED] 없음 · gate_machine "
+                                   f"{LX}) — 목록에서 빼는 등록이 필요 (이 기계의 관찰)") for n in notes), notes
+    ok, notes = ld.expected_red_only(log(_ig_green(), body(M, [("nmoi", "0.3571", "0.3634")])), [EX] + T)
+    assert ok and any("IG-DRIFT 가 초록" in n and "gate_machine 없음" in n for n in notes), notes
+
+
+def test_machine_site1_mutant_without_the_machine_check_accepts_off_machine_red():
+    """negative control (note 2 A): lane_decide with site 1's machine branch removed accepts what the real one refuses;
+    the identity copy (unchanged source, loaded the same way) refuses it."""
+    src = pathlib.Path(ld.__file__).read_text(encoding="utf-8")
+    cut = '        if "machine" in row and row["machine"] != key:\n            if reds:'
+    assert src.count(cut) == 1, "site 1's machine branch moved; update this control"
+    for text, want in ((src, False), (src.replace(cut, '        if False:\n            if reds:'), True)):
+        mod = types.ModuleType("lane_decide_variant")
+        mod.__file__ = ld.__file__
+        exec(compile(text, ld.__file__, "exec"), mod.__dict__)
+        assert mod.expected_red_only(log(_gm(LX), _ig()), [EXK])[0] is want, want
+
+
+# site 2: expected_red_only's pool_deadline branch
+def test_machine_site2_off_machine_no_deadline_is_a_record_line():
+    ok, notes = ld.expected_red_only(log(_gm(LX), _uw(UW["paths"])), [UW, HBK])
+    assert ok and any(n == f"기대 빨강 HOBBY-CEILING 은 {DW} 전용 — 이 기계 {LX} 에서 초록 → 인정" for n in notes), notes
+    assert not any("⚠" in n and "HOBBY" in n for n in notes), notes
+
+
+def test_machine_site2_off_machine_with_a_deadline_refused():
+    ok, why = ld.expected_red_only(log(_gm(LX), HB_LINES), [HBK])
+    assert not ok and "천장 줄이 있음" in why[0], why
+
+
+def test_machine_site2_on_machine_no_deadline_warns_with_the_machine():
+    ok, notes = ld.expected_red_only(log(_gm(DW), _uw(UW["paths"])), [UW, HBK])
+    assert ok and any(n == f"⚠ 기대 빨강 HOBBY-CEILING 가 초록 (천장에 걸린 워커 없음 · gate_machine {DW}) — 목록에서 빼는 "
+                          "등록이 필요 (이 기계의 관찰)" for n in notes), notes
+    ok, notes = ld.expected_red_only(log(_gm(DW), HB_LINES), [HBK])
+    assert ok and any("HOBBY-CEILING 만 있음" in n for n in notes), notes
+
+
+# site 3: full_ran_today over today's rc=0 full logs
+def _site3(*logs, table):
+    import tempfile
+    tmp = pathlib.Path(tempfile.mkdtemp())
+    for i, head in enumerate(logs):
+        (tmp / f"gate-{i}.log").write_text("GATE START\n" + "\n".join(head + body(M, [], fail=False)) +
+                                           "\nGATE END sha=abc1234 date=2026-12-08+0900 lane=full rc=0\n", encoding="utf-8")
+    real_load, real_run = ld._load_expected_red, ld.subprocess.run
+    ld._load_expected_red = lambda: table
+    ld.subprocess.run = lambda *a, **k: type("R", (), {"returncode": 0})()
+    try:
+        return ld.full_ran_today(tmp, "2026-12-08")
+    finally:
+        ld._load_expected_red, ld.subprocess.run = real_load, real_run
+
+
+def test_machine_site3_linux_log_gives_the_record_line_and_no_warning():
+    ok, notes = _site3(_gm(LX), table=[EXK] + T)
+    assert ok and any(n == f"기대 빨강 IG-DRIFT 은 {DW} 전용 — gate-0.log 의 기계 {LX} 에서 초록 → 인정" for n in notes), notes
+    assert not any("⚠" in n and "IG-DRIFT" in n for n in notes), notes
+    assert any(n.startswith("⚠ 기대 빨강 C59 가 초록 (gate_machine Linux-x86_64)") for n in notes), notes
+
+
+def test_machine_site3_darwin_log_warns_with_its_machine():
+    ok, notes = _site3(_gm(DW), table=[EXK] + T)
+    assert ok and any(n == f"⚠ 기대 빨강 IG-DRIFT 가 초록 (gate_machine {DW}) — 목록에서 빼는 등록이 필요 (이 기계의 관찰)"
+                      for n in notes), notes
+
+
+def test_machine_site3_log_without_the_line_is_not_counted():
+    ok, notes = _site3([], table=[EXK] + T)
+    assert not ok and any(n == "gate-0.log — gate_machine 없음 → 안 셈" for n in notes), notes
+    ok, notes = _site3([], table=T)                     # nothing keyed: counted as before, the note says «없음»
+    assert ok and any("C59 가 초록 (gate_machine 없음)" in n for n in notes), notes
+
+
+def test_machine_every_green_note_site_names_the_machine():
+    """note 2 B: no «가 초록 … 목록에서» note in lane_decide without the machine field"""
+    src = pathlib.Path(ld.__file__).read_text(encoding="utf-8").split("\n")
+    sites = [i for i, l in enumerate(src) if "가 초록" in l and "notes.append" in l]
+    assert len(sites) == 3, sites
+    for i in sites:
+        assert "_machine_tag(key)" in " ".join(src[i:i + 2]), src[i]
 
 
 if __name__ == "__main__":   # pytest 없는 게이트 venv 에서도 돈다
