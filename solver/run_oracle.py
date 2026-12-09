@@ -141,7 +141,13 @@ ORACLE_TREE = "097a8aa3cfaf0b42f0b8c3a451a391095cc5c6cc"
 #: differ). run.py prints the same number fields, line for line, as at 30e68825 (artifacts ea-kernel-fix
 #: formal/integration/stack-pc/G4S, crust-s5 g4_cmp.py: Earth 189, Mars 403, Venus 344 numbers, 0 lines differing;
 #: declared inputs 20 / 27 / 17 unchanged). Re-declared at this engine/ tree.
-ORACLE_ENGINE_TREE = "5a6a2afe02911e56e3d48c7b22c1578275d1beb6"
+#: Mars to the record, the x₀ reprint (12-09, Mac step (b), e1a91f4f): engine/ changes only in bodies/mars.yaml, whose
+#: crust_inversion_x0 and crust_inversion_x0_records blocks get new source lines (values bit-equal) and the records block
+#: a core view. The old engine reads neither key (no engine/ file outside bodies/ names them): run.py prints the same
+#: number fields, line for line, as at 5a6a2afe (artifacts c8-mars-record rewrite/mars-record-evidence/mac-steps/c,
+#: g4_run.sh against ea's stack-pc/G4S s5 outputs: Earth 189, Mars 403, Venus 344 numbers, 0 lines differing; declared
+#: inputs 20 / 27 / 17 unchanged). Re-declared at this engine/ tree.
+ORACLE_ENGINE_TREE = "1cc59248a7f28932859018c0c927f9c34c1a1363"
 REPO = Path(lm._ENGINE).parent
 
 
