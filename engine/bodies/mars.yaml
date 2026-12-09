@@ -244,20 +244,21 @@ inputs:
   crust_inversion_x0:
     value: 0.1473127111806394
     grade: derived
-    source: solver/crust_x0.py solve (i) solve_id ce121f5304627a791c6e8b3b71fc1aa7a8acbbcf5893e14b1c6c6f1153a023c8
-      · tree ded95861 · Options default (crust step 3) · platform Darwin-arm64
+    source: solver/crust_x0.py solve (i) solve_id 64d7586e51bf49e0e4bc5c0b0e3d7a992564391d06b5cb74fb0b6d111a899a9d
+      · tree 80a9d0c9 · Options default (crust step 3) · platform Darwin-arm64
     counter_evidence_searched: 'none: x0 is this body''s own no-crust closure value,
       computed from its declarations'
   crust_inversion_x0_records:
     value: 0.15982523090973674
     grade: derived
-    source: solver/crust_x0.py solve (i) solve_id bd71d027e084154c35a60a5849a15c40252b70cc8c2e371f08d69456e0e05e11
-      · tree 2406435c · Options silicate_records on (crust record-route D1-a) · platform
+    source: solver/crust_x0.py solve (i) solve_id b57165af2c2a21346273eeafe74876dd5c86679af579ba8a4707cb66fd25f331
+      · tree 80a9d0c9 · Options silicate_records on (crust record-route D1-a) · platform
       Darwin-arm64
     counter_evidence_searched: 'none: x0 is this body''s own no-crust closure value,
       computed from its declarations'
     views:
       basal: silicate_basal_const@7f75f609ac1679266dfb8bf561661b7e9e7cfc95c236ae2e51e37ce30332281b
+      core: fe_alloy_2a@9f2f0440752d9850fd08cac202fbebba4c9f0ffe5e0dbcc3520c8d54d7202209
       mantle: silicate_slb_mars_khan2022@004aa914f59386ea8a6962f7e3b7a64719b1a50f59aa960ecadeca0b0be4d701+silicate_prem_zeng2016@358a72975bc7225e284be5e1a5b009b6f20e4f3396e40dd0b81795ddc373924d
   # 핵의 가벼운 원소를 **한 칸에** — 황은 fit(관측 핵 반지름에 맞춤), 산소 · 탄소는 오너 상자의 윗모서리
   # (prereg-core-light-elements, 층 일반화 ⓒ1). 값은 질량분율. 아래 옛 `light_element_fixing` 과 같은 수여야 하고
