@@ -1176,7 +1176,9 @@ def _to_refusal(stop: st.Stop, where: str, x, kind: str, pass_kind: str, scan=No
                              **common)
     if stop.kind in ("seam_side_undefined", "seam_side_unreached"):     # light-grid formal step 3 §4
         return refusals.make(f"solve.{stop.kind}", where, event_name=rec["event"], m=rec["x"], nudges=rec["nudges"],
-                             **({"g": rec["g"]} if stop.kind == "seam_side_unreached" else {}), **common)
+                             **({"g": rec["g"]} if stop.kind == "seam_side_unreached" else {}),
+                             **({"new_side": rec["new_side"]} if "new_side" in rec else {}),   # step 3 note 4: jump only
+                             **common)
     if stop.kind == "chatter":
         return refusals.make("solve.event_chatter", where, event_name=rec["event"], count=rec["count"],
                              cap_name=rec["cap_name"], cap_value=rec["cap_value"], **common)

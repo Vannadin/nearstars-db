@@ -88,6 +88,8 @@ class Event:
     t_index: int = 2              # reg-coexistence note 6 step 1b: the state component T the curve reads (3: a
                                   # conductive layer's own T); a tagged crossing at 3 is the named Stop tjump_in_conductive_T
     tag: object = None            # read-view registration §4.3: {curve, zone, tagged} from a read; None for table events
+    new_side: str = "walk"        # step 3 note 4: how `_new_side_k1` leaves the seam value — "walk" (ulp by ulp, at most
+                                  # NUDGE_MAX) or "jump" (one move of OLD_SIDE_MARGIN, a gibbs-form event's g = ΔG/Δv)
 
 
 
@@ -222,6 +224,19 @@ def _new_side_k1(f, ev: Event, x: float, y: Vec, k1: Vec, g0: float):
         return k1
     toward = math.inf if g0 < 0.0 else -math.inf
     v = y[c] - g                                    # the seam value
+    if ev.new_side == "jump":                       # step 3 note 4: a gibbs-form g = (G_a − G_b)/(v_a − v_b) carries G's
+        # rounding over Δv, ~v/|Δv| ulps of P near the seam (91–554 on test_switchover's planted 3717 → 3720 kg/m³), so
+        # no ulp bound fits every Δv. One move to the mirror of `_old_side`'s clamp, then one sign check.
+        vv = v - math.copysign(OLD_SIDE_MARGIN * abs(v), g0)
+        yy = tuple(vv if j == c else w for j, w in enumerate(y))
+        moved = round(abs(vv - v) / math.ulp(v)) if v != 0.0 else 0      # the jump in ulps of v, for the refusal
+        gy = ev.g(x, yy)
+        if gy is None:
+            return Stop("seam_side_undefined", {"event": ev.name, "x": x, "nudges": moved, "new_side": "jump"})
+        if gy * g0 < 0.0:
+            return f(x, yy)
+        return Stop("seam_side_unreached", {"event": ev.name, "x": x, "nudges": moved, "g": gy,
+                                            "new_side": "jump"})    # note 4 ed. 3: names the bound that applied
     yy = tuple(math.nextafter(v, toward) if j == c else w for j, w in enumerate(y))
     nudges, gy = 1, None                            # light-grid formal step 3 §4: ulps moved off the seam value
     while True:

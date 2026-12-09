@@ -542,5 +542,194 @@ class NudgeBound(unittest.TestCase):
         self.assertEqual(res.stop.record.kind, "seam_side_unreached")
 
 
+# ---- light-grid formal step 3, note 4: _new_side_k1 per event kind (moved here from a new file so it runs wired;
+#      no registry load at import, so stale fall sets cannot hide it) ----
+from types import SimpleNamespace  # noqa: E402
+
+_NS_PB, _NS_K = 23.83e9, 9.4e6
+_NS_VA, _NS_VB = 1.0 / 3717.0, 1.0 / 3720.0
+
+
+class _NsLib:                                     # test_switchover's planted linear-G pair (ρ 3717 → 3720 at 23.83 GPa)
+    def __init__(self, a):
+        self.a = a
+
+    def at(self, p, t):
+        if self.a:
+            dv = _NS_VA - _NS_VB
+            return {"rho": 1.0 / _NS_VA, "g": _NS_VA * p - dv * _NS_K * t + dv * (_NS_K * 1600.0 - _NS_PB)}
+        return {"rho": 1.0 / _NS_VB, "g": _NS_VB * p}
+
+
+def _ns_view(transitions=(), seams=(), source_seams=(), boundary_pressure=None, phases=()):
+    return SimpleNamespace(phases=phases, seams=lambda: seams, source_seams=lambda: source_seams,
+                           transitions=lambda: transitions, boundary_pressure=boundary_pressure)
+
+
+def _ns_kinds():
+    """(label, Event, landed y): one event per kind. seam, curve, gibbs, source_seam and nh3_isotherm come from their own
+    constructors (record_events on a planted view, ammonia_events on a planted Ammonia); coexist_row and lgside_c/r are
+    hand-built with their constructors' g form (coexist.py, light_read.py), so a change to those two constructors is not
+    caught here. Every non-library curve form takes record_events' one `else` branch, so «curve» stands for all of them;
+    onset events and melting curves carry component None and never reach _new_side_k1."""
+    out = []
+    (ev,) = events.record_events(_ns_view(seams=(_NS_PB,)))
+    out.append(("seam", ev, (0.0, _NS_PB, 1600.0, 1600.0, 0.0, 0.0)))
+    curve = {"form": "clapeyron"}                                     # any non-library form: P_b(T) from the view
+    (ev,) = events.record_events(_ns_view(transitions=((("a", "b"), "solid_solid", curve),),
+                                       boundary_pressure=lambda c, t: _NS_PB + _NS_K * (t - 1600.0),
+                                       phases=(SimpleNamespace(id="a"), SimpleNamespace(id="b"))))
+    out.append(("curve", ev, (0.0, _NS_PB + _NS_K * 10.0, 1610.0, 1610.0, 0.0, 0.0)))
+    (ev,) = events.record_events(_ns_view(transitions=((("a", "b"), "solid_solid", {"form": "library"}),),
+                                       phases=(SimpleNamespace(id="a", library=_NsLib(True)),
+                                               SimpleNamespace(id="b", library=_NsLib(False)))))
+    out.append(("gibbs", ev, (0.0, _NS_PB, 1600.0, 1600.0, 0.0, 0.0)))
+    (ev,) = events.record_events(_ns_view(source_seams=((273.15, ("ih_cold", "Ih")),)))
+    out.append(("source_seam", ev, (0.0, 1.0e6, 273.15, 273.15, 0.0, 0.0)))
+    ev = events.ammonia_events(type("Ammonia", (), {})())[0]               # its own constructor, a planted Ammonia
+    t_k = float(ev.name.split(":", 1)[1])
+    out.append(("nh3_isotherm", ev, (0.0, 1.0e8, t_k, t_k, 0.0, 0.0)))
+    out.append(("coexist_row", st.Event("coexist-row:c:0", (lambda m, y: y[1] - 1.3e10), scale=1.3e10,
+                                        terminal=False, seam=True, component=1), (0.0, 1.3e10, 2000.0, 2000.0, 0.0, 0.0)))
+    out.append(("lgside_c", st.Event("lgside:c3", (lambda m, y: y[1] - 4.0e10), scale=4.0e10, terminal=False,
+                                     seam=True, component=1, tag={"side": True}), (0.0, 4.0e10, 2500.0, 2500.0, 0.0, 0.0)))
+    out.append(("lgside_r", st.Event("lgside:r2", (lambda m, y: y[2] - 2400.0), scale=2400.0, terminal=False,
+                                     seam=True, component=2, tag={"side": True}), (0.0, 4.1e10, 2400.0, 2400.0, 0.0, 0.0)))
+    return out
+
+
+_NS_SIGNS = (1.0, -1.0)                           # the old side's sign g0: _new_side_k1 moves against it, so each kind
+#   runs at both (r2 HOLD on note 4, H1: at one sign a jump that drops copysign(·, g0) went unseen here)
+
+
+def _ns_landed(ev, y, g0):
+    """y on the old side of sign g0 (g·g0 ≥ 0), as `_new_side_k1` requires. Every state `_ns_kinds` builds has g = 0
+    (gibbs too: the planted G pair meets exactly at 23.83 GPa, 1600 K), so both signs share it; a state with g on the
+    other side would step off the seam toward g0 by doubling ulps (g rises with the component for every kind here)."""
+    c, step = ev.component, math.ulp(y[ev.component])
+    w = y
+    for _ in range(64):
+        if ev.g(0.0, w) * g0 >= 0.0:
+            return w
+        w = tuple(u + g0 * step if j == c else u for j, u in enumerate(y))
+        step *= 2.0
+    raise AssertionError(f"{ev.name}: no landed state with g·g0 ≥ 0 at g0 = {g0}")
+
+
+def _ns_cases():
+    """(label, Event, landed y, g0): every kind at each old-side sign."""
+    return [(label, ev, _ns_landed(ev, y, g0), g0) for label, ev, y in _ns_kinds() for g0 in _NS_SIGNS]
+
+
+def _ns_dead_band(ev, y, g0, width):
+    """ev with g held on the old side (sign g0) within `width` of the seam value in its component."""
+    c, v = ev.component, y[ev.component] - ev.g(0.0, y)
+
+    def g(m, w):
+        got = ev.g(m, w)
+        if got is not None and abs(w[c] - v) <= width:
+            return g0 * 1e-300
+        return got
+    return st.Event(ev.name, g, scale=ev.scale, terminal=ev.terminal, seam=ev.seam, component=c, tag=ev.tag,
+                    new_side=ev.new_side)
+
+
+def _ns_undefined_past(ev, y, g0):
+    def g(m, w):
+        got = ev.g(m, w)
+        return None if got is not None and got * g0 < 0.0 else got
+    return st.Event(ev.name, g, scale=ev.scale, terminal=ev.terminal, seam=ev.seam, component=ev.component,
+                    tag=ev.tag, new_side=ev.new_side)
+
+
+def _ns_reach(label, ev, y):
+    """The kind's reach in the component: NUDGE_MAX ulps for a walk kind, OLD_SIDE_MARGIN·|v| for gibbs."""
+    v = y[ev.component] - ev.g(0.0, y)
+    return st.NUDGE_MAX * math.ulp(v) if label != "gibbs" else st.OLD_SIDE_MARGIN * abs(v)
+
+
+def _ns_bound_field(stop):
+    """Which bound a seam refusal names (note 4 ed. 3): "jump" for a gibbs-form event, «absent» for a walk kind, whose
+    record is step 3's own, key for key."""
+    return stop.record["new_side"] if "new_side" in stop.record else "absent"
+
+
+class NewSideByKind(unittest.TestCase):
+    """Light-grid formal step 3, note 4: each event kind at a landed state. (a) the read crosses: walk kinds one ulp past
+    the seam value, bit for bit as before step 3, gibbs by one jump to the mirror of _old_side's clamp; (b) a dead band
+    holding g on the old side within half the kind's reach crosses, within twice it refuses «seam_side_unreached» (walk:
+    NUDGE_MAX ulps; gibbs: OLD_SIDE_MARGIN·|v|); (c) a g that is None past the seam refuses «seam_side_undefined». Every case runs at both old-side signs g0 = ±1."""
+
+    def test_form_by_kind(self):
+        """Only the gibbs boundary jumps; every other kind walks, as before step 3."""
+        got = {label: ev.new_side for label, ev, _ in _ns_kinds()}
+        self.assertEqual(got, {k: ("jump" if k == "gibbs" else "walk") for k in got})
+
+    def test_a_crosses_and_walk_kinds_move_one_ulp(self):
+        for label, ev, y, g0 in _ns_cases():
+            with self.subTest(kind=label, g0=g0):
+                yy = st._new_side_k1(lambda x, w: w, ev, 0.0, y, None, g0)
+                self.assertNotIsInstance(yy, st.Stop)
+                self.assertLess(ev.g(0.0, yy) * g0, 0.0)
+                c, v = ev.component, y[ev.component] - ev.g(0.0, y)
+                if label != "gibbs":                         # bit for bit: one ulp off the seam value (by kind, not by
+                    #   the event's own new_side, so a mutant that makes every event jump goes red here)
+                    self.assertEqual(yy[c], math.nextafter(v, math.inf if g0 < 0.0 else -math.inf))
+                else:                                         # the mirror of _old_side's clamp
+                    self.assertEqual(yy[c], v - math.copysign(st.OLD_SIDE_MARGIN * abs(v), g0))
+                self.assertEqual([w for j, w in enumerate(yy) if j != c], [w for j, w in enumerate(y) if j != c])
+
+    def test_b_dead_band_inside_crosses_outside_refuses(self):
+        for label, ev, y, g0 in _ns_cases():
+            reach = _ns_reach(label, ev, y)
+            with self.subTest(kind=label, g0=g0, band="inside"):
+                yy = st._new_side_k1(lambda x, w: w, _ns_dead_band(ev, y, g0, 0.5 * reach), 0.0, y, None, g0)
+                self.assertNotIsInstance(yy, st.Stop)
+            with self.subTest(kind=label, g0=g0, band="outside"):
+                got = st._new_side_k1(lambda x, w: w, _ns_dead_band(ev, y, g0, 2.0 * reach), 0.0, y, None, g0)
+                self.assertIsInstance(got, st.Stop)
+                self.assertEqual(got.kind, "seam_side_unreached")
+                self.assertEqual(_ns_bound_field(got), "jump" if label == "gibbs" else "absent")
+
+    def test_c_undefined_past_the_seam_refuses(self):
+        for label, ev, y, g0 in _ns_cases():
+            with self.subTest(kind=label, g0=g0):
+                got = st._new_side_k1(lambda x, w: w, _ns_undefined_past(ev, y, g0), 0.0, y, None, g0)
+                self.assertIsInstance(got, st.Stop)
+                self.assertEqual(got.kind, "seam_side_undefined")
+                self.assertEqual(_ns_bound_field(got), "jump" if label == "gibbs" else "absent")
+
+    def test_the_refusal_names_the_bound(self):
+        """Note 4 ed. 3 (directing 12-09: the refusal must show which bound applied; a gibbs and a curve event share the
+        name «phase:a|b»): solve's mapping carries the jump's `new_side` into both refusals' evidence, bare or wrapped in
+        a refused stage, and a walk kind's evidence has no such key. solve is imported here, not at module import."""
+        from solver import solve as sv
+        for label, ev, y, g0 in _ns_cases():
+            for kind, plant in (("seam_side_unreached", lambda: _ns_dead_band(ev, y, g0, 2.0 * _ns_reach(label, ev, y))),
+                                ("seam_side_undefined", lambda: _ns_undefined_past(ev, y, g0))):
+                got = st._new_side_k1(lambda x, w: w, plant(), 0.0, y, None, g0)
+                for wrap in ("bare", "refused"):
+                    with self.subTest(kind=label, g0=g0, refusal=kind, wrap=wrap):
+                        self.assertEqual(got.kind, kind)
+                        node = {"m": 1.5, "r": 2.5, "P": 3.5e9, "T": 4500.0}        # both ids require a reached state
+                        stop = st.Stop(got.kind, got.record, node) if wrap == "bare" else st.Stop("refused", got, node)
+                        evd = sv._to_refusal(stop, "fixture.solve", 1.0, "R", "wall").evidence
+                        self.assertEqual(evd.get("new_side", "absent"), "jump" if label == "gibbs" else "absent")
+                        self.assertEqual(evd["event_name"], ev.name)
+
+    def test_gibbs_worst_planted_case_554_ulps_and_the_jump_covers_it(self):
+        """test_switchover's worst walk met its first sign change at 554 ulps (ea nudge_count, r2 reproduced at 9b02b70a);
+        the jump is OLD_SIDE_MARGIN·|v| ≈ 2.5e4 ulps at 23.83 GPa, and a 554-ulp dead band crosses under it."""
+        for label, ev, y, g0 in _ns_cases():
+            if label != "gibbs":
+                continue
+            with self.subTest(g0=g0):
+                v = y[1] - ev.g(0.0, y)
+                self.assertGreater(st.OLD_SIDE_MARGIN * abs(v) / math.ulp(v), 4 * 554)
+                yy = st._new_side_k1(lambda x, w: w, _ns_dead_band(ev, y, g0, 554 * math.ulp(v)), 0.0, y, None, g0)
+                self.assertNotIsInstance(yy, st.Stop)
+                self.assertLess(ev.g(0.0, yy) * g0, 0.0)
+
+
 if __name__ == "__main__":
     unittest.main()

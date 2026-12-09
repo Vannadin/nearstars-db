@@ -293,7 +293,8 @@ def record_events(view, t_index: int = 2) -> list:
             from solver import coexist as cx
             hook = cx.view_hook(view, curve, name)
         out.append(st.Event(name, g, scale=scale, terminal=(kind == "melting"), seam=(kind != "melting"),
-                            component=comp, coexist=hook))
+                            component=comp, coexist=hook,
+                            new_side=("jump" if curve.get("form") == "library" else "walk")))     # step 3 note 4
     for t_s, between in view.source_seams():
         out.append(st.Event(f"source_seam:{between[0]}|{between[1]}", (lambda m, y, t_s=t_s: y[t_index] - t_s),
                             scale=t_s, terminal=False, seam=True, component=t_index))
