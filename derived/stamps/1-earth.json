@@ -71,7 +71,7 @@
   "engine/bodies/earth.yaml": "16a8d09c26fbe6505108722beed86d14205f2f43",
   "engine/bodies/luhman_16_a.yaml": "f4341d6cb57590db4e90d83fe7fadb6d49c15761",
   "engine/bodies/luhman_16_b.yaml": "d99e9ca1133e0ce2cea233da0dbffa7938c8d26d",
-  "engine/bodies/mars.yaml": "465d65d2aea790c830392274c1e46e355808c5f7",
+  "engine/bodies/mars.yaml": "b0b72e40f649bce03e82b73108c3c396a89eb7cb",
   "engine/bodies/pandora.yaml": "d1ce745e1e40c4d666834deb280d3399a54382e0",
   "engine/bodies/venus.yaml": "1803e8cd8b520e7774c0fc0ec82ac7fd2ab83b2e",
   "engine/chain.yaml": "47dbeede2cbb0fdcd122b441a05ed3529a69e3a0"
@@ -90,5 +90,5 @@
  "python": "3.12.16",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "rebuild:2b12e6cd439288ea5bc33243b67bc250ac5b703e at 65b7a50d (PC block 3, Linux-x86_64, artifacts pc/ea-landing-block3-30e68825 50c789cf)"
+ "why": "check:b7fcec75ebf8ad00e8df3e521c06d84810f9fbd3 at fbc63eb8 (Linux-x86_64, PC block B run 1, artifacts pc/mars-record-b2-fbc63eb8-r1 c69b911af)"
 }
