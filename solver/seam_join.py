@@ -74,18 +74,26 @@ class SeamJoin:
     def holds(self, p: float) -> bool:
         return self.p_lo <= p <= self.p_hi
 
+    def _inside(self, p: float) -> None:
+        """the join is defined on its window only: outside it, the window's polynomial is not a value (r2 n3)"""
+        if not self.holds(p):
+            raise ValueError(f"P {p:g} is outside the join's window [{self.p_lo:g}, {self.p_hi:g}]")
+
     def value(self, p: float) -> float:
+        self._inside(p)
         u0, s0, q1, q2, xi, d = self.coeffs
         x = p - self.p_lo
         _g0, g1 = _G(x, xi, d)
         return u0 + s0 * x + q1 * x * x / 2 + (q2 - q1) * g1
 
     def slope(self, p: float) -> float:
+        self._inside(p)
         u0, s0, q1, q2, xi, d = self.coeffs
         x = p - self.p_lo
         g0, _g1 = _G(x, xi, d)
         return s0 + q1 * x + (q2 - q1) * g0
 
     def curvature(self, p: float) -> float:
+        self._inside(p)
         _u0, _s0, q1, q2, xi, d = self.coeffs
         return q1 + (q2 - q1) * smoothstep((p - self.p_lo - xi) / d)
