@@ -641,6 +641,13 @@ phases:
     p_min: 0.0
     p_max: 51000000000.0
   edges: {}
+  notes:
+  - box:
+      p_min: 31750000000.0
+      p_max: 35750000000.0
+    text: 'Declared consequence of the two-anchor form: on a path steeper than T_path (dT/dP above 18.75 K/GPa) ln ρ turns convex just below the 35 GPa anchor and concave again above it, an inflection pair: an adiabatic softening (K_S falls with P there; K_T at fixed T stays monotone). The path''s height does not enter. Pure Fe: onset between 22 and 25 K/GPa, measured on straight paths; an adiabat''s curvature adds to it (at 29.1 K/GPa the second difference is +5.4e-7 on a straight path, +1.34e-6 on Mars''s core adiabat). Bound: second difference of ln ρ at most +1.4e-6 per 0.25 GPa step, 31.75-35.75 GPa; rows: pure Fe and the light rows (84 of 90 single-element rows on Mars''s path; S 0.25-0.30 and Mars''s composition stay concave). Reshaping the 19-35 GPa Hermite is an owner item.'
+    source:
+      formula: 'off T_path the rule reads ln ρ = ln ρ_path − α(P)·(T − T_path) with α linear in P (core two-anchor registration §1), so d²ln ρ/dP² gains −2α′·(dT/dP − 18.75 K/GPa); measured in artifacts rewrite/record-shape-sweep: report.md ed. 3 (blob 0726d5e2) §3, slope_pair.out, mars_rows_detail.out, sweep.json b22206af'
 formula_checks:
 - quantity: density of Fe84S24 at 19 GPa / 2100 K (Table S4) from the S row's eq. (1) integral
   state:
