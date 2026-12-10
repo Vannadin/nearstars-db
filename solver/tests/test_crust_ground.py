@@ -391,17 +391,59 @@ class RegistryStopIsNamed(unittest.TestCase):
         self.assertEqual(got.id, "input.material_registry")
         self.assertEqual(got.evidence["load_stop"], self.PLANTED)
 
-    def test_check_records_names_the_cause_not_stale(self):
+    # Mars to the record, post-freeze note 10: P2's --check test ran on the committed mars.yaml, whose record-route x₀ is
+    # declared on Darwin-arm64, so on any other platform crust_x0.main's platform SKIP (rc 0) came before views_of and the
+    # planted registry stop was never reached (landing gate run 2, f55201dbd). Both branches are now pinned on every
+    # machine on temp copies whose declared platform is set, never by mocking the platform.
+
+    def _copy_declared_on(self, td, plat):
+        """mars.yaml written to td with its record-route x₀ source declaring `plat` (test_crust_rr's form)."""
+        from solver import crust_x0
+        doc = self._doc()
+        src = str(doc["inputs"]["crust_inversion_x0_records"]["source"])
+        doc["inputs"]["crust_inversion_x0_records"]["source"] = crust_x0.PLATFORM_RE.sub(f"· platform {plat}", src)
+        f = Path(td) / "mars.yaml"
+        f.write_text(yaml.safe_dump(doc, allow_unicode=True, sort_keys=False), encoding="utf-8")
+        return f
+
+    def _check_records(self, f):
         import contextlib
         import io
         from solver import crust_x0
-        out = io.StringIO()
-        with self._stop(), contextlib.redirect_stdout(out):
-            rc = crust_x0.main(["--check", "--route", "records", str(self.MARS)])
-        self.assertEqual(rc, 1)
-        self.assertIn("STOP: the record-route views refused: input.material_registry", out.getvalue())
-        self.assertNotIn("DIFFER", out.getvalue())
+        out, calls = io.StringIO(), []
+        real = crust_x0.views_of
 
+        def counted(*a, **k):
+            calls.append(1)
+            return real(*a, **k)
+        with self._stop(), mock.patch.object(crust_x0, "views_of", counted), contextlib.redirect_stdout(out):
+            rc = crust_x0.main(["--check", "--route", "records", str(f)])
+        return rc, out.getvalue(), len(calls)
+
+    def test_check_records_names_the_cause_on_this_platform(self):
+        """T1: declared on this platform, the planted registry stop is named (rc 1), not a stale DIFFER."""
+        from solver import crust_x0
+        with tempfile.TemporaryDirectory() as td:
+            f = self._copy_declared_on(td, crust_x0.this_platform())
+            declared = yaml.safe_load(f.read_text(encoding="utf-8"))["inputs"]["crust_inversion_x0_records"]["source"]
+            m = crust_x0.PLATFORM_RE.search(str(declared))
+            self.assertEqual(m.group(1) if m else None, crust_x0.this_platform())   # the precondition, stated
+            rc, out, calls = self._check_records(f)
+        self.assertEqual(rc, 1)
+        self.assertIn("STOP: the record-route views refused: input.material_registry", out)
+        self.assertNotIn("DIFFER", out)
+        self.assertEqual(calls, 1)
+
+    def test_check_records_on_another_platform_skips_before_views(self):
+        """T2: declared on the other platform, --check is the platform SKIP (rc 0) and views_of is never called."""
+        from solver import crust_x0
+        here = crust_x0.this_platform()
+        other = "Darwin-arm64" if here == "Linux-x86_64" else "Linux-x86_64"
+        with tempfile.TemporaryDirectory() as td:
+            rc, out, calls = self._check_records(self._copy_declared_on(td, other))
+        self.assertEqual(rc, 0)
+        self.assertIn(f"SKIP: x0 was declared on {other}; this is {here}", out)
+        self.assertEqual(calls, 0)
 
 if __name__ == "__main__":
     unittest.main()
