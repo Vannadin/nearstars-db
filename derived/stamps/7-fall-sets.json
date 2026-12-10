@@ -32,7 +32,7 @@
   "engine/mass_radius.py": "b614f81939f23251",
   "engine/melt_exact.py": "42f7655a975ea19b",
   "engine/paleos.py": "5c61b1dcaee30d75",
-  "engine/parallel_points.py": "95c35994f010f914",
+  "engine/parallel_points.py": "07f59b239097b000",
   "engine/payload.py": "1f9b91edc7711285",
   "engine/porosity.py": "7adef050c76b5385",
   "engine/process_state.py": "669ff41c99d76689",
@@ -77,14 +77,14 @@
   "solver/material_library.py": "f6a2f3df625e17cd",
   "solver/material_registry.py": "9bdc2c65679c3cf6",
   "solver/material_view.py": "e331c055e16ca778",
-  "solver/partition.py": "207dba74a60a3191",
-  "solver/refusals.py": "291910533705f4e0",
+  "solver/partition.py": "e91449c90150c0df",
+  "solver/refusals.py": "90e1999e18f469d7",
   "solver/result.py": "66aba6aa382444f4",
   "solver/rho_fall_build.py": "3462a13b470820b9",
   "solver/rhs.py": "5f8a3521d39314a1",
   "solver/signs.py": "90724af70e9b8350",
   "solver/stepper.py": "515a7e51b395f151",
-  "solver/validate.py": "b10a42bf7e3b9ae1",
+  "solver/validate.py": "74ea792d0f750668",
   "solver/yamlio.py": "7aa0bff0e93c4f9e"
  },
  "data": {
@@ -117,9 +117,9 @@
  "entry": "7-fall-sets",
  "external": {},
  "files": {
-  "solver/materials/fall_sets/silicate_slb_default_bse.json.gz": "3c26e3996c76e1d04f439e49bea03df47f9086d1",
-  "solver/materials/fall_sets/silicate_slb_earth_dmm_wh2005.json.gz": "c694f5875c8ff4c8b477d2755b05d064a0966228",
-  "solver/materials/fall_sets/silicate_slb_mars_khan2022.json.gz": "f36a82b93a679197abaad7fa0a639d3f2caa02d8"
+  "solver/materials/fall_sets/silicate_slb_default_bse.json.gz": "bdb7278d2245427f312d22ba3012baf94bb56663",
+  "solver/materials/fall_sets/silicate_slb_earth_dmm_wh2005.json.gz": "a5c2b7e53dec08f7b79460379781100232b86840",
+  "solver/materials/fall_sets/silicate_slb_mars_khan2022.json.gz": "d8a8cd9d2973cab2832cb8320a97887880c5e558"
  },
  "out_of_tree": {},
  "packages": {},
@@ -153,7 +153,7 @@
   "engine/mantle_flux.py": "1a789e2b2ac3fca41ffabdef41e83c26b0aba8e6",
   "engine/mars_sulphur_anchor.json": "e0f35936017e93589c78ec4978831f8c109ef110",
   "engine/mass_radius.py": "24a8c2e681b7b9096eef91df97f75bd104b8b5a3",
-  "engine/parallel_points.py": "e0a3b40de72f4c670826219b1837bb5cff262711",
+  "engine/parallel_points.py": "921af74ae433c78ada5a93c01be4fa997964f6c4",
   "engine/payload.py": "4056609cbdd0ec9fbf27d799ce4e55e033c5a63f",
   "engine/porosity.py": "3659e7c4a5c92af0ce7e27ed67fbfbdd369b01dd",
   "engine/process_state.py": "01d675f3a827d5661da414d7afd634ec9c75f9a7",
@@ -194,5 +194,5 @@
   "solver/yamlio.py": "b6bcd2f5a5eae8dad29c9cf238ffbf906b643f48"
  },
  "stamp_rule": "source-v1",
- "why": "rebuild:3c26e3996c76e1d04f439e49bea03df47f9086d1 c694f5875c8ff4c8b477d2755b05d064a0966228 f36a82b93a679197abaad7fa0a639d3f2caa02d8 at d88a305e (PC block A, the joint rebuild for light-grid step 3 and Mars to the record: G7 PASS, artifacts pc/mars-record-b1-d88a305e-ret a98743f10; c8 g7-verdict 4607ec47 (68 CLEAR), ea judge-return 444ad01d, r2 PASS; committed 80a9d0c9; at 9ade5c59 check_stamp OK x3 and the entry's check test_fall_set_stamp OK; CensusDrift 5 OK at 80a9d0c9; both streams: step 3's stepper and material_registry, Mars's legacy_materials and material_registry)"
+ "why": "rebuild:bdb7278d2245427f312d22ba3012baf94bb56663 a5c2b7e53dec08f7b79460379781100232b86840 d8a8cd9d2973cab2832cb8320a97887880c5e558 at fba930fe (PC block 1 run 1, G7 PASS; artifacts pc/mars-record-b1-fba930fe-r1 96d3dd36e; follow-up 1 note 3 §4)"
 }
