@@ -95,7 +95,8 @@ class BitIdentity(unittest.TestCase):
     NearStars-artifacts rewrite/layers/s1/body_canon.py, blob 657769a3, run on a clean ea3ae617 worktree).
     Mars to the record (registration §1 item 5, M4): mars.yaml's digest is the one predicted before the run — the base
     tree's Mars Body with only its core Layer's material replaced by fe_alloy_2a (the adapter, item 1). The docs' digests
-    do not move: test_b4_input and test_fix_a6 name fe_core_light in test methods, not in doc()."""
+    do not move: the test fixtures that named the old id fe_core_light (test_b4_input's two, test_fix_a6's one) were
+    moved to fe_alloy_2a by its retirement (item 4, a5da5691)."""
 
     def test_every_body_and_doc_equal_to_the_base(self):
         ref = json.loads(CANON.read_text())
