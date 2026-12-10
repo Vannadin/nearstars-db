@@ -86,6 +86,16 @@ class Ends(unittest.TestCase):
             d = (j.value(p + 1e-4) - j.value(p - 1e-4)) / 2e-4
             self.assertAlmostEqual(j.slope(p), d, delta=1e-9)
 
+    def test_reads_outside_the_window_refuse(self):
+        """value, slope and curvature are defined on [p_lo, p_hi] only (r2 n3): just outside either end refuses"""
+        key, ends, knot, _c, _u = PINS[-1]
+        j = SJ.SeamJoin(PJ, P136, SJ.solve_ends(tuple(h(x) for x in ends), L, knot, DELTA))
+        for p in (math.nextafter(PJ, -math.inf), math.nextafter(P136, math.inf), 0.0, 500.0):
+            for f in (j.value, j.slope, j.curvature):
+                with self.subTest(p=p, f=f.__name__), self.assertRaises(ValueError):
+                    f(p)
+        self.assertEqual(j.value(PJ), h(ends[0]))
+
     def test_transition_outside_the_window_refuses(self):
         for knot, d in ((5.0, 7.0), (80.0, 7.0), (0.0, 1.0)):
             with self.subTest(knot=knot, d=d), self.assertRaises(ValueError):
@@ -95,9 +105,9 @@ class Ends(unittest.TestCase):
 class TwoSourceTaper(unittest.TestCase):
     """the second caller's shape: a phase's taper between two sources of ln ρ at fixed T over a P window (h2o vii_x's
     bezacier_vii → fr2015 window, 10.11–15.165 GPa, the second source 2.8 % lighter). Only the API is tested here: the
-    join is C¹ to each source at its end and closed form. No K assertion: with a level offset between the sources no join
-    is shape-clean (mean K over the window ≈ ΔP / (Δln ρ_source − offset)); directing 12-11 ruled h2o's taper named as a
-    bounded consequence for now, the offset itself a source-treatment registration later, not a call site here."""
+    join is C¹ to each source at its end and closed form. No K assertion: with a level offset between the sources no join of
+    today's window is shape-clean (mean K over the window ≈ ΔP / (Δln ρ_source − offset)). Interim: a named consequence;
+    owner 12-11 chose widening the window from the offset («비례해서 구간을 넓혀야지 뭐»), registration pending."""
 
     K0, KP = 23.9, 4.2
 
