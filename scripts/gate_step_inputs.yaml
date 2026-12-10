@@ -399,6 +399,10 @@
 "solver/crust_x0.py --check --route records venus":  # crust record-route D1-a: as mars, on engine/bodies/venus.yaml; by hand
   globs: ["engine/bodies/venus.yaml", "solver/*.py", "engine/*.py"]
   hand: true
+"test_seam_join.py":  # pool step (test_*); fe_alloy_hp code-note parts wiring (r2 HOLD H1 on e3bd0879, directing 12-11): measured with the reads hook on the Mac at the parts tip: no data reads (pure arithmetic and the prototype's pinned values)
+  globs: []
+"test_shape_checks.py":  # pool step (test_*); fe_alloy_hp code-note parts wiring (r2 HOLD H1 on e3bd0879, directing 12-11): measured with the reads hook on the Mac at the parts tip: solver/materials/schema.yaml, sources.yaml, fe_alloy_2a.yaml and the glob solver/materials/*.yaml (the registry, for fe_alloy_2a's record plants), engine/chain.yaml and reference_adiabats.json; none is pass-class (yaml and json force the full lane, gate_step_inputs.py), so no glob is needed
+  globs: []
 "test_skip_guards.py":  # pool step (test_*); PC block 1 triage wiring (directing 12-07 (c)): an AST scan of every solver/tests/*.py, then the data-skip probes import their test modules (which read engine/*.py and solver/*.py sources) and run named tests; measured by an open trace at 30e68825 + REGISTRY rows (artifacts skip-guards-wire/reads.jsonl)
   globs: ["solver/**.py", "engine/*.py"]
   hand: true
