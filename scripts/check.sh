@@ -1394,6 +1394,10 @@ step "test_switchover.py" bash -c 'exec python3 -m unittest solver/tests/test_sw
 # 건너뜀 자리 등록 조사(지휘석 11-18 (B), 12-07 (c)) — solver/tests 의 모든 건너뜀 자리가 종류별로 등록됐는지, 출하 데이터 건너뜀이 기록 실린
 #   팁에서 참인지. UNWIRED 였던 탓에 test_crust_rmid 의 미등록 자리 둘이 초록 맥 게이트로 착지해 PC 블록 1 에서 처음 빨강(1dc71ec5). 맥 실측 226 초
 step "test_skip_guards.py" bash -c 'exec python3 -m unittest solver/tests/test_skip_guards.py'
+# 핵 합금 등록 §3b 의 공유 이음매 잇개와 상설 모양 검사 세 가지(fe_alloy_hp 코드 노트 조각, r2 HOLD H1: 새 시험은 엮어 착지) —
+#   잇개는 원형 c2_smooth_try 와 비트 동일(고정값), 모양 검사는 고정 도구 1c5b8645 의 심은 대조 23+1. 맥 각 1 초 안
+step "test_seam_join.py" bash -c 'exec python3 -m unittest solver/tests/test_seam_join.py'
+step "test_shape_checks.py" bash -c 'exec python3 -m unittest solver/tests/test_shape_checks.py'
 # 지각 5단계 G6 — 역산 천체(화성·금성)가 선언한 지각 없는 닫힘 값 x₀ 를 이 트리의 solve (i) 로 비트까지 다시 냄. 선언한 플랫폼에서만
 #   판정(다르면 DIFFER rc 1), 다른 플랫폼은 SKIP 줄 rc 0. 맥 각 ~1 분
 step "solver/crust_x0.py --check mars" bash -c 'exec python3 -m solver.crust_x0 --check engine/bodies/mars.yaml'
