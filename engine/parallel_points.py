@@ -17,15 +17,31 @@ import process_state
 _FN = None
 
 
+#: POSIX PIPE_BUF is 512 bytes on macOS (4096 on Linux); a line is cut to fit under it with its newline
+LINE_MAX_BYTES = 500
+
+
+def _say(line):
+    """ES-f6 (d) post-freeze note 1: one write per line, then flush. Under PYTHONUNBUFFERED (check.sh's pool steps) print()
+    writes the text and its newline in two calls, so two forked workers could interleave inside a line (gate run 3 at
+    22e1c5a4). One write(2) of at most PIPE_BUF bytes to a pipe is atomic, so the line is cut to LINE_MAX_BYTES first
+    (only a job repr can make it long)."""
+    b = line.encode("utf-8")
+    if len(b) > LINE_MAX_BYTES:
+        line = b[:LINE_MAX_BYTES - 3].decode("utf-8", "ignore") + "…"
+    sys.stdout.write(line + "\n")
+    sys.stdout.flush()
+
+
 def _one(job):
     """ES-f6 (d1): a start and an end line per job, flushed — output only, no value or decision reads them."""
     process_state.reset()
     t0 = time.time()
-    print(f"점 시작 — {job[0]!r} · pid {os.getpid()} · {time.strftime('%H:%M:%S')}", flush=True)
+    _say(f"점 시작 — {job[0]!r} · pid {os.getpid()} · {time.strftime('%H:%M:%S')}")
     try:
         return _FN(*job)
     finally:
-        print(f"점 끝 — {job[0]!r} · {time.time() - t0:.1f} s", flush=True)
+        _say(f"점 끝 — {job[0]!r} · {time.time() - t0:.1f} s")
 
 
 def _line_buffered():
