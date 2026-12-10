@@ -40,6 +40,10 @@ core_light is read through the record, not a range check: a component the record
 Fe the remainder, the rows' order) and its light-sum refusal is `input.bulk_core_light`; a mole fraction past a row's
 c_max is graded, not refused, and disclosed with the row's own grade text. Reading the record is the one read beyond
 bulk.yaml and presets.yaml (the registry, `only` that record).
+
+Follow-up 1 F1 (registration 1733ccad, note 1): core_light's shape is read once, by `core_light`, for both halves —
+this module's `_record_core` and validate's `_bulk_e_layers`. Absent or None is «no light element» ({}); a mapping
+is read as above; any other shape, falsy ones included ('', [], 0, False), is `input.bulk_core_light_shape`.
 """
 from __future__ import annotations
 
@@ -50,7 +54,7 @@ from typing import Mapping
 
 from solver import refusals as rf
 from solver.material_assemblage import CFMASNA, cfmasna
-from solver.result import freeze
+from solver.result import Refusal, freeze
 from solver.yamlio import load_data
 
 BULK = load_data(Path(__file__).resolve().parent / "data" / "schema.yaml")["bulk"]
@@ -103,6 +107,20 @@ def _num(x, key, where):
     if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
         _no("input.not_number", where, f"키 '{key}' 의 값 {v!r} 이(가) 유한한 수가 아니다", key=key, got=repr(v))
     return float(v)
+
+
+def core_light(params, where):
+    """The one read of `params["core_light"]` (follow-up 1 F1, note 1 §2): {} when the key is absent or its value is
+    None (an empty YAML value), `dict(v)` for a mapping, else the Refusal `input.bulk_core_light_shape`. «Empty» is
+    `v is None` only: no falsiness test, so '', [], 0 and False refuse like any non-mapping. It returns the refusal
+    and never raises; each caller raises it through its own refusal plumbing, so validate's «never raises» holds by
+    construction, not by which half reads first (68 N1 on 0b13c5c7)."""
+    v = params.get("core_light")
+    if v is None:
+        return {}
+    if isinstance(v, Mapping):
+        return dict(v)
+    return rf.make("input.bulk_core_light_shape", where, key="params.core_light", got=type(v).__name__)
 
 
 def _printed(s):
@@ -207,7 +225,9 @@ def _record_core(mat, params, where):
     if isinstance(reg, mr.LoadStop):
         _no("input.material_registry", where, "물질 레지스트리가 열리지 않았다", load_stop=reg.id, detail=dict(reg.evidence))
     alloy = am.alloy_of(reg.get(mat))
-    light = params.get("core_light") or {}
+    light = core_light(params, where)
+    if isinstance(light, Refusal):
+        raise _Refuse(light)
     x = {k: _num(v, f"params.core_light.{k}", where) for k, v in light.items()}
     for k in x:
         if k not in alloy.elements:

@@ -333,5 +333,68 @@ class Refusals(unittest.TestCase):
         self.assertFalse(any(l.composition is not None and "bulk_plan" in l.composition.extra for l in e.layers))
 
 
+class CoreLightShape(unittest.TestCase):
+    """Mars to the record, follow-up 1 F1 (registration 1733ccad A1, post-freeze note 1): one row per shape of
+    `params.core_light` on the Mars (E) doc, whose core is fe_alloy_2a. Absent, None and {} are «no light element» and give
+    the {} row's Body; a mapping reads as before; every other shape, falsy ones included, is the named refusal
+    input.bulk_core_light_shape, and nothing raises. The rows set params directly: mars_doc's `core_light or {…}` would
+    turn {} and None into its S/O/C default (note 1 §3).
+    The two digests were computed on the untouched landed tip 22e1c5a4 (sha256 of rs.canonical(Body), BitIdentity's
+    form; NearStars-artifacts rewrite/followup-1/note-1/digests_at_f2.py → digests-at-f2.out): F1 moves neither Body."""
+    EMPTY_AT_F = "f48b1ac9c705e3200687219b0f7bf2e7bcf9d6ae0314b5d4b96cc2a15d6654b8"
+    S013_AT_F = "80a3cbbc834b2af5697b41fc78993d24b1ef3750a6c9cc378105102683625a63"
+    MISSING = object()
+    NON_MAPPINGS = {"'S'": "S", "[['S', 0.1]]": [["S", 0.1]], "0.1": 0.1, "True": True,     # the registration's four
+                    "''": "", "[]": [], "()": (), "0": 0, "False": False}                  # falsy ones (68 H1 on note 1)
+
+    @staticmethod
+    def doc_with(v):
+        doc = copy.deepcopy(mars_doc())
+        p = doc["bulk"]["params"]
+        if v is CoreLightShape.MISSING:
+            p.pop("core_light")
+        else:
+            p["core_light"] = v
+        return doc
+
+    @staticmethod
+    def digest(b):
+        return hashlib.sha256(rs.canonical(b).encode()).hexdigest()
+
+    def test_empty_shapes_are_one_declaration(self):
+        """absent, None (an empty YAML value) and {}: one Body, the {} row's Body at F (68 N2 on 0b13c5c7)."""
+        for name, v in (("{}", {}), ("absent", self.MISSING), ("None", None)):
+            with self.subTest(core_light=name):
+                b = vd.validate(self.doc_with(v), "x", mats())
+                self.assertIsInstance(b, vd.bd.Body, getattr(b, "text", ""))
+                self.assertEqual(self.digest(b), self.EMPTY_AT_F)
+
+    def test_a_mapping_reads_as_before(self):
+        b = vd.validate(self.doc_with({"S": 0.13}), "x", mats())
+        self.assertIsInstance(b, vd.bd.Body, getattr(b, "text", ""))
+        self.assertEqual(self.digest(b), self.S013_AT_F)
+
+    def test_every_non_mapping_is_the_named_refusal(self):
+        for name, v in self.NON_MAPPINGS.items():
+            with self.subTest(core_light=name):
+                r = refused(self, vd.validate(self.doc_with(v), "x", mats()), "input.bulk_core_light_shape")
+                self.assertEqual(dict(r.evidence), {"key": "params.core_light", "got": type(v).__name__})
+
+    def test_the_validate_half_refuses_on_its_own(self):
+        """68 N1 on 0b13c5c7: «never raises» by construction, not by partition reading first. _bulk_e_layers, given a
+        fe_alloy_2a plan and a non-mapping core_light, raises validate's own _Refuse with the shared read's refusal."""
+        doc = self.doc_with({"S": 0.13})
+        raw, w = doc["bulk"], "x.bulk"
+        plan = pt.partition({k: raw[k] for k in ("elements",) + vd.TRIO + ("source_kind",) if k in raw}, raw["params"], w)
+        self.assertIsInstance(plan, pt.LayerPlan, getattr(plan, "text", ""))
+        self.assertEqual({l["role"]: l["material"] for l in plan.layers}["core"], "fe_alloy_2a")
+        params = {**raw["params"], "core_light": "S"}
+        with self.assertRaises(vd._Refuse) as cm:
+            vd._bulk_e_layers(raw, params, plan, {}, w)
+        r = cm.exception.refusal
+        self.assertEqual((r.id, r.where, dict(r.evidence)),
+                         ("input.bulk_core_light_shape", w, {"key": "params.core_light", "got": "str"}))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

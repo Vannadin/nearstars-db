@@ -195,6 +195,9 @@ _INPUT = (
           "넘는다 — 핵으로 몰래 넣지 않는다 (σ_O 출처: {sigma_o_source})"),
     Entry("input.bulk_core_light", ("material", "components", "total"),
           "{material} 의 가벼운 원소 {components} (합 {total}) 가 맞지 않는다 — 각각 0 이상, 합은 1 미만이어야 Fe 가 남는다"),
+    # Mars to the record, follow-up 1 F1 (registration 1733ccad, note 1): core_light that is neither absent/None nor a mapping
+    Entry("input.bulk_core_light_shape", ("key", "got"),
+          "'{key}' 는 원소 → 질량 몫 사전이어야 한다 (없음·빈 값은 가벼운 원소 없음) — {got} 이(가) 왔다; 꼴에서 값을 짐작하지 않는다"),
     Entry("input.bulk_volatile_layer", ("h2o",),
           "bulk 의 H2O {h2o} 는 얼음·바다 층이 된다 — 이 솔버는 아직 그 층을 적분하지 못한다 (설계 §4.4)"),
     # S1 division audit (68 B1 on 9c4ea96b; directing 11-07): the core draw leaves no CFMASNa cation for a mantle
