@@ -104,7 +104,7 @@ Goal: cheap upfront work that prevents painful surprises later.
    - Proceed with Phase 1 inputs (degrades synthesis confidence — mark
      affected Decisions rows as Confidence=low with literature-direct
      citation in Basis)
-2. **Create the working dir** per CLAUDE.md §7 (registered in AGENTS.md
+2. **Create the working dir** per the working trio (CLAUDE.md › Gotchas; registered in AGENTS.md
    §2 as `phase3/<system>/`):
    ```bash
    mkdir -p phase3/<system_slug>
@@ -393,7 +393,7 @@ Style policy:
 
 | Item | Rule |
 |---|---|
-| Sentence terminator | `.`, `?`, `!` — never `:` (per CLAUDE.md §5) |
+| Sentence terminator | `.`, `?`, `!` — never `:` (CLAUDE.md › Always on) |
 | Speech level | 존댓말 informal (`-입니다 / -합니다`) |
 | Decisions-table field names | Keep in English/code form (e.g. `tidally_locked`) |
 | "Basis" column prose | Translate to Korean |
@@ -472,7 +472,7 @@ Acceptable alternatives:
 
 Per [[feedback-git-identity]], all commits use
 `VaNnadin <vannadin00@gmail.com>` via inline `git -c user.name=... -c
-user.email=...`. Per CLAUDE.md §9, commit message describes the
+user.email=...`. Per CLAUDE.md › Always on (Git), commit message describes the
 **why**, not the file list.
 
 After commit, push to `origin/main` only if the user explicitly asks.

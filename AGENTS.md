@@ -40,7 +40,7 @@ Primary references — read these before touching the area they cover:
 The repo has **five** documentation homes — `docs/reference/`,
 `phase2/<topic>/`, `phase3/<system>/`, `phase4/`, and
 `plans/<topic>.md`. The phase2/ and phase3/ trees are both "active
-implementation work" with the CLAUDE.md §7 trio structure; they differ
+implementation work" with the plan.md + checklist.md + context-notes.md trio structure; they differ
 in scope (Phase 2 = paper-cited measurement curation, Phase 3 =
 cfg-ready synthesis). phase4/ is the owner art-direction gate layer
 with a fixed root taxonomy (see below). Pick the right home before you
@@ -88,7 +88,7 @@ plans/<topic>.md       Research notes and external-system analyses.
 generated configs?"*
 
 - **Yes, Phase 2 curation (paper-cited measurements)** → `phase2/<topic>/`
-  trio (CLAUDE.md §7).
+  trio.
 - **Yes, Phase 3 synthesis (cfg-ready values per planet)** → `phase3/<system>/`
   trio, driven by the `nearstars-phase3` skill.
 - **Yes, Phase 4 gating (owner choices frozen for emit)** → `phase4/` per the
@@ -96,8 +96,8 @@ generated configs?"*
 - **No** → `plans/<topic>.md` single file (or `plans/<topic>/` program dir).
 
 When a `plans/` document graduates into actual work, promote it: move
-the relevant sections into a new `phase2/<topic>/plan.md` and leave the
-original as historical context (or delete if subsumed). Alternatively
+the relevant sections into a new `phase2/<topic>/plan.md` and delete the
+original plan file (git log is the archive). Alternatively
 promote to `docs/reference/` if the output is a long-lived reference
 document; in that case create both English source and Korean mirror
 per §2.1 below.
@@ -139,7 +139,7 @@ Korean mirror under `ko/<same-path>`.
   version only and note in the PR description that the Korean mirror
   is pending. The repo owner regenerates Korean mirrors separately.
 - Out of scope (English-only, no mirror): everything outside `docs/`,
-  `plans/`, and the root `README.md` — in particular `AGENTS.md`,
+  `plans/`, the root `README.md` and `CONVENTIONS.md` — in particular `AGENTS.md`,
   `CLAUDE.md`, PR/issue templates, `db/**`, `scripts/**`, the
   `phase2/`–`phase4/` working trees, and any `_*` subtree (`_audit/`,
   `_papers/`, `_bib/`, `_scratch/`). These are behavioural/operational
@@ -172,7 +172,7 @@ is gitignored.
 - **`.claude/skills/<name>/`** — live skills discoverable by Claude
   Code. All committed live skills go here.
 - **`.agents/skills/<name>-workspace/`** — development workspace
-  (CLAUDE.md §7 trio + Anthropic skill-creator `draft/` / `evals/` /
+  (working trio + Anthropic skill-creator `draft/` / `evals/` /
   `iteration-N/`). One workspace per active skill rework.
 - **`.agents/skills/<name>/`** (gitignored only) — EA-derived local
   skills (`scatterer-cfg`, `eve-cfg`, `volumetrics-cfg`, etc.). Never
@@ -250,11 +250,10 @@ These are non-negotiable. CI does not catch all of them; reviewers will.
    ```python
    # SIMBAD TAP에서 별의 spectype/Teff를 fetch하는 모듈
    ```
-   Skip config files (`*.config.ts`, `package.json`, etc.). See
-   CLAUDE.md §6.
+   Skip config files (`*.config.ts`, `package.json`, etc.).
 
 7. **`.md` files — English source + `ko/` mirror.** See §2.1. Mirrored
-   trees (`docs/`, `plans/`, root `README.md`) require the Korean
+   trees (`docs/`, `plans/`, root `README.md`, `CONVENTIONS.md`) require the Korean
    counterpart under `ko/<same-path>`. Non-mirrored trees (`AGENTS.md`,
    `CLAUDE.md`, `db/`, `scripts/`, `phase2/<topic>/{checklist,
    context-notes}.md`, PR/issue templates) are English-only.
@@ -327,8 +326,8 @@ git config user.name "VaNnadin"
 git config user.email "vannadin00@gmail.com"
 ```
 
-Co-author lines for AI assistants are welcome (`Co-Authored-By: Claude
-Opus 4.8 <noreply@anthropic.com>`) but the primary author line stays
+Co-author lines for AI assistants are welcome (`Co-Authored-By: <model name>
+<noreply@anthropic.com>`) but the primary author line stays
 the same.
 
 ### 5.2 Semantic commits
@@ -339,7 +338,7 @@ in one sentence?"* If not, split it.
 - Good: `Add Wolf 359 to target list`
 - Bad: `Add Wolf 359, fix Sirius radius bug, refactor validate.py`
 
-See CLAUDE.md §9.
+See CLAUDE.md › Always on (Git).
 
 ### 5.3 PR template
 
@@ -353,10 +352,9 @@ reviewers will reject PRs that skip it.
 Anti-patterns reviewers have seen repeatedly:
 
 - **Don't add features beyond what was asked.** Three similar lines is
-  better than a premature abstraction. (CLAUDE.md §2)
+  better than a premature abstraction.
 - **Don't "improve" adjacent code in a diff.** Surgical changes only.
   Mention dead code in the PR description; don't delete unrelated lines.
-  (CLAUDE.md §3)
 - **Don't commit `dist/`, `db/backups/`, `.DS_Store`, or
   `.claude/settings.local.json`.** All gitignored. Check `git status`
   before staging.

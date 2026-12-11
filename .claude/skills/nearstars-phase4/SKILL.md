@@ -117,7 +117,7 @@ so they stop doing that.
   `body:` row keys must equal db `stars[].name` / `planets[].name` exactly —
   that string is the emit join key (SPEC §3 naming contract).
 - New board? Start it with `schema_version: 2`, `system:`, `status: staged`.
-- Per CLAUDE.md §7, if this is a non-trivial session keep a `checklist.md` +
+- Per the working trio (CLAUDE.md › Gotchas), if this is a non-trivial session keep a `checklist.md` +
   `context-notes.md` (see `phase4/emit-hardening/` for the pattern).
 
 ## Step 2 — 4a: state the art-direction (owner)

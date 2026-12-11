@@ -7,14 +7,14 @@
 ## 1. Communication & Language — PORTABLE
 
 ### 1.1 Korean speech level
-Reply in Korean. 존댓말 only in the directing session; other seats use 명사형/반말 (owner decision 2026-09-19). Full rule: `CLAUDE.md` §5 + §12 essentials.
+Reply in Korean. 존댓말 only in the directing session; other seats use 명사형/반말 (owner decision 2026-09-19). Full rule: `CLAUDE.md` › Always on.
 **Source:** `feedback_speech_level.md`
 
 ### 1.2 Markdown source-of-truth language
 **Rule:** All public-facing `.md` documents (docs/, plans/, README.md) are written in **English as the source**. A Korean mirror is auto-generated to `ko/<same-path>`.
 **Why:** (1) Consistency with codebase language, (2) future collaborators may reference docs, (3) mirrors allow easy ko/en toggling. Canonical reads are English; LLM agents also read English to avoid repeated parsing overhead.
 **Details:** 
-- Mirrored: `docs/`, `plans/`, root `README.md` → auto-sync `ko/` tree in same commit
+- Mirrored: `docs/`, `plans/`, root `README.md`, `CONVENTIONS.md` → auto-sync `ko/` tree in same commit
 - Not mirrored: `CLAUDE.md`, `AGENTS.md`, `db/**`, `scripts/**`, PR/issue templates, underscore-prefix dirs
 - Promotion: when a plan graduates to reference, move to `docs/reference/` in both EN + KO and delete the original plan file (archive via git log)
 **Source:** `feedback_md_language.md`
@@ -60,7 +60,7 @@ separate term. For a tidally locked body, 영구 명암경계선 when the perman
 ### 1.8 Git commit language
 **Rule:** All git commit messages (subject + body) are written in **English**. Co-Authored-By trailer included.
 **Why:** Public GitHub surface; English is language of code/file-names/identifiers in the same line. Consistency with feedback_md_language (English source-of-truth).
-**Details:** Use domain terminology in English ("synthesis", "curation", "audit pass" not 합성/큐레이션/감사 in commits). Past commits in Korean are not rewritten. Conversation remains Korean 존댓말.
+**Details:** Use domain terminology in English ("synthesis", "curation", "audit pass" not 합성/큐레이션/감사 in commits). Past commits in Korean are not rewritten. Conversation stays Korean, at the speech level in §1.1 (존댓말 in the directing seat only; reason: token economy).
 **Source:** `feedback_commit_language.md`
 
 ### 1.9 Git identity (fixed)
@@ -83,7 +83,7 @@ separate term. For a tidally locked body, 영구 명암경계선 when the perman
 ## 2. Workflow & Autonomy — PORTABLE
 
 ### 2.1 Autonomous execution
-Full rule: `CLAUDE.md` §11 (execute once direction is agreed; read before modifying, confirm before deleting).
+Full rule: `CLAUDE.md` › Always on, Autonomy (execute once direction is agreed; read before modifying, confirm before deleting).
 **Source:** `feedback_autonomy.md`
 
 ### 2.2 Subagent delegation for token economy

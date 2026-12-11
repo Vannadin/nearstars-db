@@ -188,7 +188,7 @@ phrase recognition.
 | User cites a single specific paper | Stay in Phase 1 — add only that paper to curated |
 | Default add-star request | Phase 1. Do NOT prompt the user about depth |
 
-### Phase 2 prerequisites (CLAUDE.md §7)
+### Phase 2 prerequisites (working trio, CLAUDE.md › Gotchas)
 
 Phase 2 is 1-2 hours per system, so the work itself is non-trivial.
 Before writing any code, create two files in the working directory.
