@@ -266,6 +266,105 @@ class RecordPlants(unittest.TestCase):
         self.assertTrue(any(x.startswith("I ") for hh in h for x in hh[2]), (hi, h))
 
 
+def _x(comp):
+    return tuple(comp.get(e, 0.0) for e in ALH.elements)
+
+
+def _refused(f):
+    try:
+        f()
+    except Exception as e:                           # noqa: BLE001
+        return str(e)
+    return None
+
+
+class A5Controls(unittest.TestCase):
+    """A5: each row of §8's (c) table, the 500 GPa ceiling and the light-row checks refuse exactly their planted
+    violation, by name; the identity reads answer (§10 A5, A5b; N4)."""
+    def _phase_with(self, comp, edit):
+        import dataclasses
+        rule = hp.rule_of(HP)
+        edit(rule)
+        return dataclasses.replace(hp.phase(HP, _x(comp)), rule=rule)
+
+    def test_identity_answers(self):
+        for comp in ({}, {"S": 0.05, "O": 0.2}, {"S": 0.1, "Ni": 0.05}):
+            for p in (19e9, 51e9, 100e9, 200e9, 320e9, 420.5e9, 499e9):
+                self.assertIsNone(_refused(lambda: hp.phase(HP, _x(comp)).ln_rho(p, 0.0)), (comp, p))
+
+    def test_composition_outside_the_simplex(self):
+        self.assertIn("단체 밖", _refused(lambda: hp.phase(HP, _x({"S": 0.6, "O": 0.4}))))
+        self.assertIn("단체 밖", _refused(lambda: hp.phase(HP, _x({"S": -0.01}))))
+
+    def test_bracket(self):
+        def edit(rule):
+            base = rule.column
+            rule.column = lambda el, part, p: (-60.0, 0.0) if (el, part) == ("O", "b") else base(el, part, p)
+        ph = self._phase_with({"O": 0.2}, edit)
+        self.assertIn("괄호", _refused(lambda: ph.ln_rho(200e9, 0.0)))
+
+    def test_k_t(self):
+        def edit(rule):
+            ln = list(rule.l_nodes)
+            ln[1] += math.log(0.7)
+            rule.l_nodes = tuple(ln)
+        ph = self._phase_with({}, edit)
+        self.assertIn("K_T ≤ 0", _refused(lambda: ph.ln_rho(100e9, 0.0)))
+
+    def test_alpha_and_c_v(self):
+        def ea(rule):
+            a = list(rule.a_nodes)
+            a[2] = -1e-6
+            rule.a_nodes = tuple(a)
+
+        def ec(rule):
+            c = list(rule.c_nodes)
+            c[2] = -1.0
+            rule.c_nodes = tuple(c)
+        self.assertIn("α ≤ 0", _refused(lambda: self._phase_with({}, ea).ln_rho(328e9, 0.0)))
+        self.assertIn("C_V ≤ 0", _refused(lambda: self._phase_with({}, ec).ln_rho(328.9e9, 0.0)))
+
+    def test_light_rows(self):
+        def plus4(rule):
+            """the prototype's plant (phys_checks2.py): S's column set to a = 0, b = +4.0 g/cm³ per mole fraction"""
+            base = rule.column
+            rule.column = lambda el, part, p: ((4.0 if part == "b" else 0.0, 0.0) if el == "S" else base(el, part, p))
+        for ni in (0.0, 0.05, 0.001):
+            ph = self._phase_with({"S": 0.2, "Ni": ni}, plus4)
+            self.assertIn("light elements do not lower", _refused(lambda: ph.ln_rho(200e9, 5000.0)) or "", ni)
+        masked = self._phase_with({"S": 0.05, "O": 0.2}, plus4)          # A5b: the aggregate passes, the row does not
+        self.assertIn("light row S does not lower", _refused(lambda: masked.ln_rho(200e9, 5000.0)) or "")
+
+    def test_n4_s_slopes_flipped(self):
+        import copy
+        bad = copy.deepcopy(HP)
+        for r in bad["phases"][0]["eos"]["alloy_hp"]["rows"]:
+            if r["element"] == "S":
+                r["slopes"] = [dict(s, value=-s["value"]) for s in r["slopes"]]
+        for ni in (0.0, 0.05):
+            x = tuple({"S": 0.1, "Ni": ni}.get(e, 0.0) for e in ALH.elements)
+            self.assertIn("lower the density", _refused(lambda: hp.phase(bad, x).ln_rho(200e9, 0.0)), ni)
+
+    def test_temperature(self):
+        """directing 12-12 Q1: None and 0.0 read the path (sentinel) above 51 GPa; a negative T is refused in ln_rho;
+        the check entry refuses an explicit 0.0 and a negative T"""
+        ph = hp.phase(HP, _x({"S": 0.1}))
+        p = 200e9
+        on_path = ph.ln_rho(p, ph.rule.tpath(200.0)[0])
+        self.assertEqual(ph.ln_rho(p, None), on_path)
+        self.assertEqual(ph.ln_rho(p, 0.0), on_path)
+        self.assertIn("T ≤ 0", _refused(lambda: ph.ln_rho(p, -1.0)))
+        self.assertIn("T ≤ 0", _refused(lambda: ph.check(p, 0.0)))
+        self.assertIn("T ≤ 0", _refused(lambda: ph.check(p, -5.0)))
+        self.assertEqual(ph.check(p, 4500.0), ph.ln_rho(p, 4500.0))
+
+    def test_ceiling(self):
+        """(d): 500.5 GPa refused by the Material, by name; 420.5 GPa answered"""
+        mat = hp.material(HP, {"S": 0.05})
+        self.assertIsNone(_refused(lambda: mat.density(420.5e9, 5500.0)))
+        self.assertIsNotNone(_refused(lambda: mat.density(500.5e9, 5500.0)))
+
+
 class A1n(unittest.TestCase):
     def test_note_carried_byte_equal(self):
         two_a = yaml.safe_load((ROOT / "solver" / "materials" / "fe_alloy_2a.yaml").read_text(encoding="utf-8"))

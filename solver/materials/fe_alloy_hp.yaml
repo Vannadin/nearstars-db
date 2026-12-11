@@ -1080,6 +1080,13 @@ phases:
         thermal_note: α and C_V are pure liquid Fe's (Ichikawa 2014), not the mixture's; γ follows from them and the mixture's K_T and ρ; a composition dependence of α or γ is not modelled (핵 합금 등록 §6)
         c_note: 'C: K_T below both its 51 and 136 GPa ratios between them (joiner''s cost) (핵 합금 등록 §3.5)'
         fe_o_note: Fe–O two-liquid region possible below 23–44 GPa; boundary not held (Oka 2019) (핵 합금 등록 §7)
+        c_kt: 'K_T ≤ 0 (ρ 가 고정 T 에서 P 와 함께 오르지 않는다): 역학적으로 불안정 — 모든 모드에서 거절 (핵 합금 등록 §8 (c))'
+        c_alpha: 'α ≤ 0: 보통 액체가 아니다 — 모든 모드에서 거절 (핵 합금 등록 §8 (c))'
+        c_cv: 'C_V ≤ 0: 열역학적으로 불가능 — 모든 모드에서 거절 (핵 합금 등록 §8 (c))'
+        c_light: light elements do not lower the density (rho(x) >= rho(x, light rows zeroed)) — 모든 모드에서 거절 (핵 합금 등록 §8 (c))
+        c_light_row: light row {element} does not lower the density (rho(x) >= rho(x, that row zeroed)) — 모든 모드에서 거절 (핵 합금 등록 §10 A5b)
+        c_t: 'T ≤ 0: 절대온도는 0 아래가 없다 — 모든 모드에서 거절 (핵 합금 등록 §8 (c); 0 과 None 은 «경로 위» 표지, 동결 뒤 노트)'
+        c_composition: 조성이 단체 밖이다 (Σx ≥ 1 또는 x < 0) — 모든 모드에서 거절 (핵 합금 등록 §8 (c))
         gamma_band: γ {gamma:.3f} 는 2a 의 [1.0, 3.5] 띠 밖이다 (등급 judgment; 핵 합금 등록 §8)
   thermal:
     source_state: liquid

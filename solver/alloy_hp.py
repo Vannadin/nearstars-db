@@ -343,19 +343,72 @@ def rule_of(record) -> Rule:
     return Rule(am.alloy_of(record), ph["eos"]["alloy_hp"])
 
 
+LIGHT = ("S", "O", "C", "H", "Si")              # §8 (c): the light rows; Ni is kept in the comparison
+
+
+def row_terms(phase, p) -> tuple:
+    """each row's Δρ term at P [Pa] (b·c, + a·c²/2 for S), in g/cm³: ρ(x) − ρ(x with that row zeroed) has its sign, since
+    ρ = ρ_path·exp(−α(T − T_path))·(1 + Δρ/ρ_path) and the other factors are the same (§8 (c), A5b)"""
+    al, x = phase.alloy, phase.x
+    out = []
+    for i, (r, c) in enumerate(zip(al.rows, x)):
+        if phase._hp(p):
+            k = phase.rule
+            b = k.column(r.element, "b", p / 1e9)[0]
+            a = k.column(r.element, "a", p / 1e9)[0] if r.kind == "quadratic" else 0.0
+        else:
+            b = am._line(al, r.drho[0][-1], r.drho[1][-1], p)[0]
+            a = am._line(al, r.drho[0][0], r.drho[1][0], p)[0] if r.kind == "quadratic" else 0.0
+        out.append((r.element, c, b * c + a * c * c / 2.0))
+    return tuple(out)
+
+
 @dataclass(frozen=True)
 class HpPhase(am.AlloyMixPhase):
-    """alloy_mix's phase at or below the join node (every method delegates there), the Rule above it."""
+    """alloy_mix's phase at or below the join node (every method delegates there), the Rule above it, and the
+    run-time class-(c) checks at the answer's own (x, P, T) (§8 (c), A5b) on every read of ln ρ."""
     rule: Rule = None
 
     def _hp(self, p) -> bool:
         return p > self.rule.pj_pa
 
+    def _refuse(self, p, key, **kw):
+        raise eos.PhaseGap(self.name, p, self.rule.texts[key].format(**kw))
+
     def ln_rho(self, p, t):
+        """t None or 0.0: the shared «on the path» sentinel (T_path); t < 0: refused (§8 (c), directing 12-12 Q1).
+        The end member is only ever evaluated on T_path, so no T ≤ 0 reaches it."""
+        if t is not None and t < 0.0:
+            self._refuse(p, "c_t")
         if not self._hp(p):
-            return super().ln_rho(p, t)
-        v, s = self.rule.ln_rho(self.x, p / 1e9, t)
-        return v, s * 1e-9
+            v, s = super().ln_rho(p, t)
+        else:
+            v, s = self.rule.ln_rho(self.x, p / 1e9, t)
+            s *= 1e-9
+        self._c_checks(p, s)
+        return v, s
+
+    def _c_checks(self, p, dlnrho):
+        if not dlnrho > 0.0:
+            self._refuse(p, "c_kt")
+        if not self.alpha_at(p) > 0.0:
+            self._refuse(p, "c_alpha")
+        if not self.c_v_at(p) > 0.0:
+            self._refuse(p, "c_cv")
+        terms = row_terms(self, p)
+        light = [(e, c, t) for e, c, t in terms if e in LIGHT and c > 0.0]
+        if light and not sum(t for _e, _c, t in light) < 0.0:
+            self._refuse(p, "c_light")
+        for e, _c, t in light:
+            if not t < 0.0:
+                self._refuse(p, "c_light_row", element=e)
+
+    def check(self, p, t):
+        """the hp check entry for an explicit (P, T): T ≤ 0 is refused here (0.0 included: an explicit temperature is
+        not the sentinel), then every (c) check of ln_rho at that T (directing 12-12 Q1)"""
+        if t is None or not t > 0.0:
+            self._refuse(p, "c_t")
+        return self.ln_rho(p, t)
 
     def alpha_at(self, p):
         return super().alpha_at(p) if not self._hp(p) else self.rule.alpha(p / 1e9)[0]
@@ -367,9 +420,13 @@ class HpPhase(am.AlloyMixPhase):
 
 
 def phase(record, x) -> HpPhase:
-    """alloy_mix.phase's fields as they are (its probe at 19 GPa reads the delegated branch), with the Rule"""
+    """alloy_mix.phase's fields as they are (its probe at 19 GPa reads the delegated branch), with the Rule. A
+    composition outside the simplex (Σx ≥ 1 or any x < 0) is refused here (§8 (c))."""
     import dataclasses
     alloy = am.alloy_of(record)
+    if any(not c >= 0.0 for c in x) or not sum(x) < 1.0:
+        raise eos.PhaseGap(am.phase_name(alloy, tuple(max(c, 0.0) for c in x)), 0.0,
+                           dict(record["phases"][0]["eos"]["alloy_hp"]["texts"])["c_composition"])
     base = am.phase(alloy, x)
     return HpPhase(**{f.name: getattr(base, f.name) for f in dataclasses.fields(base)}, rule=_rule_cached(record))
 
@@ -382,3 +439,18 @@ def _rule_cached(record):
     if key not in _RULES:
         _RULES[key] = (record, rule_of(record))
     return _RULES[key][1]
+
+
+def material(record, weights):
+    """the core material at these mass fractions, as alloy_mix.material builds 2a's: the hp phase in an eos.Material
+    with the record's refusal texts (its p_max is the record's ceiling, 500 GPa: above it the Material refuses by name)"""
+    alloy = am.alloy_of(record)
+    x = am.mole_fractions(alloy, weights)
+    ph = phase(record, x)
+    name = am.material_name(alloy, weights)
+    return eos.Material(
+        name, f"{name} · {ph.name}", (ph,),
+        fit_composition="-".join([alloy.text("fit_composition_base")]
+                                 + [r.element for r, c in zip(alloy.rows, x) if c > 0.0]), role="core",
+        gap_reason=alloy.text("gap_reason"), under_reason=alloy.text("under_reason"),
+        floor_source=alloy.text("floor_source"), over_reason=alloy.text("over_reason"))
