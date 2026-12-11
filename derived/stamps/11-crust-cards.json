@@ -32,7 +32,7 @@
   "engine/mass_radius.py": "b614f81939f23251",
   "engine/melt_exact.py": "42f7655a975ea19b",
   "engine/paleos.py": "5c61b1dcaee30d75",
-  "engine/parallel_points.py": "95c35994f010f914",
+  "engine/parallel_points.py": "07f59b239097b000",
   "engine/payload.py": "1f9b91edc7711285",
   "engine/porosity.py": "7adef050c76b5385",
   "engine/process_state.py": "669ff41c99d76689",
@@ -88,17 +88,17 @@
   "solver/material_notes.py": "7984de60a360b8b3",
   "solver/material_registry.py": "9bdc2c65679c3cf6",
   "solver/material_view.py": "e331c055e16ca778",
-  "solver/partition.py": "207dba74a60a3191",
+  "solver/partition.py": "e91449c90150c0df",
   "solver/phase_zones.py": "6c056c2b44479368",
   "solver/read_view.py": "54fc0bf298df4ef6",
-  "solver/refusals.py": "291910533705f4e0",
+  "solver/refusals.py": "90e1999e18f469d7",
   "solver/result.py": "66aba6aa382444f4",
   "solver/rhs.py": "5f8a3521d39314a1",
   "solver/signs.py": "90724af70e9b8350",
   "solver/silicate_source.py": "230a5c7af745ef9e",
   "solver/solve.py": "df012d7be4c02c94",
   "solver/stepper.py": "515a7e51b395f151",
-  "solver/validate.py": "b10a42bf7e3b9ae1",
+  "solver/validate.py": "74ea792d0f750668",
   "solver/yamlio.py": "7aa0bff0e93c4f9e"
  },
  "data": {
@@ -131,14 +131,14 @@
  "entry": "11-crust-cards",
  "external": {},
  "files": {
-  "solver/cards/crust/earth.crust-card.yaml": "8d762ea1724ef09ba4ebf847d0bb0b96d3368f93",
-  "solver/cards/crust/mars.crust-card.yaml": "8a957289a5eb9c3b311dd6f1d456a650a97f710b",
-  "solver/cards/crust/venus.crust-card.yaml": "ac156746488b098ab03e4c1d3513e4b21a03628d"
+  "solver/cards/crust/earth.crust-card.yaml": "47df483130f24017d23b68350f155f43a30683f2",
+  "solver/cards/crust/mars.crust-card.yaml": "9586ee3464dd12aedb92a8f5eda5b6b6ca1166cb",
+  "solver/cards/crust/venus.crust-card.yaml": "7a4ba21b4ac59c4dd19506b6a706ed182ebfab2d"
  },
  "out_of_tree": {},
  "packages": {},
  "python": "3.12.16",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "rebuild:8d762ea1724ef09ba4ebf847d0bb0b96d3368f93 8a957289a5eb9c3b311dd6f1d456a650a97f710b ac156746488b098ab03e4c1d3513e4b21a03628d at 4bcc4114 (Mars to the record, note 6 §1 step 2 (d): the three cards rebuilt once at the final code after the x0 reprint and ORACLE_ENGINE_TREE; both streams' code moved every solve_id: step 3's stepper/events/solve/refusals and Mars's solver commits incl. P2's crust_ground.py, which moves tool and declaration_hash; diffs only solve_id, source's solve id, solve.tree, tool and declaration_hash; --check --all FRESH x3; no seam_side refusal in the rebuild (NUDGE_MAX card line))"
+ "why": "rebuild:47df483130f24017d23b68350f155f43a30683f2 9586ee3464dd12aedb92a8f5eda5b6b6ca1166cb 7a4ba21b4ac59c4dd19506b6a706ed182ebfab2d at 31a809af (Darwin-arm64, Mac; follow-up 1 note 3 §6, note 4 §4)"
 }
