@@ -48,6 +48,38 @@ CONTEXTVARS = {
 }
 
 
+#: Owner «가» (12-13, alloy landing): module-level sets that only an audit hook fills. They record what the process
+#: opened, never what it computes, so they cannot carry a result from one call into another. Each must be mutated
+#: only inside a function its own module passes to sys.addaudithook (checked below, planted). (file, name) → reason.
+AUDIT_SINKS = {
+    ("run_oracle.py", "_ENGINE_OPENS"): "closure split no-escape hook: engine/ opens, read only at header time",
+}
+
+
+def audit_sink_misuse(src: str, name: str) -> list:
+    """Lines where `name` is mutated or rebound outside a function passed to sys.addaudithook in this source."""
+    tree = ast.parse(src)
+    hooks = {a.id for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+             and n.func.attr == "addaudithook" for a in n.args if isinstance(a, ast.Name)}
+    inside = set()
+    for f in tree.body:
+        if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef)) and f.name in hooks:
+            inside |= {id(n) for n in ast.walk(f)}
+    bad, top = [], 0
+    for n in ast.walk(tree):
+        hit = (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and isinstance(n.func.value, ast.Name)
+               and n.func.value.id == name and n.func.attr not in ("copy", "__contains__"))
+        hit |= isinstance(n, (ast.Assign, ast.AugAssign, ast.AnnAssign)) and any(
+            isinstance(t, ast.Name) and t.id == name for t in (n.targets if isinstance(n, ast.Assign) else [n.target]))
+        hit |= isinstance(n, ast.Global) and name in n.names
+        if hit and id(n) not in inside:
+            if isinstance(n, (ast.Assign, ast.AnnAssign)) and n in tree.body and top == 0:
+                top = 1                                                      # the one module-level binding
+                continue
+            bad.append(n.lineno)
+    return bad
+
+
 def _contextvar(v) -> bool:
     if isinstance(v, ast.Call):
         f = v.func
@@ -159,7 +191,8 @@ def scan() -> list:
 class NoModuleState(unittest.TestCase):
     def test_solver_has_no_unowned_module_state(self):
         got = scan()
-        new = [f for f in got if (f[0], f[1]) not in KNOWN and (f[0], f[1]) not in CONTEXTVARS]
+        new = [f for f in got if (f[0], f[1]) not in KNOWN and (f[0], f[1]) not in CONTEXTVARS
+               and (f[0], f[1]) not in AUDIT_SINKS]
         self.assertEqual(new, [], "mutable module state or global in solver/ (phase1-design §A6)")
 
     def test_known_entries_still_fire(self):
@@ -193,11 +226,27 @@ class NoModuleState(unittest.TestCase):
                         self.assertTrue(resets, f"{rel}: {var}.set() in {fn.name} is not reset in a finally")
             self.assertGreater(sets, 0, f"{rel}: {var} is never set")
 
+    def test_audit_sinks_fire_and_are_filled_only_by_their_hook(self):
+        fired = {(f[0], f[1]) for f in scan()}
+        for (fn, name) in AUDIT_SINKS:
+            with self.subTest(sink=name):
+                self.assertIn((fn, name), fired)                             # still a finding, so still listed
+                self.assertEqual(audit_sink_misuse((ROOT / fn).read_text(encoding="utf-8"), name), [])
+
     def test_the_scan_reads_files(self):
         self.assertGreater(len(list(ROOT.glob("*.py"))), 10)                 # control: it is looking at solver/
 
 
 class PlantedControls(unittest.TestCase):
+    def test_audit_sink_plants(self):
+        hook = "import sys\n_S = set()\ndef _h(e, a):\n    _S.add(e)\nsys.addaudithook(_h)\n"
+        self.assertEqual(audit_sink_misuse(hook, "_S"), [])                  # benign: the hook alone fills it
+        for extra in ("def f():\n    _S.add(1)\n", "_S.update({1})\n", "def f():\n    global _S\n    _S = set()\n",
+                      "_S = set()\n", "def g(e, a):\n    _S.discard(e)\n"):
+            with self.subTest(extra=extra):
+                self.assertNotEqual(audit_sink_misuse(hook + extra, "_S"), [])
+
+
     def test_each_planted_form_fails(self):
         for src, what in (("_X = {}", "mutable module-level assignment"),
                           ("_X: list = []", "mutable module-level assignment"),
