@@ -63,6 +63,7 @@ def check_leaf(src, name="module"):
     out = []
     tree = ast.parse(src)
     own = {st.name for st in tree.body if isinstance(st, ast.FunctionDef)}   # pfn-2: calls between its own functions
+    out += check_own_calls(tree, own, name)
     for i, st in enumerate(tree.body):
         if isinstance(st, ast.Import):
             bad = [a.name for a in st.names if a.name not in MOD_IMPORTS or a.asname]
@@ -79,6 +80,37 @@ def check_leaf(src, name="module"):
             out += check_function(st, name, own)
         else:
             out.append(f"g1 {name}: module-level {type(st).__name__} (line {st.lineno})")
+    return out
+
+
+def check_own_calls(tree, own, name):
+    """pfn-2 item 4 (68 H1-H2, r2 H2): a call to one of the module's own functions resolves to its module-level def only
+    when the calling function binds that name nowhere (parameter or assignment; g2 has no for, with or import inside a
+    function); and the call graph among them is acyclic (a cycle would add RecursionError, outside g3's list)."""
+    out, edges = [], {}
+    for fn in (st for st in tree.body if isinstance(st, ast.FunctionDef)):
+        bound = {a.arg for a in fn.args.args + fn.args.kwonlyargs + fn.args.posonlyargs}
+        bound |= {t.id for n in ast.walk(fn) if isinstance(n, (ast.Assign, ast.AugAssign, ast.AnnAssign))
+                  for t in (n.targets if isinstance(n, ast.Assign) else [n.target]) if isinstance(t, ast.Name)}
+        calls = {n.func.id for n in ast.walk(fn) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
+                 and n.func.id in own}
+        for c in sorted(calls & bound):
+            out.append(f"g2 {name}.{fn.name}: own-function name {c} is bound in the caller (shadowed)")
+        edges[fn.name] = calls - bound
+    state = {}
+
+    def visit(f, path):
+        if state.get(f) == 1:
+            out.append(f"g2 {name}: own-function call cycle {' -> '.join(path + [f])}")
+            return
+        if state.get(f) == 2:
+            return
+        state[f] = 1
+        for g in sorted(edges.get(f, ())):
+            visit(g, path + [f])
+        state[f] = 2
+    for f in sorted(edges):
+        visit(f, [])
     return out
 
 
@@ -244,7 +276,11 @@ def check_importer(src, rel, mods=None):
             # an enclosing try
             p = parents.get(n)
             while p is not None and not isinstance(p, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Module)):
-                if isinstance(p, ast.Try) or type(p).__name__ == "TryStar":
+                if isinstance(p, (ast.With, ast.AsyncWith)):
+                    # pfn-2 (r2 H1 b, directing: a tightening): any context manager may swallow (__exit__ returning
+                    # true), and its class is not known from the AST, so every with is red: fail closed
+                    out.append(f"g4 {rel}: a with encloses {ast.unparse(call)} (line {p.lineno})")
+                elif isinstance(p, ast.Try) or type(p).__name__ == "TryStar":
                     form = TRY_FORMS.get((rel, fn.name if fn is not None else None))
                     if not (isinstance(p, ast.Try) and form and form(p, call.func.value.id)):
                         out.append(f"g4 {rel}: a try encloses {ast.unparse(call)} outside its named form "
@@ -500,6 +536,54 @@ class TestPlants(unittest.TestCase):
         extra = ("\n\ndef _two(job):\n    t0 = time.time()\n    try:\n        return _FN(*job)\n    finally:\n"
                  "        point_lines.ended(repr(job[0]), time.time() - t0)\n")
         _imp_red(self, self.pp + extra, "g4")
+
+    def test_one_body_other_single_statement(self):              # 68 H3: mutate each part
+        _imp_red(self, self._sub(self.pp, "        return _FN(*job)\n    finally:\n",
+                                 "        return _FN(job)\n    finally:\n"), "g4")
+
+    def test_one_body_assignment(self):
+        _imp_red(self, self._sub(self.pp, "        return _FN(*job)\n    finally:\n",
+                                 "        x = _FN(*job)\n    finally:\n"), "g4")
+
+    def test_one_finally_other_call(self):
+        _imp_red(self, self._sub(self.pp, "        point_lines.ended(repr(job[0]), time.time() - t0)\n",
+                                 "        point_lines.started(repr(job[0]))\n"), "g4")
+
+    def test_one_inside_outer_try(self):                         # r2 H1 a
+        a = "    try:\n        return _FN(*job)\n    finally:\n        point_lines.ended(repr(job[0]), time.time() - t0)\n"
+        b = ("    try:\n        try:\n            return _FN(*job)\n        finally:\n"
+             "            point_lines.ended(repr(job[0]), time.time() - t0)\n    except OSError:\n        return None\n")
+        _imp_red(self, self._sub(self.pp, a, b), "g4")
+
+    def test_with_suppress_around_started(self):                 # r2 H1 b
+        _imp_red(self, self._sub(self.pp, "    point_lines.started(repr(job[0]))\n",
+                                 "    with contextlib.suppress(OSError):\n        point_lines.started(repr(job[0]))\n"),
+                 "a with encloses")
+
+    def test_with_unknown_manager_around_ended(self):            # fail closed on a manager the guard cannot know
+        _imp_red(self, self._sub(self.pp, "        point_lines.ended(repr(job[0]), time.time() - t0)\n",
+                                 "        with open('/dev/null'):\n"
+                                 "            point_lines.ended(repr(job[0]), time.time() - t0)\n"), "a with encloses")
+
+    # pfn-2 item 4: own-function calls
+    def test_own_call_benign_started_to_say(self):
+        self.assertIn("    say(", self.pl)
+        self.assertEqual(check_own_calls(ast.parse(self.pl), {"say", "started", "ended", "line_buffered"}, "p"), [])
+
+    def test_own_call_self_cycle(self):
+        _leaf_red(self, self._sub(self.pl, "    sys.stdout.flush()\n", "    sys.stdout.flush()\n    say(NEWLINE)\n"),
+                  "cycle")
+
+    def test_own_call_two_cycle(self):
+        _leaf_red(self, self._sub(self.pl, "    sys.stdout.flush()\n",
+                                  "    sys.stdout.flush()\n    started(NEWLINE)\n"), "cycle")
+
+    def test_own_call_parameter_shadow(self):
+        _leaf_red(self, self._sub(self.pl, "def started(label):", "def started(label, say):"), "shadowed")
+
+    def test_own_call_local_rebinding(self):
+        _leaf_red(self, self._sub(self.pl, "def started(label):\n", "def started(label):\n    say = NEWLINE\n"),
+                  "shadowed")
 
     # g5
     def test_second_member_failing_g1(self):
