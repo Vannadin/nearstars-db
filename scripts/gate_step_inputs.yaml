@@ -403,6 +403,8 @@
   globs: []
 "test_shape_checks.py":  # pool step (test_*); fe_alloy_hp code-note parts wiring (r2 HOLD H1 on e3bd0879, directing 12-11): measured with the reads hook on the Mac at the parts tip: solver/materials/schema.yaml, sources.yaml, fe_alloy_2a.yaml and the glob solver/materials/*.yaml (the registry, for fe_alloy_2a's record plants), engine/chain.yaml and reference_adiabats.json; none is pass-class (yaml and json force the full lane, gate_step_inputs.py), so no glob is needed
   globs: []
+"test_existence_sites.py":  # pool step (test_*); closure split, directing 12-12: AST over every non-test engine/ and solver/ module, and its pin
+  globs: ["engine/**/*.py", "solver/**/*.py", "solver/tests/existence_sites.txt"]
 "test_output_only.py":  # pool step (test_*); closure split (design ac5e2e68 §2): by hand — g6 reads every tracked file as text (git ls-files), g4 every closure importer, so the whole tree is declared
   globs: ["**"]
   hand: true

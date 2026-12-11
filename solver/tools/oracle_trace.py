@@ -36,16 +36,44 @@ _CHILD = r"""
 import json, os, sys
 ROOT = sys.argv[1]
 ENG = os.path.join(ROOT, "engine") + os.sep
-SEEN = {"open": set(), "spawn": []}
+SEEN = {"open": set(), "spawn": [], "probe": set(), "listing": set(), "missing_open": set()}
+def rel(x):
+    x = os.fsdecode(x)
+    p = os.path.realpath(x if os.path.isabs(x) else os.path.join(os.getcwd(), x))
+    return os.path.relpath(p, ROOT).replace(os.sep, "/") if (p + os.sep).startswith(ENG) or p.startswith(ENG) else None
 def hook(event, args):
     if event == "open" and args and isinstance(args[0], (str, bytes, os.PathLike)):
         p = os.path.realpath(os.fsdecode(args[0]) if os.path.isabs(os.fsdecode(args[0]))
                              else os.path.join(os.getcwd(), os.fsdecode(args[0])))
         if p.startswith(ENG):
             SEEN["open"].add(os.path.relpath(p, ROOT).replace(os.sep, "/"))
+    elif event in ("os.listdir", "os.scandir", "glob.glob", "glob.glob/2") and args and args[0] is not None:
+        r = rel(args[0]) if isinstance(args[0], (str, bytes, os.PathLike)) else None
+        if r:
+            SEEN["listing"].add(f"{event} {r}")
     elif event == "subprocess.Popen":
         SEEN["spawn"].append([os.fsdecode(a) for a in (args[1] or [])] if len(args) > 1 and args[1] else [str(args[0])])
 sys.addaudithook(hook)
+# existence checks (directing 12-12, r2's point): pathlib's exists/is_file/is_dir/stat call os.stat; importlib binds
+# posix.stat itself, so imports stay out. A probe that finds nothing is recorded as missing.
+_stat, _lstat = os.stat, os.lstat
+def _wrap(f):
+    def g(path, *a, **k):
+        r = None
+        if isinstance(path, (str, bytes, os.PathLike)) and not isinstance(path, int):
+            x = os.path.abspath(os.fsdecode(path))      # abspath: no stat, so no recursion through the wrapper
+            r = os.path.relpath(x, ROOT).replace(os.sep, "/") if x.startswith(ENG) else None
+        try:
+            out = f(path, *a, **k)
+        except FileNotFoundError:
+            if r:
+                SEEN["probe"].add(r + " (absent)")
+            raise
+        if r:
+            SEEN["probe"].add(r)
+        return out
+    return g
+os.stat, os.lstat = _wrap(_stat), _wrap(_lstat)
 sys.path.insert(0, ROOT)
 import dataclasses
 from solver import context, run_oracle as ro
@@ -65,6 +93,7 @@ for m in list(sys.modules.values()):
     if rf.endswith((".so", ".pyd", ".dylib")):
         ext.add(m.__name__)
 print("TRACE " + json.dumps({"modules": sorted(mods), "opens": sorted(SEEN["open"]), "spawn": SEEN["spawn"],
+                             "probe": sorted(SEEN["probe"]), "listing": sorted(SEEN["listing"]),
                              "ext": sorted(ext), "outcome": rec["outcome_kind"]}))
 """
 

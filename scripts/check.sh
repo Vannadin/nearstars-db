@@ -1400,6 +1400,7 @@ step "test_seam_join.py" bash -c 'exec python3 -m unittest solver/tests/test_sea
 step "test_shape_checks.py" bash -c 'exec python3 -m unittest solver/tests/test_shape_checks.py'
 # closure split(설계 ac5e2e68, 동결 뒤 노트 1·2) — 기록 전용 모듈(OUTPUT_ONLY)과 그 수입자의 AST 가드 g1–g6 과 심은 변이. 맥 ~3 초
 step "test_output_only.py" bash -c 'exec python3 -m unittest solver/tests/test_output_only.py'
+step "test_existence_sites.py" bash -c 'exec python3 -m unittest solver/tests/test_existence_sites.py'
 # 지각 5단계 G6 — 역산 천체(화성·금성)가 선언한 지각 없는 닫힘 값 x₀ 를 이 트리의 solve (i) 로 비트까지 다시 냄. 선언한 플랫폼에서만
 #   판정(다르면 DIFFER rc 1), 다른 플랫폼은 SKIP 줄 rc 0. 맥 각 ~1 분
 step "solver/crust_x0.py --check mars" bash -c 'exec python3 -m solver.crust_x0 --check engine/bodies/mars.yaml'
