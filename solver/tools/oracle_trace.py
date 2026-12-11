@@ -20,7 +20,7 @@ LIST = REPO / "solver" / "oracle_engine_files.txt"
 
 #: (body, state, chain, materials, silicate_records): the bodies and switches test_run_oracle runs, and the oracle's own
 #: --legacy-materials and --silicate-records on/off
-RUNS = [
+RUNS = (
     ("engine/bodies/earth.yaml", "declared", True, "registry", None),
     ("engine/bodies/earth.yaml", "declared", True, "legacy", False),
     ("engine/bodies/earth.yaml", "declared", True, "registry", True),
@@ -30,7 +30,7 @@ RUNS = [
     ("engine/bodies/dante_fixture.yaml", "declared", True, "registry", None),
     ("engine/bodies/dante_fixture.yaml", 1600.0, True, "registry", None),
     ("engine/bodies/alpha_centauri_a_b.yaml", "declared", True, "registry", None),
-]
+)
 
 _CHILD = r"""
 import json, os, sys

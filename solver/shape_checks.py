@@ -15,6 +15,7 @@ reports on the frozen rule) and solver/tests/test_shape_checks.py (the 23 plants
 Not yet in the gate: the records' own-path run (artifacts record-shape-sweep) has unexempted hits on fe_prem, the SLB
 tables and h2o; the reaction cuts, the grid-step rule and the named exemptions come first (directing 12-11 (b), (c), (d))."""
 import math
+from types import MappingProxyType
 
 EPS_D2, GRID_STEP = 1e-12, 0.25
 SEAMS = (19.0, 35.0, 51.0, 136.0, 329.0, 420.0)
@@ -27,19 +28,25 @@ P_LO, P_HI = 0.5, 500.0
 #: (1.028 at c 0.30), Ichikawa's 136 GPa node is softer (0.981) and its slopes stiffer again above 176.5 GPa; the trough
 #: below both end ratios is the joiner's cost under A1's slope at 51 (c_knot_scan: 0.922 at knot 8 … 0.828 at knot 70).
 #: Bounds at the measured extremes of the δ 7 smooth form, no extra margin.
-EXEMPT = [
-    {"key": "Ni", "c_max": 0.25, "check": "X", "direction": "up", "start": (136.0, 329.0), "end": (136.0, 329.0),
-     "bound": 1.0085},
-    {"key": "C", "c_max": 0.30, "check": "X", "direction": "up", "start": (0.0, 51.0), "end": (51.0, 177.0),
-     "bound": 1.029},
-    {"key": "C", "c_max": 0.30, "check": "X", "direction": "down", "start": (51.0, 177.0), "end": (51.0, 177.0),
-     "bound": 0.917},
-]
-ENDC = {"O": 0.5, "Si": 0.3, "S": 0.3, "C": 0.3, "H": 0.4, "Ni": 0.25}   # Ichikawa 2020 SI Fig. S1 sampled ends
+EXEMPT = (     # read-only (phase1-design §A6, test_a6_state)
+    MappingProxyType({"key": "Ni", "c_max": 0.25, "check": "X", "direction": "up", "start": (136.0, 329.0), "end": (136.0, 329.0),
+     "bound": 1.0085}),
+    MappingProxyType({"key": "C", "c_max": 0.30, "check": "X", "direction": "up", "start": (0.0, 51.0), "end": (51.0, 177.0),
+     "bound": 1.029}),
+    MappingProxyType({"key": "C", "c_max": 0.30, "check": "X", "direction": "down", "start": (51.0, 177.0), "end": (51.0, 177.0),
+     "bound": 0.917}),
+)
+#: each row's sampled end. Ni (directing 12-12): Ichikawa & Tsuchiya 2020 Methods, «Three Ni/(Fe + Ni) ratios of 0, 0.06
+#: (consistent with the geochemically modeled value) [43], and 0.12 are examined.» (the 0.25 «SI Fig. S1» label was not
+#: read from the source). The other ends are re-checked against print by ea (note 3) and taken from that list when it clears.
+ENDC = MappingProxyType({"O": 0.5, "Si": 0.3, "S": 0.3, "C": 0.3, "H": 0.4, "Ni": 0.12})
 #: the declared pairs: S and Si stack on one column below 136 GPa (Si = k·b_S), S alone set the knot, and the Ni exemption
 #: is keyed on «holds Ni»; so S+Si and S+O near their sampled ends, and Ni with a trace light row
-PAIRS = [{"S": 0.25, "Si": 0.05}, {"S": 0.05, "Si": 0.25}, {"S": 0.15, "Si": 0.15}, {"S": 0.25, "O": 0.25}, {"S": 0.30, "O": 0.10},
-         {"Ni": 0.25, "S": 0.01}, {"Ni": 0.25, "H": 0.01}, {"Ni": 0.10, "O": 0.01}]
+PAIRS = (MappingProxyType({"S": 0.25, "Si": 0.05}), MappingProxyType({"S": 0.05, "Si": 0.25}),
+         MappingProxyType({"S": 0.15, "Si": 0.15}), MappingProxyType({"S": 0.25, "O": 0.25}),
+         MappingProxyType({"S": 0.30, "O": 0.10}),
+         MappingProxyType({"Ni": 0.12, "S": 0.01}), MappingProxyType({"Ni": 0.12, "H": 0.01}),
+         MappingProxyType({"Ni": 0.10, "O": 0.01}))
 
 
 def path_grid(lo=P_LO, hi=P_HI):
