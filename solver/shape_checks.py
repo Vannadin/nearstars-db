@@ -38,14 +38,15 @@ EXEMPT = (     # read-only (phase1-design §A6, test_a6_state)
 )
 #: each row's sampled end. Ni (directing 12-12): Ichikawa & Tsuchiya 2020 Methods, «Three Ni/(Fe + Ni) ratios of 0, 0.06
 #: (consistent with the geochemically modeled value) [43], and 0.12 are examined.» (the 0.25 «SI Fig. S1» label was not
-#: read from the source). The other ends are re-checked against print by ea (note 3) and taken from that list when it clears.
+#: read from the source). The bound is the ratio Ni/(Fe+Ni) ≤ 0.12 (directing 12-12, after 68 H1): the binary end is c 0.12,
+#: and the Ni + 0.01 trace pairs sit at Ni 0.1188 (ratio 0.12). The other ends are re-checked against print by ea (note 3) and taken from that list when it clears.
 ENDC = MappingProxyType({"O": 0.5, "Si": 0.3, "S": 0.3, "C": 0.3, "H": 0.4, "Ni": 0.12})
 #: the declared pairs: S and Si stack on one column below 136 GPa (Si = k·b_S), S alone set the knot, and the Ni exemption
 #: is keyed on «holds Ni»; so S+Si and S+O near their sampled ends, and Ni with a trace light row
 PAIRS = (MappingProxyType({"S": 0.25, "Si": 0.05}), MappingProxyType({"S": 0.05, "Si": 0.25}),
          MappingProxyType({"S": 0.15, "Si": 0.15}), MappingProxyType({"S": 0.25, "O": 0.25}),
          MappingProxyType({"S": 0.30, "O": 0.10}),
-         MappingProxyType({"Ni": 0.12, "S": 0.01}), MappingProxyType({"Ni": 0.12, "H": 0.01}),
+         MappingProxyType({"Ni": 0.1188, "S": 0.01}), MappingProxyType({"Ni": 0.1188, "H": 0.01}),
          MappingProxyType({"Ni": 0.10, "O": 0.01}))
 
 
