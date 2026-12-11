@@ -80,6 +80,95 @@ class A1(unittest.TestCase):
         self.assertAlmostEqual(R.ln_rho(p, 0.0)[0], am.AlloyMixPhase.ln_rho(R, p, 0.0)[0], delta=1e-12)
 
 
+A3_SEAMS = (19e9, 35e9, 51e9, 136e9, 329e9)
+A3_T = (2700.0, 3500.0, 4000.0, 5300.0, 6000.0)
+A3_COMPS = ({}, {"S": 0.2}, {"O": 0.15}, {"Si": 0.15}, {"S": 0.08, "O": 0.03, "C": 0.01, "Si": 0.04, "Ni": 0.05})
+
+
+def a3_worst(phase_of=None):
+    """the largest relative one-sided difference of ρ and of (∂ln ρ/∂P)_T at every seam, T and composition of A3: the
+    left limit read at the seam, the right one at the next float above it (one ulp of P, ~1e-16 of the value)"""
+    worst = (0.0, None)
+    for comp in A3_COMPS:
+        x = tuple(comp.get(e, 0.0) for e in ALH.elements)          # mole fractions given directly
+        ph = (phase_of or (lambda xx: hp.phase(HP, xx)))(x)
+        for p in A3_SEAMS:
+            for t in A3_T:
+                (l0, s0), (l1, s1) = ph.ln_rho(p, t), ph.ln_rho(math.nextafter(p, math.inf), t)
+                for a, b, what in ((math.exp(l0), math.exp(l1), "rho"), (s0, s1, "dlnrho/dP")):
+                    rel = abs(a - b) / abs(a)
+                    if rel > worst[0]:
+                        worst = (rel, (comp, p / 1e9, t, what))
+    return worst
+
+
+class A2Nodes(unittest.TestCase):
+    """A2: pure Fe at 136 and 329 GPa on the path reproduces the end member's ρ, K_T and α to 1e-9 relative; N5: the
+    136 GPa node's ρ moved by 1e-6 fails it."""
+    def _check(self, rule):
+        for (p, t), s in zip(zip(rule.pn, rule.tn), rule.node_states):
+            ref = rule.em.state(p, t)
+            lp, _ = rule.path(p)
+            got = {"rho": math.exp(lp) / 1e3, "k_t": None, "alpha": rule.alpha(p)[0]}
+            x = (0.0,) * len(ALH.rows)
+            got["k_t"] = 1.0 / rule.ln_rho(x, p, t)[1]
+            for k in ("rho", "k_t", "alpha"):
+                if abs(got[k] - ref[k]) > 1e-9 * abs(ref[k]):
+                    return (p, k, got[k], ref[k])
+        return None
+
+    def test_nodes(self):
+        self.assertIsNone(self._check(hp.rule_of(HP)))
+
+    def test_table3_isochores(self):
+        """the evaluator against Ichikawa 2014 Table 3 (28 cells), within 0.2 GPa (§10 A2; the prototype 0.13)"""
+        tab = {8.935: (109.5, 118.7, 128.5, 138.9), 8.578: (134.1, 143.6, 153.7, 164.4), 8.220: (163.8, 173.6, 184.1, 195.1),
+               7.863: (199.9, 210.0, 220.9, 232.3), 7.505: (243.9, 254.4, 265.7, 277.6), 7.148: (298.0, 308.9, 320.6, 332.9),
+               6.791: (364.8, 376.1, 388.3, 401.2)}
+        em = hp.rule_of(HP).em
+        worst = max(abs(em.pressure(v, t) - pt) for v, ps in tab.items() for t, pt in zip((4000, 5000, 6000, 7000), ps))
+        print(f"  [D] A2: Table 3 isochores, max |P_eval − P_printed| {worst:.3f} GPa over 28 cells")
+        self.assertLess(worst, 0.2)
+
+    def test_n5_node_moved_fails(self):
+        import copy
+        bad = copy.deepcopy(HP)
+        rule = hp.rule_of(bad)
+        lp = list(rule.l_nodes)
+        lp[1] += math.log1p(1e-6)
+        rule.l_nodes = tuple(lp)
+        self.assertIsNotNone(self._check(rule))
+
+
+class A3(unittest.TestCase):
+    def test_c1_at_every_seam(self):
+        rel, where = a3_worst()
+        print(f"  [D] A3: largest one-sided relative difference {rel:.2e} at {where}")
+        self.assertLess(rel, 1e-9)
+
+    def test_n3_piecewise_linear_t_path_fails(self):
+        """N3: a piecewise-linear T_path (each node slope the chord on its own side) breaks A3 at 136 GPa"""
+        rule = hp.rule_of(HP)
+        base = rule.tpath
+
+        def linear(p):
+            if p <= rule.pn[0]:
+                s = (rule.tn[0] - rule.t_nodes[0]) / (rule.pn[0] - rule.pj)
+                return rule.t_nodes[0] + s * (p - rule.pj), s
+            if p <= rule.pn[1]:
+                s = (rule.tn[1] - rule.tn[0]) / (rule.pn[1] - rule.pn[0])
+                return rule.tn[0] + s * (p - rule.pn[0]), s
+            return base(p)
+        rule.tpath = linear
+
+        def ph(x):
+            import dataclasses
+            return dataclasses.replace(hp.phase(HP, x), rule=rule)
+        rel, where = a3_worst(ph)
+        print(f"  [D] N3: piecewise-linear T_path, largest one-sided difference {rel:.2e} at {where}")
+        self.assertGreater(rel, 1e-6)
+
+
 class A1n(unittest.TestCase):
     def test_note_carried_byte_equal(self):
         two_a = yaml.safe_load((ROOT / "solver" / "materials" / "fe_alloy_2a.yaml").read_text(encoding="utf-8"))
