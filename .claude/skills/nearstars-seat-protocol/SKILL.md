@@ -53,7 +53,7 @@ only. Everything that changes a frozen fact goes through one loop.
    `engine/prototype` (fast-forward, no main, no PR), after a gate whose only red is the expected
    one (`scripts/gate_expected_red.yaml`) and an audit clear. A new red or a HOLD goes to the owner.
    Before that push, directing also runs the comparator's kind test against the tip's solver
-   (`cd <artifacts>/rewrite/oracle && NEARSTARS_SOLVER_DIR=<tip>/solver python3 -m unittest
+   (`cd <artifacts>/rewrite/oracle && NEARSTARS_SOLVER_DIR=<tip>/solver python3 -B -m unittest
    test_compare.TNote15.test_solver_kinds_are_known`); a Note kind the comparator does not know
    waits for a comparator note. The same test runs beside the compile guard on artifacts pushes.
 
