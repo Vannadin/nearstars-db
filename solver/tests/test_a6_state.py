@@ -265,8 +265,9 @@ class NoModuleState(unittest.TestCase):
                 src = (ROOT / fn).read_text(encoding="utf-8")
                 self.assertEqual(sink_misuse(src, name, spec["sites"]), [])
                 self.assertEqual({(r[1], r[2]) for r in sink_references(src, name)}, spec["sites"])  # each site used
-                others = [p.name for p in sorted(ROOT.glob("*.py"))
-                          if p.name != fn and sink_references(p.read_text(encoding="utf-8"), name)]
+                others = [str(p.relative_to(ROOT)) for p in sorted(ROOT.rglob("*.py"))   # 68 H1 on 8206347e: subpackages too
+                          if p.relative_to(ROOT).parts[0] != "tests" and "__pycache__" not in p.parts
+                          and str(p.relative_to(ROOT)) != fn and sink_references(p.read_text(encoding="utf-8"), name)]
                 self.assertEqual(others, [], f"{name} named outside {fn}")
 
     def test_the_scan_reads_files(self):
