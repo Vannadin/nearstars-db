@@ -359,8 +359,11 @@ class A5Controls(unittest.TestCase):
                     self.assertEqual(ph.ln_rho(p, 0.0), on_path, (comp, p))
                 for t in (-1.0, -1e-300):
                     self.assertIn("T ≤ 0", _refused(lambda: ph.ln_rho(p, t)) or "", (comp, p, t))
+                self.assertIn("T ≤ 0", _refused(lambda: ph.c_v_at(p, -1.0)) or "", (comp, p))
+                self.assertEqual(ph.c_v_at(p, None), ph.c_v_at(p, 0.0), (comp, p))
                 for t in (float("nan"), float("inf"), float("-inf")):
                     self.assertIn("유한하지 않다", _refused(lambda: ph.ln_rho(p, t)) or "", (comp, p, t))
+                    self.assertIn("유한하지 않다", _refused(lambda: ph.c_v_at(p, t)) or "", (comp, p, t))
                     self.assertIn("유한하지 않다", _refused(lambda: ph.check(p, t)) or "", (comp, p, t))
                 for t in (0.0, -5.0):
                     self.assertIn("T ≤ 0", _refused(lambda: ph.check(p, t)) or "", (comp, p, t))
@@ -556,6 +559,22 @@ class SolvePath(unittest.TestCase):
             self.assertIn(name, why[1])
         w, why = self._view(HP, {"S": 0.6, "O": 0.5})
         self.assertIsNone(w)
+
+    def test_two_records_never_share_a_rule(self):
+        """directing 12-12: two different hp records built in sequence, the first freed, never share a rule"""
+        import copy
+        import gc
+        a = copy.deepcopy(HP)
+        ra = hp.phase(a, _x({"S": 0.1})).ln_rho(200e9, 0.0)
+        del a
+        gc.collect()
+        b = copy.deepcopy(HP)
+        for r in b["phases"][0]["eos"]["alloy_hp"]["rows"]:
+            if r["element"] == "S":
+                r["slopes"] = [dict(s, value=s["value"] * 1.5) for s in r["slopes"]]
+        rb = hp.phase(b, _x({"S": 0.1})).ln_rho(200e9, 0.0)
+        self.assertNotEqual(ra, rb)
+        self.assertEqual(rb, hp.phase(copy.deepcopy(b), _x({"S": 0.1})).ln_rho(200e9, 0.0))
 
     def test_plant_no_dispatch_is_red(self):
         from solver import material_view as mv

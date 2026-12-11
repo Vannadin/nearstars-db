@@ -381,10 +381,7 @@ class HpPhase(am.AlloyMixPhase):
     def ln_rho(self, p, t):
         """t None or 0.0: the shared «on the path» sentinel (T_path); t < 0: refused (§8 (c), directing 12-12 Q1).
         The end member is only ever evaluated on T_path, so no T ≤ 0 reaches it."""
-        if t is not None and not math.isfinite(t):                     # NaN or ±inf: refused at every P
-            self._refuse(p, "c_t_nonfinite")
-        if t is not None and t < 0.0:                                   # negative: refused at every P
-            self._refuse(p, "c_t")
+        self._t_checks(p, t)
         if not self._hp(p):
             v, s = super().ln_rho(p, t)
         else:
@@ -459,7 +456,17 @@ class HpPhase(am.AlloyMixPhase):
     def alpha_at(self, p):
         return super().alpha_at(p) if not self._hp(p) else self.rule.alpha(p / 1e9)[0]
 
+    def _t_checks(self, p, t):
+        """the reader's T checks, shared by every read that takes T (ln_rho, c_v_at): None and 0.0 are the path
+        sentinel; NaN or ±inf and a negative T are refused by name at every P (post-freeze note 2)"""
+        if t is not None and not math.isfinite(t):
+            self._refuse(p, "c_t_nonfinite")
+        if t is not None and t < 0.0:
+            self._refuse(p, "c_t")
+
     def c_v_at(self, p=None, t=None):
+        if p is not None:
+            self._t_checks(p, t)
         if p is None or not self._hp(p):
             return super().c_v_at(p, t)
         return self.rule.c_v(p / 1e9)[0]
@@ -477,19 +484,10 @@ def phase(record, x) -> HpPhase:
     return HpPhase(**{f.name: getattr(base, f.name) for f in dataclasses.fields(base)}, rule=_rule_cached(record))
 
 
-_RULES = {}
-
-
 def _rule_cached(record):
-    """one Rule per record object, the record held beside it so its id cannot be reused; at most 8 kept (solve thaws a
-    fresh record copy on every view build, so an unbounded id cache would grow with the run)"""
-    key = id(record)
-    hit = _RULES.get(key)
-    if hit is None or hit[0] is not record:
-        if len(_RULES) >= 8:
-            _RULES.pop(next(iter(_RULES)))
-        hit = _RULES[key] = (record, rule_of(record))
-    return hit[1]
+    """the record's Rule, built afresh on every phase (no module cache: test_a6_state forbids module-level state, and an
+    id key could match a freed record's reused id). Cost: rule_of 0.06 ms per build (directing 12-12, read-cost line)"""
+    return rule_of(record)
 
 
 def material(record, weights):
