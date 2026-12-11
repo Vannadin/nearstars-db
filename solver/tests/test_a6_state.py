@@ -49,35 +49,66 @@ CONTEXTVARS = {
 
 
 #: Owner «가» (12-13, alloy landing): module-level sets that only an audit hook fills. They record what the process
-#: opened, never what it computes, so they cannot carry a result from one call into another. Each must be mutated
-#: only inside a function its own module passes to sys.addaudithook (checked below, planted). (file, name) → reason.
+#: opened, never what it computes. Default-deny on occurrences (68 H1, directing (b) on a0f1fc0e): every reference to
+#: the name in its own module must be one of the forms listed for it, at the function listed; any other reference
+#: (rebinding, alias, argument, return, del, global, another attribute, a string naming it) is red, and so is the name
+#: anywhere in another solver/ module. Limit: a name built at run time (getattr/globals() with a computed string) is
+#: not seen. (file, name) → {"why": reason, "sites": {(function or "<module>", form)}}.
 AUDIT_SINKS = {
-    ("run_oracle.py", "_ENGINE_OPENS"): "closure split no-escape hook: engine/ opens, read only at header time",
+    ("run_oracle.py", "_ENGINE_OPENS"): {
+        "why": "closure split no-escape hook: engine/ opens, read only at header time",
+        "sites": {("<module>", "define set()"), ("_engine_open_hook", "receiver of .add(...)"),
+                  ("_engine_loaded", "right operand of |")},
+    },
 }
 
 
-def audit_sink_misuse(src: str, name: str) -> list:
-    """Lines where `name` is mutated or rebound outside a function passed to sys.addaudithook in this source."""
+def sink_references(src: str, name: str) -> list:
+    """Every reference to `name` in `src` as (line, enclosing top-level function or "<module>", form)."""
     tree = ast.parse(src)
-    hooks = {a.id for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
-             and n.func.attr == "addaudithook" for a in n.args if isinstance(a, ast.Name)}
-    inside = set()
-    for f in tree.body:
-        if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef)) and f.name in hooks:
-            inside |= {id(n) for n in ast.walk(f)}
-    bad, top = [], 0
+    parent = {}
     for n in ast.walk(tree):
-        hit = (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and isinstance(n.func.value, ast.Name)
-               and n.func.value.id == name and n.func.attr not in ("copy", "__contains__"))
-        hit |= isinstance(n, (ast.Assign, ast.AugAssign, ast.AnnAssign)) and any(
-            isinstance(t, ast.Name) and t.id == name for t in (n.targets if isinstance(n, ast.Assign) else [n.target]))
-        hit |= isinstance(n, ast.Global) and name in n.names
-        if hit and id(n) not in inside:
-            if isinstance(n, (ast.Assign, ast.AnnAssign)) and n in tree.body and top == 0:
-                top = 1                                                      # the one module-level binding
-                continue
-            bad.append(n.lineno)
-    return bad
+        for c in ast.iter_child_nodes(n):
+            parent[c] = n
+    def where(n):
+        while n in parent:
+            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)) and parent[n] is tree:
+                return n.name
+            n = parent[n]
+        return "<module>"
+    out = []
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Name) and n.id == name:
+            p = parent.get(n)
+            if (isinstance(n.ctx, ast.Store) and isinstance(p, ast.Assign) and p in tree.body and p.targets == [n]
+                    and isinstance(p.value, ast.Call) and isinstance(p.value.func, ast.Name)
+                    and p.value.func.id == "set" and not p.value.args and not p.value.keywords):
+                form = "define set()"
+            elif (isinstance(p, ast.Attribute) and p.attr == "add" and isinstance(parent.get(p), ast.Call)
+                  and parent[p].func is p and isinstance(parent.get(parent[p]), ast.Expr)):
+                form = "receiver of .add(...)"
+            elif isinstance(p, ast.BinOp) and isinstance(p.op, ast.BitOr) and p.right is n and isinstance(n.ctx, ast.Load):
+                form = "right operand of |"
+            else:
+                form = f"{type(n.ctx).__name__} under {type(p).__name__}"
+            out.append((n.lineno, where(n), form))
+        elif isinstance(n, (ast.Global, ast.Nonlocal)) and name in n.names:
+            out.append((n.lineno, where(n), "global/nonlocal"))
+        elif isinstance(n, ast.Attribute) and n.attr == name:
+            out.append((n.lineno, where(n), "attribute access"))
+        elif isinstance(n, ast.Constant) and isinstance(n.value, str) and name in n.value:
+            out.append((n.lineno, where(n), "string naming it"))
+        elif isinstance(n, ast.alias) and (n.name == name or n.asname == name):
+            out.append((getattr(n, "lineno", 0), where(n), "import"))
+    return sorted(out)
+
+
+def sink_misuse(src: str, name: str, sites: set) -> list:
+    """The references not at an allowed (site, form); a definition counted once."""
+    refs = sink_references(src, name)
+    bad = [r for r in refs if (r[1], r[2]) not in sites]
+    defs = [r for r in refs if r[2] == "define set()"]
+    return bad + defs[1:]
 
 
 def _contextvar(v) -> bool:
@@ -228,10 +259,15 @@ class NoModuleState(unittest.TestCase):
 
     def test_audit_sinks_fire_and_are_filled_only_by_their_hook(self):
         fired = {(f[0], f[1]) for f in scan()}
-        for (fn, name) in AUDIT_SINKS:
+        for (fn, name), spec in AUDIT_SINKS.items():
             with self.subTest(sink=name):
                 self.assertIn((fn, name), fired)                             # still a finding, so still listed
-                self.assertEqual(audit_sink_misuse((ROOT / fn).read_text(encoding="utf-8"), name), [])
+                src = (ROOT / fn).read_text(encoding="utf-8")
+                self.assertEqual(sink_misuse(src, name, spec["sites"]), [])
+                self.assertEqual({(r[1], r[2]) for r in sink_references(src, name)}, spec["sites"])  # each site used
+                others = [p.name for p in sorted(ROOT.glob("*.py"))
+                          if p.name != fn and sink_references(p.read_text(encoding="utf-8"), name)]
+                self.assertEqual(others, [], f"{name} named outside {fn}")
 
     def test_the_scan_reads_files(self):
         self.assertGreater(len(list(ROOT.glob("*.py"))), 10)                 # control: it is looking at solver/
@@ -239,13 +275,21 @@ class NoModuleState(unittest.TestCase):
 
 class PlantedControls(unittest.TestCase):
     def test_audit_sink_plants(self):
-        hook = "import sys\n_S = set()\ndef _h(e, a):\n    _S.add(e)\nsys.addaudithook(_h)\n"
-        self.assertEqual(audit_sink_misuse(hook, "_S"), [])                  # benign: the hook alone fills it
-        for extra in ("def f():\n    _S.add(1)\n", "_S.update({1})\n", "def f():\n    global _S\n    _S = set()\n",
-                      "_S = set()\n", "def g(e, a):\n    _S.discard(e)\n"):
+        sites = {("<module>", "define set()"), ("_h", "receiver of .add(...)"), ("_r", "right operand of |")}
+        hook = "import sys\n_S = set()\ndef _h(e, a):\n    _S.add(e)\nsys.addaudithook(_h)\ndef _r(m):\n    return m | _S\n"
+        self.assertEqual(sink_misuse(hook, "_S", sites), [])                 # benign: the listed sites only
+        for extra in ("def f():\n    x = _S\n    x.add(1)\n",                  # alias (68)
+                      "del _S\n",                                            # del (68)
+                      "def f():\n    set.add(_S, 1)\n",                       # unbound-method call (68)
+                      "def f(s):\n    s.add(1)\ndef g():\n    f(_S)\n",      # passed as an argument (68)
+                      "def f():\n    _S.add(1)\n",                            # .add outside the hook
+                      "def f():\n    return _S\n",                            # returned
+                      "_S.update({1})\n", "_S |= {1}\n", "_S = set()\n",
+                      "def f():\n    global _S\n    _S = set()\n",
+                      "def f():\n    return globals()['_S']\n",               # a literal string naming it
+                      "def _r2(m):\n    return m | _S\n"):                    # the read form at an unlisted site
             with self.subTest(extra=extra):
-                self.assertNotEqual(audit_sink_misuse(hook + extra, "_S"), [])
-
+                self.assertNotEqual(sink_misuse(hook + extra, "_S", sites), [])
 
     def test_each_planted_form_fails(self):
         for src, what in (("_X = {}", "mutable module-level assignment"),
