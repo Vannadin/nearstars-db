@@ -32,6 +32,23 @@ RUNS = (
     ("engine/bodies/alpha_centauri_a_b.yaml", "declared", True, "registry", None),
 )
 
+#: The outcome each run must end in, by RUNS index: «answer», or the refusal id a declared input refusal gives. A list
+#: traced on any other path (a stale fall set's material_registry refusal, say) shows only the reads up to that stop,
+#: so it is not evidence for the run and must not be pinned (directing 12-12, after run 3 refused at every tip since the
+#: split: the pin at 36c7ef1a was traced on a refusal path for the silicate run).
+EXPECT = ("answer", "answer", "answer", "answer", "answer", "answer", "answer",
+          "refusal input.cross_field", "refusal input.composition_undeclared")
+
+
+def outcome_word(t) -> str:
+    return "answer" if t["outcome"] == "answer" else f'{t["outcome"]} {t.get("refusal_id")}'
+
+
+def off_path(per) -> list:
+    """Runs whose outcome is not EXPECT's, as «run → got (expected …)» lines; empty when every run is on its path."""
+    assert len(EXPECT) == len(RUNS)
+    return [f"{p['run']} → {outcome_word(p)} (expected {e})" for p, e in zip(per, EXPECT) if outcome_word(p) != e]
+
 _CHILD = r"""
 import json, os, sys
 ROOT = sys.argv[1]
@@ -94,7 +111,8 @@ for m in list(sys.modules.values()):
         ext.add(m.__name__)
 print("TRACE " + json.dumps({"modules": sorted(mods), "opens": sorted(SEEN["open"]), "spawn": SEEN["spawn"],
                              "probe": sorted(SEEN["probe"]), "listing": sorted(SEEN["listing"]),
-                             "ext": sorted(ext), "outcome": rec["outcome_kind"]}))
+                             "ext": sorted(ext), "outcome": rec["outcome_kind"],
+                             "refusal_id": (rec.get("refusal") or {}).get("id")}))
 """
 
 
@@ -140,6 +158,11 @@ def main(argv):
     if "--survey" in argv:
         Path(argv[argv.index("--survey") + 1]).write_text(json.dumps(per, indent=1) + "\n", encoding="utf-8")
     text = render(files)
+    bad = off_path(per)
+    if bad:
+        sys.stderr.write("STOP: oracle_trace — a run ended off its expected path, so the trace is not evidence for it "
+                         "and no list is produced:\n  " + "\n  ".join(bad) + "\n")
+        return 2
     if "--write" in argv:
         LIST.write_text(text, encoding="utf-8")
     sys.stdout.write(text)

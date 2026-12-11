@@ -434,6 +434,25 @@ class OracleEngineSet(unittest.TestCase):
         self.assertNotIn("engine/point_lines.py", listed)                     # OUTPUT_ONLY dropped
         self.assertEqual(ro.oracle_engine_digest(listed, ro._blobs_at_head(listed)), ro.ORACLE_ENGINE_DIGEST)
 
+    def test_trace_off_its_path_yields_no_list(self):
+        """oracle_trace refuses a list when a run ends off EXPECT (directing 12-12). Double: per-run trace results built
+        by hand, the stale-set case being run 3's material_registry refusal; the real stale tree is run in the landing
+        note's trial (rc 2, no list)."""
+        from solver.tools import oracle_trace as ot
+        on = [{"run": r, "outcome": "answer" if e == "answer" else "refusal",
+               "refusal_id": None if e == "answer" else e.split()[1]} for r, e in zip(ot.RUNS, ot.EXPECT)]
+        self.assertEqual(ot.off_path(on), [])
+        stale = [dict(p) for p in on]
+        stale[2] = {**stale[2], "outcome": "refusal", "refusal_id": "input.material_registry"}
+        self.assertEqual(len(ot.off_path(stale)), 1)
+        self.assertIn("input.material_registry", ot.off_path(stale)[0])
+        other = [dict(p) for p in on]
+        other[7] = {**other[7], "refusal_id": "input.material_registry"}        # an expected refusal, wrong id
+        self.assertEqual(len(ot.off_path(other)), 1)
+        ans = [dict(p) for p in on]
+        ans[8] = {**ans[8], "outcome": "answer", "refusal_id": None}            # a body that should refuse answers
+        self.assertEqual(len(ot.off_path(ans)), 1)
+
     def test_inside_edit_is_red(self):
         """A listed file's blob changed (double: HEAD's blob map with one entry replaced, as a scratch copy would)."""
         real = ro._blobs_at_head
