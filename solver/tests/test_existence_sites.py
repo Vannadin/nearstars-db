@@ -71,6 +71,15 @@ class ExistenceSites(unittest.TestCase):
         self.assertEqual(base, [])
         self.assertEqual(planted, ["engine/x.py · f · exists · 1"])
 
+    def test_plant_removed_site_is_red(self):
+        """A pinned site that disappears from the source is a difference too (r2 n2): the pin minus the scan is «gone»."""
+        pinned = sites([("engine/x.py", "def f(p):\n    return p.exists()\n")])
+        now = sites([("engine/x.py", "def f(p):\n    return True\n")])
+        self.assertEqual(sorted(set(pinned) - set(now)), ["engine/x.py · f · exists · 1"])
+        real = [x for x in PIN.read_text(encoding="utf-8").splitlines() if x and not x.startswith("#")]
+        scan_without_one = sites(_files())[1:]                                 # the real scan with one site removed
+        self.assertEqual(len(set(real) - set(scan_without_one)), 1)
+
     def test_plant_except_filenotfound_is_seen(self):
         got = sites([("solver/y.py", "def g(p):\n    try:\n        return open(p).read()\n    except FileNotFoundError:\n        return None\n")])
         self.assertEqual(got, ["solver/y.py · g · except FileNotFoundError · 1"])
