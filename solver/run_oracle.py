@@ -147,7 +147,12 @@ ORACLE_TREE = "097a8aa3cfaf0b42f0b8c3a451a391095cc5c6cc"
 #: number fields, line for line, as at 5a6a2afe (artifacts c8-mars-record rewrite/mars-record-evidence/mac-steps/c,
 #: g4_run.sh against ea's stack-pc/G4S s5 outputs: Earth 189, Mars 403, Venus 344 numbers, 0 lines differing; declared
 #: inputs 20 / 27 / 17 unchanged). Re-declared at this engine/ tree.
-ORACLE_ENGINE_TREE = "1cc59248a7f28932859018c0c927f9c34c1a1363"
+#: Mars to the record, follow-up 1 note 4 (12-11, T0″): ES-f6 (58f2b86b) changes engine/ in parallel_points.py and
+#: test_esf6_pool.py only (engine/ diff 1cc59248..a1069d0e: those two files). run.py earth, mars and venus at T0′
+#: 0cc2e155 print the same output as at 22e1c5a4, byte for byte (number fields: Earth 189, Mars 403, Venus 344, 0 lines
+#: differing; declared inputs 20 / 27 / 17 unchanged; artifacts c8-mars-record rewrite/followup-1/landing/pin, g4.out).
+#: Re-declared at this engine/ tree.
+ORACLE_ENGINE_TREE = "a1069d0ebe3a0d30d3f13fb31bb5964e905e7a2e"
 REPO = Path(lm._ENGINE).parent
 
 
