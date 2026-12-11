@@ -177,6 +177,8 @@ def closure(code_specs, root=REPO) -> list:
         seen.add(rel)
         text = f.read_text(encoding="utf-8")
         for m in sorted(fs._names(text, fs._BARE_IMPORT)):
+            if m in fs.OUTPUT_ONLY:                       # closure split (ac5e2e68 §2): recording only, as EXCLUDED below
+                continue
             for cand in (eng / f"{m}.py", f.parent / f"{m}.py"):
                 if cand.is_file() and (eng in cand.parents or sol in cand.parents):
                     todo.append(cand)

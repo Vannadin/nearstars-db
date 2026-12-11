@@ -38,6 +38,15 @@ REPO = SOLVER.parent
 ENGINE = REPO / "engine"
 DEFAULT_DIR = SOLVER / "materials" / "fall_sets"
 EXCLUDED = frozenset({"__init__", "fall_sets"})       # outside the closure by name (rule 1): they never change a value
+#: engine modules outside every hashed closure by name (closure-split design ac5e2e68 §2): recording only, held to g1-g6
+#: by solver/tests/test_output_only.py; a new name needs a note through audit (g5)
+OUTPUT_ONLY = frozenset({"point_lines"})
+
+
+def output_only(path) -> bool:
+    """True for engine/<m>.py with m in OUTPUT_ONLY."""
+    p = str(path)
+    return p.startswith("engine/") and p.count("/") == 1 and p.endswith(".py") and Path(p).stem in OUTPUT_ONLY
 DATA_SUFFIXES = (".json", ".npz", ".npy", ".csv", ".dat", ".txt", ".h5", ".yaml", ".yml", ".gz")
 PACKAGES = ("numpy", "scipy", "yaml", "burnman", "seafreeze")
 REGION_KINDS = ("body", "edge_window", "swap_extension", "melt_window", "frozen_cap")
@@ -100,7 +109,7 @@ def engine_static(root=REPO) -> dict:
     while todo:
         m = todo.pop()
         f = eng / f"{m}.py"
-        if m in seen or not f.exists():
+        if m in seen or m in OUTPUT_ONLY or not f.exists():
             continue
         seen.add(m)
         todo += sorted(_names(f.read_text(encoding="utf-8"), _BARE_IMPORT))
@@ -289,10 +298,12 @@ def engine_census(records, sets_dir=None, root=REPO, plant=None) -> dict:
                 and not path.startswith("solver/materials/fall_sets/"):
             sol[path] = blob(root / path)
     for m in d["called"]:
-        eng[m] = blob(root / m)
-    imported = sorted(m for m in d["modules"] if m.startswith("engine/") and m.count("/") == 1 and m not in eng)
+        if not output_only(m):                          # closure split: recording code is outside the stamp
+            eng[m] = blob(root / m)
+    imported = sorted(m for m in d["modules"] if m.startswith("engine/") and m.count("/") == 1 and m not in eng
+                      and not output_only(m))
     return {"engine": dict(sorted(eng.items())), "imported_not_read": imported, "solver_data": dict(sorted(sol.items())),
-            "called_at_load": d["called_at_load"], "modules": d["modules"], "points": d["points"]}
+            "called_at_load": [m for m in d["called_at_load"] if not output_only(m)], "modules": d["modules"], "points": d["points"]}
 
 
 _SIDE_MAIN = r'''
@@ -392,7 +403,7 @@ def drift(stamp, cen, root=REPO, closure_list=None) -> list:
     module the read loaded inside the closure or excluded. [] when none drifts."""
     out = []
     eng, listed = set(stamp.get("engine") or ()), set((stamp.get("census") or {}).get("engine") or ())
-    out += [f"engine load outside the stamp: {p}" for p in sorted(set(cen["engine"]) - eng)]
+    out += [f"engine load outside the stamp: {p}" for p in sorted(set(cen["engine"]) - eng) if not output_only(p)]
     out += [f"census entry no longer loaded: {p}" for p in sorted(listed - set(cen["engine"]))]
     out += [f"solver data outside the stamp: {p}" for p in sorted(set(cen["solver_data"]) - set(stamp.get("solver_data") or ()))]
     st = engine_static(root)

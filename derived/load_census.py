@@ -128,6 +128,7 @@ name = sys.argv[2]
 e = ck.entries(ck.load_list())[name]
 inside = set(ck.closure(e["code"])) if e.get("code") else set()
 inside |= {p for p in e.get("derived", []) if p.endswith(".py")} | set(e["files"])
+inside |= {f"engine/{m}.py" for m in ck.fs.OUTPUT_ONLY}   # closure split (ac5e2e68 §2): recording only, counted inside
 ext = {}
 for x, s in (e.get("external") or {}).items():
     base = ck.env_dir(s["env"]) if s.get("env") else None

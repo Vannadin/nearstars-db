@@ -96,6 +96,7 @@ check("the child exits 0", p.returncode == 0, str(p.returncode))
 
 print("(d1′) each worker line is one write ending in its newline ((d) post-freeze note 1: the gate run 3 interleave)")
 import parallel_points  # noqa: E402
+import point_lines  # noqa: E402
 
 
 class _Recorder:
@@ -129,9 +130,9 @@ try:
     parallel_points._one(("x" * 2000,))
 finally:
     sys.stdout, parallel_points._FN = saved_out, saved_fn
-check(f"a line with a 2000-character job repr is still one write() of at most {parallel_points.LINE_MAX_BYTES} + 1 bytes",
+check(f"a line with a 2000-character job repr is still one write() of at most {point_lines.LINE_MAX_BYTES} + 1 bytes",
       len(rec.calls) == 2 and all(c.endswith("\n") and c.count("\n") == 1
-                                   and len(c.encode()) <= parallel_points.LINE_MAX_BYTES + 1 for c in rec.calls),
+                                   and len(c.encode()) <= point_lines.LINE_MAX_BYTES + 1 for c in rec.calls),
       str([len(c.encode()) for c in rec.calls]))
 
 print(f"test_esf6_pool: {'모두 통과' if not fails else f'FAIL {fails}'}")
