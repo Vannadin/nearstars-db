@@ -32,7 +32,7 @@
   "engine/mass_radius.py": "b614f81939f23251",
   "engine/melt_exact.py": "42f7655a975ea19b",
   "engine/paleos.py": "5c61b1dcaee30d75",
-  "engine/parallel_points.py": "95c35994f010f914",
+  "engine/parallel_points.py": "07f59b239097b000",
   "engine/payload.py": "1f9b91edc7711285",
   "engine/porosity.py": "7adef050c76b5385",
   "engine/process_state.py": "669ff41c99d76689",
@@ -83,5 +83,5 @@
  "python": "3.12.16",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "check:c7d4c0bffc7d4ead91a5e2b7144958edd0f1f46f built and checked at 2ee99d809faa386d94de9eea5f377d0df4c03d9e (Linux-x86_64, PC block 4, artifacts pc/ea-landing-block4-2ee99d80 c6b3d729e06379a3e0101d0f04358e7b9d365ea8), stamped on 3f8da27d44abe2856a35b491073a22a23f42e953"
+ "why": "check:199817bfc838fa83059f08d0ad6c48acb2a85fe8 at 9eac51b9 (Linux-x86_64, PC block 3 run 1, artifacts pc/mars-record-b3-9eac51b9-r1 5aae76483)"
 }
