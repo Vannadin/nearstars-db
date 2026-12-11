@@ -906,6 +906,40 @@ def _alloy_mix_kind(rec: Mapping, ph: Mapping, file):
                 bad(f"row {r['element']} {blk}: one column per anchor, tagged {tags} in order")
             if any(("a" in c) != (r["kind"] == "quadratic") for c in cols):
                 bad(f"row {r['element']} {blk}: `a` on every column of a quadratic row and on none of a constant row")
+    if "alloy_hp" in ph["eos"]:
+        _alloy_hp_rule(am, ph["eos"]["alloy_hp"], fr, ps, els, bad)
+
+
+def _alloy_hp_rule(am, hp, fr, ps, els, bad):
+    """Core-alloy registration §0–§9: the block above the join node. The join node (2a's own ceiling, 51 GPa) sits on
+    or above the upper anchor; nodes rise above it; the ceiling is the frame's; one hp row per alloy_mix
+    row in its order, a slope per node, `knot_a` exactly on the quadratic rows; `scaled_by` names an earlier row."""
+    pj = float(hp["join_p"]["value"])
+    nodes = [float(n["p"]["value"]) for n in hp["nodes"]]
+    if not ps[1] <= pj:
+        bad(f"alloy_hp's join_p lies on or above the upper anchor (got {pj}, anchors {ps})")
+    if not all(a < b for a, b in zip([pj] + nodes, nodes)):
+        bad(f"alloy_hp's nodes rise above join_p (got {pj}, {nodes})")
+    if float(hp["p_ceiling"]["value"]) != fr["p_ceiling"] or not nodes[-1] < fr["p_ceiling"]:
+        bad("alloy_hp's p_ceiling is the frame's, above the last node")
+    if not nodes[-1] <= float(hp["p_judgment_above"]["value"]) <= fr["p_ceiling"]:
+        bad("alloy_hp's p_judgment_above lies in [last node, ceiling]")
+    t = hp["t_domain"]
+    if not 0.0 < float(t["t_min"]["value"]) < float(t["t_max"]["value"]):
+        bad("alloy_hp's t_domain is 0 < t_min < t_max")
+    hels = [r["element"] for r in hp["rows"]]
+    if hels != els:
+        bad(f"alloy_hp has one row per alloy_mix row, in its order (got {hels}, alloy_mix {els})")
+    kinds = {r["element"]: r["kind"] for r in am["rows"]}
+    for i, r in enumerate(hp["rows"]):
+        if len(r["slopes"]) != len(nodes):
+            bad(f"alloy_hp row {r['element']}: one slope per node ({len(nodes)})")
+        if ("knot_a" in r) != (kinds[r["element"]] == "quadratic"):
+            bad(f"alloy_hp row {r['element']}: knot_a exactly on alloy_mix's quadratic rows")
+        if "scaled_by" in r and r["scaled_by"] not in hels[:i]:
+            bad(f"alloy_hp row {r['element']}: scaled_by names an earlier row (got {r['scaled_by']!r})")
+        if not float(r["c_max_hp"]["value"]) > 0.0:
+            bad(f"alloy_hp row {r['element']}: c_max_hp > 0")
 
 
 def _assemblage_kind(rec: Mapping, file):

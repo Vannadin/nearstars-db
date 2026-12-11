@@ -401,6 +401,53 @@ class GradeTexts(unittest.TestCase):
         self.assertEqual(texts(200e9, 5000.0), [tx["thermal_note"]])
 
 
+class KindRule(unittest.TestCase):
+    """The registry's alloy_hp kind rule (material_registry._alloy_hp_rule): the record loads; each planted break is
+    refused by name."""
+    def _stop(self, edit):
+        import copy
+        from solver import material_registry as mr
+        rec = copy.deepcopy(HP)
+        edit(rec["phases"][0]["eos"])
+        am_, hb = rec["phases"][0]["eos"]["alloy_mix"], rec["phases"][0]["eos"]["alloy_hp"]
+        fr = {k: float(am_["frame"][k]["value"]) for k in ("p_floor", "p_graded_above", "p_ceiling")}
+        ps = [float(a["p"]["value"]) for a in am_["anchors"]]
+        got = []
+        mr._alloy_hp_rule(am_, hb, fr, ps, [r["element"] for r in am_["rows"]], got.append)
+        return got
+
+    def test_identity(self):
+        self.assertEqual(self._stop(lambda e: None), [])
+
+    def test_plants(self):
+        def drop_row(e):
+            e["alloy_hp"]["rows"].pop()
+
+        def swap_rows(e):
+            r = e["alloy_hp"]["rows"]
+            r[1], r[2] = r[2], r[1]
+
+        def ceiling(e):
+            e["alloy_hp"]["p_ceiling"]["value"] = 420e9
+
+        def nodes(e):
+            n = e["alloy_hp"]["nodes"]
+            n[0], n[1] = n[1], n[0]
+
+        def knot_a(e):
+            e["alloy_hp"]["rows"][1]["knot_a"] = e["alloy_hp"]["rows"][1]["knot_b"]
+
+        def slope(e):
+            e["alloy_hp"]["rows"][0]["slopes"].pop()
+
+        def scaled(e):
+            for r in e["alloy_hp"]["rows"]:
+                if "scaled_by" in r:
+                    r["scaled_by"] = "Si"
+        for f in (drop_row, swap_rows, ceiling, nodes, knot_a, slope, scaled):
+            self.assertTrue(self._stop(f), f.__name__)
+
+
 class A1n(unittest.TestCase):
     def test_note_carried_byte_equal(self):
         two_a = yaml.safe_load((ROOT / "solver" / "materials" / "fe_alloy_2a.yaml").read_text(encoding="utf-8"))
