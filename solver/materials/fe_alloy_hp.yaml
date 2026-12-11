@@ -886,11 +886,12 @@ phases:
           value: 0.3
           unit: mole fraction
           source:
-            cache: 2020Mine...10...59I-si.pdf
-            page: 1-2
-            where: SI Fig. S1 panel titles, the highest S binary
-            sha256: 7e02ed862b2b0e247a726c915a2eeb47916ff7f3ba34c73005b7c1a2967860d4
+            cache: 2020Mine...10...59I.pdf
+            page: '7'
+            where: '§2 Methods: «(XO ≤ 0.5, XSi ≤ 0.3, XS ≤ 0.3, XC ≤ 0.3, XH ≤ 0.4)» (read against the page image: the text layer drops symbols)'
+            sha256: 9e2ffc86d4f4ff9e2726802d01546dad39c4dd369e031bfa8b9fbb10209bb57d
           grade: read
+          printed: XS ≤ 0.3
         knot_b:
           value: 10000000000.0
           unit: Pa
@@ -927,11 +928,12 @@ phases:
           value: 0.5
           unit: mole fraction
           source:
-            cache: 2020Mine...10...59I-si.pdf
-            page: 1-2
-            where: SI Fig. S1 panel titles, the highest O binary
-            sha256: 7e02ed862b2b0e247a726c915a2eeb47916ff7f3ba34c73005b7c1a2967860d4
+            cache: 2020Mine...10...59I.pdf
+            page: '7'
+            where: '§2 Methods: «(XO ≤ 0.5, XSi ≤ 0.3, XS ≤ 0.3, XC ≤ 0.3, XH ≤ 0.4)» (read against the page image: the text layer drops symbols)'
+            sha256: 9e2ffc86d4f4ff9e2726802d01546dad39c4dd369e031bfa8b9fbb10209bb57d
           grade: read
+          printed: XO ≤ 0.5
         knot_b:
           value: 12000000000.0
           unit: Pa
@@ -962,11 +964,12 @@ phases:
           value: 0.3
           unit: mole fraction
           source:
-            cache: 2020Mine...10...59I-si.pdf
-            page: 1-2
-            where: SI Fig. S1 panel titles, the highest C binary
-            sha256: 7e02ed862b2b0e247a726c915a2eeb47916ff7f3ba34c73005b7c1a2967860d4
+            cache: 2020Mine...10...59I.pdf
+            page: '7'
+            where: '§2 Methods: «(XO ≤ 0.5, XSi ≤ 0.3, XS ≤ 0.3, XC ≤ 0.3, XH ≤ 0.4)» (read against the page image: the text layer drops symbols)'
+            sha256: 9e2ffc86d4f4ff9e2726802d01546dad39c4dd369e031bfa8b9fbb10209bb57d
           grade: read
+          printed: XC ≤ 0.3
         knot_b:
           value: 12000000000.0
           unit: Pa
@@ -997,11 +1000,12 @@ phases:
           value: 0.4
           unit: mole fraction
           source:
-            cache: 2020Mine...10...59I-si.pdf
-            page: 1-2
-            where: SI Fig. S1 panel titles, the highest H binary
-            sha256: 7e02ed862b2b0e247a726c915a2eeb47916ff7f3ba34c73005b7c1a2967860d4
+            cache: 2020Mine...10...59I.pdf
+            page: '7'
+            where: '§2 Methods: «(XO ≤ 0.5, XSi ≤ 0.3, XS ≤ 0.3, XC ≤ 0.3, XH ≤ 0.4)» (read against the page image: the text layer drops symbols)'
+            sha256: 9e2ffc86d4f4ff9e2726802d01546dad39c4dd369e031bfa8b9fbb10209bb57d
           grade: read
+          printed: XH ≤ 0.4
         knot_b:
           value: 12000000000.0
           unit: Pa
@@ -1021,11 +1025,16 @@ phases:
             formula: 'core-alloy registration (artifacts rewrite/core-alloy-hp-registration.frozen.md, ed. 5, post-freeze note 1) §5.2 (ii): substitutional equal volume, ∂lnρ/∂X_Ni = M_Ni/M_Fe − 1'
           grade: declared
         c_max_hp:
-          value: 0.25
+          value: 0.12
           unit: mole fraction
           source:
-            formula: 'core-alloy registration (artifacts rewrite/core-alloy-hp-registration.frozen.md, ed. 5, post-freeze note 1) §3.4, §3.5: the Ni rows surveyed and exempt to 0.25 (Table 1 prints no Ni slope)'
-          grade: declared
+            cache: 2020Mine...10...59I.pdf
+            page: '7'
+            where: '§2 Methods: «Three Ni/(Fe + Ni) ratios of 0, 0.06 … and 0.12 are examined.»'
+            sha256: 9e2ffc86d4f4ff9e2726802d01546dad39c4dd369e031bfa8b9fbb10209bb57d
+          grade: read
+          printed: Ni/(Fe + Ni) 0.12
+          note: 'the printed ratio end taken as the mole-fraction bound: c_Ni = ratio·(1 − X_LE) ≤ ratio, so 0.12 is the conservative reading (post-freeze note 3; directing 12-12)'
         knot_b:
           value: 12000000000.0
           unit: Pa
@@ -1056,11 +1065,12 @@ phases:
           value: 0.3
           unit: mole fraction
           source:
-            cache: 2020Mine...10...59I-si.pdf
-            page: 1-2
-            where: SI Fig. S1 panel titles, the highest Si binary
-            sha256: 7e02ed862b2b0e247a726c915a2eeb47916ff7f3ba34c73005b7c1a2967860d4
+            cache: 2020Mine...10...59I.pdf
+            page: '7'
+            where: '§2 Methods: «(XO ≤ 0.5, XSi ≤ 0.3, XS ≤ 0.3, XC ≤ 0.3, XH ≤ 0.4)» (read against the page image: the text layer drops symbols)'
+            sha256: 9e2ffc86d4f4ff9e2726802d01546dad39c4dd369e031bfa8b9fbb10209bb57d
           grade: read
+          printed: XSi ≤ 0.3
         scaled_by: S
         knot_b:
           value: 10000000000.0
