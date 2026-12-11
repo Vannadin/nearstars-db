@@ -1217,7 +1217,11 @@ class RecordView:
 
 def alloy_view(record, weights, t_pot: float, p_stop: float = 0.0):
     """The view of an alloy_mix record (iron-alloy record post-freeze note 2 §5): built from the registry record and the
-    layer's mass fractions by solver/alloy_mix.py, read through the legacy core path (A3's bit parity). Not a RecordView:
+    layer's mass fractions by solver/alloy_mix.py, read through the legacy core path (A3's bit parity); a record whose
+    phase declares an alloy_hp block is built by solver/alloy_hp.py's HpView instead (core-alloy registration). Not a RecordView:
     RecordView re-implements the legacy formulas over its own `_Phase`, and its bits are not the legacy core's."""
     from solver import alloy_mix
+    if any("alloy_hp" in ph["eos"] for ph in record["phases"]):     # core-alloy registration: keyed on the declared block
+        from solver import alloy_hp
+        return alloy_hp.HpView(record, weights, t_pot, p_stop)
     return alloy_mix.AlloyMixView(record, weights, t_pot, p_stop)

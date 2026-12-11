@@ -79,6 +79,8 @@ eos:
                                                            # the composition-parametric liquid iron alloy, read through
                                                            # the legacy core path (note 2 §5); its view needs the layer's
                                                            # composition, so it is a context form
+  alloy_hp:  {shape: record, of: alloy_hp}                 # with alloy_mix only (core-alloy registration §0–§9): the rule
+                                                           # above alloy_mix's join node, read by solver/alloy_hp.py
 
 # A direct table (impl note 3 B1–B3, note 4 item 5). Its edges are its window; outside it the record refuses.
 table:
@@ -262,7 +264,7 @@ evaluator:
 # The light elements an alloy_mix record may row (Mars to the record §1 item 6, r2 n1): the kind rule refuses a row
 # outside it; solver/data/schema.yaml's iron_alloy components equal it (a test). A top-level list beside the section,
 # as `kinds:` is (directing 12-08 ruling (A)): every entry of a section is read as a field spec.
-alloy_mix_elements: [S, O, C, H, Ni]
+alloy_mix_elements: [S, O, C, H, Ni, Si]                   # Si: core-alloy registration §5.1 (fe_alloy_hp only)
 
 alloy_mix:
   rule:          {shape: text, required: true}             # the mixing rule and the arithmetic path, in words
@@ -301,6 +303,76 @@ alloy_column:
   anchor: {shape: text, required: true}                    # the anchor's tag
   a:      {shape: constant}                                # quadratic rows only: the coefficient of c
   b:      {shape: constant, required: true}
+
+# The block above an alloy_mix record's join node (core-alloy registration, artifacts
+# rewrite/core-alloy-hp-registration.frozen.md, §0–§9): the join node, the end member's nodes and EoS (Ichikawa 2014),
+# each row's node slopes (Ichikawa & Tsuchiya 2020 Table 1), knot and sampled end above the join node, and the §9 zone
+# and §8 (c) texts. solver/alloy_hp.py reads it; at or below join_p the record is alloy_mix's own block.
+alloy_hp:
+  join_p:           {shape: constant, required: true}      # the join node; its values and slopes are alloy_mix's answer
+  nodes:            {shape: list, of: alloy_hp_node, required: true, min: 2}   # rising in P above join_p
+  p_ceiling:        {shape: constant, required: true}      # equal to the frame's p_ceiling (kind rule)
+  p_judgment_above: {shape: constant, required: true}      # the end member's printed reach (§9 zone 420–500 GPa)
+  t_domain:         {shape: record, of: alloy_hp_t_domain, required: true}
+  half_width:       {shape: constant, required: true}      # the seam joiner's δ (§3.2)
+  end_member:       {shape: record, of: alloy_hp_end_member, required: true}
+  rows:             {shape: list, of: alloy_hp_row, required: true, min: 1}    # one per alloy_mix row, in its order
+  texts:            {shape: record, of: alloy_hp_texts, required: true}
+
+alloy_hp_node:
+  tag: {shape: text, required: true}
+  p:   {shape: constant, required: true}
+  t:   {shape: constant, required: true}
+
+alloy_hp_t_domain:
+  t_min: {shape: constant, required: true}
+  t_max: {shape: constant, required: true}
+
+alloy_hp_end_member:                                       # Ichikawa, Tsuchiya & Tange 2014 Table 2, eq (1)-(5)
+  v0:         {shape: constant, required: true}
+  k0:         {shape: constant, required: true}
+  k0p:        {shape: constant, required: true}
+  gamma0:     {shape: constant, required: true}
+  a:          {shape: constant, required: true}
+  b:          {shape: constant, required: true}
+  e0:         {shape: constant, required: true}
+  g:          {shape: constant, required: true}
+  t0:         {shape: constant, required: true}
+  molar_mass: {shape: constant, required: true}
+
+alloy_hp_row:
+  element:   {shape: text, required: true}
+  slopes:    {shape: list, of: constant, required: true, min: 2}   # ∂ln ρ/∂X at each node, in the nodes' order
+  scaled_by: {shape: text}                                 # Si: the row it scales below the first node (§5.1)
+  knot_b:    {shape: constant, required: true}             # the joiner's knot above join_p (§3.2)
+  knot_a:    {shape: constant}                             # quadratic rows only
+  c_max_hp:  {shape: constant}                            # the sampled end above join_p as a whole-alloy mole fraction (§1.2)
+  ratio_to_fe_max_hp: {shape: constant}                    # or as the ratio X/(Fe + X) the source sampled (Ni, note 3);
+                                                           # exactly one of the two (kind rule)
+
+alloy_hp_texts:
+  zone_0_19:     {shape: text, required: true}
+  zone_35_51:    {shape: text, required: true}
+  zone_51_136:   {shape: text, required: true}
+  zone_329_420:  {shape: text, required: true}
+  zone_420_500:  {shape: text, required: true}
+  t_off_domain:  {shape: text, required: true}             # str.format: t
+  beyond_hp:     {shape: text, required: true}             # str.format: element, c, c_max
+  beyond_hp_ratio: {shape: text, required: true}           # str.format: element, ratio, r_max
+  ni_above:      {shape: text, required: true}
+  thermal_note:  {shape: text, required: true}
+  c_note:        {shape: text, required: true}
+  fe_o_note:     {shape: text, required: true}
+  c_kt:          {shape: text, required: true}
+  c_alpha:       {shape: text, required: true}
+  c_cv:          {shape: text, required: true}
+  c_light:       {shape: text, required: true}
+  c_light_row:   {shape: text, required: true}             # str.format: element
+  c_t:           {shape: text, required: true}
+  c_t_nonfinite: {shape: text, required: true}
+  c_t_missing:   {shape: text, required: true}             # the explicit-T entry only: None there is a missing T
+  c_composition: {shape: text, required: true}
+  gamma_band:    {shape: text, required: true}             # str.format: gamma
 
 alloy_texts:                                               # the legacy phase's texts, word for word (A1, A2)
   name_prefix:          {shape: text, required: true}

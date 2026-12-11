@@ -1,0 +1,1144 @@
+# fe_alloy_hp — 액체 철 합금 500 GPa 까지: 51 GPa 이하는 2a 그대로, 그 위는 Ichikawa 2014 순수 Fe + Ichikawa & Tsuchiya 2020 행 (핵 합금 등록 §0–§9); rewrite/phase2-records/gen_fe_alloy_hp.py 가 썼다, 손으로 고치지 않는다
+id: fe_alloy_hp
+label: 'Liquid iron alloy to 500 GPa: Huang+ 2023 two-anchor rule at or below 51 GPa (2a''s values), Ichikawa 2014 pure Fe and Ichikawa & Tsuchiya 2020 rows above, one row per light element (S, O, C, H, Ni, Si)'
+kind: single
+system: iron_alloy
+fit_composition: liquid Fe–X, X = S, O, C, H, Ni, Si (Huang+ 2023's cells to 51 GPa; Ichikawa & Tsuchiya 2020's binaries at 136 and 329 GPa; mixing by eq. 7)
+role_hint: core
+primary_family:
+  name: Huang et al. 2023, AIMD liquid Fe and Fe-X at 19 GPa/2100 K and 35 GPa/2400 K
+  sources:
+  - 2023GeoRL..5002271H-pub.pdf
+  - 2023GeoRL..5002271H.SI-S1.pdf
+  - 2023GeoRL..5002271H.pdf
+  reason: the end member is Table 1's pure liquid Fe, the rows are SI Table S5's composition derivatives, the mixing is eq. 7 at fixed (P, T) (core two-anchor registration §1); one source family
+phases:
+- id: fe_alloy_liquid
+  label: liquid Fe–X (two-anchor rule over the record's rows)
+  state: liquid
+  eos:
+    form: alloy_mix
+    reference:
+      kind: state
+      p:
+        value: 19000000000.0
+        unit: Pa
+        source:
+          cache: 2023GeoRL..5002271H-pub.pdf
+          page: 7 of 11
+          where: Table 1, Liquid Fe, column «CMB (19 GPa/2100 K)»
+          sha256: 653cbb0690f690eaca8d8450029ecedd0495c7bdb4263421e5320c85a0f60af6
+        grade: derived
+        printed: 19 GPa
+        conversion: ×1e9 (exact)
+      t:
+        value: 2100.0
+        unit: K
+        source:
+          cache: 2023GeoRL..5002271H-pub.pdf
+          page: 7 of 11
+          where: Table 1, Liquid Fe, column «CMB (19 GPa/2100 K)»
+          sha256: 653cbb0690f690eaca8d8450029ecedd0495c7bdb4263421e5320c85a0f60af6
+        grade: read
+        printed: 2100 K
+      t_ref_kind: isotherm
+    alloy_mix:
+      rule: Huang+ 2023 eq. 7 at fixed (P, T) over pure liquid Fe on the path T_path(P) (core two-anchor registration §1 items 1–4); evaluated through the legacy core path (eos.Material + interior._adiabatic_dtdp) by solver/alloy_mix.py (iron-alloy record note 2 §5); above 51 GPa the alloy_hp block, evaluated by solver/alloy_hp.py (core-alloy registration (artifacts rewrite/core-alloy-hp-registration.frozen.md, ed. 5, post-freeze note 1) §0–§6)
+      anchors:
+      - tag: 19GPa
+        p:
+          value: 19000000000.0
+          unit: Pa
+          source:
+            cache: 2023GeoRL..5002271H-pub.pdf
+            page: 7 of 11
+            where: Table 1, Liquid Fe, column «CMB (19 GPa/2100 K)»
+            sha256: 653cbb0690f690eaca8d8450029ecedd0495c7bdb4263421e5320c85a0f60af6
+          grade: derived
+          printed: 19 GPa
+          conversion: ×1e9 (exact)
+        t:
+          value: 2100.0
+          unit: K
+          source:
+            cache: 2023GeoRL..5002271H-pub.pdf
+            page: 7 of 11
+            where: Table 1, Liquid Fe, column «CMB (19 GPa/2100 K)»
+            sha256: 653cbb0690f690eaca8d8450029ecedd0495c7bdb4263421e5320c85a0f60af6
+          grade: read
+          printed: 2100 K
+        rho:
+          value: 8083.0
+          unit: kg/m3
+          source:
+            cache: 2023GeoRL..5002271H-pub.pdf
+            page: 7 of 11
+            where: Table 1, Liquid Fe, column «CMB (19 GPa/2100 K)»
+            sha256: 653cbb0690f690eaca8d8450029ecedd0495c7bdb4263421e5320c85a0f60af6
+          grade: read
+          printed: ρ 8,083 kg/m3
+        k_t:
+          value: 156000000000.0
+          unit: Pa
+          source:
+            cache: 2023GeoRL..5002271H-pub.pdf
+            page: 7 of 11
+            where: Table 1, Liquid Fe, column «CMB (19 GPa/2100 K)»
+            sha256: 653cbb0690f690eaca8d8450029ecedd0495c7bdb4263421e5320c85a0f60af6
+          grade: derived
+          printed: K_T 156 GPa
+          conversion: ×1e9 (exact)
+        alpha:
+          value: 6.99e-05
+          unit: 1/K
+          source:
+            cache: 2023GeoRL..5002271H-pub.pdf
+            page: 7 of 11
+            where: Table 1, Liquid Fe, column «CMB (19 GPa/2100 K)»
+            sha256: 653cbb0690f690eaca8d8450029ecedd0495c7bdb4263421e5320c85a0f60af6
+          grade: read
+          printed: α 6.99E−05 K−1
+        c_v:
+          value: 494.0
+          unit: J/kg/K
+          source:
+            cache: 2023GeoRL..5002271H-pub.pdf
+            page: 7 of 11
+            where: Table 1, Liquid Fe, column «CMB (19 GPa/2100 K)»
+            sha256: 653cbb0690f690eaca8d8450029ecedd0495c7bdb4263421e5320c85a0f60af6
+          grade: read
+          printed: C_V 494 J/kg/K
+        gamma:
+          value: 2.74
+          unit: '1'
+          source:
+            cache: 2023GeoRL..5002271H-pub.pdf
+            page: 7 of 11
+            where: Table 1, Liquid Fe, column «CMB (19 GPa/2100 K)»
+            sha256: 653cbb0690f690eaca8d8450029ecedd0495c7bdb4263421e5320c85a0f60af6
+          grade: read
+          printed: γ 2.74
+          note: 'printed γ, carried: the rule derives γ = αK_T/(C_V ρ) (eq. 4, two-anchor rule item 3)'
+      - tag: 35GPa
+        p:
+          value: 35000000000.0
+          unit: Pa
+          source:
+            cache: 2023GeoRL..5002271H-pub.pdf
+            page: 7 of 11
+            where: Table 1, Liquid Fe, column «2,789 km (35 GPa/2400 K)»
+            sha256: 653cbb0690f690eaca8d8450029ecedd0495c7bdb4263421e5320c85a0f60af6
+          grade: derived
+          printed: 35 GPa
+          conversion: ×1e9 (exact)
+        t:
+          value: 2400.0
+          unit: K
+          source:
+            cache: 2023GeoRL..5002271H-pub.pdf
+            page: 7 of 11
+            where: Table 1, Liquid Fe, column «2,789 km (35 GPa/2400 K)»
+            sha256: 653cbb0690f690eaca8d8450029ecedd0495c7bdb4263421e5320c85a0f60af6
+          grade: read
+          printed: 2400 K
+        rho:
+          value: 8640.0
+          unit: kg/m3
+          source:
+            cache: 2023GeoRL..5002271H-pub.pdf
+            page: 7 of 11
+            where: Table 1, Liquid Fe, column «2,789 km (35 GPa/2400 K)»
+            sha256: 653cbb0690f690eaca8d8450029ecedd0495c7bdb4263421e5320c85a0f60af6
+          grade: read
+          printed: ρ 8,640 kg/m3
+        k_t:
+          value: 215000000000.0
+          unit: Pa
+          source:
+            cache: 2023GeoRL..5002271H-pub.pdf
+            page: 7 of 11
+            where: Table 1, Liquid Fe, column «2,789 km (35 GPa/2400 K)»
+            sha256: 653cbb0690f690eaca8d8450029ecedd0495c7bdb4263421e5320c85a0f60af6
+          grade: derived
+          printed: K_T 215 GPa
+          conversion: ×1e9 (exact)
+        alpha:
+          value: 5.31e-05
+          unit: 1/K
+          source:
+            cache: 2023GeoRL..5002271H-pub.pdf
+            page: 7 of 11
+            where: Table 1, Liquid Fe, column «2,789 km (35 GPa/2400 K)»
+            sha256: 653cbb0690f690eaca8d8450029ecedd0495c7bdb4263421e5320c85a0f60af6
+          grade: read
+          printed: α 5.31E−05 K−1
+        c_v:
+          value: 496.0
+          unit: J/kg/K
+          source:
+            cache: 2023GeoRL..5002271H-pub.pdf
+            page: 7 of 11
+            where: Table 1, Liquid Fe, column «2,789 km (35 GPa/2400 K)»
+            sha256: 653cbb0690f690eaca8d8450029ecedd0495c7bdb4263421e5320c85a0f60af6
+          grade: read
+          printed: C_V 496 J/kg/K
+        gamma:
+          value: 2.66
+          unit: '1'
+          source:
+            cache: 2023GeoRL..5002271H-pub.pdf
+            page: 7 of 11
+            where: Table 1, Liquid Fe, column «2,789 km (35 GPa/2400 K)»
+            sha256: 653cbb0690f690eaca8d8450029ecedd0495c7bdb4263421e5320c85a0f60af6
+          grade: read
+          printed: γ 2.66
+          note: 'printed γ, carried: the rule derives γ = αK_T/(C_V ρ) (eq. 4, two-anchor rule item 3)'
+      frame:
+        p_floor:
+          value: 0.0
+          unit: Pa
+          source:
+            formula: 'P_floor = 0 GPa: the form''s pure-Fe BM2 turn point is −9.8 GPa, so 0 GPa is the bound that binds (core two-anchor registration §2 (artifacts rewrite/core-two-anchor-registration.frozen.md, 1cdff0a3; owner a7181489))'
+          grade: declared
+          printed: 0 GPa
+          conversion: ×1e9 (exact)
+        p_graded_above:
+          value: 35000000000.0
+          unit: Pa
+          source:
+            cache: 2023GeoRL..5002271H-pub.pdf
+            page: 7 of 11
+            where: Table 1, Liquid Fe, column «2,789 km (35 GPa/2400 K)»
+            sha256: 653cbb0690f690eaca8d8450029ecedd0495c7bdb4263421e5320c85a0f60af6
+          grade: derived
+          printed: 35 GPa
+          conversion: ×1e9 (exact)
+          note: the upper anchor's pressure; answers above it are graded-extrapolation
+        p_ceiling:
+          value: 500000000000.0
+          unit: Pa
+          source:
+            formula: 'core-alloy registration (artifacts rewrite/core-alloy-hp-registration.frozen.md, ed. 5, post-freeze note 1) §0 (owner 12-10 Q1: 420–500 GPa at «judgment», refused above)'
+          grade: declared
+        k0p:
+          value: 4.0
+          unit: '1'
+          source:
+            cache: 2023GeoRL..5002271H-pub.pdf
+            page: 7 of 11
+            where: '§2, the sentence after eq. (3)–(4): «in the case of a second-order BM EoS, equals 4»'
+            sha256: 653cbb0690f690eaca8d8450029ecedd0495c7bdb4263421e5320c85a0f60af6
+          grade: read
+          printed: K0′ = 4
+      fe_molar_mass:
+        value: 55.845
+        unit: g/mol
+        source:
+          formula: 'M(Fe) = 55.845 g/mol, the IUPAC 2021 conventional atomic weight (the convention eos.CORE_MOLAR_MASS states for Fe, S, O and C: «IUPAC 2021 관례값»)'
+        grade: declared
+      rows:
+      - element: S
+        molar_mass:
+          value: 32.06
+          unit: g/mol
+          source:
+            formula: 'M(S) = 32.06 g/mol, the IUPAC 2021 conventional atomic weight (the convention eos.CORE_MOLAR_MASS states for Fe, S, O and C: «IUPAC 2021 관례값»)'
+          grade: declared
+        kind: quadratic
+        drho:
+        - anchor: 19GPa
+          a:
+            value: -3.505
+            unit: g/cm3 per mole fraction
+            source:
+              cache: 2023GeoRL..5002271H.SI-S1.pdf
+              page: X-4
+              where: Table S5, column S, row 19 GPa ∂ρ/∂c_X (g/cm3 per mole fraction)
+              sha256: 2b50e076175a815dd679b684a1b2a683aac2a116b7afb1c19ba52d17283440fc
+            grade: held
+            printed: -3.505·cX -5.362
+            note: the coefficient of c_X
+          b:
+            value: -5.362
+            unit: g/cm3 per mole fraction
+            source:
+              cache: 2023GeoRL..5002271H.SI-S1.pdf
+              page: X-4
+              where: Table S5, column S, row 19 GPa ∂ρ/∂c_X (g/cm3 per mole fraction)
+              sha256: 2b50e076175a815dd679b684a1b2a683aac2a116b7afb1c19ba52d17283440fc
+            grade: held
+            printed: -3.505·cX -5.362
+            note: the constant term
+        - anchor: 35GPa
+          a:
+            value: -1.201
+            unit: g/cm3 per mole fraction
+            source:
+              cache: 2023GeoRL..5002271H.SI-S1.pdf
+              page: X-4
+              where: Table S5, column S, row 35 GPa ∂ρ/∂c_X (g/cm3 per mole fraction)
+              sha256: 2b50e076175a815dd679b684a1b2a683aac2a116b7afb1c19ba52d17283440fc
+            grade: held
+            printed: -1.201·cX -4.870
+            note: the coefficient of c_X
+          b:
+            value: -4.87
+            unit: g/cm3 per mole fraction
+            source:
+              cache: 2023GeoRL..5002271H.SI-S1.pdf
+              page: X-4
+              where: Table S5, column S, row 35 GPa ∂ρ/∂c_X (g/cm3 per mole fraction)
+              sha256: 2b50e076175a815dd679b684a1b2a683aac2a116b7afb1c19ba52d17283440fc
+            grade: held
+            printed: -1.201·cX -4.870
+            note: the constant term
+        dkt:
+        - anchor: 19GPa
+          a:
+            value: -410.0
+            unit: GPa per mole fraction
+            source:
+              cache: 2023GeoRL..5002271H.SI-S1.pdf
+              page: X-4
+              where: Table S5, column S, row 19 GPa ∂K_T/∂c_X (GPa per mole fraction)
+              sha256: 2b50e076175a815dd679b684a1b2a683aac2a116b7afb1c19ba52d17283440fc
+            grade: held
+            printed: -410·cX -228
+            note: the coefficient of c_X
+          b:
+            value: -228.0
+            unit: GPa per mole fraction
+            source:
+              cache: 2023GeoRL..5002271H.SI-S1.pdf
+              page: X-4
+              where: Table S5, column S, row 19 GPa ∂K_T/∂c_X (GPa per mole fraction)
+              sha256: 2b50e076175a815dd679b684a1b2a683aac2a116b7afb1c19ba52d17283440fc
+            grade: held
+            printed: -410·cX -228
+            note: the constant term
+        - anchor: 35GPa
+          a:
+            value: -286.0
+            unit: GPa per mole fraction
+            source:
+              cache: 2023GeoRL..5002271H.SI-S1.pdf
+              page: X-4
+              where: Table S5, column S, row 35 GPa ∂K_T/∂c_X (GPa per mole fraction)
+              sha256: 2b50e076175a815dd679b684a1b2a683aac2a116b7afb1c19ba52d17283440fc
+            grade: held
+            printed: -286·cX -148
+            note: the coefficient of c_X
+          b:
+            value: -148.0
+            unit: GPa per mole fraction
+            source:
+              cache: 2023GeoRL..5002271H.SI-S1.pdf
+              page: X-4
+              where: Table S5, column S, row 35 GPa ∂K_T/∂c_X (GPa per mole fraction)
+              sha256: 2b50e076175a815dd679b684a1b2a683aac2a116b7afb1c19ba52d17283440fc
+            grade: held
+            printed: -286·cX -148
+            note: the constant term
+        c_max:
+          value: 0.3
+          unit: mole fraction
+          source:
+            cache: 2023GeoRL..5002271H.pdf
+            page: 6 (pdf)
+            where: Figure 2 and SI Figure S3; the legacy HUANG_C_S_SAMPLED
+            sha256: 3346fa8dd868aac93ea44450539b81ebc50cc9d32d6a75c4072b27e8ed39fabb
+          grade: read
+          note: 'the sampled end: Fig. 2 · SI Fig. S3 (Fe–S points to c_S 0.30)'
+        beyond_text: 'c_S {c_s:.4f} 는 Huang+ 2023 의 Fe–S 표본 끝 0.30 위로 {beyond:.4f} — Table S5 의 S 열을 그 끝 너머로 쓴 값이다 (등급, 거절 아님: 거절하면 화성의 훑기 구간 [0.13, 0.25] wt 안에 벽이 선다; 핵 두 앵커 등록 §2)'
+      - element: O
+        molar_mass:
+          value: 15.999
+          unit: g/mol
+          source:
+            formula: 'M(O) = 15.999 g/mol, the IUPAC 2021 conventional atomic weight (the convention eos.CORE_MOLAR_MASS states for Fe, S, O and C: «IUPAC 2021 관례값»)'
+          grade: declared
+        kind: constant
+        drho:
+        - anchor: 19GPa
+          b:
+            value: -5.128
+            unit: g/cm3 per mole fraction
+            source:
+              cache: 2023GeoRL..5002271H.SI-S1.pdf
+              page: X-4
+              where: Table S5, column O, row 19 GPa ∂ρ/∂c_X (g/cm3 per mole fraction)
+              sha256: 2b50e076175a815dd679b684a1b2a683aac2a116b7afb1c19ba52d17283440fc
+            grade: held
+            printed: '-5.128'
+        - anchor: 35GPa
+          b:
+            value: -4.426
+            unit: g/cm3 per mole fraction
+            source:
+              cache: 2023GeoRL..5002271H.SI-S1.pdf
+              page: X-4
+              where: Table S5, column O, row 35 GPa ∂ρ/∂c_X (g/cm3 per mole fraction)
+              sha256: 2b50e076175a815dd679b684a1b2a683aac2a116b7afb1c19ba52d17283440fc
+            grade: held
+            printed: '-4.426'
+        dkt:
+        - anchor: 19GPa
+          b:
+            value: -298.0
+            unit: GPa per mole fraction
+            source:
+              cache: 2023GeoRL..5002271H.SI-S1.pdf
+              page: X-4
+              where: Table S5, column O, row 19 GPa ∂K_T/∂c_X (GPa per mole fraction)
+              sha256: 2b50e076175a815dd679b684a1b2a683aac2a116b7afb1c19ba52d17283440fc
+            grade: held
+            printed: '-298'
+        - anchor: 35GPa
+          b:
+            value: -110.0
+            unit: GPa per mole fraction
+            source:
+              cache: 2023GeoRL..5002271H.SI-S1.pdf
+              page: X-4
+              where: Table S5, column O, row 35 GPa ∂K_T/∂c_X (GPa per mole fraction)
+              sha256: 2b50e076175a815dd679b684a1b2a683aac2a116b7afb1c19ba52d17283440fc
+            grade: held
+            printed: '-110'
+        c_max:
+          value: 0.148
+          unit: mole fraction
+          source:
+            cache: 2023GeoRL..5002271H-pub.pdf
+            page: 5 of 11
+            where: §3, «P-T-X range, that is, 19–35 GPa, 2100–2400 K with 0–14.8 mol% O»
+            sha256: 653cbb0690f690eaca8d8450029ecedd0495c7bdb4263421e5320c85a0f60af6
+          grade: read
+          note: 'the sampled end: main text «0–14.8 mol% O»'
+        beyond_text: 'c_O {c:.4f} 는 Huang+ 2023 의 Fe–O 표본 끝 0.148 위로 {beyond:.4f} — Table S5 의 O 열을 그 끝 너머로 쓴 값이다 (등급, 거절 아님; 표본 끝의 출처: main text «0–14.8 mol% O»; 철 합금 기록 등록 §2)'
+      - element: C
+        molar_mass:
+          value: 12.011
+          unit: g/mol
+          source:
+            formula: 'M(C) = 12.011 g/mol, the IUPAC 2021 conventional atomic weight (the convention eos.CORE_MOLAR_MASS states for Fe, S, O and C: «IUPAC 2021 관례값»)'
+          grade: declared
+        kind: constant
+        drho:
+        - anchor: 19GPa
+          b:
+            value: -2.663
+            unit: g/cm3 per mole fraction
+            source:
+              cache: 2023GeoRL..5002271H.SI-S1.pdf
+              page: X-4
+              where: Table S5, column C, row 19 GPa ∂ρ/∂c_X (g/cm3 per mole fraction)
+              sha256: 2b50e076175a815dd679b684a1b2a683aac2a116b7afb1c19ba52d17283440fc
+            grade: held
+            printed: '-2.663'
+        - anchor: 35GPa
+          b:
+            value: -2.87
+            unit: g/cm3 per mole fraction
+            source:
+              cache: 2023GeoRL..5002271H.SI-S1.pdf
+              page: X-4
+              where: Table S5, column C, row 35 GPa ∂ρ/∂c_X (g/cm3 per mole fraction)
+              sha256: 2b50e076175a815dd679b684a1b2a683aac2a116b7afb1c19ba52d17283440fc
+            grade: held
+            printed: '-2.870'
+        dkt:
+        - anchor: 19GPa
+          b:
+            value: 14.0
+            unit: GPa per mole fraction
+            source:
+              cache: 2023GeoRL..5002271H.SI-S1.pdf
+              page: X-4
+              where: Table S5, column C, row 19 GPa ∂K_T/∂c_X (GPa per mole fraction)
+              sha256: 2b50e076175a815dd679b684a1b2a683aac2a116b7afb1c19ba52d17283440fc
+            grade: held
+            printed: '14'
+        - anchor: 35GPa
+          b:
+            value: 151.0
+            unit: GPa per mole fraction
+            source:
+              cache: 2023GeoRL..5002271H.SI-S1.pdf
+              page: X-4
+              where: Table S5, column C, row 35 GPa ∂K_T/∂c_X (GPa per mole fraction)
+              sha256: 2b50e076175a815dd679b684a1b2a683aac2a116b7afb1c19ba52d17283440fc
+            grade: held
+            printed: '151'
+        c_max:
+          value: 0.148
+          unit: mole fraction
+          source:
+            cache: 2023GeoRL..5002271H.SI-S1.pdf
+            page: X-4
+            where: Table S4, column Fe92C16
+            sha256: 2b50e076175a815dd679b684a1b2a683aac2a116b7afb1c19ba52d17283440fc
+          grade: held
+          note: 'the sampled end: SI Table S4 cell Fe92C16 (16/108 = 0.1481…)'
+        beyond_text: 'c_C {c:.4f} 는 Huang+ 2023 의 Fe–C 표본 끝 0.148 위로 {beyond:.4f} — Table S5 의 C 열을 그 끝 너머로 쓴 값이다 (등급, 거절 아님; 표본 끝의 출처: SI Table S4 cell Fe92C16 (16/108 = 0.1481…); 철 합금 기록 등록 §2)'
+      - element: H
+        molar_mass:
+          value: 1.008
+          unit: g/mol
+          source:
+            formula: 'M(H) = 1.008 g/mol, the IUPAC 2021 conventional atomic weight (the convention eos.CORE_MOLAR_MASS states for Fe, S, O and C: «IUPAC 2021 관례값»)'
+          grade: declared
+        kind: constant
+        drho:
+        - anchor: 19GPa
+          b:
+            value: -2.709
+            unit: g/cm3 per mole fraction
+            source:
+              cache: 2023GeoRL..5002271H.SI-S1.pdf
+              page: X-4
+              where: Table S5, column H, row 19 GPa ∂ρ/∂c_X (g/cm3 per mole fraction)
+              sha256: 2b50e076175a815dd679b684a1b2a683aac2a116b7afb1c19ba52d17283440fc
+            grade: held
+            printed: '-2.709'
+        - anchor: 35GPa
+          b:
+            value: -2.63
+            unit: g/cm3 per mole fraction
+            source:
+              cache: 2023GeoRL..5002271H.SI-S1.pdf
+              page: X-4
+              where: Table S5, column H, row 35 GPa ∂ρ/∂c_X (g/cm3 per mole fraction)
+              sha256: 2b50e076175a815dd679b684a1b2a683aac2a116b7afb1c19ba52d17283440fc
+            grade: held
+            printed: '-2.630'
+        dkt:
+        - anchor: 19GPa
+          b:
+            value: -63.0
+            unit: GPa per mole fraction
+            source:
+              cache: 2023GeoRL..5002271H.SI-S1.pdf
+              page: X-4
+              where: Table S5, column H, row 19 GPa ∂K_T/∂c_X (GPa per mole fraction)
+              sha256: 2b50e076175a815dd679b684a1b2a683aac2a116b7afb1c19ba52d17283440fc
+            grade: held
+            printed: '-63'
+        - anchor: 35GPa
+          b:
+            value: -41.0
+            unit: GPa per mole fraction
+            source:
+              cache: 2023GeoRL..5002271H.SI-S1.pdf
+              page: X-4
+              where: Table S5, column H, row 35 GPa ∂K_T/∂c_X (GPa per mole fraction)
+              sha256: 2b50e076175a815dd679b684a1b2a683aac2a116b7afb1c19ba52d17283440fc
+            grade: held
+            printed: '-41'
+        c_max:
+          value: 0.148
+          unit: mole fraction
+          source:
+            cache: 2023GeoRL..5002271H.SI-S1.pdf
+            page: X-4
+            where: Table S4, column Fe92H16
+            sha256: 2b50e076175a815dd679b684a1b2a683aac2a116b7afb1c19ba52d17283440fc
+          grade: held
+          note: 'the sampled end: SI Table S4 cell Fe92H16 (16/108 = 0.1481…); Fig. 2 points at 0.074 and 0.148'
+        beyond_text: 'c_H {c:.4f} 는 Huang+ 2023 의 Fe–H 표본 끝 0.148 위로 {beyond:.4f} — Table S5 의 H 열을 그 끝 너머로 쓴 값이다 (등급, 거절 아님; 표본 끝의 출처: SI Table S4 cell Fe92H16 (16/108 = 0.1481…); Fig. 2 points at 0.074 and 0.148; 철 합금 기록 등록 §2)'
+      - element: Ni
+        molar_mass:
+          value: 58.693
+          unit: g/mol
+          source:
+            formula: 'M(Ni) = 58.693 g/mol, the IUPAC 2021 conventional atomic weight (the convention eos.CORE_MOLAR_MASS states for Fe, S, O and C: «IUPAC 2021 관례값»)'
+          grade: declared
+        kind: constant
+        drho:
+        - anchor: 19GPa
+          b:
+            value: -0.182
+            unit: g/cm3 per mole fraction
+            source:
+              cache: 2023GeoRL..5002271H.SI-S1.pdf
+              page: X-4
+              where: Table S5, column Ni, row 19 GPa ∂ρ/∂c_X (g/cm3 per mole fraction)
+              sha256: 2b50e076175a815dd679b684a1b2a683aac2a116b7afb1c19ba52d17283440fc
+            grade: held
+            printed: '-0.182'
+        - anchor: 35GPa
+          b:
+            value: -0.018
+            unit: g/cm3 per mole fraction
+            source:
+              cache: 2023GeoRL..5002271H.SI-S1.pdf
+              page: X-4
+              where: Table S5, column Ni, row 35 GPa ∂ρ/∂c_X (g/cm3 per mole fraction)
+              sha256: 2b50e076175a815dd679b684a1b2a683aac2a116b7afb1c19ba52d17283440fc
+            grade: held
+            printed: '-0.018'
+        dkt:
+        - anchor: 19GPa
+          b:
+            value: -51.0
+            unit: GPa per mole fraction
+            source:
+              cache: 2023GeoRL..5002271H.SI-S1.pdf
+              page: X-4
+              where: Table S5, column Ni, row 19 GPa ∂K_T/∂c_X (GPa per mole fraction)
+              sha256: 2b50e076175a815dd679b684a1b2a683aac2a116b7afb1c19ba52d17283440fc
+            grade: held
+            printed: '-51'
+        - anchor: 35GPa
+          b:
+            value: 27.0
+            unit: GPa per mole fraction
+            source:
+              cache: 2023GeoRL..5002271H.SI-S1.pdf
+              page: X-4
+              where: Table S5, column Ni, row 35 GPa ∂K_T/∂c_X (GPa per mole fraction)
+              sha256: 2b50e076175a815dd679b684a1b2a683aac2a116b7afb1c19ba52d17283440fc
+            grade: held
+            printed: '27'
+        c_max:
+          value: 0.148
+          unit: mole fraction
+          source:
+            cache: 2023GeoRL..5002271H.pdf
+            page: 6 (pdf)
+            where: Figure 2, the Ni points
+            sha256: 3346fa8dd868aac93ea44450539b81ebc50cc9d32d6a75c4072b27e8ed39fabb
+          grade: read
+          note: 'the sampled end: Fig. 2 points at 0.074 and 0.148, read ±0.005 at 200 dpi (pdftoppm -f 6 -l 6 -r 200 2023GeoRL..5002271H.pdf); Table S4 has no Ni cell'
+        beyond_text: 'c_Ni {c:.4f} 는 Huang+ 2023 의 Fe–Ni 표본 끝 0.148 위로 {beyond:.4f} — Table S5 의 Ni 열을 그 끝 너머로 쓴 값이다 (등급, 거절 아님; 표본 끝의 출처: Fig. 2 points at 0.074 and 0.148, read ±0.005 at 200 dpi (pdftoppm -f 6 -l 6 -r 200 2023GeoRL..5002271H.pdf); Table S4 has no Ni cell; 철 합금 기록 등록 §2)'
+      - element: Si
+        molar_mass:
+          value: 28.085
+          unit: g/mol
+          source:
+            formula: M(Si) = 28.085 g/mol, the IUPAC 2021 conventional atomic weight (the convention eos.CORE_MOLAR_MASS states for Fe, S, O and C)
+          grade: declared
+        kind: constant
+        drho:
+        - anchor: 19GPa
+          b:
+            value: -6.66980487804878
+            unit: g/cm3 per mole fraction
+            source:
+              formula: k·b_S, k = Si/S at the CMB node = −0.51(1)/−0.41(1) (Ichikawa & Tsuchiya 2020 Table 1); core-alloy registration (artifacts rewrite/core-alloy-hp-registration.frozen.md, ed. 5, post-freeze note 1) §5.1
+            grade: derived
+        - anchor: 35GPa
+          b:
+            value: -6.05780487804878
+            unit: g/cm3 per mole fraction
+            source:
+              formula: k·b_S, k = Si/S at the CMB node = −0.51(1)/−0.41(1) (Ichikawa & Tsuchiya 2020 Table 1); core-alloy registration (artifacts rewrite/core-alloy-hp-registration.frozen.md, ed. 5, post-freeze note 1) §5.1
+            grade: derived
+        dkt:
+        - anchor: 19GPa
+          b:
+            value: -283.609756097561
+            unit: GPa per mole fraction
+            source:
+              formula: k·b_S, k = Si/S at the CMB node = −0.51(1)/−0.41(1) (Ichikawa & Tsuchiya 2020 Table 1); core-alloy registration (artifacts rewrite/core-alloy-hp-registration.frozen.md, ed. 5, post-freeze note 1) §5.1
+            grade: derived
+        - anchor: 35GPa
+          b:
+            value: -184.09756097560975
+            unit: GPa per mole fraction
+            source:
+              formula: k·b_S, k = Si/S at the CMB node = −0.51(1)/−0.41(1) (Ichikawa & Tsuchiya 2020 Table 1); core-alloy registration (artifacts rewrite/core-alloy-hp-registration.frozen.md, ed. 5, post-freeze note 1) §5.1
+            grade: derived
+        c_max:
+          value: 0.0
+          unit: mole fraction
+          source:
+            formula: 'core-alloy registration (artifacts rewrite/core-alloy-hp-registration.frozen.md, ed. 5, post-freeze note 1) §5.1, §9: Si has no sample in 2a''s family, so every Si answer below 136 GPa is graded'
+          grade: declared
+        beyond_text: 'Si below 136 GPa: S''s pressure dependence scaled by Ichikawa''s Si/S ratio (등급 judgment; 핵 합금 등록 §5.1)'
+      texts:
+        name_prefix: fe_core_hp_
+        ref: 'Huang+ 2023 (2023GeoRL..5002271H) Table 1 + SI Table S5, 두 앵커(19 GPa/2100 K · 35 GPa/2400 K) 규칙 (핵 두 앵커 등록 1cdff0a3: 순수 Fe ln ρ 의 경로 Hermite · 식 7 을 고정 (P, T) 에서 · 유도 K_T) · α·C_V 는 **순수 Fe 앵커값**(조성 도함수 미인쇄 — 0 으로 둔 것은 우리 가정)'
+        join: Fe–S–O–C 액체
+        join_note: 녹는곡선 없음 — Fe–Fe₃S 공정선은 **이원계**의 것이고 다원계의 인쇄된 곡선은 보유 집합에 없다. 이름만 달지 않는다 (178 C′)
+        ceiling_why: 500 GPa 는 이 기록의 천장이다 — 420 GPa 위로는 Ichikawa 2014 끝 성분의 인쇄된 보장(60–420 GPa)이 끝나 그 식을 외삽하고(등급 judgment), 500 GPa 위로는 보유한 출처가 답하지 않는다 (핵 합금 등록 §0, 오너 12-10 Q1)
+        phase_gap: 두 앵커 혼합의 괄호 1 + Δρ/ρ_Fe,path = {br:.4g} 가 양수가 아니다 — 이 조성은 이 압력에서 식 7 의 범위 밖이다 (핵 두 앵커 등록 §2)
+        graded_reason: '{p_gpa:.4g} GPa 는 두 앵커(19·35 GPa) 위로 {beyond_gpa:.4g} GPa — 35 GPa 앵커의 BM2 등온선과 직선 α(P)·T_path(P)·Table S5 열을 이어 쓴 2a 의 값이다 (등급 judgment, 35–51 GPa 구역; 핵 두 앵커 등록 §2, 핵 합금 등록 §9)'
+        fit_composition_base: Fe
+        gap_reason: 이 재질은 상이 하나라 상 **사이** 빈 구간이 없다
+        under_reason: '{p_gpa:.4f} GPa 는 이 다원계 액체 핵 적합 자신의 아래 끝({min_gpa:.4f} GPa — Huang+ 2023 19 GPa 앵커 BM2 의 되돌이점) **밑**이다. 그 아래로 끌고 가지 않는다(항목 19) — 이원계 Fe–S 의 측정 바닥(Balog+ 2003, 1.5 GPa)과는 다른 끝이다.'
+        floor_source: 다원계 액체 핵 적합 자신의 아래 끝(Huang+ 2023 19 GPa 앵커 BM2 의 되돌이점)
+        over_reason: '{p_gpa:.1f} GPa 는 이 기록의 천장({max_gpa:.1f} GPa) 위다 — 보유한 출처가 답하지 않는다 (핵 합금 등록 §0, §8 (d))'
+        h_thermal_note: 'c_H > 0: α, C_V 와 γ 는 순수 Fe 값으로 둔 것이다 — Stoutenburg+ 2024 (2024JGRE..12908525S) 는 X_H 와 함께 움직이는 γ₀ 와 α₀ 를 인쇄하지만 어느 쪽도 모형에 없다 (철 합금 기록 등록 §1.2)'
+    alloy_hp:
+      join_p:
+        value: 51000000000.0
+        unit: Pa
+        source:
+          formula: 'core-alloy registration (artifacts rewrite/core-alloy-hp-registration.frozen.md, ed. 5, post-freeze note 1) §0: the join node; its values and P-slopes are 2a''s own answer at 51 GPa on 2a''s path'
+        grade: declared
+      nodes:
+      - tag: CMB
+        p:
+          value: 136000000000.0
+          unit: Pa
+          source:
+            cache: 2020Mine...10...59I.pdf
+            page: '2'
+            where: Table 1 header; P «~136» (l.39)
+            sha256: 9e2ffc86d4f4ff9e2726802d01546dad39c4dd369e031bfa8b9fbb10209bb57d
+          grade: read
+          printed: ~136 GPa
+          conversion: ×1e9 (exact)
+        t:
+          value: 4000.0
+          unit: K
+          source:
+            cache: 2020Mine...10...59I.pdf
+            page: '2'
+            where: Table 1 header
+            sha256: 9e2ffc86d4f4ff9e2726802d01546dad39c4dd369e031bfa8b9fbb10209bb57d
+          grade: read
+          printed: 4000 K
+      - tag: ICB
+        p:
+          value: 329000000000.0
+          unit: Pa
+          source:
+            cache: 2020Mine...10...59I.pdf
+            page: '2'
+            where: Table 1 header; P «~329 GPa» (l.44)
+            sha256: 9e2ffc86d4f4ff9e2726802d01546dad39c4dd369e031bfa8b9fbb10209bb57d
+          grade: read
+          printed: ~329 GPa
+          conversion: ×1e9 (exact)
+        t:
+          value: 5300.0
+          unit: K
+          source:
+            cache: 2020Mine...10...59I.pdf
+            page: '2'
+            where: Table 1 header
+            sha256: 9e2ffc86d4f4ff9e2726802d01546dad39c4dd369e031bfa8b9fbb10209bb57d
+          grade: read
+          printed: 5300 K
+      p_ceiling:
+        value: 500000000000.0
+        unit: Pa
+        source:
+          formula: core-alloy registration (artifacts rewrite/core-alloy-hp-registration.frozen.md, ed. 5, post-freeze note 1) §0, §8 (d)
+        grade: declared
+      p_judgment_above:
+        value: 420000000000.0
+        unit: Pa
+        source:
+          cache: 2014JGRB..119..240I.pdf
+          page: '9'
+          where: «guaranteed within a pressure uncertainty of ±0.7 GPa from 60 to 420 GPa and 4000–7000 K» (l.444–446)
+          sha256: 5d9cad1b22dfe497f43ba5b283d540425443cfe835ab0de8bcfaff7cdffc5de9
+        grade: read
+        printed: 420 GPa
+        conversion: ×1e9 (exact)
+      t_domain:
+        t_min:
+          value: 4000.0
+          unit: K
+          source:
+            cache: 2014JGRB..119..240I.pdf
+            page: '9'
+            where: the same sentence, «4000–7000 K»
+            sha256: 5d9cad1b22dfe497f43ba5b283d540425443cfe835ab0de8bcfaff7cdffc5de9
+          grade: read
+        t_max:
+          value: 7000.0
+          unit: K
+          source:
+            cache: 2014JGRB..119..240I.pdf
+            page: '9'
+            where: the same sentence, «4000–7000 K»
+            sha256: 5d9cad1b22dfe497f43ba5b283d540425443cfe835ab0de8bcfaff7cdffc5de9
+          grade: read
+      half_width:
+        value: 7000000000.0
+        unit: Pa
+        source:
+          formula: 'core-alloy registration (artifacts rewrite/core-alloy-hp-registration.frozen.md, ed. 5, post-freeze note 1) §3.2: the transition''s half-width δ, the same for every column'
+        grade: declared
+      end_member:
+        v0:
+          value: 17.87
+          unit: Å3/atom
+          source:
+            cache: 2014JGRB..119..240I.pdf
+            page: '5'
+            where: Table 2, V0 (rendered; «Subscript zero means the values at 0 GPa and 7000 K»)
+            sha256: 5d9cad1b22dfe497f43ba5b283d540425443cfe835ab0de8bcfaff7cdffc5de9
+          grade: read
+          printed: 17.87(11)
+        k0:
+          value: 24.6
+          unit: GPa
+          source:
+            cache: 2014JGRB..119..240I.pdf
+            page: '5'
+            where: Table 2, K_T0 (rendered; «Subscript zero means the values at 0 GPa and 7000 K»)
+            sha256: 5d9cad1b22dfe497f43ba5b283d540425443cfe835ab0de8bcfaff7cdffc5de9
+          grade: read
+          printed: 24.6(6)
+        k0p:
+          value: 6.65
+          unit: '1'
+          source:
+            cache: 2014JGRB..119..240I.pdf
+            page: '5'
+            where: Table 2, K′ (rendered; «Subscript zero means the values at 0 GPa and 7000 K»)
+            sha256: 5d9cad1b22dfe497f43ba5b283d540425443cfe835ab0de8bcfaff7cdffc5de9
+          grade: read
+          printed: 6.65(4)
+        gamma0:
+          value: 1.85
+          unit: '1'
+          source:
+            cache: 2014JGRB..119..240I.pdf
+            page: '5'
+            where: Table 2, γ0 (rendered; «Subscript zero means the values at 0 GPa and 7000 K»)
+            sha256: 5d9cad1b22dfe497f43ba5b283d540425443cfe835ab0de8bcfaff7cdffc5de9
+          grade: read
+          printed: 1.85(20)
+        a:
+          value: 1.0
+          unit: '1'
+          source:
+            cache: 2014JGRB..119..240I.pdf
+            page: '5'
+            where: Table 2, a (rendered; «Subscript zero means the values at 0 GPa and 7000 K»)
+            sha256: 5d9cad1b22dfe497f43ba5b283d540425443cfe835ab0de8bcfaff7cdffc5de9
+          grade: read
+          printed: '1'
+        b:
+          value: 0.35
+          unit: '1'
+          source:
+            cache: 2014JGRB..119..240I.pdf
+            page: '5'
+            where: Table 2, b (rendered; «Subscript zero means the values at 0 GPa and 7000 K»)
+            sha256: 5d9cad1b22dfe497f43ba5b283d540425443cfe835ab0de8bcfaff7cdffc5de9
+          grade: read
+          printed: 0.35(17)
+        e0:
+          value: 3.14e-05
+          unit: 1/K
+          source:
+            cache: 2014JGRB..119..240I.pdf
+            page: '5'
+            where: Table 2, e0 (rendered; «Subscript zero means the values at 0 GPa and 7000 K»)
+            sha256: 5d9cad1b22dfe497f43ba5b283d540425443cfe835ab0de8bcfaff7cdffc5de9
+          grade: read
+          printed: 0.314(6) ×10⁻⁴
+          conversion: ×1e-4 as printed
+        g:
+          value: -0.4
+          unit: '1'
+          source:
+            cache: 2014JGRB..119..240I.pdf
+            page: '5'
+            where: Table 2, g (the text layer drops the minus sign; the render shows it) (rendered; «Subscript zero means the values at 0 GPa and 7000 K»)
+            sha256: 5d9cad1b22dfe497f43ba5b283d540425443cfe835ab0de8bcfaff7cdffc5de9
+          grade: read
+          printed: −0.4(3)
+        t0:
+          value: 7000.0
+          unit: K
+          source:
+            cache: 2014JGRB..119..240I.pdf
+            page: '5'
+            where: Table 2, T0, the reference isotherm (rendered; «Subscript zero means the values at 0 GPa and 7000 K»)
+            sha256: 5d9cad1b22dfe497f43ba5b283d540425443cfe835ab0de8bcfaff7cdffc5de9
+          grade: read
+          printed: 7000 K
+        molar_mass:
+          value: 0.055845
+          unit: kg/mol
+          source:
+            formula: M(Fe) = 55.845 g/mol, IUPAC 2021 conventional atomic weight (as eos.CORE_MOLAR_MASS states)
+          grade: declared
+      rows:
+      - element: S
+        slopes:
+        - value: -0.41
+          unit: '1'
+          source:
+            cache: 2020Mine...10...59I.pdf
+            page: '2'
+            where: Table 1, S, CMB
+            sha256: 9e2ffc86d4f4ff9e2726802d01546dad39c4dd369e031bfa8b9fbb10209bb57d
+          grade: read
+          printed: −0.41(1)
+        - value: -0.38
+          unit: '1'
+          source:
+            cache: 2020Mine...10...59I.pdf
+            page: '2'
+            where: Table 1, S, ICB
+            sha256: 9e2ffc86d4f4ff9e2726802d01546dad39c4dd369e031bfa8b9fbb10209bb57d
+          grade: read
+          printed: −0.38(1)
+        c_max_hp:
+          value: 0.3
+          unit: mole fraction
+          source:
+            cache: 2020Mine...10...59I.pdf
+            page: '7'
+            where: '§4.1: «(XO ≤ 0.5, XSi ≤ 0.3, XS ≤ 0.3, XC ≤ 0.3, XH ≤ 0.4)» (read against the page image: the text layer drops symbols)'
+            sha256: 9e2ffc86d4f4ff9e2726802d01546dad39c4dd369e031bfa8b9fbb10209bb57d
+          grade: read
+          printed: XS ≤ 0.3
+        knot_b:
+          value: 10000000000.0
+          unit: Pa
+          source:
+            formula: 'core-alloy registration (artifacts rewrite/core-alloy-hp-registration.frozen.md, ed. 5, post-freeze note 1) §3.2: the knot ξ above 51 GPa, S 10 GPa, every other column 12'
+          grade: declared
+        knot_a:
+          value: 10000000000.0
+          unit: Pa
+          source:
+            formula: 'core-alloy registration (artifacts rewrite/core-alloy-hp-registration.frozen.md, ed. 5, post-freeze note 1) §3.2: S''s a and b share the knot'
+          grade: declared
+      - element: O
+        slopes:
+        - value: -0.34
+          unit: '1'
+          source:
+            cache: 2020Mine...10...59I.pdf
+            page: '2'
+            where: Table 1, O, CMB
+            sha256: 9e2ffc86d4f4ff9e2726802d01546dad39c4dd369e031bfa8b9fbb10209bb57d
+          grade: read
+          printed: −0.34(1)
+        - value: -0.31
+          unit: '1'
+          source:
+            cache: 2020Mine...10...59I.pdf
+            page: '2'
+            where: Table 1, O, ICB
+            sha256: 9e2ffc86d4f4ff9e2726802d01546dad39c4dd369e031bfa8b9fbb10209bb57d
+          grade: read
+          printed: −0.31(1)
+        c_max_hp:
+          value: 0.5
+          unit: mole fraction
+          source:
+            cache: 2020Mine...10...59I.pdf
+            page: '7'
+            where: '§4.1: «(XO ≤ 0.5, XSi ≤ 0.3, XS ≤ 0.3, XC ≤ 0.3, XH ≤ 0.4)» (read against the page image: the text layer drops symbols)'
+            sha256: 9e2ffc86d4f4ff9e2726802d01546dad39c4dd369e031bfa8b9fbb10209bb57d
+          grade: read
+          printed: XO ≤ 0.5
+        knot_b:
+          value: 12000000000.0
+          unit: Pa
+          source:
+            formula: 'core-alloy registration (artifacts rewrite/core-alloy-hp-registration.frozen.md, ed. 5, post-freeze note 1) §3.2: the knot ξ above 51 GPa, S 10 GPa, every other column 12'
+          grade: declared
+      - element: C
+        slopes:
+        - value: -0.3
+          unit: '1'
+          source:
+            cache: 2020Mine...10...59I.pdf
+            page: '2'
+            where: Table 1, C, CMB
+            sha256: 9e2ffc86d4f4ff9e2726802d01546dad39c4dd369e031bfa8b9fbb10209bb57d
+          grade: read
+          printed: −0.30(1)
+        - value: -0.31
+          unit: '1'
+          source:
+            cache: 2020Mine...10...59I.pdf
+            page: '2'
+            where: Table 1, C, ICB
+            sha256: 9e2ffc86d4f4ff9e2726802d01546dad39c4dd369e031bfa8b9fbb10209bb57d
+          grade: read
+          printed: −0.31(1)
+        c_max_hp:
+          value: 0.3
+          unit: mole fraction
+          source:
+            cache: 2020Mine...10...59I.pdf
+            page: '7'
+            where: '§4.1: «(XO ≤ 0.5, XSi ≤ 0.3, XS ≤ 0.3, XC ≤ 0.3, XH ≤ 0.4)» (read against the page image: the text layer drops symbols)'
+            sha256: 9e2ffc86d4f4ff9e2726802d01546dad39c4dd369e031bfa8b9fbb10209bb57d
+          grade: read
+          printed: XC ≤ 0.3
+        knot_b:
+          value: 12000000000.0
+          unit: Pa
+          source:
+            formula: 'core-alloy registration (artifacts rewrite/core-alloy-hp-registration.frozen.md, ed. 5, post-freeze note 1) §3.2: the knot ξ above 51 GPa, S 10 GPa, every other column 12'
+          grade: declared
+      - element: H
+        slopes:
+        - value: -0.24
+          unit: '1'
+          source:
+            cache: 2020Mine...10...59I.pdf
+            page: '2'
+            where: Table 1, H, CMB
+            sha256: 9e2ffc86d4f4ff9e2726802d01546dad39c4dd369e031bfa8b9fbb10209bb57d
+          grade: read
+          printed: −0.24(1)
+        - value: -0.21
+          unit: '1'
+          source:
+            cache: 2020Mine...10...59I.pdf
+            page: '2'
+            where: Table 1, H, ICB
+            sha256: 9e2ffc86d4f4ff9e2726802d01546dad39c4dd369e031bfa8b9fbb10209bb57d
+          grade: read
+          printed: −0.21(1)
+        c_max_hp:
+          value: 0.4
+          unit: mole fraction
+          source:
+            cache: 2020Mine...10...59I.pdf
+            page: '7'
+            where: '§4.1: «(XO ≤ 0.5, XSi ≤ 0.3, XS ≤ 0.3, XC ≤ 0.3, XH ≤ 0.4)» (read against the page image: the text layer drops symbols)'
+            sha256: 9e2ffc86d4f4ff9e2726802d01546dad39c4dd369e031bfa8b9fbb10209bb57d
+          grade: read
+          printed: XH ≤ 0.4
+        knot_b:
+          value: 12000000000.0
+          unit: Pa
+          source:
+            formula: 'core-alloy registration (artifacts rewrite/core-alloy-hp-registration.frozen.md, ed. 5, post-freeze note 1) §3.2: the knot ξ above 51 GPa, S 10 GPa, every other column 12'
+          grade: declared
+      - element: Ni
+        slopes:
+        - value: 0.05099829886292406
+          unit: '1'
+          source:
+            formula: 'core-alloy registration (artifacts rewrite/core-alloy-hp-registration.frozen.md, ed. 5, post-freeze note 1) §5.2 (ii): substitutional equal volume, ∂lnρ/∂X_Ni = M_Ni/M_Fe − 1'
+          grade: declared
+        - value: 0.05099829886292406
+          unit: '1'
+          source:
+            formula: 'core-alloy registration (artifacts rewrite/core-alloy-hp-registration.frozen.md, ed. 5, post-freeze note 1) §5.2 (ii): substitutional equal volume, ∂lnρ/∂X_Ni = M_Ni/M_Fe − 1'
+          grade: declared
+        ratio_to_fe_max_hp:
+          value: 0.12
+          unit: Ni/(Fe + Ni)
+          source:
+            cache: 2020Mine...10...59I.pdf
+            page: '7'
+            where: '§4.1: «Three Ni/(Fe + Ni) ratios of 0, 0.06 … and 0.12 are examined.»'
+            sha256: 9e2ffc86d4f4ff9e2726802d01546dad39c4dd369e031bfa8b9fbb10209bb57d
+          grade: read
+          printed: Ni/(Fe + Ni) 0.12
+          note: 'the bound is on what the source sampled, the ratio: c_Ni ≤ 0.12·(1 − Σ other rows) (post-freeze note 3; directing 12-12)'
+        knot_b:
+          value: 12000000000.0
+          unit: Pa
+          source:
+            formula: 'core-alloy registration (artifacts rewrite/core-alloy-hp-registration.frozen.md, ed. 5, post-freeze note 1) §3.2: the knot ξ above 51 GPa, S 10 GPa, every other column 12'
+          grade: declared
+      - element: Si
+        slopes:
+        - value: -0.51
+          unit: '1'
+          source:
+            cache: 2020Mine...10...59I.pdf
+            page: '2'
+            where: Table 1, Si, CMB
+            sha256: 9e2ffc86d4f4ff9e2726802d01546dad39c4dd369e031bfa8b9fbb10209bb57d
+          grade: read
+          printed: −0.51(1)
+        - value: -0.48
+          unit: '1'
+          source:
+            cache: 2020Mine...10...59I.pdf
+            page: '2'
+            where: Table 1, Si, ICB
+            sha256: 9e2ffc86d4f4ff9e2726802d01546dad39c4dd369e031bfa8b9fbb10209bb57d
+          grade: read
+          printed: −0.48(1)
+        c_max_hp:
+          value: 0.3
+          unit: mole fraction
+          source:
+            cache: 2020Mine...10...59I.pdf
+            page: '7'
+            where: '§4.1: «(XO ≤ 0.5, XSi ≤ 0.3, XS ≤ 0.3, XC ≤ 0.3, XH ≤ 0.4)» (read against the page image: the text layer drops symbols)'
+            sha256: 9e2ffc86d4f4ff9e2726802d01546dad39c4dd369e031bfa8b9fbb10209bb57d
+          grade: read
+          printed: XSi ≤ 0.3
+        scaled_by: S
+        knot_b:
+          value: 10000000000.0
+          unit: Pa
+          source:
+            formula: 'core-alloy registration (artifacts rewrite/core-alloy-hp-registration.frozen.md, ed. 5, post-freeze note 1) §5.1: Si follows S (k·b_S below 136 GPa); carried, not read'
+          grade: declared
+      texts:
+        zone_0_19: '0–19 GPa: 2a 가 기준점 아래로 이어 쓴 값 (등급 judgment; 핵 합금 등록 §9)'
+        zone_35_51: '35–51 GPa: 2a 가 앵커 위로 이어 쓴 값 (등급 judgment; 핵 합금 등록 §9)'
+        zone_51_136: '51–136 GPa: 2a 의 51 GPa 답과 Ichikawa 136 GPa 마디 사이를 이은 값 (등급 judgment; 핵 합금 등록 §3, §9)'
+        zone_329_420: '329–420 GPa: Ichikawa & Tsuchiya 2020 의 기울기를 329 GPa 너머로 이은 값 (등급 judgment; 핵 합금 등록 §9)'
+        zone_420_500: '420–500 GPa: Ichikawa 2014 끝 성분의 인쇄된 보장(60–420 GPa) 밖으로 그 식을 외삽한 값 (등급 judgment; 오너 12-10 Q1)'
+        t_off_domain: T {t:.0f} K 는 51 GPa 위 끝 성분의 영역(4000–7000 K) 밖이다 (등급 judgment; 핵 합금 등록 §9)
+        beyond_hp_ratio: '{element}/(Fe + {element}) {ratio:.4f} 는 51 GPa 위 표본 끝(비 {r_max:.2f}) 밖이다 (등급 judgment; 핵 합금 등록 §1.2, §9; 동결 뒤 노트 3)'
+        beyond_hp: '{element} {c:.4f} 는 51 GPa 위 표본 끝({c_max:.2f}) 밖이다 (등급 judgment; 핵 합금 등록 §1.2, §9)'
+        ni_above: 'Ni above 51 GPa: equal atomic volume assumed (not printed) (등급 judgment; 핵 합금 등록 §5.2)'
+        thermal_note: α and C_V are pure liquid Fe's (Ichikawa 2014), not the mixture's; γ follows from them and the mixture's K_T and ρ; a composition dependence of α or γ is not modelled (핵 합금 등록 §6)
+        c_note: 'C: K_T below both its 51 and 136 GPa ratios between them (joiner''s cost) (핵 합금 등록 §3.5)'
+        fe_o_note: Fe–O two-liquid region possible below 23–44 GPa; boundary not held (Oka 2019) (핵 합금 등록 §7)
+        c_kt: 'K_T ≤ 0 (ρ 가 고정 T 에서 P 와 함께 오르지 않는다): 역학적으로 불안정 — 모든 모드에서 거절 (핵 합금 등록 §8 (c))'
+        c_alpha: 'α ≤ 0: 보통 액체가 아니다 — 모든 모드에서 거절 (핵 합금 등록 §8 (c))'
+        c_cv: 'C_V ≤ 0: 열역학적으로 불가능 — 모든 모드에서 거절 (핵 합금 등록 §8 (c))'
+        c_light: light elements do not lower the density (rho(x) >= rho(x, light rows zeroed)) — 모든 모드에서 거절 (핵 합금 등록 §8 (c))
+        c_light_row: light row {element} does not lower the density (rho(x) >= rho(x, that row zeroed)) — 모든 모드에서 거절 (핵 합금 등록 §10 A5b)
+        c_t: 'T ≤ 0: 절대온도는 0 아래가 없다 — 모든 모드에서 거절 (핵 합금 등록 §8 (c); 0 과 None 은 «경로 위» 표지, 동결 뒤 노트)'
+        c_t_nonfinite: T 가 유한하지 않다 (NaN 또는 ±inf) — 모든 모드에서 거절 (핵 합금 등록 §8 (c); 동결 뒤 노트 2)
+        c_t_missing: 'T missing: 명시 온도 입구에 T 가 없다 (None) — 입구에서 거절; 읽기기의 None 은 «경로 위» 표지 (동결 뒤 노트 2)'
+        c_composition: 조성이 단체 밖이다 (Σx ≥ 1 또는 x < 0) — 모든 모드에서 거절 (핵 합금 등록 §8 (c))
+        gamma_band: γ {gamma:.3f} 는 2a 의 [1.0, 3.5] 띠 밖이다 (등급 judgment; 핵 합금 등록 §8)
+  thermal:
+    source_state: liquid
+    source_composition: pure-Fe-liquid
+    grade: 'α and C_V are pure liquid Fe''s anchor values for every composition: Table S5 prints no composition derivative of them (our assumption, as the legacy phase''s label says)'
+  field:
+    kind: declared
+    box:
+      p_min: 0.0
+      p_max: 500000000000.0
+    reason: the rule's frame, 0–500 GPa (core-alloy registration (artifacts rewrite/core-alloy-hp-registration.frozen.md, ed. 5, post-freeze note 1) §0); refused by name above it
+  window:
+    p_min: 0.0
+    p_max: 500000000000.0
+  edges: {}
+  notes:
+  - box:
+      p_min: 31750000000.0
+      p_max: 35750000000.0
+    text: 'Declared consequence of the two-anchor form: on a path steeper than T_path (dT/dP above 18.75 K/GPa) ln ρ turns convex just below the 35 GPa anchor and concave again above it, an inflection pair: an adiabatic softening (K_S falls with P there; K_T at fixed T stays monotone). The path''s height does not enter. Pure Fe: onset between 22 and 25 K/GPa, measured on straight paths; an adiabat''s curvature adds to it (at 29.1 K/GPa the second difference is +5.4e-7 on a straight path, +1.34e-6 on Mars''s core adiabat). Bound: second difference of ln ρ at most +1.4e-6 per 0.25 GPa step, 31.75-35.75 GPa; rows: pure Fe and the light rows (84 of 90 single-element rows on Mars''s path; S 0.25-0.30 and Mars''s composition stay concave). Reshaping the 19-35 GPa Hermite is an owner item.'
+    source:
+      formula: 'off T_path the rule reads ln ρ = ln ρ_path − α(P)·(T − T_path) with α linear in P (core two-anchor registration §1), so d²ln ρ/dP² gains −2α′·(dT/dP − 18.75 K/GPa); measured in artifacts rewrite/record-shape-sweep: report.md ed. 3 (blob 0726d5e2) §3, slope_pair.out, mars_rows_detail.out, sweep.json b22206af'
+  multi_source_reason:
+    reach: beyond_primary
+    text: above 51 GPa pure Fe is Ichikawa, Tsuchiya & Tange 2014 (2014JGRB..119..240I) and the rows are Ichikawa & Tsuchiya 2020 Table 1 (2020Mine...10...59I); at or below 51 GPa every value is Huang+ 2023's (2a). The 51 GPa join node is 2a's own answer; the family seam there is reported, not reconciled (core-alloy registration (artifacts rewrite/core-alloy-hp-registration.frozen.md, ed. 5, post-freeze note 1) §0, §1.1 R1)
+formula_checks:
+- quantity: density of Fe84S24 at 19 GPa / 2100 K (Table S4) from the S row's eq. (1) integral
+  state:
+    c: 0.2222222222222222
+    P: 19000000000.0
+    T: 2100.0
+  expected: 6.8
+  unit: g/cm3
+  tolerance: 0.08000000000000007
+  tolerance_reason: the mix must lie between Table S4's NSP 6.72 and SP 6.88 g/cm³ (half the NSP–SP span about their mean), as engine/test_fe_s.py R7 tests the legacy constants
+  expression: anchors[0].rho / 1000 + rows.S.drho[0].b * c + rows.S.drho[0].a * c * c / 2
+  source:
+    cache: 2023GeoRL..5002271H.SI-S1.pdf
+    page: X-4
+    where: 'Table S4, column Fe84S24: NSP ρ 6.72, SP ρ 6.88 g/cm³'
+    sha256: 2b50e076175a815dd679b684a1b2a683aac2a116b7afb1c19ba52d17283440fc
+note: Written by artifacts rewrite/phase2-records/gen_fe_alloy_hp.py from the engine's fe_alloy_2a.yaml (blob faa2b25cee37e483d978a001492c26a3c5489e87, every value at or below 51 GPa and 2a's declared notes carried as they are) and ichikawa-transcription.yaml beside it; not hand-edited.
