@@ -5,6 +5,7 @@ Run from the worktree root:  solver/.venv/bin/python -m unittest solver.tests.te
 """
 import json
 import tempfile
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -499,20 +500,54 @@ class OracleEngineSet(unittest.TestCase):
         ok, why, _ = ro.oracle_engine_check(loaded={"engine/point_lines.py"})
         self.assertTrue(ok, why)
 
-    def _with_work_tree_edit(self, rel, text, mode="a"):
-        """Real: an uncommitted work-tree edit (append, or a new untracked file), undone after the check."""
-        f = ro.REPO / rel
-        existed = f.exists()
-        before = f.read_bytes() if existed else None
-        try:
-            with open(f, mode, encoding="utf-8") as h:
-                h.write(text)
-            return ro.oracle_engine_check(loaded=set())
-        finally:
-            if existed:
-                f.write_bytes(before)
+    @staticmethod
+    def _scratch_checkout():
+        """68 H1 on 7935befc: the real work-tree cases never edit the checkout the suite runs from (the gate's pool lanes
+        share it). A `git clone --shared` of this HEAD into a fresh temp dir, with engine/ and the oracle list checked out;
+        the source repository is only read. A kill leaves at most that temp dir behind, never an edited checkout."""
+        import tempfile
+        tmp = Path(tempfile.mkdtemp(prefix="oracle-wt-"))
+        head = ro._git("rev-parse", "HEAD")
+        for args in (["clone", "-q", "--shared", "--no-checkout", str(ro.REPO), str(tmp)],
+                     ["-C", str(tmp), "checkout", "-q", "--detach", head],
+                     ):
+            if args[0] == "-C":
+                subprocess.run(["git", *args[:2], "read-tree", head], check=True)
+                subprocess.run(["git", *args[:2], "checkout", head, "--", "engine", "solver/oracle_engine_files.txt"],
+                               check=True, capture_output=True)
+                subprocess.run(["git", *args[:2], "update-ref", "--no-deref", "HEAD", head], check=True)
             else:
-                f.unlink()
+                subprocess.run(["git", *args], check=True, capture_output=True)
+        return tmp
+
+    def _with_work_tree_edit(self, rel, text, mode="a"):
+        """Real: an uncommitted edit (append, or a new untracked file) in a scratch checkout of HEAD, checked with
+        run_oracle pointed at it; the scratch is removed afterwards (68 H1)."""
+        import shutil
+        tmp = self._scratch_checkout()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        real = ro.REPO, ro.ORACLE_ENGINE_FILES
+        try:
+            ro.REPO, ro.ORACLE_ENGINE_FILES = tmp, tmp / "solver" / "oracle_engine_files.txt"
+            clean = ro.oracle_engine_check(loaded=set())
+            with open(tmp / rel, mode, encoding="utf-8") as h:
+                h.write(text)
+            edited = ro.oracle_engine_check(loaded=set())
+        finally:
+            ro.REPO, ro.ORACLE_ENGINE_FILES = real
+        self.assertTrue(clean[0], clean[1])                                 # the scratch itself starts identical
+        self.assertEqual(clean[2], [])
+        return edited
+
+    def test_scratch_never_touches_this_checkout(self):
+        """68 H1: the scratch is a separate directory, and this checkout's engine/ status is unchanged by a case."""
+        before = subprocess.run(["git", "-C", str(ro.REPO), "status", "--porcelain", "--", "engine"],
+                                capture_output=True, text=True).stdout
+        self._with_work_tree_edit("engine/zz_probe_untracked.py", "X = 1\n", mode="w")
+        after = subprocess.run(["git", "-C", str(ro.REPO), "status", "--porcelain", "--", "engine"],
+                               capture_output=True, text=True).stdout
+        self.assertEqual(before, after)
+        self.assertFalse((ro.REPO / "engine" / "zz_probe_untracked.py").exists())
 
     def test_uncommitted_outside_edit_is_printed(self):
         """68 H2 on 9571eae7 (real): an off-list engine file edited and unstaged stays True and is named outside."""
