@@ -44,12 +44,15 @@ class Earth(unittest.TestCase):
         self.assertEqual(h["oracle_tree"], "097a8aa3cfaf0b42f0b8c3a451a391095cc5c6cc")
         self.assertEqual(h["oracle_engine_tree"], ro.ORACLE_ENGINE_TREE)
         self.assertRegex(ro.ORACLE_ENGINE_TREE, r"^[0-9a-f]{40}$")
-        real = ro.ORACLE_ENGINE_TREE
-        try:                                         # negative control: another declared tree is not identical
-            ro.ORACLE_ENGINE_TREE = "0" * 40
-            self.assertFalse(ro._header(FAST, "")["engine_identical_to_oracle_tree"])
+        real = ro.ORACLE_ENGINE_DIGEST
+        try:                                         # negative control: another declared digest is not identical
+            ro.ORACLE_ENGINE_DIGEST = "0" * 64
+            h0 = ro._header(FAST, "")
+            self.assertFalse(h0["engine_identical_to_oracle_tree"])
+            self.assertIn("the oracle's engine files differ from the declared digest", h0["engine_not_identical_because"])
         finally:
-            ro.ORACLE_ENGINE_TREE = real
+            ro.ORACLE_ENGINE_DIGEST = real
+
 
     def test_notes_are_written_as_kinded_objects(self):
         """Switch-over §6.7: `notes` is a list of objects with a text `kind` (comparator note 15's shape)."""
@@ -418,6 +421,84 @@ class BulkRecord(unittest.TestCase):
 def from_v1_body(stem):
     from solver import from_v1
     return from_v1.load_v1(str(Path(ro.REPO) / "engine" / "bodies" / f"{stem}.yaml"))[0]
+
+class OracleEngineSet(unittest.TestCase):
+    """Closure split design (2) (ac5e2e68 §3, B2): the flag means «the engine files the oracle imports or opens are the
+    declared ones, and it read no other». Each case below names whether it drives the real object or a double."""
+
+    def test_list_is_generated_and_pinned(self):
+        listed = ro.oracle_engine_list()
+        self.assertTrue(listed and all(p.startswith("engine/") for p in listed))
+        self.assertNotIn("engine/point_lines.py", listed)                     # OUTPUT_ONLY dropped
+        self.assertEqual(ro.oracle_engine_digest(listed, ro._blobs_at_head(listed)), ro.ORACLE_ENGINE_DIGEST)
+
+    def test_inside_edit_is_red(self):
+        """A listed file's blob changed (double: HEAD's blob map with one entry replaced, as a scratch copy would)."""
+        real = ro._blobs_at_head
+        try:
+            def changed(paths):
+                b = real(paths)
+                b["engine/interior.py"] = "0" * 40
+                return b
+            ro._blobs_at_head = changed
+            ok, why, _ = ro.oracle_engine_check(loaded=set())
+        finally:
+            ro._blobs_at_head = real
+        self.assertFalse(ok)
+        self.assertIn("the oracle's engine files differ from the declared digest", why)
+
+    def test_outside_edit_stays_identical_and_is_printed(self):
+        """An engine/ change off the list (real: the declared whole tree set to 5d1afbd7's, whose engine/ differs from
+        this tip in parallel_points, point_lines and test_esf6_pool): the flag stays True; the printed line names the
+        off-list files, and a listed file that differs is not among them."""
+        real = ro.ORACLE_ENGINE_TREE
+        try:
+            ro.ORACLE_ENGINE_TREE = "a1069d0ebe3a0d30d3f13fb31bb5964e905e7a2e"
+            ok, why, outside = ro.oracle_engine_check(loaded=set())
+        finally:
+            ro.ORACLE_ENGINE_TREE = real
+        self.assertTrue(ok, why)
+        self.assertIn("engine/test_esf6_pool.py", outside)
+        self.assertIn("engine/point_lines.py", outside)
+        self.assertNotIn("engine/parallel_points.py", outside)                 # listed: compared by the digest
+
+    def test_off_list_import_is_red(self):
+        """Real: an unlisted engine module imported into this process."""
+        import importlib
+        import sys
+        sys.path.insert(0, str(ro.REPO / "engine"))
+        try:
+            importlib.import_module("stellar_wind")
+            ok, why, _ = ro.oracle_engine_check()
+        finally:                                     # leave the process as it was for the other cases
+            sys.modules.pop("stellar_wind", None)
+            sys.path.remove(str(ro.REPO / "engine"))
+        self.assertFalse(ok)
+        self.assertIn("engine file outside the oracle's list: engine/stellar_wind.py", why)
+
+    def test_off_list_read_during_the_solve_is_red(self):
+        """Real solve, with a solve-time function patched to open an unlisted engine file: the header, built after the
+        solve, names it (this also fails if the header is ever built before the solve)."""
+        real = ro.sv.solve
+
+        def solve(*a, **k):
+            (ro.REPO / "engine" / "README.md").read_text(encoding="utf-8")
+            return real(*a, **k)
+        try:
+            ro.sv.solve = solve
+            rec = ro.one("engine/bodies/earth.yaml", 2093.0, FAST, chain=False)
+        finally:
+            ro.sv.solve = real
+            ro._ENGINE_OPENS.discard("engine/README.md")
+        self.assertFalse(rec["header"]["engine_identical_to_oracle_tree"])
+        self.assertIn("engine file outside the oracle's list: engine/README.md",
+                      rec["header"]["engine_not_identical_because"])
+
+    def test_recording_edit_stays_identical(self):
+        """point_lines is OUTPUT_ONLY: loaded, it is not off the list (double: the loaded set given by hand)."""
+        ok, why, _ = ro.oracle_engine_check(loaded={"engine/point_lines.py"})
+        self.assertTrue(ok, why)
+
 
 if __name__ == "__main__":
     unittest.main()
