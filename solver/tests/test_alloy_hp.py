@@ -185,16 +185,39 @@ def t_joined(p):
     return am._line(ALH, ALH.t[0], ALH.t[1], p * 1e9)[0] if p <= 51.0 else hp._rule_cached(HP).tpath(p)[0]
 
 
+def ratio_end_rows():
+    """§10 S1's domain on the code tip after post-freeze note 3: every row to the record's own sampled end above 51 GPa
+    (Ni's is the ratio Ni/(Fe + Ni) 0.12, the binary end c 0.12), the two mixtures, and the declared pairs with the Ni +
+    trace pairs re-placed on the ratio end (Ni 0.1188 + S/H 0.01, ratio 0.1200): 202 rows"""
+    from solver import shape_checks as SC
+    ends = {r["element"]: _end(r) for r in HP["phases"][0]["eos"]["alloy_hp"]["rows"]}
+    out = [(el, round(i / 100, 2), {el: i / 100}) for el, cm in ends.items() for i in range(1, int(round(cm * 100)) + 1)]
+    mix = [r for r in SC.rows() if r[0] in ("mix", "mars-like")]
+    pairs = []
+    for m in SC.PAIRS:
+        m = dict(m)
+        if "Ni" in m:
+            light = sum(v for k, v in m.items() if k != "Ni")
+            m["Ni"] = round(min(m["Ni"], ends["Ni"] * (1.0 - light)), 6)
+        pairs.append((f"pair {'+'.join(f'{k}{v}' for k, v in m.items())}", round(sum(m.values()), 4), m))
+    return out + mix + pairs
+
+
+def _end(r):
+    return (r.get("c_max_hp") or r["ratio_to_fe_max_hp"])["value"]
+
+
 class S1S3(unittest.TestCase):
-    """S1–S3 (§10, §3.4): the three standing shape checks over the 215 rows on the joined path 0.5–500 GPa, 0 hits with
-    the two named exemptions; and the exemptions' rows measured inside their bounds (§3.5)."""
+    """S1–S3 (§10, §3.4; post-freeze note 3): the three standing shape checks over every row to its sampled end on the
+    joined path 0.5–500 GPa, 0 hits with the two named exemptions."""
     def test_survey(self):
         from solver import shape_checks as SC
-        rows = SC.rows()
+        rows = ratio_end_rows()
         hits, report = SC.survey(rho_mole, t_joined, row_list=rows, seams_report=False)
         print(f"  [D] S1-S3: {len(rows)} rows, {len(hits)} hits; smallest K_T step margin "
               f"{min(r[2]['min_step'] for r in report):.2e}")
-        self.assertEqual((len(rows), hits), (215, []))
+        self.assertEqual((len(rows), hits), (202, []))
+        self.assertIn(("pair Ni0.1188+S0.01", 0.1288, {"Ni": 0.1188, "S": 0.01}), rows)
 
 
 _LO, _HI, _DROP = 35.0, 200.0, 4.2e-4
@@ -575,6 +598,13 @@ class SolvePath(unittest.TestCase):
         rb = hp.phase(b, _x({"S": 0.1})).ln_rho(200e9, 0.0)
         self.assertNotEqual(ra, rb)
         self.assertEqual(rb, hp.phase(copy.deepcopy(b), _x({"S": 0.1})).ln_rho(200e9, 0.0))
+
+    def test_sentinel_t_pot_builds(self):
+        """r2 H2 (rule 3, benign side): t_pot 0.0 (and None, which solve turns into 0.0) builds HpView"""
+        for t_pot in (0.0, None):
+            v, why = self._view(HP, {"S": 0.05}, t_pot=t_pot)
+            self.assertIsNone(why, t_pot)
+            self.assertIsInstance(v, hp.HpView, t_pot)
 
     def test_plant_no_dispatch_is_red(self):
         from solver import material_view as mv
