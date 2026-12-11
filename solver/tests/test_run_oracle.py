@@ -4,6 +4,7 @@
 Run from the worktree root:  solver/.venv/bin/python -m unittest solver.tests.test_run_oracle
 """
 import json
+import os
 import tempfile
 import subprocess
 import unittest
@@ -541,11 +542,15 @@ class OracleEngineSet(unittest.TestCase):
 
     def test_scratch_never_touches_this_checkout(self):
         """68 H1: the scratch is a separate directory, and this checkout's engine/ status is unchanged by a case."""
-        before = subprocess.run(["git", "-C", str(ro.REPO), "status", "--porcelain", "--", "engine"],
-                                capture_output=True, text=True).stdout
+        def state():                  # read-only forms (68 H1 on c844fe88): `git status` rewrites .git/index
+            env = dict(os.environ, GIT_OPTIONAL_LOCKS="0")
+            return [subprocess.run(["git", "-C", str(ro.REPO), *args, "--", "engine"], capture_output=True, text=True,
+                                   env=env).stdout
+                    for args in (["ls-files", "-m"], ["ls-files", "-o", "--exclude-standard"],
+                                 ["diff-index", "--cached", "--name-only", "HEAD"])]
+        before = state()
         self._with_work_tree_edit("engine/zz_probe_untracked.py", "X = 1\n", mode="w")
-        after = subprocess.run(["git", "-C", str(ro.REPO), "status", "--porcelain", "--", "engine"],
-                               capture_output=True, text=True).stdout
+        after = state()
         self.assertEqual(before, after)
         self.assertFalse((ro.REPO / "engine" / "zz_probe_untracked.py").exists())
 
