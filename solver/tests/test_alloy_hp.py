@@ -365,6 +365,42 @@ class A5Controls(unittest.TestCase):
         self.assertIsNotNone(_refused(lambda: mat.density(500.5e9, 5500.0)))
 
 
+class GradeTexts(unittest.TestCase):
+    """§9 as texts (directing 12-12 Q2): density_reach names the zone and each row past its sampled end for the zone;
+    the view's typed notes carry §6's thermal note, the off-domain T, C's joiner note, the Fe–O note and γ's band."""
+    def _reach(self, comp, p):
+        return hp.phase(HP, _x(comp)).density_reach(p)
+
+    def test_zones(self):
+        tx = hp.rule_of(HP).texts
+        self.assertEqual(self._reach({}, 10e9), ("graded-extrapolation", tx["zone_0_19"]))
+        self.assertEqual(self._reach({}, 25e9), ("ok", ""))                      # 19–35 GPa: analog, no reason
+        self.assertIn("35–51 GPa", self._reach({}, 40e9)[1])
+        self.assertEqual(self._reach({}, 80e9), ("graded-extrapolation", tx["zone_51_136"]))
+        self.assertEqual(self._reach({}, 200e9), ("ok", ""))                     # 136–329 GPa: analog
+        self.assertEqual(self._reach({}, 350e9), ("graded-extrapolation", tx["zone_329_420"]))
+        self.assertEqual(self._reach({}, 450e9), ("graded-extrapolation", tx["zone_420_500"]))
+
+    def test_rows(self):
+        self.assertIn("51 GPa 위 표본 끝(0.30)", self._reach({"S": 0.35}, 200e9)[1])
+        self.assertNotIn("표본 끝", self._reach({"O": 0.45}, 200e9)[1])          # O's sampled end above 51 is 0.5
+        self.assertIn("equal atomic volume", self._reach({"Ni": 0.1}, 200e9)[1])
+        self.assertIn("Si below 136 GPa", self._reach({"Si": 0.1}, 80e9)[1])
+        self.assertEqual(self._reach({"Si": 0.1}, 200e9), ("ok", ""))
+
+    def test_view_notes(self):
+        v = hp.HpView(HP, {"S": 0.05, "O": 0.02, "C": 0.01}, 4000.0)
+        tx = hp.rule_of(HP).texts
+        texts = lambda p, t: [n.text for n in v.typed_notes(p, t)]          # noqa: E731
+        self.assertIn(tx["fe_o_note"], texts(30e9, 2400.0))
+        self.assertNotIn(tx["thermal_note"], texts(30e9, 2400.0))
+        got = texts(100e9, 3000.0)
+        for k in ("thermal_note", "c_note"):
+            self.assertIn(tx[k], got)
+        self.assertIn(tx["t_off_domain"].format(t=3000.0), got)
+        self.assertEqual(texts(200e9, 5000.0), [tx["thermal_note"]])
+
+
 class A1n(unittest.TestCase):
     def test_note_carried_byte_equal(self):
         two_a = yaml.safe_load((ROOT / "solver" / "materials" / "fe_alloy_2a.yaml").read_text(encoding="utf-8"))

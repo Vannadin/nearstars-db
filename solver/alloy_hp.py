@@ -403,6 +403,38 @@ class HpPhase(am.AlloyMixPhase):
             if not t < 0.0:
                 self._refuse(p, "c_light_row", element=e)
 
+    def density_reach(self, p):
+        """the legacy two-value label, its reason naming the §9 zone and each row past its sampled end for that zone
+        (directing 12-12 Q2: texts, no grade field, no floor). At or below the join node 2a's own reasons, with the
+        0–19 GPa zone named (2a reports the 35–51 GPa zone through its graded_reason)."""
+        k, tx = self.rule, self.rule.texts
+        if not self._hp(p):
+            label, why = super().density_reach(p)
+            parts = [why] if why else []
+            if p < self.alloy.p[0]:
+                parts.insert(0, tx["zone_0_19"])
+            return ("graded-extrapolation", " · ".join(parts)) if parts else ("ok", "")
+        pg = p / 1e9
+        why = []
+        if pg <= k.pn[0]:
+            why.append(tx["zone_51_136"])
+        elif pg > k.p_judgment_above / 1e9:
+            why.append(tx["zone_420_500"])
+        elif pg > k.pn[1]:
+            why.append(tx["zone_329_420"])
+        for r, c in zip(k.rows, self.x):
+            if c <= 0.0:
+                continue
+            if r.element == "Ni":
+                why.append(tx["ni_above"])
+            if r.scaled_by is not None and pg <= k.pn[0]:
+                why.append(self.alloy.rows[[q.element for q in self.alloy.rows].index(r.element)].beyond)
+            if c > r.c_max_hp:
+                why.append(tx["beyond_hp"].format(element=r.element, c=c, c_max=r.c_max_hp))
+        if why:
+            eos.DENSITY_REACH["graded"] += 1
+        return ("graded-extrapolation", " · ".join(why)) if why else ("ok", "")
+
     def check(self, p, t):
         """the hp check entry for an explicit (P, T): T ≤ 0 is refused here (0.0 included: an explicit temperature is
         not the sentinel), then every (c) check of ln_rho at that T (directing 12-12 Q1)"""
@@ -454,3 +486,45 @@ def material(record, weights):
                                  + [r.element for r, c in zip(alloy.rows, x) if c > 0.0]), role="core",
         gap_reason=alloy.text("gap_reason"), under_reason=alloy.text("under_reason"),
         floor_source=alloy.text("floor_source"), over_reason=alloy.text("over_reason"))
+
+
+class HpView(am.AlloyMixView):
+    """fe_alloy_hp's core view: AlloyMixView's reading path over the hp material, and the record's declared notes as
+    typed notes (§6's thermal note above 51 GPa; T off the end member's 4000–7000 K above 51 GPa; C's joiner note in
+    51–177 GPa; the Fe–O note below 44 GPa; γ outside 2a's [1.0, 3.5]). The phase's `notes` box (2a's inflection note,
+    A1n) is not emitted here, as AlloyMixView emits none for 2a (directing 12-12 Q3 (a); (b) is a follow-up)."""
+
+    def __init__(self, record, weights, t_pot: float, p_stop: float = 0.0):
+        alloy = am.alloy_of(record)
+        mat = material(record, weights)
+        am.lm.LegacyView.__init__(self, mat.name, mat, t_pot, p_stop)
+        self.record = record
+        self.arithmetic = "legacy_core_path"
+        self.alloy = alloy
+        self.x = mat.phases[0].x
+
+    def typed_notes(self, p: float, t: float) -> tuple:
+        from solver import material_view as mv
+        notes = list(super().typed_notes(p, t))
+        ph = self.mat.phases[0]
+        k, tx = ph.rule, ph.rule.texts
+        comp = dict(zip(self.alloy.elements, self.x))
+        pg = p / 1e9
+
+        def add(text):
+            notes.append(mv.DeclaredNote(self.material_id, ph.name, text))
+        if pg > k.pj and any(c > 0.0 for c in self.x):
+            add(tx["thermal_note"])
+        if pg > k.pj and t > 0.0 and not k.t_domain[0] <= t <= k.t_domain[1]:
+            add(tx["t_off_domain"].format(t=t))
+        if comp.get("C", 0.0) > 0.0 and 51.0 < pg < 177.0:
+            add(tx["c_note"])
+        if comp.get("O", 0.0) > 0.0 and pg < 44.0:
+            add(tx["fe_o_note"])
+        try:
+            g = ph.gruneisen(ph.density(p, t), t, 0.0, p)
+        except Exception:                                # noqa: BLE001 — a refusal is reported by the reader itself
+            g = None
+        if g is not None and not 1.0 <= g <= 3.5:
+            add(tx["gamma_band"].format(gamma=g))
+        return tuple(notes)

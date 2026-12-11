@@ -662,7 +662,7 @@ phases:
         join_note: 녹는곡선 없음 — Fe–Fe₃S 공정선은 **이원계**의 것이고 다원계의 인쇄된 곡선은 보유 집합에 없다. 이름만 달지 않는다 (178 C′)
         ceiling_why: 500 GPa 는 이 기록의 천장이다 — 420 GPa 위로는 Ichikawa 2014 끝 성분의 인쇄된 보장(60–420 GPa)이 끝나 그 식을 외삽하고(등급 judgment), 500 GPa 위로는 보유한 출처가 답하지 않는다 (핵 합금 등록 §0, 오너 12-10 Q1)
         phase_gap: 두 앵커 혼합의 괄호 1 + Δρ/ρ_Fe,path = {br:.4g} 가 양수가 아니다 — 이 조성은 이 압력에서 식 7 의 범위 밖이다 (핵 두 앵커 등록 §2)
-        graded_reason: '{p_gpa:.4g} GPa 는 두 앵커(19·35 GPa) 위로 {beyond_gpa:.4g} GPa — 35 GPa 앵커의 BM2 등온선과 직선 α(P)·T_path(P)·Table S5 열을 이어 쓴 값이다 (등급 judgment, 천장 51 GPa; 핵 두 앵커 등록 §2)'
+        graded_reason: '{p_gpa:.4g} GPa 는 두 앵커(19·35 GPa) 위로 {beyond_gpa:.4g} GPa — 35 GPa 앵커의 BM2 등온선과 직선 α(P)·T_path(P)·Table S5 열을 이어 쓴 2a 의 값이다 (등급 judgment, 35–51 GPa 구역; 핵 두 앵커 등록 §2, 핵 합금 등록 §9)'
         fit_composition_base: Fe
         gap_reason: 이 재질은 상이 하나라 상 **사이** 빈 구간이 없다
         under_reason: '{p_gpa:.4f} GPa 는 이 다원계 액체 핵 적합 자신의 아래 끝({min_gpa:.4f} GPa — Huang+ 2023 19 GPa 앵커 BM2 의 되돌이점) **밑**이다. 그 아래로 끌고 가지 않는다(항목 19) — 이원계 Fe–S 의 측정 바닥(Balog+ 2003, 1.5 GPa)과는 다른 끝이다.'
