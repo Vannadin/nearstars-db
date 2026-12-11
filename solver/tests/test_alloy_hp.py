@@ -169,6 +169,103 @@ class A3(unittest.TestCase):
         self.assertGreater(rel, 1e-6)
 
 
+_PH = {}
+
+
+def rho_mole(comp, p, t):
+    """ρ [g/cm³] at P [GPa], T, for a composition in mole fractions (the shape tool's and the prototype's convention)"""
+    key = tuple(sorted(comp.items()))
+    if key not in _PH:
+        _PH[key] = hp.phase(HP, tuple(comp.get(e, 0.0) for e in ALH.elements))
+    return _PH[key].density(p * 1e9, t) / 1e3
+
+
+def t_joined(p):
+    """the joined path: 2a's line T_path at or below 51 GPa, the record's T_path above"""
+    return am._line(ALH, ALH.t[0], ALH.t[1], p * 1e9)[0] if p <= 51.0 else hp._rule_cached(HP).tpath(p)[0]
+
+
+class S1S3(unittest.TestCase):
+    """S1–S3 (§10, §3.4): the three standing shape checks over the 215 rows on the joined path 0.5–500 GPa, 0 hits with
+    the two named exemptions; and the exemptions' rows measured inside their bounds (§3.5)."""
+    def test_survey(self):
+        from solver import shape_checks as SC
+        rows = SC.rows()
+        hits, report = SC.survey(rho_mole, t_joined, row_list=rows, seams_report=False)
+        print(f"  [D] S1-S3: {len(rows)} rows, {len(hits)} hits; smallest K_T step margin "
+              f"{min(r[2]['min_step'] for r in report):.2e}")
+        self.assertEqual((len(rows), hits), (215, []))
+
+
+_LO, _HI, _DROP = 35.0, 200.0, 4.2e-4
+
+
+def _survey(rows, plant):
+    from solver import shape_checks as SC
+    return SC.survey(rho_mole, t_joined, row_list=rows, plant=plant, lo=_LO, hi=_HI, seams_report=False)[0]
+
+
+def _gauss(amp, p0, w):
+    return lambda p: amp * math.exp(-((p - p0) / w) ** 2)
+
+
+def _bump_on(el, b):
+    return lambda comp, p: math.exp(b(p)) if el in comp else 1.0
+
+
+def _max_drop(rows, plant, agg=max):
+    from solver import shape_checks as SC
+
+    def K(comp, p, h=0.01):
+        t = t_joined(p)
+        r = rho_mole(comp, p, t) * plant(comp, p)
+        return r / ((rho_mole(comp, p + h, t) * plant(comp, p + h) - r) / h)
+    ps = SC.path_grid(_LO, _HI)
+    return agg(max((ks[i - 1] - ks[i]) / ks[i - 1] for i in range(1, len(ks)))
+               for ks in ([K(comp, p) for p in ps] for _r, _c, comp in rows))
+
+
+def _size_to(target, make, rows, hi=1e-2, n=20, agg=max):
+    lo = 0.0
+    for _ in range(n):
+        mid = 0.5 * (lo + hi)
+        lo, hi = (mid, hi) if _max_drop(rows, make(mid), agg) < target else (lo, mid)
+    return hi
+
+
+class RecordPlants(unittest.TestCase):
+    """§3.6's five record plants, re-pointed from 2a's path (solver/tests/test_shape_checks.py) at this record's rule
+    over 35–200 GPa as the prototype planted them: identity, a row bump at 100 GPa, the same bump on the S column, a
+    ln ρ slope added above the 136 GPa seam, and the smallest inflection pair; each sized to the K drop 0.042 %."""
+    S010, O010, C010 = [("S", 0.10, {"S": 0.10})], [("O", 0.10, {"O": 0.10})], [("C", 0.10, {"C": 0.10})]
+    SALL = [("S", c / 100, {"S": c / 100}) for c in range(1, 31)]
+
+    def test_identity(self):
+        self.assertEqual(_survey(self.S010 + self.O010, lambda comp, p: 1.0), [])
+
+    def test_row_and_column(self):
+        a = _size_to(_DROP, lambda a: _bump_on("S", _gauss(a, 100.0, 6.0)), self.S010)
+        h = _survey(self.S010, _bump_on("S", _gauss(a, 100.0, 6.0)))
+        self.assertTrue(h and any(x.startswith("K drop") for x in h[0][2]), (a, h))
+        ac = _size_to(_DROP, lambda a: _bump_on("S", _gauss(a, 100.0, 6.0)), self.SALL, agg=min)
+        hc = _survey(self.SALL, _bump_on("S", _gauss(ac, 100.0, 6.0)))
+        self.assertEqual(len(hc), len(self.SALL), (ac, [r[:2] for r in hc]))
+
+    def test_seam(self):
+        kink = lambda b: (lambda comp, p: math.exp(b * (p - 136.0)) if ("O" in comp and p > 136.0) else 1.0)   # noqa: E731
+        h = _survey(self.O010, kink(2.0e-6))
+        self.assertTrue(h and any(x.startswith("K drop at [136") for x in h[0][2]), h)
+
+    def test_inflection_pair(self):
+        lo, hi = 0.0, 1e-2
+        for _ in range(20):
+            mid = 0.5 * (lo + hi)
+            r = _survey(self.C010, _bump_on("C", _gauss(mid, 100.0, 6.0)))
+            lo, hi = (mid, hi) if not any(x.startswith("I ") for hh in r for x in hh[2]) else (lo, mid)
+        h = _survey(self.C010, _bump_on("C", _gauss(hi, 100.0, 6.0)))
+        self.assertTrue(any(x.startswith("I ") for hh in h for x in hh[2]), (hi, h))
+
+
 class A1n(unittest.TestCase):
     def test_note_carried_byte_equal(self):
         two_a = yaml.safe_load((ROOT / "solver" / "materials" / "fe_alloy_2a.yaml").read_text(encoding="utf-8"))

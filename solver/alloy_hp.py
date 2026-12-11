@@ -166,6 +166,7 @@ class Rule:
 
     def __init__(self, alloy: am.Alloy, block):
         self.alloy = alloy
+        self._eos_memo = {}
         self.em = end_member_of(block["end_member"])
         self.pj_pa = _v(block["join_p"])
         self.pj = self.pj_pa / 1e9
@@ -263,8 +264,14 @@ class Rule:
         return self._seg(p, self.t_nodes, self.t_slopes)
 
     def _eos(self, p):
-        t, dt = self.tpath(p)
-        return self.em.state(p, t, dt)
+        """the end member on the path at P > 329 GPa, memoised per P (T_path is fixed, so the state is P's alone)"""
+        s = self._eos_memo.get(p)
+        if s is None:
+            t, dt = self.tpath(p)
+            s = self._eos_memo[p] = self.em.state(p, t, dt)
+            if len(self._eos_memo) > 100000:
+                self._eos_memo.clear()
+        return s
 
     def alpha(self, p):
         if p > self.pn[1]:
