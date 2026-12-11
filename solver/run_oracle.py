@@ -255,7 +255,13 @@ def oracle_engine_check(loaded=None):
     off = sorted(p for p in (loaded if loaded is not None else _engine_loaded()) - set(listed) if not fs.output_only(p))
     reasons += [f"engine file outside the oracle's list: {p}" for p in off]
     diff = _git("diff-tree", "-r", "--name-only", ORACLE_ENGINE_TREE, _git("rev-parse", "HEAD:engine"))
-    outside = sorted(f"engine/{p}" for p in diff.split() if f"engine/{p}" not in set(listed))
+    # 68 H2 on 9571eae7: the work-tree half too (modified, staged, untracked off-list engine/ paths), as the old
+    # whole-tree compare saw them; design §3 «Nothing becomes invisible»
+    wt = []
+    for args in (["ls-files", "-m"], ["ls-files", "-o", "--exclude-standard"], ["diff-index", "--cached", "--name-only", "HEAD"]):
+        wt += subprocess.run(["git", "-C", str(REPO), *args, "--", "engine"], capture_output=True, text=True).stdout.split()
+    outside = sorted({f"engine/{p}" for p in diff.split()} | set(wt))
+    outside = [p for p in outside if p not in set(listed)]
     return not reasons, reasons, outside
 
 

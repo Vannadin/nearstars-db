@@ -499,6 +499,40 @@ class OracleEngineSet(unittest.TestCase):
         ok, why, _ = ro.oracle_engine_check(loaded={"engine/point_lines.py"})
         self.assertTrue(ok, why)
 
+    def _with_work_tree_edit(self, rel, text, mode="a"):
+        """Real: an uncommitted work-tree edit (append, or a new untracked file), undone after the check."""
+        f = ro.REPO / rel
+        existed = f.exists()
+        before = f.read_bytes() if existed else None
+        try:
+            with open(f, mode, encoding="utf-8") as h:
+                h.write(text)
+            return ro.oracle_engine_check(loaded=set())
+        finally:
+            if existed:
+                f.write_bytes(before)
+            else:
+                f.unlink()
+
+    def test_uncommitted_outside_edit_is_printed(self):
+        """68 H2 on 9571eae7 (real): an off-list engine file edited and unstaged stays True and is named outside."""
+        ok, why, outside = self._with_work_tree_edit("engine/test_esf6_pool.py", "\n# probe\n")
+        self.assertTrue(ok, why)
+        self.assertIn("engine/test_esf6_pool.py", outside)
+
+    def test_untracked_engine_py_is_printed(self):
+        """68 H2 (real): a new untracked engine .py, never imported, stays True and is named outside."""
+        ok, why, outside = self._with_work_tree_edit("engine/zz_probe_untracked.py", "X = 1\n", mode="w")
+        self.assertTrue(ok, why)
+        self.assertIn("engine/zz_probe_untracked.py", outside)
+
+    def test_uncommitted_inside_edit_is_red(self):
+        """68 H2 / directing (real): a listed file edited and unstaged is False, as a committed change is."""
+        ok, why, outside = self._with_work_tree_edit("engine/interior.py", "\n# probe\n")
+        self.assertFalse(ok)
+        self.assertIn("oracle engine file changed in the work tree: engine/interior.py", why)
+        self.assertNotIn("engine/interior.py", outside)
+
 
 if __name__ == "__main__":
     unittest.main()
