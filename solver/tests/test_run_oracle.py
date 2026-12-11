@@ -7,6 +7,7 @@ import json
 import os
 import tempfile
 import subprocess
+import sys
 import unittest
 from pathlib import Path
 
@@ -433,6 +434,24 @@ class OracleEngineSet(unittest.TestCase):
         self.assertTrue(listed and all(p.startswith("engine/") for p in listed))
         self.assertNotIn("engine/point_lines.py", listed)                     # OUTPUT_ONLY dropped
         self.assertEqual(ro.oracle_engine_digest(listed, ro._blobs_at_head(listed)), ro.ORACLE_ENGINE_DIGEST)
+
+    def test_silicate_on_run_reads_only_listed_files(self):
+        """Real object (68 H1, r2 H1 on the landing note ed. 5): trace run 3 (Earth, declared, chain, registry, silicate
+        records on) in a fresh process, so no earlier case's opens leak in; the oracle's own no-escape hook must read
+        identity True with no reasons. Red until the three fall sets are rebuilt (today the run refuses
+        input.material_registry); green at the gate after the re-trace (landing note §4)."""
+        code = ("import json, sys, dataclasses; sys.path.insert(0, '.'); from solver import run_oracle as ro, context; "
+                "o = dataclasses.replace(context.Options(materials='registry'), silicate_records=True); "
+                "r = ro.one('engine/bodies/earth.yaml', 'declared', o, chain=True); "
+                "print('REC ' + json.dumps({'kind': r['outcome_kind'], 'refusal': (r.get('refusal') or {}).get('id'), "
+                "'same': r['header']['engine_identical_to_oracle_tree'], "
+                "'why': r['header']['engine_not_identical_because']}))")
+        got = subprocess.run([sys.executable, "-B", "-c", code], cwd=str(ro.REPO), capture_output=True, text=True)
+        line = [x for x in got.stdout.splitlines() if x.startswith("REC ")]
+        self.assertTrue(line, got.stderr[-1500:])
+        rec = json.loads(line[-1][4:])
+        self.assertEqual(rec["kind"], "answer", f"the silicate-on run did not answer: {rec['refusal']}")
+        self.assertEqual((rec["same"], rec["why"]), (True, []), rec["why"])
 
     def test_trace_off_its_path_yields_no_list(self):
         """oracle_trace refuses a list when a run ends off EXPECT (directing 12-12). Double: per-run trace results built
