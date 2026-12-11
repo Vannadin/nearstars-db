@@ -888,7 +888,7 @@ phases:
           source:
             cache: 2020Mine...10...59I.pdf
             page: '7'
-            where: '§2 Methods: «(XO ≤ 0.5, XSi ≤ 0.3, XS ≤ 0.3, XC ≤ 0.3, XH ≤ 0.4)» (read against the page image: the text layer drops symbols)'
+            where: '§4.1: «(XO ≤ 0.5, XSi ≤ 0.3, XS ≤ 0.3, XC ≤ 0.3, XH ≤ 0.4)» (read against the page image: the text layer drops symbols)'
             sha256: 9e2ffc86d4f4ff9e2726802d01546dad39c4dd369e031bfa8b9fbb10209bb57d
           grade: read
           printed: XS ≤ 0.3
@@ -930,7 +930,7 @@ phases:
           source:
             cache: 2020Mine...10...59I.pdf
             page: '7'
-            where: '§2 Methods: «(XO ≤ 0.5, XSi ≤ 0.3, XS ≤ 0.3, XC ≤ 0.3, XH ≤ 0.4)» (read against the page image: the text layer drops symbols)'
+            where: '§4.1: «(XO ≤ 0.5, XSi ≤ 0.3, XS ≤ 0.3, XC ≤ 0.3, XH ≤ 0.4)» (read against the page image: the text layer drops symbols)'
             sha256: 9e2ffc86d4f4ff9e2726802d01546dad39c4dd369e031bfa8b9fbb10209bb57d
           grade: read
           printed: XO ≤ 0.5
@@ -966,7 +966,7 @@ phases:
           source:
             cache: 2020Mine...10...59I.pdf
             page: '7'
-            where: '§2 Methods: «(XO ≤ 0.5, XSi ≤ 0.3, XS ≤ 0.3, XC ≤ 0.3, XH ≤ 0.4)» (read against the page image: the text layer drops symbols)'
+            where: '§4.1: «(XO ≤ 0.5, XSi ≤ 0.3, XS ≤ 0.3, XC ≤ 0.3, XH ≤ 0.4)» (read against the page image: the text layer drops symbols)'
             sha256: 9e2ffc86d4f4ff9e2726802d01546dad39c4dd369e031bfa8b9fbb10209bb57d
           grade: read
           printed: XC ≤ 0.3
@@ -1002,7 +1002,7 @@ phases:
           source:
             cache: 2020Mine...10...59I.pdf
             page: '7'
-            where: '§2 Methods: «(XO ≤ 0.5, XSi ≤ 0.3, XS ≤ 0.3, XC ≤ 0.3, XH ≤ 0.4)» (read against the page image: the text layer drops symbols)'
+            where: '§4.1: «(XO ≤ 0.5, XSi ≤ 0.3, XS ≤ 0.3, XC ≤ 0.3, XH ≤ 0.4)» (read against the page image: the text layer drops symbols)'
             sha256: 9e2ffc86d4f4ff9e2726802d01546dad39c4dd369e031bfa8b9fbb10209bb57d
           grade: read
           printed: XH ≤ 0.4
@@ -1024,17 +1024,17 @@ phases:
           source:
             formula: 'core-alloy registration (artifacts rewrite/core-alloy-hp-registration.frozen.md, ed. 5, post-freeze note 1) §5.2 (ii): substitutional equal volume, ∂lnρ/∂X_Ni = M_Ni/M_Fe − 1'
           grade: declared
-        c_max_hp:
+        ratio_to_fe_max_hp:
           value: 0.12
-          unit: mole fraction
+          unit: Ni/(Fe + Ni)
           source:
             cache: 2020Mine...10...59I.pdf
             page: '7'
-            where: '§2 Methods: «Three Ni/(Fe + Ni) ratios of 0, 0.06 … and 0.12 are examined.»'
+            where: '§4.1: «Three Ni/(Fe + Ni) ratios of 0, 0.06 … and 0.12 are examined.»'
             sha256: 9e2ffc86d4f4ff9e2726802d01546dad39c4dd369e031bfa8b9fbb10209bb57d
           grade: read
           printed: Ni/(Fe + Ni) 0.12
-          note: 'the printed ratio end taken as the mole-fraction bound: c_Ni = ratio·(1 − X_LE) ≤ ratio, so 0.12 is the conservative reading (post-freeze note 3; directing 12-12)'
+          note: 'the bound is on what the source sampled, the ratio: c_Ni ≤ 0.12·(1 − Σ other rows) (post-freeze note 3; directing 12-12)'
         knot_b:
           value: 12000000000.0
           unit: Pa
@@ -1067,7 +1067,7 @@ phases:
           source:
             cache: 2020Mine...10...59I.pdf
             page: '7'
-            where: '§2 Methods: «(XO ≤ 0.5, XSi ≤ 0.3, XS ≤ 0.3, XC ≤ 0.3, XH ≤ 0.4)» (read against the page image: the text layer drops symbols)'
+            where: '§4.1: «(XO ≤ 0.5, XSi ≤ 0.3, XS ≤ 0.3, XC ≤ 0.3, XH ≤ 0.4)» (read against the page image: the text layer drops symbols)'
             sha256: 9e2ffc86d4f4ff9e2726802d01546dad39c4dd369e031bfa8b9fbb10209bb57d
           grade: read
           printed: XSi ≤ 0.3
@@ -1085,6 +1085,7 @@ phases:
         zone_329_420: '329–420 GPa: Ichikawa & Tsuchiya 2020 의 기울기를 329 GPa 너머로 이은 값 (등급 judgment; 핵 합금 등록 §9)'
         zone_420_500: '420–500 GPa: Ichikawa 2014 끝 성분의 인쇄된 보장(60–420 GPa) 밖으로 그 식을 외삽한 값 (등급 judgment; 오너 12-10 Q1)'
         t_off_domain: T {t:.0f} K 는 51 GPa 위 끝 성분의 영역(4000–7000 K) 밖이다 (등급 judgment; 핵 합금 등록 §9)
+        beyond_hp_ratio: '{element}/(Fe + {element}) {ratio:.4f} 는 51 GPa 위 표본 끝(비 {r_max:.2f}) 밖이다 (등급 judgment; 핵 합금 등록 §1.2, §9; 동결 뒤 노트 3)'
         beyond_hp: '{element} {c:.4f} 는 51 GPa 위 표본 끝({c_max:.2f}) 밖이다 (등급 judgment; 핵 합금 등록 §1.2, §9)'
         ni_above: 'Ni above 51 GPa: equal atomic volume assumed (not printed) (등급 judgment; 핵 합금 등록 §5.2)'
         thermal_note: α and C_V are pure liquid Fe's (Ichikawa 2014), not the mixture's; γ follows from them and the mixture's K_T and ρ; a composition dependence of α or γ is not modelled (핵 합금 등록 §6)
@@ -1096,6 +1097,8 @@ phases:
         c_light: light elements do not lower the density (rho(x) >= rho(x, light rows zeroed)) — 모든 모드에서 거절 (핵 합금 등록 §8 (c))
         c_light_row: light row {element} does not lower the density (rho(x) >= rho(x, that row zeroed)) — 모든 모드에서 거절 (핵 합금 등록 §10 A5b)
         c_t: 'T ≤ 0: 절대온도는 0 아래가 없다 — 모든 모드에서 거절 (핵 합금 등록 §8 (c); 0 과 None 은 «경로 위» 표지, 동결 뒤 노트)'
+        c_t_nonfinite: T 가 유한하지 않다 (NaN 또는 ±inf) — 모든 모드에서 거절 (핵 합금 등록 §8 (c); 동결 뒤 노트 2)
+        c_t_missing: 'T missing: 명시 온도 입구에 T 가 없다 (None) — 입구에서 거절; 읽기기의 None 은 «경로 위» 표지 (동결 뒤 노트 2)'
         c_composition: 조성이 단체 밖이다 (Σx ≥ 1 또는 x < 0) — 모든 모드에서 거절 (핵 합금 등록 §8 (c))
         gamma_band: γ {gamma:.3f} 는 2a 의 [1.0, 3.5] 띠 밖이다 (등급 judgment; 핵 합금 등록 §8)
   thermal:

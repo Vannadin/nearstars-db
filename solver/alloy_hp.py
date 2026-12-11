@@ -157,7 +157,8 @@ class HpRow:
     scaled_by: str | None        # Si: the row whose column it scales below the 136 GPa node (§5.1)
     knot_a: float | None         # GPa above the join node, S's a column only
     knot_b: float                # GPa above the join node
-    c_max_hp: float              # the sampled end above the join node (§1.2)
+    c_max_hp: float              # the sampled end above the join node (§1.2): a whole-alloy mole fraction, or
+    end_basis: str               # "mole_fraction", or "ratio_to_fe" (Ni: Ni/(Fe + Ni), post-freeze note 3)
 
 
 class Rule:
@@ -182,7 +183,9 @@ class Rule:
         self.rows = tuple(HpRow(r.element, r.kind, tuple(_v(s) for s in by_el[r.element]["slopes"]),
                                 by_el[r.element].get("scaled_by"),
                                 _v(by_el[r.element]["knot_a"]) / 1e9 if "knot_a" in by_el[r.element] else None,
-                                _v(by_el[r.element]["knot_b"]) / 1e9, _v(by_el[r.element]["c_max_hp"]))
+                                _v(by_el[r.element]["knot_b"]) / 1e9,
+                                _v(by_el[r.element].get("c_max_hp") or by_el[r.element]["ratio_to_fe_max_hp"]),
+                                "mole_fraction" if "c_max_hp" in by_el[r.element] else "ratio_to_fe")
                           for r in alloy.rows)
         al, pj = alloy, self.pj_pa
         # the join node: alloy_mix's own answer at p = join_p (Pa → GPa slopes ×1e9)
@@ -378,7 +381,9 @@ class HpPhase(am.AlloyMixPhase):
     def ln_rho(self, p, t):
         """t None or 0.0: the shared «on the path» sentinel (T_path); t < 0: refused (§8 (c), directing 12-12 Q1).
         The end member is only ever evaluated on T_path, so no T ≤ 0 reaches it."""
-        if t is not None and t < 0.0:
+        if t is not None and not math.isfinite(t):                     # NaN or ±inf: refused at every P
+            self._refuse(p, "c_t_nonfinite")
+        if t is not None and t < 0.0:                                   # negative: refused at every P
             self._refuse(p, "c_t")
         if not self._hp(p):
             v, s = super().ln_rho(p, t)
@@ -429,7 +434,12 @@ class HpPhase(am.AlloyMixPhase):
                 why.append(tx["ni_above"])
             if r.scaled_by is not None and pg <= k.pn[0]:
                 why.append(self.alloy.rows[[q.element for q in self.alloy.rows].index(r.element)].beyond)
-            if c > r.c_max_hp:
+            if r.end_basis == "ratio_to_fe":                   # Ni/(Fe + Ni) = c / (1 − Σ of the other rows)
+                fe_plus = 1.0 - sum(q for e, q in zip(self.alloy.elements, self.x) if e != r.element)
+                ratio = c / fe_plus
+                if ratio > r.c_max_hp:
+                    why.append(tx["beyond_hp_ratio"].format(element=r.element, ratio=ratio, r_max=r.c_max_hp))
+            elif c > r.c_max_hp:
                 why.append(tx["beyond_hp"].format(element=r.element, c=c, c_max=r.c_max_hp))
         if why:
             eos.DENSITY_REACH["graded"] += 1
@@ -438,7 +448,11 @@ class HpPhase(am.AlloyMixPhase):
     def check(self, p, t):
         """the hp check entry for an explicit (P, T): T ≤ 0 is refused here (0.0 included: an explicit temperature is
         not the sentinel), then every (c) check of ln_rho at that T (directing 12-12 Q1)"""
-        if t is None or not t > 0.0:
+        if t is None:
+            self._refuse(p, "c_t_missing")
+        if not math.isfinite(t):
+            self._refuse(p, "c_t_nonfinite")
+        if not t > 0.0:
             self._refuse(p, "c_t")
         return self.ln_rho(p, t)
 
@@ -467,10 +481,15 @@ _RULES = {}
 
 
 def _rule_cached(record):
+    """one Rule per record object, the record held beside it so its id cannot be reused; at most 8 kept (solve thaws a
+    fresh record copy on every view build, so an unbounded id cache would grow with the run)"""
     key = id(record)
-    if key not in _RULES:
-        _RULES[key] = (record, rule_of(record))
-    return _RULES[key][1]
+    hit = _RULES.get(key)
+    if hit is None or hit[0] is not record:
+        if len(_RULES) >= 8:
+            _RULES.pop(next(iter(_RULES)))
+        hit = _RULES[key] = (record, rule_of(record))
+    return hit[1]
 
 
 def material(record, weights):
@@ -495,6 +514,14 @@ class HpView(am.AlloyMixView):
     A1n) is not emitted here, as AlloyMixView emits none for 2a (directing 12-12 Q3 (a); (b) is a follow-up)."""
 
     def __init__(self, record, weights, t_pot: float, p_stop: float = 0.0):
+        """the engine's entry for fe_alloy_hp on a solve (material_view.alloy_view): a negative or non-finite t_pot is
+        refused here by name (ValueError, which solve._alloy_view reports); 0.0 is «no declared temperature», the
+        reader's path sentinel (post-freeze note 2)"""
+        texts = dict(record["phases"][0]["eos"]["alloy_hp"]["texts"])
+        if t_pot is None or not math.isfinite(t_pot):
+            raise ValueError(texts["c_t_nonfinite"] + f" (t_pot {t_pot!r})")
+        if t_pot < 0.0:
+            raise ValueError(texts["c_t"] + f" (t_pot {t_pot!r})")
         alloy = am.alloy_of(record)
         mat = material(record, weights)
         am.lm.LegacyView.__init__(self, mat.name, mat, t_pot, p_stop)

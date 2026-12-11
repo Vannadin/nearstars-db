@@ -938,8 +938,9 @@ def _alloy_hp_rule(am, hp, fr, ps, els, bad):
             bad(f"alloy_hp row {r['element']}: knot_a exactly on alloy_mix's quadratic rows")
         if "scaled_by" in r and r["scaled_by"] not in hels[:i]:
             bad(f"alloy_hp row {r['element']}: scaled_by names an earlier row (got {r['scaled_by']!r})")
-        if not float(r["c_max_hp"]["value"]) > 0.0:
-            bad(f"alloy_hp row {r['element']}: c_max_hp > 0")
+        ends = [k for k in ("c_max_hp", "ratio_to_fe_max_hp") if k in r]
+        if len(ends) != 1 or not float(r[ends[0]]["value"]) > 0.0:
+            bad(f"alloy_hp row {r['element']}: exactly one sampled end (c_max_hp or ratio_to_fe_max_hp), > 0")
 
 
 def _assemblage_kind(rec: Mapping, file):

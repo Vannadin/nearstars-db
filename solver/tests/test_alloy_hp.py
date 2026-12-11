@@ -346,17 +346,26 @@ class A5Controls(unittest.TestCase):
             self.assertIn("lower the density", _refused(lambda: hp.phase(bad, x).ln_rho(200e9, 0.0)), ni)
 
     def test_temperature(self):
-        """directing 12-12 Q1: None and 0.0 read the path (sentinel) above 51 GPa; a negative T is refused in ln_rho;
-        the check entry refuses an explicit 0.0 and a negative T"""
-        ph = hp.phase(HP, _x({"S": 0.1}))
-        p = 200e9
-        on_path = ph.ln_rho(p, ph.rule.tpath(200.0)[0])
-        self.assertEqual(ph.ln_rho(p, None), on_path)
-        self.assertEqual(ph.ln_rho(p, 0.0), on_path)
-        self.assertIn("T ≤ 0", _refused(lambda: ph.ln_rho(p, -1.0)))
-        self.assertIn("T ≤ 0", _refused(lambda: ph.check(p, 0.0)))
-        self.assertIn("T ≤ 0", _refused(lambda: ph.check(p, -5.0)))
-        self.assertEqual(ph.check(p, 4500.0), ph.ln_rho(p, 4500.0))
+        """directing 12-12 Q1 (post-freeze note 2), planted on each of the reader's three P branches (2a's reader at or
+        below 51 GPa, the Hermite frame 51-329, the end member above 329): None and 0.0 read the path (sentinel);
+        a negative, NaN or infinite T is refused in ln_rho; the check entry refuses None, 0.0, a negative T and a
+        non-finite T, and answers a positive T exactly as the reader does"""
+        for comp in ({}, {"S": 0.1}):
+            ph = hp.phase(HP, _x(comp))
+            for p in (30e9, 51e9, 200e9, 450e9):
+                on_path = ph.ln_rho(p, ph.rule.tpath(p / 1e9)[0]) if p > 51e9 else None
+                self.assertEqual(ph.ln_rho(p, None), ph.ln_rho(p, 0.0), (comp, p))
+                if on_path is not None:
+                    self.assertEqual(ph.ln_rho(p, 0.0), on_path, (comp, p))
+                for t in (-1.0, -1e-300):
+                    self.assertIn("T ≤ 0", _refused(lambda: ph.ln_rho(p, t)) or "", (comp, p, t))
+                for t in (float("nan"), float("inf"), float("-inf")):
+                    self.assertIn("유한하지 않다", _refused(lambda: ph.ln_rho(p, t)) or "", (comp, p, t))
+                    self.assertIn("유한하지 않다", _refused(lambda: ph.check(p, t)) or "", (comp, p, t))
+                for t in (0.0, -5.0):
+                    self.assertIn("T ≤ 0", _refused(lambda: ph.check(p, t)) or "", (comp, p, t))
+                self.assertIn("T missing", _refused(lambda: ph.check(p, None)) or "", (comp, p))
+                self.assertEqual(ph.check(p, 4500.0), ph.ln_rho(p, 4500.0), (comp, p))
 
     def test_ceiling(self):
         """(d): 500.5 GPa refused by the Material, by name; 420.5 GPa answered"""
@@ -387,6 +396,17 @@ class GradeTexts(unittest.TestCase):
         self.assertIn("equal atomic volume", self._reach({"Ni": 0.1}, 200e9)[1])
         self.assertIn("Si below 136 GPa", self._reach({"Si": 0.1}, 80e9)[1])
         self.assertEqual(self._reach({"Si": 0.1}, 200e9), ("ok", ""))
+
+    def test_ni_ratio_end(self):
+        """post-freeze note 3: Ni's end is the ratio Ni/(Fe + Ni) ≤ 0.12 the source sampled, on both sides of the
+        guard's light-row branch (r2 rule 3)"""
+        out = lambda comp: "비 0.12" in self._reach(comp, 200e9)[1]          # noqa: E731
+        self.assertFalse(out({"Ni": 0.12}))                     # binary at the end: ratio 0.12, inside
+        self.assertTrue(out({"Ni": 0.1201}))                    # just outside
+        self.assertFalse(out({"Ni": 0.1199}))                   # just inside
+        self.assertTrue(out({"Ni": 0.12, "S": 0.30}))           # ratio 0.171: outside, though c_Ni is 0.12
+        self.assertFalse(out({"Ni": 0.0839, "S": 0.30}))        # ratio 0.11986: inside
+        self.assertTrue(out({"Ni": 0.0841, "S": 0.30}))         # ratio 0.12014: outside
 
     def test_view_notes(self):
         v = hp.HpView(HP, {"S": 0.05, "O": 0.02, "C": 0.01}, 4000.0)
@@ -440,12 +460,113 @@ class KindRule(unittest.TestCase):
         def slope(e):
             e["alloy_hp"]["rows"][0]["slopes"].pop()
 
+        def two_ends(e):
+            for r in e["alloy_hp"]["rows"]:
+                if r["element"] == "Ni":
+                    r["c_max_hp"] = r["ratio_to_fe_max_hp"]
+
+        def no_end(e):
+            del e["alloy_hp"]["rows"][0]["c_max_hp"]
+
         def scaled(e):
             for r in e["alloy_hp"]["rows"]:
                 if "scaled_by" in r:
                     r["scaled_by"] = "Si"
-        for f in (drop_row, swap_rows, ceiling, nodes, knot_a, slope, scaled):
+        for f in (drop_row, swap_rows, ceiling, nodes, knot_a, slope, scaled, two_ends, no_end):
             self.assertTrue(self._stop(f), f.__name__)
+
+
+class SolvePath(unittest.TestCase):
+    """The hp rule is the one a solve reads (directing 12-12, H2 wiring): solve._alloy_view → material_view.alloy_view
+    dispatches on the record's declared alloy_hp block. At or below 51 GPa it equals 2a's reader bit for bit; above, it
+    is not 2a's carried lines; each (c) refusal is reached by name from this path; a block-less record is today's
+    AlloyMixView. Plant: alloy_view without the dispatch → red."""
+    def _view(self, rec, comp, t_pot=1600.0, rid="fe_alloy_hp"):
+        import types
+        from solver import solve as sv
+        lay = types.SimpleNamespace(id="core", params={}, composition=types.SimpleNamespace(value=comp))
+        body = types.SimpleNamespace(closure=types.SimpleNamespace(kind="R", name=None, layer=None),
+                                     surface=types.SimpleNamespace(t_pot=t_pot))
+        return sv._alloy_view(body, lay, False, 0.0, rid, rec, None)
+
+    def _hp_view(self, comp=None):
+        v, why = self._view(HP, comp or {"S": 0.05, "O": 0.02})
+        self.assertIsNone(why)
+        return v
+
+    def test_dispatch_and_values(self):
+        import copy
+        v = self._hp_view()
+        self.assertIsInstance(v, hp.HpView)
+        flat = copy.deepcopy(HP)                          # the same record without its block: 2a's carried lines
+        del flat["phases"][0]["eos"]["alloy_hp"]
+        w, why = self._view(flat, {"S": 0.05, "O": 0.02})
+        self.assertIsNone(why)
+        self.assertIs(type(w), am.AlloyMixView)
+        for p in (5e9, 19e9, 35e9, 50e9, 51e9):
+            for t in (0.0, 2000.0, 2400.0):
+                self.assertEqual(v.density(p, t), w.density(p, t), (p, t))
+        self.assertGreater(abs(v.density(200e9, 4500.0) / w.density(200e9, 4500.0) - 1.0), 1e-3)
+
+    def test_block_less_record_is_todays_view(self):
+        v, why = self._view(tam.REC, {"S": 0.15, "O": 0.04, "C": 0.014}, rid="fe_alloy_2a")
+        self.assertIsNone(why)
+        self.assertIs(type(v), am.AlloyMixView)
+        base = am.AlloyMixView(tam.REC, {"S": 0.15, "O": 0.04, "C": 0.014}, 1600.0, 0.0)
+        for p in (10e9, 30e9, 45e9):
+            self.assertEqual(v.density(p, 2000.0), base.density(p, 2000.0))
+
+    def _refusal(self, v, p, t):
+        got = v.density(p, t)
+        return str(got) if not isinstance(got, float) else None
+
+    def test_refusals_by_name(self):
+        v = self._hp_view()
+        for p in (30e9, 200e9, 450e9):
+            self.assertIn("T ≤ 0", self._refusal(v, p, -1.0) or "")
+            self.assertIn("유한하지 않다", self._refusal(v, p, float("inf")) or "")
+        self.assertIsNotNone(self._refusal(v, 500.5e9, 5000.0))          # (d): above the ceiling
+        rule = v.mat.phases[0].rule
+        saved = dict(rule.__dict__)
+        try:
+            ln = list(rule.l_nodes)
+            ln[1] += math.log(0.7)
+            rule.l_nodes = tuple(ln)
+            self.assertIn("K_T ≤ 0", self._refusal(v, 100e9, 3000.0) or "")
+            rule.__dict__.update(saved)
+            a = list(rule.a_nodes)
+            a[2] = -1e-6
+            rule.a_nodes = tuple(a)
+            self.assertIn("α ≤ 0", self._refusal(v, 328e9, 5000.0) or "")
+            rule.__dict__.update(saved)
+            c = list(rule.c_nodes)
+            c[2] = -1.0
+            rule.c_nodes = tuple(c)
+            self.assertIn("C_V ≤ 0", self._refusal(v, 328.9e9, 5000.0) or "")
+            rule.__dict__.update(saved)
+            base = rule.column
+            rule.column = lambda el, part, p: ((4.0 if part == "b" else 0.0, 0.0) if el == "S" else base(el, part, p))
+            self.assertIn("light elements do not lower", self._refusal(v, 200e9, 5000.0) or "")
+        finally:
+            rule.__dict__.clear()
+            rule.__dict__.update(saved)
+        for t_pot, name in ((-5.0, "T ≤ 0"), (float("nan"), "유한하지 않다")):
+            w, why = self._view(HP, {"S": 0.05}, t_pot=t_pot)
+            self.assertIsNone(w)
+            self.assertIn(name, why[1])
+        w, why = self._view(HP, {"S": 0.6, "O": 0.5})
+        self.assertIsNone(w)
+
+    def test_plant_no_dispatch_is_red(self):
+        from solver import material_view as mv
+        real = mv.alloy_view
+        mv.alloy_view = lambda record, weights, t_pot, p_stop=0.0: am.AlloyMixView(record, weights, t_pot, p_stop)
+        try:
+            v, _ = self._view(HP, {"S": 0.05, "O": 0.02})
+            self.assertNotIsInstance(v, hp.HpView)          # the dispatch is what makes the solve read the hp rule
+        finally:
+            mv.alloy_view = real
+        self.assertIsInstance(self._hp_view(), hp.HpView)
 
 
 class A1n(unittest.TestCase):

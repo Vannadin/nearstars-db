@@ -346,7 +346,9 @@ alloy_hp_row:
   scaled_by: {shape: text}                                 # Si: the row it scales below the first node (§5.1)
   knot_b:    {shape: constant, required: true}             # the joiner's knot above join_p (§3.2)
   knot_a:    {shape: constant}                             # quadratic rows only
-  c_max_hp:  {shape: constant, required: true}             # the sampled end above join_p (§1.2)
+  c_max_hp:  {shape: constant}                            # the sampled end above join_p as a whole-alloy mole fraction (§1.2)
+  ratio_to_fe_max_hp: {shape: constant}                    # or as the ratio X/(Fe + X) the source sampled (Ni, note 3);
+                                                           # exactly one of the two (kind rule)
 
 alloy_hp_texts:
   zone_0_19:     {shape: text, required: true}
@@ -356,6 +358,7 @@ alloy_hp_texts:
   zone_420_500:  {shape: text, required: true}
   t_off_domain:  {shape: text, required: true}             # str.format: t
   beyond_hp:     {shape: text, required: true}             # str.format: element, c, c_max
+  beyond_hp_ratio: {shape: text, required: true}           # str.format: element, ratio, r_max
   ni_above:      {shape: text, required: true}
   thermal_note:  {shape: text, required: true}
   c_note:        {shape: text, required: true}
@@ -366,6 +369,8 @@ alloy_hp_texts:
   c_light:       {shape: text, required: true}
   c_light_row:   {shape: text, required: true}             # str.format: element
   c_t:           {shape: text, required: true}
+  c_t_nonfinite: {shape: text, required: true}
+  c_t_missing:   {shape: text, required: true}             # the explicit-T entry only: None there is a missing T
   c_composition: {shape: text, required: true}
   gamma_band:    {shape: text, required: true}             # str.format: gamma
 
