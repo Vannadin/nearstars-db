@@ -32,7 +32,7 @@
   "engine/mass_radius.py": "b614f81939f23251",
   "engine/melt_exact.py": "42f7655a975ea19b",
   "engine/paleos.py": "5c61b1dcaee30d75",
-  "engine/parallel_points.py": "07f59b239097b000",
+  "engine/parallel_points.py": "2ad3de30b277730d",
   "engine/payload.py": "1f9b91edc7711285",
   "engine/porosity.py": "7adef050c76b5385",
   "engine/process_state.py": "669ff41c99d76689",
@@ -65,6 +65,7 @@
   "engine/water_hot.py": "abec89ba51d1c07e",
   "engine/water_table.py": "f67aa03a481123a2",
   "solver/__init__.py": "450d86193d33f37e",
+  "solver/alloy_hp.py": "6cd4ff70e91daaf9",
   "solver/alloy_mix.py": "321d66a1ff0846f9",
   "solver/body.py": "107f8567bb36ca69",
   "solver/closure.py": "d88a301555a8c1f8",
@@ -75,7 +76,7 @@
   "solver/crust_x0.py": "68c1c501847b6c6b",
   "solver/crust_x0_mid.py": "f6249797d8b5e3a2",
   "solver/events.py": "4e58ea389945bcd2",
-  "solver/fall_sets.py": "ce0b12630d925cfe",
+  "solver/fall_sets.py": "e61d884fde69d350",
   "solver/fixed_grid.py": "a522288b971dbb5d",
   "solver/from_v1.py": "7dd8fcd40af28374",
   "solver/kview.py": "3378239a6c9ae02f",
@@ -86,14 +87,15 @@
   "solver/material_joins.py": "0a5b0da1769f9069",
   "solver/material_library.py": "f6a2f3df625e17cd",
   "solver/material_notes.py": "7984de60a360b8b3",
-  "solver/material_registry.py": "9bdc2c65679c3cf6",
-  "solver/material_view.py": "e331c055e16ca778",
+  "solver/material_registry.py": "4056246f704c1feb",
+  "solver/material_view.py": "b13764a5eb3c3bcd",
   "solver/partition.py": "e91449c90150c0df",
   "solver/phase_zones.py": "6c056c2b44479368",
   "solver/read_view.py": "54fc0bf298df4ef6",
   "solver/refusals.py": "90e1999e18f469d7",
   "solver/result.py": "66aba6aa382444f4",
   "solver/rhs.py": "5f8a3521d39314a1",
+  "solver/seam_join.py": "7b0872049761d97a",
   "solver/signs.py": "90724af70e9b8350",
   "solver/silicate_source.py": "230a5c7af745ef9e",
   "solver/solve.py": "df012d7be4c02c94",
@@ -111,11 +113,11 @@
   "solver/data/crust_bounds.yaml": "7b1578a6eb1743b5586322353cc69b16241b228d",
   "solver/data/presets.yaml": "c2c366ccb236941452fcf93a13fc14f17007f8ef",
   "solver/data/roles.yaml": "d5166b1cd22562b3398e7d574de207223379da8d",
-  "solver/data/schema.yaml": "6545313b10c2f229732903989b92ecf5e9746a1b",
-  "solver/materials/schema.yaml": "f3b9aaa149ab5bec17529a7e9ecc3489c14f923c",
+  "solver/data/schema.yaml": "a5c2eaad8fc9a6280a485d75d9f8745dc8953c87",
+  "solver/materials/schema.yaml": "6a63c74049968a575e8b83c16449dc7954f88b10",
   "solver/materials/silicate_basal_const.yaml": "b36472669f2ff71a2e1b315267e85408252d1815",
   "solver/materials/silicate_crust_const.yaml": "559d576aea5147d672528ebd11b962f9f249fd50",
-  "solver/materials/sources.yaml": "62e039cdcec43bfe08c60568eb82bbb379a4be54"
+  "solver/materials/sources.yaml": "f4a202fa25e1f935d042557127028c48668ae464"
  },
  "derived": {
   "engine/mantle_tables/0663e6a031cae4dc.json": "7e70c537710948357f498edbe96b4fdddb885f7e",
@@ -131,14 +133,14 @@
  "entry": "11-crust-cards",
  "external": {},
  "files": {
-  "solver/cards/crust/earth.crust-card.yaml": "47df483130f24017d23b68350f155f43a30683f2",
-  "solver/cards/crust/mars.crust-card.yaml": "9586ee3464dd12aedb92a8f5eda5b6b6ca1166cb",
-  "solver/cards/crust/venus.crust-card.yaml": "7a4ba21b4ac59c4dd19506b6a706ed182ebfab2d"
+  "solver/cards/crust/earth.crust-card.yaml": "0063c67b749ab244300620501ed25866c1495b4a",
+  "solver/cards/crust/mars.crust-card.yaml": "fd6a83e824a5bc84b15eb47aa35d31fca0641c57",
+  "solver/cards/crust/venus.crust-card.yaml": "6d764026243eafad5eab426f5b59402f72bcbd56"
  },
  "out_of_tree": {},
  "packages": {},
  "python": "3.12.16",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "rebuild:47df483130f24017d23b68350f155f43a30683f2 9586ee3464dd12aedb92a8f5eda5b6b6ca1166cb 7a4ba21b4ac59c4dd19506b6a706ed182ebfab2d at 31a809af (Darwin-arm64, Mac; follow-up 1 note 3 §6, note 4 §4)"
+ "why": "rebuild:cards 0063c67b fd6a83e8 6d764026  at 39144503 (Darwin-arm64, Mac)"
 }
