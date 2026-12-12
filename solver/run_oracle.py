@@ -200,7 +200,9 @@ def _engine_unchanged(repo) -> bool:
 ORACLE_ENGINE_FILES = REPO / "solver" / "oracle_engine_files.txt"
 #: Declared at the closure-split trial tip (12-12): the list as traced at fd61ffcf and re-traced at 0b6d5295 (78 files, same; tool blob 930138bf),
 #: G4 EQUAL against T0″'s declaration (artifacts c8-mars-record rewrite/core-alloy-code-note/trial/g4).
-ORACLE_ENGINE_DIGEST = "ef0b4d8bc906a94c9695103613905b5069ea10991f648e6a0b7ebe4006948f36"
+#: Re-declared 12-12 (alloy landing pfn-3): engine/bodies/mars.yaml's record-route x₀ block reprinted at c5911475 (stamp
+#: fields only, value byte-identical); was ef0b4d8bc906a94c9695103613905b5069ea10991f648e6a0b7ebe4006948f36. G4 at T1 (M1 step 6).
+ORACLE_ENGINE_DIGEST = "61bec4950ad3928ab870a53fcfc01473b42268a9866d95571cdbc740c3300b74"
 
 
 def oracle_engine_list(path=None) -> list:
