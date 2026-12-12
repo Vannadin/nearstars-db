@@ -5,3 +5,5 @@
 # Editing this file forces the full lane (it is gate code). Filled from the C149 census.
 # census: hooked full gates on 069a17ab — Mac (Python 3.9, reads in work-seat scratch, admitted 2)
 # and PC WSL (Python 3.12.3, reads 748765b6898c, admitted 2); the list is the files admitted on both.
+# 332272ec (alloy landing, C149 rule 5): both admitted entries dropped — test_output_only's byte scan reads them
+# from a non-gate-only opener; the list is empty until the next census admits a file
