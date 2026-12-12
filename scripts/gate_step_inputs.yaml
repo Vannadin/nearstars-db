@@ -331,7 +331,7 @@
   globs: ["solver/partition.py"]
   hand: true
 "test_run_oracle.py":  # pool step (test_*); run_oracle.one solves bodies through the registry (fall_sets.check_stamp hashes its solver/engine closure as text) and runs the legacy chain from engine/; by hand at wiring (directing 11-13), the next census confirms
-  globs: ["solver/*.py", "engine/*.py", "solver/tools/oracle_trace.py"]
+  globs: ["solver/*.py", "engine/*.py", "solver/tools/oracle_trace.py", "engine/README.md"]   # README: the closure-split plant reads it (test_run_oracle l.525; 68 H2 on send 3)
   hand: true
 "test_silicate_source.py":  # pool step (test_*); layers S2: fall_sets.check_stamp hashes its solver/engine closure as text, and the test reads material_assemblage.py, silicate_source.py and engine/test_mantle_composition.py as text; measured as above
   globs: ["solver/*.py", "engine/*.py"]
@@ -407,7 +407,7 @@
 "test_shape_checks.py":  # pool step (test_*); fe_alloy_hp code-note parts wiring (r2 HOLD H1 on e3bd0879, directing 12-11): measured with the reads hook on the Mac at the parts tip: solver/materials/schema.yaml, sources.yaml, fe_alloy_2a.yaml and the glob solver/materials/*.yaml (the registry, for fe_alloy_2a's record plants), engine/chain.yaml and reference_adiabats.json; none is pass-class (yaml and json force the full lane, gate_step_inputs.py), so no glob is needed
   globs: []
 "test_existence_sites.py":  # pool step (test_*); closure split, directing 12-12: AST over every non-test engine/ and solver/ module, and its pin
-  globs: ["engine/**/*.py", "solver/**/*.py", "solver/tests/existence_sites.txt"]
+  globs: ["engine/*.py", "engine/**/*.py", "solver/*.py", "solver/**/*.py", "solver/tests/existence_sites.txt"]   # top-level forms: «**/» needs a subdirectory (68 H2 on send 3)
 "test_output_only.py":  # pool step (test_*); closure split (design ac5e2e68 §2): by hand — g6 reads every tracked file as text (git ls-files), g4 every closure importer, so the whole tree is declared
   globs: ["**"]
   hand: true
