@@ -95,7 +95,6 @@
   "solver/data/presets.yaml": "c2c366ccb236941452fcf93a13fc14f17007f8ef",
   "solver/data/roles.yaml": "d5166b1cd22562b3398e7d574de207223379da8d",
   "solver/data/schema.yaml": "a5c2eaad8fc9a6280a485d75d9f8745dc8953c87",
-  "solver/materials/fe_alloy_hp.yaml": "b14f10edb86053e7bfd1212f2148368466b81bda",
   "solver/materials/schema.yaml": "6a63c74049968a575e8b83c16449dc7954f88b10",
   "solver/materials/silicate_basal_const.yaml": "b36472669f2ff71a2e1b315267e85408252d1815",
   "solver/materials/silicate_crust_const.yaml": "559d576aea5147d672528ebd11b962f9f249fd50",
@@ -105,6 +104,7 @@
   "engine/mars_sulphur_anchor.json": "e0f35936017e93589c78ec4978831f8c109ef110",
   "engine/reference_adiabats.json": "511cd56e49beb39a02620f9a3f11f59c189fde39",
   "solver/materials/fe_alloy_2a.yaml": "faa2b25cee37e483d978a001492c26a3c5489e87",
+  "solver/materials/fe_alloy_hp.yaml": "b14f10edb86053e7bfd1212f2148368466b81bda",
   "solver/materials/fe_prem.yaml": "fe90ef864f75289e6f72b3920c19dc3bcafa1cc2",
   "solver/materials/fe_prem_legacy.yaml": "0ea62c50c886ae104114936a14deca1be7e4a211",
   "solver/materials/h2o.yaml": "1374b8527079208931ec0c0c4e28be0ed8aa4bb4",
@@ -199,5 +199,5 @@
   "solver/yamlio.py": "b6bcd2f5a5eae8dad29c9cf238ffbf906b643f48"
  },
  "stamp_rule": "source-v1",
- "why": "rebuild:PC block 1 at c6884949, OUT artifacts f576685eeadce11e544a548ae1945b68e8e1af7b (block1-c6884949-r2), G7 PASS and compare_sets on the Mac"
+ "why": "check:d2570391424f3d6c2741475c7358d7b2b6ea79df at 66b3f62c (Linux-x86_64, PC 7-check run 1, artifacts pc/mars-record-7check-66b3f62c-r1 666f8278)"
 }
