@@ -309,11 +309,13 @@ class GuardsKilled(unittest.TestCase):
 
     def test_n1_rows_inside_the_schema_list(self):
         """r2 n1: every row's element is in the record schema's alloy_mix_elements list (C4)."""
-        def si_row(rec, am_):
+        # the plant is an element in no list: Si joined alloy_mix_elements with fe_alloy_hp (1b85b2fc, registration
+        # §5.1), so an Si row no longer lies outside it; «Si only in hp» is follow-up F-si-2a (directing 12-13)
+        def mg_row(rec, am_):
             r = copy.deepcopy(am_["rows"][-1])
-            r["element"] = "Si"
+            r["element"] = "Mg"
             am_["rows"].append(r)
-        self._kind_rule(si_row, "outside the record schema's list")
+        self._kind_rule(mg_row, "outside the record schema's list")
 
     def test_n1_schema_list_equals_the_body_schema_components(self):
         """r2 n1: the two lists cannot drift — solver/materials/schema.yaml's alloy_mix_elements equals
