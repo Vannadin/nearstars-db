@@ -519,10 +519,38 @@ step() {                      # step <이름> <명령...>
   _step_serial "$name" "$@"
 }
 
+_pool_weight() {              # _pool_weight <이름> — 풀 무게 예산(GATE_POOL_BUDGET)이 켜졌을 때 단계의 무게
+  # ⚠ GATE_POOL_WEIGHTS 는 «이름<TAB>무게» 줄 파일(stack-pc gate.sh 가 pool_weights.yaml 에서 만든다). 표에 **없는**
+  #   이름은 표의 가장 큰 무게 — 모르는 단계는 무겁다고 본다(지휘석 12-13 조건). 파일이 없거나 비면 STOP 없이 3.
+  local w
+  w=$(awk -F'\t' -v n="$1" '$1 == n {print $2; exit}' "${GATE_POOL_WEIGHTS:-/dev/null}" 2>/dev/null)
+  [ -n "$w" ] || w=$(awk -F'\t' 'BEGIN {m = 0} $2 + 0 > m {m = $2 + 0} END {print (m > 0 ? m : 3)}' \
+    "${GATE_POOL_WEIGHTS:-/dev/null}" 2>/dev/null)
+  echo "${w:-3}"
+}
+
+_pool_wsum() {                # 도는 풀 워커들의 무게 합 (띄울 때 `_pool_wpid_<pid>` 에 적어 둔 값)
+  local _p _sum=0 _w
+  for _p in $(jobs -rp); do
+    eval "_w=\${_pool_wpid_$_p:-0}"
+    _sum=$((_sum + _w))
+  done
+  echo "$_sum"
+}
+
 _pool_launch() {              # _pool_launch <이름> <명령...> — 풀 워커 하나를 띄운다 (자리가 날 때까지 기다린다)
   local name=$1; shift
   {
     while [ "$(jobs -rp | wc -l)" -ge "$GATE_POOL" ]; do sleep 0.2; _pool_drain; done
+    # 무게 예산 (stack-pc, 지휘석 12-13): GATE_POOL_BUDGET 이 있으면 도는 무게 + 이 단계 무게가 예산 안일 때만 띄운다.
+    #   도는 워커가 없으면 띄운다(무게가 예산보다 큰 단계도 혼자는 돈다). 없으면 이 블록은 아무 일도 안 한다.
+    local _w=""
+    if [ -n "${GATE_POOL_BUDGET:-}" ]; then
+      _w=$(_pool_weight "$name")
+      while [ "$(jobs -rp | wc -l)" -gt 0 ] && [ $(( $(_pool_wsum) + _w )) -gt "$GATE_POOL_BUDGET" ]; do
+        sleep 0.2; _pool_drain
+      done
+    fi
     _pool_seq=$((_pool_seq + 1))
     _pool_launched=$((_pool_launched + 1))
     _pool_names="$_pool_names $name"
@@ -556,6 +584,10 @@ _pool_launch() {              # _pool_launch <이름> <명령...> — 풀 워커
     #   죽었다» 를 말할 근거가 없었다. 이름은 부모의 기억에 둔다 (스풀이 사라져도 남는다).
     echo "$!" > "$_base.pid"
     eval "_pool_name_$_pool_seq=\$name"
+    if [ -n "$_w" ]; then             # 무게 예산: 이 pid 의 무게를 적고, 띄운 직후의 도는 무게 합을 로그에 남긴다
+      eval "_pool_wpid_$!=$_w"
+      echo "  [POOL-W] $name — w $_w · running $(_pool_wsum) of budget $GATE_POOL_BUDGET · $(date "+%H:%M:%S")"
+    fi
   }
 }
 
@@ -893,6 +925,7 @@ echo "── 1. 스키마 검증 (db/systems/*.json + curated) ──"
 step "scripts/test_gate_cleanup.sh" bash scripts/test_gate_cleanup.sh
 # 게이트 자신: 천장을 넘긴 풀 워커를 죽이고 거두어 rc·출력·[TIME] 을 남기는가 (go-live s4r 2b). ~3 s.
 step "scripts/test_gate_pool_reap.sh" bash scripts/test_gate_pool_reap.sh
+step "scripts/test_gate_pool_budget.sh" bash scripts/test_gate_pool_budget.sh
 # 게이트 자신: 읽기·질량 기록이 게이트 뒤에도 남는가 — 있는 GATE_LOGS_DIR 엔 사본, 없으면 이름 붙은 FAIL·임시 파일 보존 (s4r2 EVIDENCE-SURVIVAL). ~0 s.
 #   이름이 test_* 라 풀 단계다(mktemp 안에만 씀). scripts/ 의 .py 를 안 건드려 5-c143-inventory 스탬프(data scripts/**/*.py)가 그대로다.
 step "test_gate_keep_evidence.sh" bash scripts/test_gate_keep_evidence.sh
