@@ -573,6 +573,33 @@ class NotesOnEarth(unittest.TestCase):
         self.assertEqual(len(planted_notes(True)), 1)
 
 
+#: A0 table (range-flag, a0-table.md «Earth, default»): the record route's core is declared_extension, fe_prem
+#: γ past 3.5e11 Pa, 350–358 GPa
+EARTH_SPAN = ("fe_prem", "core", 350, 358)
+
+
+def _span_gpa(ext):
+    """Provenance.extrapolation → [(material, layer, p_min GPa, p_max GPa)], the window text parsed."""
+    import re
+    out = []
+    for mat, window, _what in ext:
+        m = re.fullmatch(r"layer (\S+): P (\S+)–(\S+) Pa", window)
+        if m is None:
+            raise AssertionError(f"extrapolation window not in its declared shape: {window!r}")
+        out.append((mat, m.group(1), float(m.group(2)) / 1e9, float(m.group(3)) / 1e9))
+    return out
+
+
+def _checked_extrapolation(tc, on, off, want):
+    """The put-back's masked difference, checked: every quantity of the record route carries exactly `want`
+    (material, layer, GPa window rounded as A0 gives it), every quantity of the legacy route carries ()."""
+    for q in on.quantities:
+        got = [(m, lay, round(lo), round(hi)) for m, lay, lo, hi in _span_gpa(q.provenance.extrapolation)]
+        tc.assertEqual(got, [want], q.key)
+    for q in off.quantities:
+        tc.assertEqual(q.provenance.extrapolation, (), q.key)
+
+
 def _values(ans):
     """An Answer's values for the put-back identity: quantities with solve_id masked (it names the material bytes, so it
     moves with the switch by design), boundaries and profiles."""
@@ -581,6 +608,10 @@ def _values(ans):
     for q in ans.quantities:
         d = result.plain(q)
         d["provenance"]["solver"]["solve_id"] = "<masked>"
+        # candidate (a), owner question 12-13: the declared-extension spans name the route's material declarations,
+        # so they move with the switch by design, as solve_id does; the put-back tests check the difference itself
+        # (_checked_extrapolation), so the mask is never blind
+        d["provenance"]["extrapolation"] = "<masked>"
         qs.append(d)
     return qs, result.plain(ans.boundaries), result.plain(dict(ans.profiles))
 
@@ -854,7 +885,25 @@ class Step2PutBack(unittest.TestCase):
     def test_earth_both_put_back(self):
         on, off = self._pair("engine/bodies/earth.yaml", self._registry("W-L1-01", "P5-F1"))
         self.assertIsInstance(on, sv.result.Answer)
+        _checked_extrapolation(self, on, off, EARTH_SPAN)
         self.assertEqual(_values(on), _values(off))
+
+    def test_checked_extrapolation_plants(self):
+        """The mask is a checked difference: a legacy span, a missing record span, a moved window, another material
+        each fail it (answers built by hand, no solve)."""
+        import dataclasses
+        from types import SimpleNamespace as NS
+        span = (("fe_prem", "layer core: P 350388799033.4–357700000000.0 Pa", "γ"),)
+        def ans(ext):
+            return NS(quantities=(NS(key="radius", provenance=NS(extrapolation=ext)),))
+        _checked_extrapolation(self, ans(span), ans(()), EARTH_SPAN)          # the true shape passes
+        for on, off in ((ans(span), ans(span)), (ans(()), ans(())),
+                        (ans((("fe_prem", "layer core: P 340000000000.0–357700000000.0 Pa", "γ"),)), ans(())),
+                        (ans((("fe_prem_legacy",) + span[0][1:],)), ans(())),
+                        (ans((("fe_prem", "layer mantle: P 350388799033.4–357700000000.0 Pa", "γ"),)), ans(()))):
+            with self.assertRaises(AssertionError):
+                _checked_extrapolation(self, on, off, EARTH_SPAN)
+        del dataclasses
 
     def test_venus_both_put_back(self):
         on, off = self._pair("engine/bodies/venus.yaml", self._registry("W-L1-01", "P5-F1"))
