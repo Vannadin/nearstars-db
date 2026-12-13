@@ -38,7 +38,7 @@ class CrustView(ma.BasalView):
                                                            f"the inward record {rec.material_id}: {rec.why}"))
             return got
         self.notes.append(mv.DeclaredNote(self.material_id, self._phase_id,
-                                          CRUST_NOTE.format(material=self.overlying.material_id)))
+                                          CRUST_NOTE.format(material=self.overlying.material_id), mv.IN_DATA))
         self.notes.extend(dataclasses.replace(n, material_id=self.material_id, error=None, c_p_error=None,
                                               c_p_origin=None)
                           for n in got[2] if isinstance(n, mv.BandNote) and n.dtdp_error is not None)

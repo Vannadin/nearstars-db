@@ -235,6 +235,10 @@ class LegacyView:
     surface pressure); `t_pot` the body's potential temperature (today's ΔT-referenced phases need it, W-L11-02);
     `phi0`, `p_cap` the declared porosity law (0 = none); `column_steam` whether the old column-steam stage rule
     applies (no gas envelope and no envelope Z)."""
+    #: range-flag registration 17c3f334 §1 item 4: a legacy record declares no data range, so a layer it serves is
+    #: «undeclared» from the view, not from a note (result.range_rollup reads it); views over declared reaches override it
+    range_level = "undeclared"
+
 
     def __init__(self, material_id: str, material, t_pot: float, p_stop: float = 0.0,
                  phi0: float = 0.0, p_cap: float | None = None, column_steam: bool = False):
@@ -550,7 +554,7 @@ def window_seam_note(material_id: str, p: float, t: float, variant: str):
     if not 0.0 < phi < 1.0:
         return None
     from solver import material_view as mv
-    return mv.DeclaredNote(material_id, WINDOW_SEAM_PHASE, WINDOW_SEAM_NOTE)
+    return mv.DeclaredNote(material_id, WINDOW_SEAM_PHASE, WINDOW_SEAM_NOTE, mv.IN_DATA)
 
 
 #: the melting-curve grade note's pressure (window-edge item, owner 2026-10-19; directing's N1): a silicate melt read above
@@ -567,7 +571,7 @@ def melt_grade_note(material_id: str, p: float):
     if not MELT_GRADE_P < p <= eos.SILICATE_MELT_MAX_PA:
         return None
     from solver import material_view as mv
-    return mv.DeclaredNote(material_id, MELT_GRADE_PHASE, MELT_GRADE_NOTE)
+    return mv.DeclaredNote(material_id, MELT_GRADE_PHASE, MELT_GRADE_NOTE, mv.DECLARED_EXTENSION)   # past Deng's ~200 GPa
 
 
 def silicate_melt_phi(p: float, t: float, variant: str) -> float:

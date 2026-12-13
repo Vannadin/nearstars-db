@@ -536,12 +536,12 @@ class HpView(am.AlloyMixView):
         comp = dict(zip(self.alloy.elements, self.x))
         pg = p / 1e9
 
-        def add(text):
-            notes.append(mv.DeclaredNote(self.material_id, ph.name, text))
+        def add(text, level=mv.IN_DATA):
+            notes.append(mv.DeclaredNote(self.material_id, ph.name, text, level))
         if pg > k.pj and any(c > 0.0 for c in self.x):
             add(tx["thermal_note"])
         if pg > k.pj and t > 0.0 and not k.t_domain[0] <= t <= k.t_domain[1]:
-            add(tx["t_off_domain"].format(t=t))
+            add(tx["t_off_domain"].format(t=t), mv.DECLARED_EXTENSION)   # range-flag: T outside the end member's domain
         if comp.get("C", 0.0) > 0.0 and 51.0 < pg < 177.0:
             add(tx["c_note"])
         if comp.get("O", 0.0) > 0.0 and pg < 44.0:
@@ -551,5 +551,5 @@ class HpView(am.AlloyMixView):
         except Exception:                                # noqa: BLE001 — a refusal is reported by the reader itself
             g = None
         if g is not None and not 1.0 <= g <= 3.5:
-            add(tx["gamma_band"].format(gamma=g))
+            add(tx["gamma_band"].format(gamma=g), mv.DECLARED_EXTENSION)   # range-flag: γ outside 2a's band
         return tuple(notes)

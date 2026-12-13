@@ -25,7 +25,10 @@ from solver import material_checks as mc
 from solver import material_library as ml
 from solver import material_registry as mr
 from solver import stepper as st
-from solver.result import freeze
+from solver.result import RANGE_LEVELS, check_in, freeze
+
+#: range-flag §1.2: the level a note's site sets (a constant at the site; result.RANGE_LEVELS)
+IN_DATA, DECLARED_EXTENSION = "in_data", "declared_extension"
 from solver import signs as sg                 # NaN is never a sign (pc/ea-f13b/nanbisect/plan.md)
 
 R_GAS = 8.314462618          # J/(mol·K), the value legacy fe_liquid uses (a formula input, not a read source)
@@ -65,6 +68,11 @@ class DeclaredNote:
     material_id: str
     phase: str
     text: str
+    range: str | None = None          # range-flag §1.2: set by the site; None reads as «unplaced» (§1.5)
+
+    def __post_init__(self):
+        if self.range is not None:
+            check_in("DeclaredNote.range", self.range, RANGE_LEVELS)
 
 
 CLAMP_NOTE = "values read at P = {pe:.6g} Pa, not the asked P: {why} (review 2 M-C1a-04)"
@@ -87,6 +95,11 @@ class BandNote:
     #: (ρ, dT/dP, c_P): the absolute denominators the relative terms are taken against, so term × scale is the
     #: absolute band (a per-cell term relative to max(|v|, F_f), §1); None: each term is relative to the read's |value|
     scale: tuple | None = None
+    range: str | None = None          # range-flag §1.2: set by the site; None reads as «unplaced» (§1.5)
+
+    def __post_init__(self):
+        if self.range is not None:
+            check_in("BandNote.range", self.range, RANGE_LEVELS)
 
 
 # ── PCHIP in ln P: the same algorithm as legacy smooth_table at 097a8aa3 (Fritsch–Carlson) ────────────────────────────
@@ -956,7 +969,8 @@ class RecordView:
                 # the dT/dP slot; `error` is the ρ term (e_ρ, c9ab28cf / reg-interp-term §4)
                 self.notes.append(BandNote(self.material_id, f"{ph.id} γ set past {s.p_max:g} Pa", s.edge_band["form"],
                                            None, s.edge_band.get("method"), s.edge_band["grade"], s.edge_band["origin"],
-                                           dtdp_error=err, dtdp_origin=s.edge_band["origin"]))
+                                           dtdp_error=err, dtdp_origin=s.edge_band["origin"],
+                                           range=DECLARED_EXTENSION))     # range-flag: γ past its printed scope
             if s.evaluator is not None:
                 return self._ev(s, p, t, "gruneisen")
             if s.c_v <= 0.0 or rho <= 0.0:
@@ -1114,7 +1128,7 @@ class RecordView:
         for n in self.record["phases"][pi].get("notes", ()):
             b = n["box"]
             if b["p_min"] <= p <= b["p_max"] and b.get("t_min", -math.inf) <= t <= b.get("t_max", math.inf):
-                self.notes.append(DeclaredNote(self.material_id, ph.id, n["text"]))
+                self.notes.append(DeclaredNote(self.material_id, ph.id, n["text"], IN_DATA))   # a record's caveat in its box
 
     def phase_read(self, p: float, t: float):
         """The phase `state(p, t)` reads (its id), or the Stop it meets; the switch-over notes collector's question."""
@@ -1132,7 +1146,8 @@ class RecordView:
             if pe != p:                                    # review 2 C1 (r2 214f37c0): the clamp is said, not silent
                 self.notes.append(DeclaredNote(self.material_id, ph.id, CLAMP_NOTE.format(
                     pe=pe, why="the asked P is ≤ 0, read at 1 bar or p_stop" if p <= 0.0 else "the asked P lies below "
-                                                                                              "p_stop")))
+                                                                                              "p_stop"),
+                                                       DECLARED_EXTENSION))      # range-flag: read at another P
             from solver import material_joins as mj
             pref = mj.preferred_source(self, self.phases.index(ph))
             if pref is not None and self._taper_join(ph) is None:     # values from the cross-check's preferred source
@@ -1160,8 +1175,10 @@ class RecordView:
                         dte = self._blend_residual(tj[0], tj[1])
                         dto = ("relative error on (dT/dP)_S from c_P's Maxwell residual (impl note 3 A4 item 3), "
                                "bound max|R|·ΔP_overlap/c_P over the join's grid")
+                    # range-flag: the T-extrapolation join's read left the measured range; a blend sits inside both
                     self.notes.append(BandNote(self.material_id, f"{ph.id} {tj[1]['kind']}", "relative", note["band"],
-                                               None, note["grade"], origin, dte, dto))
+                                               None, note["grade"], origin, dte, dto,
+                                               range=DECLARED_EXTENSION if "extrapolated" in note["grade"] else IN_DATA))
                 return (rho, dtdp, tuple(self.notes))
         rho = self.density(pe, t)
         if isinstance(rho, st.Stop):

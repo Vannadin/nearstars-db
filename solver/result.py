@@ -34,6 +34,52 @@ SIDES = ("lower", "upper", "equal_by_convention")               # R-C153-1/2
 LABEL_KINDS = ("known_wrong", "oracle_bias", "expected_verdict_change", "board_choice")   # D-A3-4
 LABEL_SCOPES = ("validation sample", "shipped")
 SPAN_KINDS = ("refusal", "no_answer", "bridged", "break")       # D-A3-5
+#: range-flag registration 17c3f334 §1.1: where a read sits against the data its record holds, best → worst. A band or
+#: declared note with no level is «unplaced» (§1.5, fail closed), never «in_data».
+RANGE_LEVELS = ("in_data", "declared_extension", "undeclared", "unplaced")
+#: the note kinds that carry a level in their fields (material_notes.collect); every other kind carries none
+RANGE_NOTE_KINDS = ("material_band", "material_declared_note", "material_reach")
+
+
+def range_of(level) -> str:
+    """A note's level: None (no level set at its site) is «unplaced», never «in_data» (range-flag §1.5, fail closed)."""
+    if level is None:
+        return "unplaced"
+    check_in("range level", level, RANGE_LEVELS)
+    return level
+
+
+def range_rollup(notes, view_levels) -> dict:
+    """range-flag §1 item 6: per layer, the worst of its view's own level (`view_levels`: layer id → level; a LegacyView
+    is «undeclared») and the levels its range-carrying notes set, with what set it and its declared-extension spans;
+    per body, the worst layer. Derived from the answer's notes, never set by hand."""
+    layers = {lid: {"level": range_of(lv), "set_by": ["view"], "spans": []} for lid, lv in view_levels.items()}
+    for n in notes:
+        if n.kind not in RANGE_NOTE_KINDS:
+            continue
+        f = n.fields
+        lv = range_of(f.get("range"))
+        d = layers.setdefault(f["layer"], {"level": "in_data", "set_by": [], "spans": []})
+        i, j = RANGE_LEVELS.index(lv), RANGE_LEVELS.index(d["level"])
+        if i > j:
+            d["level"], d["set_by"] = lv, [n.kind]
+        elif i == j and n.kind not in d["set_by"]:
+            d["set_by"].append(n.kind)
+        if lv == "declared_extension":
+            what = f.get("edge") or f.get("text") or n.text
+            for sp in (f["spans"] if n.kind == "material_reach" else (f,)):
+                d["spans"].append({"material": f.get("material"), "p_min": sp["p_min"], "p_max": sp["p_max"],
+                                   "what": what if n.kind != "material_reach" else f"density_reach: {sp['why']}",
+                                   "kind": n.kind})
+    body = max((d["level"] for d in layers.values()), key=RANGE_LEVELS.index, default="unplaced")
+    return {"body": body, "layers": layers}
+
+
+def extrapolation_of(rollup) -> tuple:
+    """range-flag §1 item 6, rule (a) coarse: every quantity carries the body's declared-extension spans, in
+    Provenance.extrapolation's declared shape ((material id, window text, band text or counter), …)."""
+    return tuple((sp["material"], f"layer {lid}: P {sp['p_min']!r}–{sp['p_max']!r} Pa", sp["what"])
+                 for lid, d in rollup["layers"].items() for sp in d["spans"])
 NO_ANSWER_REASONS = ("unconverged", "span_too_long", "core_fold_budget")   # D-A3-2, §X3; core-tc-fold C4
 #: Post-freeze note 1 (owner Q4 ②): a direct solve outside a table carries the numerical band only where a sample
 #: check or an on-demand re-solve measured it. Otherwise `Sources.solver_not_measured` is True (a typed flag; readers
@@ -334,10 +380,12 @@ class Answer:
     profiles: Mapping = field(default_factory=dict)   # layer id → {column name → tuple of floats}
     missing: tuple = ()                               # ((key, Refusal | NoAnswer), …)
     notes: tuple = ()
+    range: Mapping = field(default_factory=dict)      # range-flag §1 item 6: range_rollup of the solve, {} when none
 
     def __post_init__(self):
         for n in ("quantities", "boundaries", "missing", "notes"):
             object.__setattr__(self, n, tuple(getattr(self, n)))
+        object.__setattr__(self, "range", freeze(self.range))
         prof = {}
         for lid, cols in dict(self.profiles).items():
             prof[lid] = MappingProxyType({c: tuple(check_finite(f"profile {lid}.{c}", v) for v in vals)

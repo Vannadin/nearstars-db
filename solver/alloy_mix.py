@@ -318,6 +318,10 @@ class AlloyMixView(lm.LegacyView):
     events.layer_events reads its events from `.mat`, as the legacy core's. It is not a material_view.RecordView, so no
     RecordView reader takes it for one. With c_H > 0 the record's h_thermal_note rides with every answer (§1.2), through
     `typed_notes`, the channel a non-record view's notes take (material_notes)."""
+    #: range-flag §1 item 4: the alloy record declares its reach (density_reach), so the view is in data and its
+    #: graded nodes ride as material_reach spans; HpView inherits it
+    range_level = "in_data"
+
 
     def __init__(self, record, weights, t_pot: float, p_stop: float = 0.0):
         alloy = alloy_of(record)
@@ -347,5 +351,5 @@ class AlloyMixView(lm.LegacyView):
         if c_h > 0.0:
             from solver import material_view as mv
             notes = tuple(notes) + (mv.DeclaredNote(self.material_id, self.mat.phases[0].name,
-                                                    self.alloy.text("h_thermal_note")),)
+                                                    self.alloy.text("h_thermal_note"), mv.IN_DATA),)
         return notes

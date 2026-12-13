@@ -24,6 +24,11 @@ Kinds (compare.NOTE_KINDS, comparator note 15):
   every record read;
 - `material_grade`: a record with a user-declared source anywhere (impl note 3 B2). Such a body refuses at solve
   (input.declared_grade_not_wired) until the grade rewrite lands (switch-over note 3); the note is the wired path;
+- `material_reach` (range-flag registration 17c3f334 §1 item 3): one per layer whose view's material has phases with
+  `density_reach`, when some accepted node reads «graded-extrapolation»; one span per contiguous run of such nodes in
+  node order, exact P, carrying `range: declared_extension`;
+- every band and declared note's fields carry `range`, the worst level its merged notes set (None, a site that set no
+  level, reads as «unplaced»: result.range_of);
 - `material_reread_stop`: an accepted node whose re-read gives a Stop. It answered in the pass, so this records a
   re-read that differs from the pass; never skipped silently (r2 on 131e824a).
 Bands are maxima over the accepted nodes, not between them; seams and window edges are landed events, so nodes sit
@@ -50,6 +55,37 @@ def _span(d, p, t):
     d["p_max"] = max(d.get("p_max", p), p)
 
 
+def _worse(a, b):
+    """The worse of two note levels (None = unplaced, §1.5)."""
+    return a if result.RANGE_LEVELS.index(result.range_of(a)) >= result.RANGE_LEVELS.index(result.range_of(b)) else b
+
+
+def _reach(layer, view, path) -> list:
+    """range-flag §1 item 3: the material_reach note of one layer, from density_reach at the accepted nodes collect
+    re-reads (one call per node; density_reach is unchanged). Spans are the contiguous runs of «graded-extrapolation»."""
+    phases = [ph for ph in getattr(getattr(view, "mat", None), "phases", ()) if hasattr(ph, "density_reach")]
+    out = []
+    for ph in phases:
+        spans, cur = [], None
+        for p, _t in _reads(path):
+            status, why = ph.density_reach(p)
+            if status == "graded-extrapolation":
+                if cur is None:
+                    cur = {"p_min": p, "p_max": p, "nodes": 0, "why": why}
+                    spans.append(cur)
+                cur["p_min"], cur["p_max"] = min(cur["p_min"], p), max(cur["p_max"], p)
+                cur["nodes"] += 1
+            else:
+                cur = None
+        if spans:
+            mid = getattr(view, "material_id", None)
+            out.append(result.Note("material_reach", f"{mid} {getattr(ph, 'name', '')}: density read past its fitted "
+                                   f"reach on {len(spans)} span(s)", {
+                                       "layer": layer.id, "material": mid, "phase": getattr(ph, "name", None),
+                                       "range": mv.DECLARED_EXTENSION, "spans": spans}))
+    return out
+
+
 def _typed_notes(layer, view, path, typed) -> list:
     """material_declared_note per (phase, text) from a non-record view's `typed_notes(p, t)` on the accepted nodes, with
     the P range met. Only DeclaredNote is taken; any other object is a TypeError, never dropped silently."""
@@ -58,9 +94,12 @@ def _typed_notes(layer, view, path, typed) -> list:
         for n in typed(p, t):
             if not isinstance(n, mv.DeclaredNote):
                 raise TypeError(f"{view.material_id}: typed_notes gave {type(n).__name__}, not a DeclaredNote")
-            _span(declared.setdefault((n.material_id, n.phase, n.text), {}), p, t)
+            d = declared.setdefault((n.material_id, n.phase, n.text), {"range": n.range})
+            d["range"] = _worse(d["range"], n.range)
+            _span(d, p, t)
     return [result.Note("material_declared_note", f"{mid} {phase}: {text}", {
-        "layer": layer.id, "material": mid, "phase": phase, "text": text, "p_min": d["p_min"], "p_max": d["p_max"]})
+        "layer": layer.id, "material": mid, "phase": phase, "text": text, "p_min": d["p_min"], "p_max": d["p_max"],
+        "range": d["range"]})
         for (mid, phase, text), d in declared.items()]
 
 
@@ -77,6 +116,7 @@ def collect(body, views, acc) -> tuple:
             typed = getattr(view, "typed_notes", None)
             if typed is not None:
                 out.extend(_typed_notes(layer, view, path, typed))
+            out.extend(_reach(layer, view, path))
             continue
         mid = view.material_id
         bands, declared, phases_read, ts, rereads, sums = {}, {}, [], [], [], {}
@@ -92,7 +132,8 @@ def collect(body, views, acc) -> tuple:
             node = [[0.0, []] for _ in SUM_FIELDS]       # per field: the absolute band summed over this node's notes
             for n in got[2]:
                 if isinstance(n, mv.BandNote):
-                    d = bands.setdefault(n.edge, {"note": n, "error": n.error, "p": p, "t": t})
+                    d = bands.setdefault(n.edge, {"note": n, "error": n.error, "p": p, "t": t, "range": n.range})
+                    d["range"] = _worse(d["range"], n.range)
                     if n.error is not None and (d["error"] is None or n.error > d["error"]):
                         d.update(note=n, error=n.error, p=p, t=t)
                     if n.dtdp_error is not None:
@@ -115,7 +156,9 @@ def collect(body, views, acc) -> tuple:
                             node[f][0] += e * scale
                             node[f][1].append(n.edge)
                 elif isinstance(n, mv.DeclaredNote):
-                    _span(declared.setdefault((n.phase, n.text), {}), p, t)
+                    dd = declared.setdefault((n.phase, n.text), {"range": n.range})
+                    dd["range"] = _worse(dd["range"], n.range)
+                    _span(dd, p, t)
             for f, (band, edges) in enumerate(node):
                 if len(edges) > 1 and band > sums.get(f, {}).get("band", -1.0):
                     sums[f] = {"band": band, "edges": edges, "p": p, "t": t}
@@ -129,7 +172,7 @@ def collect(body, views, acc) -> tuple:
                                        **({"c_p_error": d["c_p_error"], "c_p_origin": n.c_p_origin}
                                           if d.get("c_p_error") is not None else {}),
                                        "p_at_max": d["p"], "t_at_max": d["t"], "p_min": d["p_min"],
-                                       "p_max": d["p_max"]}))
+                                       "p_max": d["p_max"], "range": d["range"]}))
         if sums:
             out.append(result.Note("material_band_sum", f"{mid}: summed bands " + ", ".join(
                 f"{SUM_FIELDS[f]} {d['band']:.3g} ({' + '.join(d['edges'])})" for f, d in sorted(sums.items())), {
@@ -139,7 +182,7 @@ def collect(body, views, acc) -> tuple:
         for (phase, text), d in declared.items():
             out.append(result.Note("material_declared_note", f"{mid} {phase}: {text}", {
                 "layer": layer.id, "material": mid, "phase": phase, "text": text, "p_min": d["p_min"],
-                "p_max": d["p_max"]}))
+                "p_max": d["p_max"], "range": d["range"]}))
         if ts:
             t_lo, t_hi = min(ts), max(ts)
             for sm in view.record.get("source_seams", ()):

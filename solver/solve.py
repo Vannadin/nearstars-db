@@ -1792,7 +1792,7 @@ def _warm_root(body, options, registry, refusal):
                         "range": [lo, hi], "solved_in": [half_lo, half_hi]},
             "warm_sweep": [[t, list(r)] for t, r in trace], "step_k": step})
     return phase_zones.Answer(ans.quantities, ans.boundaries, ans.profiles, ans.missing, tuple(ans.notes) + (note,),
-                              getattr(ans, "zones", ())), x_half
+                              range=ans.range, zones=getattr(ans, "zones", ())), x_half
 
 
 def _with_first(outcome, first):
@@ -2079,7 +2079,14 @@ def _solve(body, options, warm, views, registry, _first=None, _id_options=None, 
             from solver import coexist as cx             # curve's SWAP_NOTE dropped (68 B4, keyed by curve)
             notes = cx.filter_notes(list(notes), acc.coexist, views)
         zones = phase_zones.collect(body, views, acc)   # zones-prereg §3.1: after every value and note, accepted pass only
-        ans = phase_zones.Answer(qs, lbs, profiles, (), tuple(notes), zones)
+        # range-flag registration 17c3f334 §1 item 6: the levels, derived from the notes just made and the views' own
+        # levels (a LegacyView is «undeclared»); per quantity the body's declared-extension spans, rule (a). No value moves.
+        rng = result.range_rollup(notes, {lid_: getattr(v_, "range_level", "in_data") for lid_, v_ in views.items()})
+        ext = result.extrapolation_of(rng)
+        if ext:
+            qs = tuple(dataclasses.replace(q_, provenance=dataclasses.replace(q_.provenance, extrapolation=ext))
+                       for q_ in qs)
+        ans = phase_zones.Answer(qs, lbs, profiles, (), tuple(notes), range=rng, zones=zones)
         return ans, x
     if out.kind == "two_roots":
         return refusals.make("solve.two_roots", where, x=None, closure_kind=kind, pass_kind="scan",
