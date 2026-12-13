@@ -104,32 +104,19 @@ def _typed_notes(layer, view, path, typed) -> list:
         for (mid, phase, text), d in declared.items()]
 
 
-#: the last (body, views, acc, notes) made: collect and range_notes read one accepted pass's notes once
-_LAST = [None]
+def render(made) -> tuple:
+    """The material notes the Answer carries, from `collect`'s output for the accepted pass (switch-over §4). The
+    seam the collection-off tests switch (directing 12-13, 55 H1): the roll-up reads `range_notes(made)`, not this."""
+    return tuple(made)
 
 
-def _made(body, views, acc) -> tuple:
-    last = _LAST[0]
-    if last is not None and last[0] is body and last[1] is views and last[2] is acc:
-        return last[3]
-    made = _notes(body, views, acc)
-    _LAST[0] = (body, views, acc, made)
-    return made
+def range_notes(made) -> tuple:
+    """range-flag §1 item 6: the range-carrying notes of `collect`'s output, which the roll-up reads, so the Answer's
+    range and Provenance.extrapolation do not depend on whether notes are rendered (directing 12-13, T2 red)."""
+    return tuple(n for n in made if n.kind in result.RANGE_NOTE_KINDS)
 
 
 def collect(body, views, acc) -> tuple:
-    """The material notes of the accepted pass, as the Answer renders them (switch-over §4)."""
-    return _made(body, views, acc)
-
-
-def range_notes(body, views, acc) -> tuple:
-    """range-flag §1 item 6 (directing 12-13, the T2 test_switchover red): the range-carrying notes the roll-up reads,
-    made by the same producer as `collect` but not through it, so the Answer's range and Provenance.extrapolation do
-    not depend on whether notes are collected (switch-over's «notes never touch the answer»)."""
-    return tuple(n for n in _made(body, views, acc) if n.kind in result.RANGE_NOTE_KINDS)
-
-
-def _notes(body, views, acc) -> tuple:
     out = []
     for layer in reversed(body.layers):
         view = views.get(layer.id)

@@ -2054,7 +2054,8 @@ def _solve(body, options, warm, views, registry, _first=None, _id_options=None, 
             notes.append(result.Note("band_graze", "a step on a legacy table phase reached the band test's floor with g "
                                      "still near a band edge: accepted there, the band's entry or exit may be a graze "
                                      "(phase-1 design notes 13 §1, 13a)", dict(bg)))
-        notes += material_notes.collect(body, views, acc)   # switch-over §4: after every value, accepted pass only
+        made = material_notes.collect(body, views, acc)   # switch-over §4: after every value, accepted pass only; once
+        notes += material_notes.render(made)              # per pass, handed to the notes and to the roll-up (55 H1)
         if acc.read_counts is not None:                  # read-view registration §1, A9 (68 B2 on C1): the accepted
             notes.append(result.Note("read_counts", "the read view's retried refusals by kind, curve-end steps and "
                                      "pinned reads (all, and those served by a declared T continuation) of the "
@@ -2081,10 +2082,10 @@ def _solve(body, options, warm, views, registry, _first=None, _id_options=None, 
         zones = phase_zones.collect(body, views, acc)   # zones-prereg §3.1: after every value and note, accepted pass only
         # range-flag registration 17c3f334 §1 item 6: the levels, derived from the notes just made and the views' own
         # levels (a LegacyView is «undeclared»); per quantity the body's declared-extension spans, rule (a). No value moves.
-        # The range-carrying notes come from material_notes.range_notes, not from the collected `notes`, so switching
-        # collection off leaves the Answer identical (directing 12-13, T2 test_switchover); coexistence drops the same
-        # SWAP notes from them as from `notes`.
-        rn = list(material_notes.range_notes(body, views, acc))
+        # The range-carrying notes come from material_notes.range_notes over the pass's made notes, not from the
+        # rendered `notes`, so switching rendering off leaves the Answer identical (directing 12-13, T2 test_switchover);
+        # coexistence drops the same SWAP notes from them as from `notes`.
+        rn = list(material_notes.range_notes(made))
         if acc.coexist:
             from solver import coexist as cx
             rn = cx.filter_notes(rn, acc.coexist, views)
