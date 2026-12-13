@@ -870,6 +870,21 @@ def _kind(rec: Mapping, file):
             raise _Stop("material.kind_rule", file=file, why=f"phase {ph['id']}: a library form names its pin")
 
 
+def _alloy_element_lists(schema: Mapping = None):
+    """F-si-2a: the record schema's alloy_mix_elements and its hp-only subset alloy_mix_hp_elements, each a named
+    material.kind_rule Stop on schema.yaml when missing, and the subset rule checked (never a bare KeyError)."""
+    schema = SCHEMA if schema is None else schema
+    for key in ("alloy_mix_elements", "alloy_mix_hp_elements"):
+        if key not in schema:
+            raise _Stop("material.kind_rule", file="schema.yaml", why=f"schema lacks {key}")
+    allowed, hp_only = list(schema["alloy_mix_elements"]), list(schema["alloy_mix_hp_elements"])
+    outside = [e for e in hp_only if e not in allowed]
+    if outside:
+        raise _Stop("material.kind_rule", file="schema.yaml",
+                    why=f"schema alloy_mix_hp_elements must be a subset of alloy_mix_elements: {outside}")
+    return allowed, hp_only
+
+
 def _alloy_mix_kind(rec: Mapping, ph: Mapping, file):
     """Iron-alloy record registration §1.1, §2: an alloy_mix phase is a single liquid record's one phase. Its two anchors
     rise in P inside the frame (floor < graded-above < ceiling); its rows name distinct elements; every row has one drho
@@ -892,10 +907,13 @@ def _alloy_mix_kind(rec: Mapping, ph: Mapping, file):
         bad(f"alloy_mix rows repeat an element: {els}")
     if "Fe" in els:                                   # r2 n1 (Mars to the record, item 6): Fe is the remainder
         bad("alloy_mix has no row named Fe: Fe is the remainder of the mole conversion, never a row")
-    allowed = list(SCHEMA["alloy_mix_elements"])     # r2 n1: the record schema's list (top-level, ruling (A))
+    allowed, hp_only = _alloy_element_lists()        # r2 n1: the record schema's lists (top-level, ruling (A))
     stray = [e for e in els if e not in allowed]
     if stray:
         bad(f"alloy_mix rows name elements outside the record schema's list {allowed}: {stray}")
+    needs_hp = [e for e in els if e in hp_only]
+    if needs_hp and "alloy_hp" not in ph["eos"]:     # F-si-2a (registration 0ec5f152): Si only above the 2a frame
+        bad(f"alloy_mix rows name elements that need an alloy_hp block: {needs_hp}")
     first = am["rows"][0]
     if first["element"] != "S" or first["kind"] != "quadratic":      # r2 n1: the Δρ total starts on the S row (A2/A3)
         bad(f"alloy_mix's first row is the quadratic S row (got {first['element']} {first['kind']})")

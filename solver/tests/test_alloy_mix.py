@@ -310,12 +310,42 @@ class GuardsKilled(unittest.TestCase):
     def test_n1_rows_inside_the_schema_list(self):
         """r2 n1: every row's element is in the record schema's alloy_mix_elements list (C4)."""
         # the plant is an element in no list: Si joined alloy_mix_elements with fe_alloy_hp (1b85b2fc, registration
-        # §5.1), so an Si row no longer lies outside it; «Si only in hp» is follow-up F-si-2a (directing 12-13)
+        # §5.1), so an Si row no longer lies outside it; «Si only in hp» is test_fsi2a_si_row_needs_alloy_hp
         def mg_row(rec, am_):
             r = copy.deepcopy(am_["rows"][-1])
             r["element"] = "Mg"
             am_["rows"].append(r)
         self._kind_rule(mg_row, "outside the record schema's list")
+
+    def test_fsi2a_si_row_needs_alloy_hp(self):
+        """F-si-2a (registration frozen 0ec5f152, item 3a): an Si row in a record without alloy_hp is refused at load;
+        before the rule it loaded and solved on the planted coefficients."""
+        def si_row(rec, am_):
+            r = copy.deepcopy(am_["rows"][-1])
+            r["element"] = "Si"
+            am_["rows"].append(r)
+        self._kind_rule(si_row, "need an alloy_hp block")
+
+    def test_fsi2a_hp_record_with_si_loads(self):
+        """F-si-2a item 3b: the shipped fe_alloy_hp, whose Si row sits beside its alloy_hp block, loads through
+        check_record (test_alloy_hp's KindRule calls _alloy_hp_rule directly, not the record check)."""
+        hp = thaw(mr.load(only=["fe_alloy_hp"]).get("fe_alloy_hp"))
+        self.assertIn("Si", [r["element"] for r in hp["phases"][0]["eos"]["alloy_mix"]["rows"]])
+        got = mr.check_record(hp, "fe_alloy_hp.yaml", mr.read_manifest(mr.MATERIALS_DIR / "sources.yaml"))
+        self.assertNotIsInstance(got, mr.LoadStop, got)
+
+    def test_fsi2a_schema_lists_helper(self):
+        """F-si-2a A6: the schema helper's three named Stops on a patched mapping, by id and text."""
+        base = {"alloy_mix_elements": ["S", "O", "C", "H", "Ni", "Si"], "alloy_mix_hp_elements": ["Si"]}
+        self.assertEqual(mr._alloy_element_lists(base), (base["alloy_mix_elements"], ["Si"]))
+        for patch, phrase in (({"alloy_mix_hp_elements": ["Mg"]}, "must be a subset of alloy_mix_elements: ['Mg']"),
+                              ({"alloy_mix_hp_elements": None}, "schema lacks alloy_mix_hp_elements"),
+                              ({"alloy_mix_elements": None}, "schema lacks alloy_mix_elements")):
+            sch = {k: v for k, v in {**base, **patch}.items() if v is not None}
+            with self.assertRaises(mr._Stop) as cm:
+                mr._alloy_element_lists(sch)
+            self.assertEqual(cm.exception.stop.id, "material.kind_rule")
+            self.assertIn(phrase, cm.exception.stop.evidence["why"])
 
     def test_n1_schema_list_equals_the_body_schema_components(self):
         """r2 n1: the two lists cannot drift — solver/materials/schema.yaml's alloy_mix_elements equals

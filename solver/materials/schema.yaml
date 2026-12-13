@@ -265,6 +265,7 @@ evaluator:
 # outside it; solver/data/schema.yaml's iron_alloy components equal it (a test). A top-level list beside the section,
 # as `kinds:` is (directing 12-08 ruling (A)): every entry of a section is read as a field spec.
 alloy_mix_elements: [S, O, C, H, Ni, Si]                   # Si: core-alloy registration §5.1 (fe_alloy_hp only)
+alloy_mix_hp_elements: [Si]                                # rows that need the record's alloy_hp block (F-si-2a)
 
 alloy_mix:
   rule:          {shape: text, required: true}             # the mixing rule and the arithmetic path, in words
