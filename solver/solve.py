@@ -2081,7 +2081,14 @@ def _solve(body, options, warm, views, registry, _first=None, _id_options=None, 
         zones = phase_zones.collect(body, views, acc)   # zones-prereg §3.1: after every value and note, accepted pass only
         # range-flag registration 17c3f334 §1 item 6: the levels, derived from the notes just made and the views' own
         # levels (a LegacyView is «undeclared»); per quantity the body's declared-extension spans, rule (a). No value moves.
-        rng = result.range_rollup(notes, {lid_: getattr(v_, "range_level", "in_data") for lid_, v_ in views.items()})
+        # The range-carrying notes come from material_notes.range_notes, not from the collected `notes`, so switching
+        # collection off leaves the Answer identical (directing 12-13, T2 test_switchover); coexistence drops the same
+        # SWAP notes from them as from `notes`.
+        rn = list(material_notes.range_notes(body, views, acc))
+        if acc.coexist:
+            from solver import coexist as cx
+            rn = cx.filter_notes(rn, acc.coexist, views)
+        rng = result.range_rollup(rn, {lid_: getattr(v_, "range_level", "in_data") for lid_, v_ in views.items()})
         ext = result.extrapolation_of(rng)
         if ext:
             qs = tuple(dataclasses.replace(q_, provenance=dataclasses.replace(q_.provenance, extrapolation=ext))

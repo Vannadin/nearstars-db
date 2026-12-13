@@ -495,6 +495,19 @@ class NotesOnEarth(unittest.TestCase):
         cls.views = {**leg, "core": mv.RecordView(_record("fe_prem_legacy"), cls.body.surface.t_pot,
                                                    getattr(leg["core"], "p_stop", 0.0))}
 
+    def test_answer_identical_with_collection_off(self):
+        """directing 12-13 (T2 red): with collection off the whole Answer but its notes is identical, provenance
+        (extrapolation included) and Answer.range too; and the range is not empty, so the check is not vacuous."""
+        from unittest import mock
+        from solver import material_notes as mn
+        on, _x = sv.solve(self.body, self.opt, views=self.views)
+        with mock.patch.object(mn, "collect", return_value=()):
+            off, _x2 = sv.solve(self.body, self.opt, views=self.views)
+        self.assertEqual(sv.result.plain(on.quantities), sv.result.plain(off.quantities))
+        self.assertEqual(sv.result.plain(on.range), sv.result.plain(off.range))
+        self.assertTrue(any(q.provenance.extrapolation for q in on.quantities))
+        self.assertEqual(on.range["layers"]["core"]["level"], "declared_extension")
+
     def test_values_identical_with_collection_off(self):
         from unittest import mock
         from solver import material_notes as mn
