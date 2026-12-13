@@ -446,6 +446,17 @@ class GradeTexts(unittest.TestCase):
         self.assertIn(tx["t_off_domain"].format(t=3000.0), got)
         self.assertEqual(texts(200e9, 5000.0), [tx["thermal_note"]])
 
+    def test_record_phase_notes_reach_the_answer(self):
+        """Follow-up (b): the record's declared phase note (2a and hp: the 31.75–35.75 GPa inflection pair) rides with an
+        alloy view's notes inside its box and only there, for both views."""
+        for rec, v in ((tam.REC, am.AlloyMixView(tam.REC, {"S": 0.15, "O": 0.04, "C": 0.014}, 1600.0, 0.0)),
+                       (HP, hp.HpView(HP, {"S": 0.05, "O": 0.02, "C": 0.01}, 4000.0))):
+            want = rec["phases"][0]["notes"][0]["text"]
+            texts = lambda p, t: [n.text for n in v.typed_notes(p, t)]      # noqa: E731
+            self.assertEqual(texts(33e9, 2400.0).count(want), 1, rec["id"])
+            for p in (31.7e9, 35.8e9, 100e9):
+                self.assertNotIn(want, texts(p, 2400.0), (rec["id"], p))
+
 
 class KindRule(unittest.TestCase):
     """The registry's alloy_hp kind rule (material_registry._alloy_hp_rule): the record loads; each planted break is

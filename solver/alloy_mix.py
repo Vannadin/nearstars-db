@@ -328,8 +328,21 @@ class AlloyMixView(lm.LegacyView):
         self.alloy = alloy
         self.x = mat.phases[0].x
 
+    def _record_notes(self, p: float, t: float) -> tuple:
+        """The record's declared phase notes whose box holds (P, T), as material_view's _declared_notes gives them for a
+        record view (follow-up (b): the 2a/hp 31.75–35.75 GPa inflection note did not reach an alloy answer)."""
+        import math
+        from solver import material_view as mv
+        out = []
+        for rp in self.record.get("phases", ()):
+            for n in rp.get("notes", ()):
+                b = n["box"]
+                if b["p_min"] <= p <= b["p_max"] and b.get("t_min", -math.inf) <= t <= b.get("t_max", math.inf):
+                    out.append(mv.DeclaredNote(self.material_id, rp["id"], n["text"]))
+        return tuple(out)
+
     def typed_notes(self, p: float, t: float) -> tuple:
-        notes = super().typed_notes(p, t)
+        notes = tuple(super().typed_notes(p, t)) + self._record_notes(p, t)
         c_h = dict(zip(self.alloy.elements, self.x)).get("H", 0.0)
         if c_h > 0.0:
             from solver import material_view as mv
