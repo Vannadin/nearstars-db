@@ -399,3 +399,60 @@ class CoreLightShape(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+class CoreLightNotAlloy(unittest.TestCase):
+    """core_light refuse (registration 71a1e719, owner 12-12 (나)): a declared core_light on a non-alloy core is
+    refused by name; absent, None and {} still mean «not declared»; malformed values now reach the shape refusal on
+    every core material; the alloy test reads the registry record, not a name."""
+
+    def doc(self, **params):
+        d = earth_doc()
+        d["bulk"]["params"] = dict(params)
+        return d
+
+    def test_k1_refused_on_fe_prem(self):
+        r = refused(self, vd.validate(self.doc(core_material="fe_prem", core_light={"S": 0.1}), "x", mats()),
+                    "input.bulk_core_light_not_alloy")
+        self.assertEqual((r.evidence["material"], r.evidence["key"]), ("fe_prem", "params.core_light"))
+
+    def test_k1_not_declared_answers_as_today(self):
+        base = vd.validate(earth_doc(), "x", mats())
+        self.assertIsInstance(base, vd.bd.Body, getattr(base, "text", ""))
+        for cl in ("absent", None, {}):
+            with self.subTest(core_light=cl):
+                p = {"core_material": "fe_prem"} if cl == "absent" else {"core_material": "fe_prem", "core_light": cl}
+                got = vd.validate(self.doc(**p), "x", mats())
+                self.assertIsInstance(got, vd.bd.Body, getattr(got, "text", ""))
+                self.assertEqual(rs.plain(got), rs.plain(vd.validate(self.doc(core_material="fe_prem"), "x", mats())))
+
+    def test_k1_malformed_now_reaches_the_shape_refusal_on_fe_prem(self):
+        for cl in ([], "", 0):
+            with self.subTest(core_light=cl):
+                refused(self, vd.validate(self.doc(core_material="fe_prem", core_light=cl), "x", mats()),
+                        "input.bulk_core_light_shape")
+
+    def test_k1_order(self):
+        refused(self, vd.validate(self.doc(core_material="fe_nope", core_light={"S": 0.1}), "x", mats()),
+                "input.not_in_vocabulary")
+        refused(self, vd.validate(self.doc(core_material="fe_prem", core_light=[]), "x", mats()),
+                "input.bulk_core_light_shape")
+        d = self.doc(core_material="fe_prem", core_light={"S": 0.1})
+        del d["bulk"]["elements"]["Fe"]
+        refused(self, vd.validate(d, "x", mats()), "input.missing_key")
+
+    def test_k3_the_record_decides(self):
+        from solver import material_registry as mr
+        from solver.from_v1 import thaw
+        prem = thaw(mr.load(only=["fe_prem"]).get("fe_prem"))
+        two_a = thaw(mr.load(only=["fe_alloy_2a"]).get("fe_alloy_2a"))
+        self.assertFalse(pt._is_alloy_record("fe_prem", "x", types.SimpleNamespace(get=lambda m: prem)))
+        self.assertTrue(pt._is_alloy_record("fe_alloy_2a", "x", types.SimpleNamespace(get=lambda m: two_a)))
+        hp_planted = copy.deepcopy(prem)
+        hp_planted["phases"][0]["eos"]["alloy_hp"] = {}
+        self.assertTrue(pt._is_alloy_record("fe_prem", "x", types.SimpleNamespace(get=lambda m: hp_planted)))
+        stripped = copy.deepcopy(two_a)
+        for ph in stripped["phases"]:
+            ph["eos"].pop("alloy_mix", None)
+            ph["eos"].pop("alloy_hp", None)
+        self.assertFalse(pt._is_alloy_record("fe_alloy_2a", "x", types.SimpleNamespace(get=lambda m: stripped)))

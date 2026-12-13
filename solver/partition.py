@@ -204,6 +204,12 @@ def _core_composition(bulk_el, params, where):
     if mat not in CORE_MATERIALS:
         _no("input.not_in_vocabulary", where, f"핵 물질 '{mat}' 은(는) {list(CORE_MATERIALS)} 밖이다",
             key="params.core_material", got=mat, allowed=list(CORE_MATERIALS))
+    light = core_light(params, where)                       # core_light refuse (registration 71a1e719): the shape read
+    if isinstance(light, Refusal):                          # on every core material, then a declared mapping only on
+        raise _Refuse(light)                                # an alloy record
+    if light and not _is_alloy_record(mat, where):
+        _no("input.bulk_core_light_not_alloy", where, f"핵 물질 '{mat}' 은(는) 가벼운 원소를 받지 않는다",
+            material=mat, key="params.core_light")
     if mat == "fe_alloy_2a":
         return _record_core(mat, params, where)
     printed = {k: _printed(v) for k, v in BULK["fe_prem_core_printed"].items()}
@@ -216,6 +222,16 @@ def _core_composition(bulk_el, params, where):
                                                   "factor": s_all / s_held,
                                                   "undeclared": undeclared,
                                                   "undeclared_share_of_column": (s_all - s_held) / s_all}}]
+
+
+def _is_alloy_record(mat, where, registry=None):
+    """core_light refuse §2.2: an alloy core is one whose registry record carries an alloy_mix or alloy_hp block (the
+    test material_view.alloy_view dispatches on), read from the record, never from a name list."""
+    from solver import material_registry as mr
+    reg = registry if registry is not None else mr.load(only=[mat])
+    if isinstance(reg, mr.LoadStop):
+        _no("input.material_registry", where, "물질 레지스트리가 열리지 않았다", load_stop=reg.id, detail=dict(reg.evidence))
+    return any(k in ph["eos"] for ph in reg.get(mat)["phases"] for k in ("alloy_mix", "alloy_hp"))
 
 
 def _record_core(mat, params, where):
