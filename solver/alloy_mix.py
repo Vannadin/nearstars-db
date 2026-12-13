@@ -342,7 +342,7 @@ class AlloyMixView(lm.LegacyView):
             for n in rp.get("notes", ()):
                 b = n["box"]
                 if b["p_min"] <= p <= b["p_max"] and b.get("t_min", -math.inf) <= t <= b.get("t_max", math.inf):
-                    out.append(mv.DeclaredNote(self.material_id, rp["id"], n["text"]))
+                    out.append(mv.DeclaredNote(self.material_id, rp["id"], n["text"], mv.IN_DATA))   # range-flag: as _declared_notes
         return tuple(out)
 
     def typed_notes(self, p: float, t: float) -> tuple:
