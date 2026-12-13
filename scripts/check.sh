@@ -522,11 +522,14 @@ step() {                      # step <이름> <명령...>
 _pool_weight() {              # _pool_weight <이름> — 풀 무게 예산(GATE_POOL_BUDGET)이 켜졌을 때 단계의 무게
   # ⚠ GATE_POOL_WEIGHTS 는 «이름<TAB>무게» 줄 파일(stack-pc gate.sh 가 pool_weights.yaml 에서 만든다). 표에 **없는**
   #   이름은 표의 가장 큰 무게 — 모르는 단계는 무겁다고 본다(지휘석 12-13 조건). 파일이 없거나 비면 STOP 없이 3.
+  #   ⚠ 무게는 양의 정수만 읽는다(55 H1: «2.5» 가 산술 오류로 예산을 통째 끈 일). 정수가 아닌 줄은 없는 줄로 본다 —
+  #   그 이름은 표의 최대 무게를 받고, 최대도 정수 줄에서만 잡는다.
   local w
-  w=$(awk -F'\t' -v n="$1" '$1 == n {print $2; exit}' "${GATE_POOL_WEIGHTS:-/dev/null}" 2>/dev/null)
-  [ -n "$w" ] || w=$(awk -F'\t' 'BEGIN {m = 0} $2 + 0 > m {m = $2 + 0} END {print (m > 0 ? m : 3)}' \
+  w=$(awk -F'\t' -v n="$1" '$1 == n && $2 ~ /^[1-9][0-9]*$/ {print $2; exit}' "${GATE_POOL_WEIGHTS:-/dev/null}" 2>/dev/null)
+  [ -n "$w" ] || w=$(awk -F'\t' 'BEGIN {m = 0} $2 ~ /^[1-9][0-9]*$/ && $2 + 0 > m {m = $2 + 0} END {print (m > 0 ? m : 3)}' \
     "${GATE_POOL_WEIGHTS:-/dev/null}" 2>/dev/null)
-  echo "${w:-3}"
+  case "$w" in ''|*[!0-9]*) w=3 ;; esac
+  echo "$w"
 }
 
 _pool_wsum() {                # 도는 풀 워커들의 무게 합 (띄울 때 `_pool_wpid_<pid>` 에 적어 둔 값)

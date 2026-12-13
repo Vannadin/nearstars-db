@@ -57,6 +57,9 @@ PY
 }
 scenario budget 5
 scenario unset ""
+# 55 H1 plant: a non-integer weight («2.5») must not switch the budget off — that row reads as unknown (the max, 3)
+printf 'test_a\t2.5\ntest_b\t3\ntest_c\t2\n' > "$work/weights.tsv"
+scenario frac 5
 fails=0
 check() { if eval "$2"; then echo "  [PASS] $1"; else echo "  [FAIL] $1"; fails=$((fails+1)); fi; }
 ob=$(cat "$work/out-budget.txt"); ou=$(cat "$work/out-unset.txt")
@@ -81,6 +84,9 @@ check "표에 있는 단계는 제 무게 (test_c w 2)" 'printf "%s\n" "$ob" | g
 check "예산 없음: [POOL-W] 줄이 없음" '! printf "%s\n" "$ou" | grep -qF "[POOL-W]"'
 check "예산 없음: 개수 상한 6 까지 겹침(무게를 안 봄; 최댓값 $pu_n)" '[ "$pu_n" -eq 6 ]'
 check "예산 없음: 일곱 단계 모두, fail=0" 'printf "%s\n" "$ou" | grep -qF "RESULT fail=0 launched=7 drained=7"'
+of=$(cat "$work/out-frac.txt"); pf=$(peak "$work/spans-frac.txt")
+check "무게 «2.5»: 겹친 무게 합 최댓값($pf) ≤ 5, 예산이 꺼지지 않음" '[ "$pf" -le 5 ]'
+check "무게 «2.5»: 그 단계는 최대 무게 3, running 은 모두 숫자" 'printf "%s\n" "$of" | grep -qF "[POOL-W] test_a — w 3 " && [ "$(printf "%s\n" "$of" | grep -c "running [0-9][0-9]* of budget")" = 7 ]'
 [ "$fails" -eq 0 ] || { printf '%s\n' "$ob" | sed 's/^/    budget| /'; printf '%s\n' "$ou" | sed 's/^/    unset| /'; }
 [ "$fails" -eq 0 ] && echo "  test_gate_pool_budget — 모두 통과" || echo "  test_gate_pool_budget — 실패 $fails"
 exit "$fails"
