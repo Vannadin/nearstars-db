@@ -508,6 +508,18 @@ class NotesOnEarth(unittest.TestCase):
         self.assertTrue(any(q.provenance.extrapolation for q in on.quantities))
         self.assertEqual(on.range["layers"]["core"]["level"], "declared_extension")
 
+    def test_answer_identical_with_collection_off_default_route(self):
+        """The same on Earth's default route (A0 «Earth, default»: core RecordView fe_prem declared_extension)."""
+        from unittest import mock
+        from solver import material_notes as mn
+        on, _x = sv.solve(self.body, self.opt)
+        with mock.patch.object(mn, "collect", return_value=()):
+            off, _x2 = sv.solve(self.body, self.opt)
+        self.assertEqual(sv.result.plain(on.quantities), sv.result.plain(off.quantities))
+        self.assertEqual(sv.result.plain(on.range), sv.result.plain(off.range))
+        self.assertTrue(any(q.provenance.extrapolation for q in on.quantities))
+        self.assertEqual(on.range["layers"]["core"]["level"], "declared_extension")
+
     def test_values_identical_with_collection_off(self):
         from unittest import mock
         from solver import material_notes as mn
