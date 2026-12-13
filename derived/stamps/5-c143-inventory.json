@@ -374,7 +374,7 @@
   "scripts/test_check_unwired_tests.py": "dbc6054f89516be8851e721a43d3116b94fab07e",
   "scripts/test_check_verdict_reads.py": "3a22d497ac324f034637bdd8f04348be856ce35e",
   "scripts/test_gate_python_version.py": "c6618985345f7b5e24c06e749bc7eaafb5871a34",
-  "scripts/test_gate_serial_writes.py": "018ba134dda2bc9f17c22881c764c2240f5189f2",
+  "scripts/test_gate_serial_writes.py": "2ad1f8153b3e1181652bde12bd4873ca10a0bce7",
   "scripts/test_gate_step_inputs.py": "83a679f677572d9ba43e9c10d504ed04c508de7d",
   "scripts/test_interface_side_labels.py": "52f22431c8f331cc16ab351efe78e802650ecdbf",
   "scripts/test_lane_decide.py": "11051325e307439045191d48ee72dc41986199e6",
@@ -413,5 +413,5 @@
  "python": "3.12.16",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "check:b7f1791c1d8e08b322f197caa7c7bf6a7e3ae940 at 731d477f (Linux-x86_64, PC block 3 run 1, artifacts pc/mars-record-b3-731d477f-r1 3fea56291)"
+ "why": "check:235e0af966e3fefbb4bc0690dc99981a2e135000 at fe92b5dd (Linux-x86_64, PC block 3 run 1, artifacts pc/mars-record-b3-fe92b5dd-r1 4958dbbe4)"
 }
