@@ -28,6 +28,7 @@ scenario() {   # scenario <이름> <예산 또는 빈칸>
 set -u
 $fmt
 _GATE_OS=\$(uname -s); _GATE_PERF=""; TMPDIR="$work"
+unset \$(compgen -v GATE_POOL_)   # the gate exports GATE_POOL_BUDGET / _WEIGHTS: a scenario sets only its own (PC T2 red)
 GATE_POOL=6; GATE_BARRIER_MAX=60; GATE_REAP_GRACE=10
 $( [ -n "$budget" ] && echo "GATE_POOL_BUDGET=$budget; GATE_POOL_WEIGHTS=$work/weights.tsv" )
 _pool_dir=\$(mktemp -d "$work/gate-pool.XXXXXX"); _pool_seq=0; _pool_launched=0; _pool_drained=0; _pool_names=""

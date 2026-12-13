@@ -4,6 +4,7 @@ eleven runs of R (the tip half), not here.
 
 A7 is the view-level form the registration allows («HpView over a node list built from the zones, through the same
 collect path»): no body declares an fe_alloy_hp core, and the node list below crosses two in-data stretches."""
+import ast
 import dataclasses
 import unittest
 
@@ -130,10 +131,22 @@ def _census(srcs, classes):
             elif isinstance(a, ast.Name) and isinstance(getattr(ma, a.id, None), str):
                 v = getattr(ma, a.id)
             else:
-                computed.add((fn, ast.unparse(a)[:60])); continue
+                computed.add((fn, census_key(a))); continue
             n = mv.BandNote("m", v, "relative", 0.1, None, "g", "o") if band else mv.DeclaredNote("m", "p", v)
             assert rs.level(n) is not None, f"{name}:{node.lineno} {fn} {v!r} levels to None"
     return outside, computed
+
+
+def census_key(a) -> str:
+    """A computed text's census key, independent of the interpreter's unparse quoting (PC 3.12.3 writes f'…' where the
+    Mac's 3.12.16 writes f"…", directing 12-13): an f-string is its constant parts with «{}» for each value; a name or
+    attribute is its dotted text; anything else its ast.dump, whose string constants are repr'd the same way everywhere
+    (first 60 characters, as before)."""
+    if isinstance(a, ast.JoinedStr):
+        return "f:" + "".join(v.value if isinstance(v, ast.Constant) else "{}" for v in a.values)[:60]
+    if isinstance(a, (ast.Name, ast.Attribute)):
+        return ast.unparse(a)[:60]
+    return ast.dump(a)[:60]
 
 
 #: material_assemblage.py note calls with a computed text / edge (pinned; each covered in test_each_site_and_the_unlisted)
@@ -141,10 +154,24 @@ CENSUS_COMPUTED = {
     ("BandNote", "edge"),                       # TERM_NOTES' edges and CLOSURE_NOTE's: read interpolation, under-resolved
                                                 # loop, isentrope closure
     ("DeclaredNote", "text"),                   # SWAP_NOTE + «; P a–b GPa» (+ the s-read latent tail)
-    ("DeclaredNote", "f'molten basal layer: density declared by the layer (graded "),
-    ("DeclaredNote", "f'{NODE_NOTE}; P_b {a / 1000000000.0:.4g}–{b / 1000000000.0:"),
-    ("DeclaredNote", 'f"frozen assemblage below its freeze temperature (class: {c.'),
+    # census_key form (quote-independent, PC 3.12.3 red 12-13): constant parts, «{}» per value, first 60 characters
+    ("DeclaredNote", "f:molten basal layer: density declared by the layer (graded «d"),
+    ("DeclaredNote", "f:{}; P_b {}–{} GPa, band ± {}–{} GPa"),
+    ("DeclaredNote", "f:frozen assemblage below its freeze temperature (class: {}); "),
 }
+
+
+class TCensusKey(unittest.TestCase):
+    def test_quote_style_does_not_move_the_key(self):
+        """Plant (PC 3.12.3 vs Mac 3.12.16): the same f-string written with either quote style, a nested quote and a
+        format spec gives one key; a changed constant part gives another."""
+        forms = ["f'frozen (class: {c.x!r}); P {a / 1e9:.4g}'", 'f"frozen (class: {c.x!r}); P {a / 1e9:.4g}"',
+                 "f\"frozen (class: {c.x!r}); P {a / 1e9:.4g}\""]
+        keys = {census_key(ast.parse(f, mode="eval").body) for f in forms}
+        self.assertEqual(keys, {"f:frozen (class: {}); P {}"})
+        self.assertNotEqual(census_key(ast.parse("f'thawed (class: {c})'", mode="eval").body),
+                            census_key(ast.parse("f'frozen (class: {c})'", mode="eval").body))
+        self.assertEqual(census_key(ast.parse("text", mode="eval").body), "text")
 
 
 class TSlbSites(unittest.TestCase):
