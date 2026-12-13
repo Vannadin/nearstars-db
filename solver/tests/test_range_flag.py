@@ -89,6 +89,17 @@ class TA4FailClosed(unittest.TestCase):
         self.assertEqual(hp.HpView.range_level, "in_data")
 
 
+#: material_assemblage.py note calls with a computed text / edge (pinned; each covered in test_each_site_and_the_unlisted)
+CENSUS_COMPUTED = {
+    ("BandNote", "edge"),                       # TERM_NOTES' edges and CLOSURE_NOTE's: read interpolation, under-resolved
+                                                # loop, isentrope closure
+    ("DeclaredNote", "text"),                   # SWAP_NOTE + «; P a–b GPa» (+ the s-read latent tail)
+    ("DeclaredNote", "f'molten basal layer: density declared by the layer (graded "),
+    ("DeclaredNote", "f'{NODE_NOTE}; P_b {a / 1000000000.0:.4g}–{b / 1000000000.0:"),
+    ("DeclaredNote", 'f"frozen assemblage below its freeze temperature (class: {c.'),
+}
+
+
 class TSlbSites(unittest.TestCase):
     """range_sites: the assemblage view's notes, levelled outside material_assemblage.py (its blob is pinned)."""
     def test_each_site_and_the_unlisted(self):
@@ -106,10 +117,65 @@ class TSlbSites(unittest.TestCase):
                 (decl(ma.LIQUID_ALONE_NOTE), "in_data"), (decl(ma.MULTI_NOTE), "in_data"),
                 (decl(ma.NODE_NOTE + "; P_b 1–2 GPa"), "in_data"), (decl(ma.SWAP_NOTE + "; P 1–2 GPa"), "in_data"),
                 (decl("molten basal layer: density declared by the layer"), "in_data"),
+                (ma.BandReadNote("m", ma.PHASE_ID, ma.BAND_NOTE), "in_data"),
                 (band("an edge no site emits"), None), (decl("a text no site emits"), None),
                 (mv.DeclaredNote("m", "p", "a text no site emits", "undeclared"), "undeclared")]
         for n, lv in want:
             self.assertEqual(rs.level(n), lv, n)
+
+    def test_census_every_note_site_has_a_level(self):
+        """The A3 census (A4's acceptance line «every site levelled», which missed BandReadNote: the site table matched
+        texts, and the AST check named only DeclaredNote / BandNote calls). Over every solver module: (1) every subclass
+        of DeclaredNote / BandNote is in range_sites.CLASS_LEVELS; (2) every note constructor call outside
+        material_assemblage.py passes a level or builds a CLASS_LEVELS class; (3) in material_assemblage.py every call
+        whose text / edge is a constant or a module name levels to non-None, and the calls with a computed argument are
+        exactly the pinned set, each covered by test_each_site_and_the_unlisted."""
+        import ast
+        import importlib
+        import pkgutil
+        from pathlib import Path
+        import solver
+        from solver import material_assemblage as ma, range_sites as rs
+        for m in pkgutil.iter_modules(solver.__path__):
+            if m.name != "tests":
+                try:
+                    importlib.import_module(f"solver.{m.name}")
+                except Exception:  # noqa: BLE001 — a module that cannot import builds no note in a solve
+                    pass
+
+        def subs(c):
+            return {c} | {y for x in c.__subclasses__() for y in subs(x)}
+        classes = (subs(mv.DeclaredNote) | subs(mv.BandNote)) - {mv.DeclaredNote, mv.BandNote}
+        self.assertEqual({c for c in classes if c not in rs.CLASS_LEVELS}, set(), "a note subclass with no class level")
+        names = {"DeclaredNote", "BandNote"} | {c.__name__ for c in classes}
+        cls_named = {c.__name__ for c in rs.CLASS_LEVELS}
+        computed, outside = set(), []
+        for f in sorted(Path(solver.__file__).parent.glob("*.py")):
+            for node in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):
+                if not isinstance(node, ast.Call):
+                    continue
+                fn = node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", None)
+                if fn not in names:
+                    continue
+                band = fn == "BandNote"
+                has_level = any(k.arg == "range" for k in node.keywords) or len(node.args) > (9 if band else 3)
+                if f.name != "material_assemblage.py":
+                    if not (has_level or fn in cls_named):
+                        outside.append((f.name, node.lineno, fn))
+                    continue
+                if has_level or fn in cls_named:
+                    continue
+                a = node.args[1] if band else node.args[2]
+                if isinstance(a, ast.Constant):
+                    v = a.value
+                elif isinstance(a, ast.Name) and isinstance(getattr(ma, a.id, None), str):
+                    v = getattr(ma, a.id)
+                else:
+                    computed.add((fn, ast.unparse(a)[:60])); continue
+                n = mv.BandNote("m", v, "relative", 0.1, None, "g", "o") if band else mv.DeclaredNote("m", "p", v)
+                self.assertIsNotNone(rs.level(n), f"material_assemblage.py:{node.lineno} {fn} {v!r}")
+        self.assertEqual(outside, [], "note calls outside material_assemblage.py without a level")
+        self.assertEqual(computed, CENSUS_COMPUTED, "a new computed-text assemblage site: level it in range_sites")
 
     def test_material_assemblage_is_the_pinned_blob(self):
         import subprocess

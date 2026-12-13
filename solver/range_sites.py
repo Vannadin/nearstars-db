@@ -26,6 +26,12 @@ BAND_EDGES = MappingProxyType({
 TAPER_EDGE = "taper to the hand-over"
 
 #: DeclaredNote text prefixes (phase slb_assemblage, or a basal layer's) → level
+#: a note class whose every instance has one level, told by its class, never its text (A3 Earth record row: BandReadNote
+#: was unplaced at 9dc7a130; a band read blends two in-grid reads, a read-method note like MULTI / NODE)
+CLASS_LEVELS = MappingProxyType({
+    ma.BandReadNote: IN,
+})
+
 DECLARED_PREFIXES = (
     ("frozen assemblage below its freeze temperature", EXT),  # draft judgement carried by the registration §4
     ("solid above the solidus cap", EXT),                     # SLB extrapolated in T
@@ -41,6 +47,8 @@ def level(n):
     """The note's level: its site's own, else the assemblage site table's, else None (unplaced)."""
     if n.range is not None:
         return n.range
+    if type(n) in CLASS_LEVELS:
+        return CLASS_LEVELS[type(n)]
     if isinstance(n, mv.BandNote):
         if n.edge == TAPER_EDGE:                               # inside the zone the SLB extrapolated blend; above, the
             return EXT if n.grade == ma.TAPER_GRADE else IN   # hand-over's own window
