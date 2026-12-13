@@ -68,7 +68,7 @@ class Type(unittest.TestCase):
         ans = _solve("earth", 1700.0)[0]
         p = result.plain(ans)
         self.assertEqual(list(p), ["type"] + [f.name for f in dataclasses.fields(result.Answer)] + ["zones"])
-        base = result.Answer(ans.quantities, ans.boundaries, ans.profiles, ans.missing, ans.notes)
+        base = result.Answer(ans.quantities, ans.boundaries, ans.profiles, ans.missing, ans.notes, range=ans.range)   # range-flag: Answer.range
         self.assertEqual({k: v for k, v in p.items() if k != "zones"}, result.plain(base))
 
     def test_result_py_edit_trips_the_fall_set_stamp(self):

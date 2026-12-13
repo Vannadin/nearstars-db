@@ -9,18 +9,20 @@ own constants (edges, grades, note texts), read when material_notes.collect fold
 `level(note)` returns the note's own `range` when its site set one; for an assemblage note, the level of the site that
 emitted it; anything else None, which result.range_of reads as «unplaced» (§1.5, fail closed): a new assemblage site
 with an unlisted edge or text shows up unplaced, never in_data."""
+from types import MappingProxyType
+
 from solver import material_assemblage as ma
 from solver import material_view as mv
 
 IN, EXT = mv.IN_DATA, mv.DECLARED_EXTENSION
 
 #: BandNote edges the assemblage view emits → level. «taper to the hand-over» is decided by its grade (below).
-BAND_EDGES = {
+BAND_EDGES = MappingProxyType({
     **{edge: IN for edge, _g, _l in ma.TERM_NOTES.values()},   # read interpolation, under-resolved loop: a read's terms
     ma.CLOSURE_NOTE[0]: IN,                                    # isentrope closure
     "dT/dP model consistency": IN,                             # the corner cells' equilibrium-isentrope band
     "p_min floor": EXT,                                        # extrapolated in P below the grid floor
-}
+})
 TAPER_EDGE = "taper to the hand-over"
 
 #: DeclaredNote text prefixes (phase slb_assemblage, or a basal layer's) → level
@@ -45,6 +47,6 @@ def level(n):
         return BAND_EDGES.get(n.edge)
     if isinstance(n, mv.DeclaredNote):
         for prefix, lv in DECLARED_PREFIXES:
-            if n.text.startswith(prefix):
+            if n.text.startswith(prefix):    # x3-ok: a note's site by its own constant text, not a refusal reason
                 return lv
     return None

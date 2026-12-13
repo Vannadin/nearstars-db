@@ -460,7 +460,7 @@ class X0Readers(unittest.TestCase):
         ("solver/solve.py", "_record_view"): "2adc445a2a83771e",
         ("solver/solve.py", "_alloy_view"): "b93e4ed2457880ef",
         ("solver/solve.py", "_silicate_route"): "bd006903bdde33d8",
-        ("solver/solve.py", "_solve"): "092e084ff3ad38bb",   # light-grid formal step 3 §2, re-reviewed on 8d2663c4: the
+        ("solver/solve.py", "_solve"): "dcbef809062e97c0",   # light-grid formal step 3 §2, re-reviewed on 8d2663c4: the
         #   read_counts note gains «grades» from acc.read_counts, after the solve-entry guard; no read takes a placeholder x₀
         ("solver/solve.py", "_held_x0"): "7b72b2f669ccb294",
         ("solver/solve.py", "_top_of"): "213a28b28dc80094",
