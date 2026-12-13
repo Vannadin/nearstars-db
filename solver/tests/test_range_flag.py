@@ -89,6 +89,36 @@ class TA4FailClosed(unittest.TestCase):
         self.assertEqual(hp.HpView.range_level, "in_data")
 
 
+class TSlbSites(unittest.TestCase):
+    """range_sites: the assemblage view's notes, levelled outside material_assemblage.py (its blob is pinned)."""
+    def test_each_site_and_the_unlisted(self):
+        from solver import material_assemblage as ma, range_sites as rs
+        band = lambda edge, grade="g": mv.BandNote("m", edge, "relative", 0.1, None, grade, "o")    # noqa: E731
+        decl = lambda text: mv.DeclaredNote("m", ma.PHASE_ID, text)                             # noqa: E731
+        want = [(band("read interpolation"), "in_data"), (band("under-resolved loop"), "in_data"),
+                (band("isentrope closure"), "in_data"), (band("dT/dP model consistency"), "in_data"),
+                (band("p_min floor"), "declared_extension"),
+                (band("taper to the hand-over", ma.TAPER_GRADE), "declared_extension"),
+                (band("taper to the hand-over", "PREM"), "in_data"),
+                (decl("frozen assemblage below its freeze temperature (class: x); one fixed state re-evaluated"),
+                 "declared_extension"),
+                (decl("solid above the solidus cap: SLB extrapolated in T"), "declared_extension"),
+                (decl(ma.LIQUID_ALONE_NOTE), "in_data"), (decl(ma.MULTI_NOTE), "in_data"),
+                (decl(ma.NODE_NOTE + "; P_b 1–2 GPa"), "in_data"), (decl(ma.SWAP_NOTE + "; P 1–2 GPa"), "in_data"),
+                (decl("molten basal layer: density declared by the layer"), "in_data"),
+                (band("an edge no site emits"), None), (decl("a text no site emits"), None),
+                (mv.DeclaredNote("m", "p", "a text no site emits", "undeclared"), "undeclared")]
+        for n, lv in want:
+            self.assertEqual(rs.level(n), lv, n)
+
+    def test_material_assemblage_is_the_pinned_blob(self):
+        import subprocess
+        from pathlib import Path
+        f = Path(ma_file := __import__("solver.material_assemblage", fromlist=["x"]).__file__)
+        blob = subprocess.run(["git", "hash-object", str(f)], capture_output=True, text=True).stdout.strip()
+        self.assertEqual(blob, "a21205fa634a7d0910e257f051d2eb7108eb45fd", ma_file)
+
+
 class TA5FloorIsAView(unittest.TestCase):
     def test_plain_unchanged_and_general_passes(self):
         a = _ans([_note("material_band", "undeclared")], {"mantle": "in_data"})
