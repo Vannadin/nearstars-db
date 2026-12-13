@@ -456,3 +456,13 @@ class CoreLightNotAlloy(unittest.TestCase):
             ph["eos"].pop("alloy_mix", None)
             ph["eos"].pop("alloy_hp", None)
         self.assertFalse(pt._is_alloy_record("fe_alloy_2a", "x", types.SimpleNamespace(get=lambda m: stripped)))
+
+    def test_registry_loadstop_is_a_named_refusal(self):
+        """55 n2 on the core_light clear: a registry LoadStop on the bulk path is input.material_registry, not a crash."""
+        from solver import material_registry as mr
+        stop = mr.LoadStop("material.kind_rule", types.MappingProxyType({"file": "x.yaml", "why": "planted"}))
+        with self.assertRaises(pt._Refuse) as cm:
+            pt._is_alloy_record("fe_prem", "x", stop)
+        r = cm.exception.refusal
+        self.assertEqual(r.id, "input.material_registry")
+        self.assertEqual(r.evidence["load_stop"], "material.kind_rule")
