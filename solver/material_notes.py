@@ -36,6 +36,7 @@ at the edges.
 Wording comes from the record's fields only.
 """
 from solver import material_joins as mj, material_registry as mr, material_view as mv, result, stepper as st
+from solver import range_sites
 
 
 #: the fields a band note's terms are on, in BandNote order (error, dtdp_error, c_p_error)
@@ -94,8 +95,8 @@ def _typed_notes(layer, view, path, typed) -> list:
         for n in typed(p, t):
             if not isinstance(n, mv.DeclaredNote):
                 raise TypeError(f"{view.material_id}: typed_notes gave {type(n).__name__}, not a DeclaredNote")
-            d = declared.setdefault((n.material_id, n.phase, n.text), {"range": n.range})
-            d["range"] = _worse(d["range"], n.range)
+            d = declared.setdefault((n.material_id, n.phase, n.text), {"range": range_sites.level(n)})
+            d["range"] = _worse(d["range"], range_sites.level(n))
             _span(d, p, t)
     return [result.Note("material_declared_note", f"{mid} {phase}: {text}", {
         "layer": layer.id, "material": mid, "phase": phase, "text": text, "p_min": d["p_min"], "p_max": d["p_max"],
@@ -132,8 +133,8 @@ def collect(body, views, acc) -> tuple:
             node = [[0.0, []] for _ in SUM_FIELDS]       # per field: the absolute band summed over this node's notes
             for n in got[2]:
                 if isinstance(n, mv.BandNote):
-                    d = bands.setdefault(n.edge, {"note": n, "error": n.error, "p": p, "t": t, "range": n.range})
-                    d["range"] = _worse(d["range"], n.range)
+                    d = bands.setdefault(n.edge, {"note": n, "error": n.error, "p": p, "t": t, "range": range_sites.level(n)})
+                    d["range"] = _worse(d["range"], range_sites.level(n))
                     if n.error is not None and (d["error"] is None or n.error > d["error"]):
                         d.update(note=n, error=n.error, p=p, t=t)
                     if n.dtdp_error is not None:
@@ -156,8 +157,8 @@ def collect(body, views, acc) -> tuple:
                             node[f][0] += e * scale
                             node[f][1].append(n.edge)
                 elif isinstance(n, mv.DeclaredNote):
-                    dd = declared.setdefault((n.phase, n.text), {"range": n.range})
-                    dd["range"] = _worse(dd["range"], n.range)
+                    dd = declared.setdefault((n.phase, n.text), {"range": range_sites.level(n)})
+                    dd["range"] = _worse(dd["range"], range_sites.level(n))
                     _span(dd, p, t)
             for f, (band, edges) in enumerate(node):
                 if len(edges) > 1 and band > sums.get(f, {}).get("band", -1.0):

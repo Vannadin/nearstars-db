@@ -1612,8 +1612,7 @@ class AssemblageView(mv.RecordView):
         self.notes.append(mv.BandNote(self.material_id, "taper to the hand-over", "relative", rho_band, None,
                                       TAPER_GRADE if w < 1.0 else self.handover.grade, rho_origin, dt_band,
                                       "max((1 − w)·the cell's dT/dP band, w·band_HO) (note 7 §4) + the 136 GPa "
-                                      "match's (1 − w)·|Δ(dT/dP)|/(dT/dP) (delta 1)",
-                                      range=mv.DECLARED_EXTENSION if w < 1.0 else mv.IN_DATA))   # range-flag: zone / above
+                                      "match's (1 − w)·|Δ(dT/dP)|/(dT/dP) (delta 1)"))
         self._taper_term_notes(w, ib, rho, dtdp, cp)
         return rho, dtdp, cp, cells
 
@@ -1636,12 +1635,11 @@ class AssemblageView(mv.RecordView):
             if self.s_read:                              # s-read §3.5
                 if e[0]:
                     self.notes.append(mv.BandNote(self.material_id, edge, "relative", e[0], None, grade,
-                                                  f"{why}; {key} {src}; {RETIRED_TERMS}", scale=scale,
-                                                  range=mv.IN_DATA))
+                                                  f"{why}; {key} {src}; {RETIRED_TERMS}", scale=scale))
                 continue
             self.notes.append(mv.BandNote(self.material_id, edge, "relative", e[0], None, grade, f"{why}; {key} {src}",
                                           dtdp_error=e[1], dtdp_origin=why, c_p_error=e[2], c_p_origin=why,
-                                          scale=scale, range=mv.IN_DATA))      # range-flag: a read's own error terms
+                                          scale=scale))
         if self.s_read:
             self._closure_note(ia, ib, dtdp, w)
 
@@ -1837,7 +1835,7 @@ class AssemblageView(mv.RecordView):
                 bands = [r["band"] for r in c.rows]
                 self.notes.append(mv.DeclaredNote(self.material_id, PHASE_ID,
                                                   f"{NODE_NOTE}; P_b {a / 1e9:.4g}–{b / 1e9:.4g} GPa, band ± "
-                                                  f"{min(bands) / 1e9:.3g}–{max(bands) / 1e9:.3g} GPa", mv.IN_DATA))
+                                                  f"{min(bands) / 1e9:.3g}–{max(bands) / 1e9:.3g} GPa"))
 
     # exported boundaries (scope note §3 (b)–(c″)) ─────────────────────────────────────────────────────────────
     def _val(self, f, j, k):
@@ -2236,7 +2234,7 @@ class AssemblageView(mv.RecordView):
             return out
         self._close_marks()
         if self._marks["empty"]:
-            self.notes.append(mv.DeclaredNote(self.material_id, PHASE_ID, MULTI_NOTE, mv.IN_DATA))
+            self.notes.append(mv.DeclaredNote(self.material_id, PHASE_ID, MULTI_NOTE))
         lo, hi = self.ps[ia], self.ps[ia + 1]
         for c in rel:
             if c.kind == "swap" and pbs[c] is not None and lo <= pbs[c] <= hi:
@@ -2245,7 +2243,7 @@ class AssemblageView(mv.RecordView):
                 ds = [abs(r["delta_s"]) for r in c.rows if r.get("delta_s") is not None]
                 if self.s_read:                          # s-read post-freeze note 1: the latent heat not taken
                     text += "; " + (SWAP_LATENT.format(lo=min(ds), hi=max(ds)) if ds else SWAP_LATENT_NO_DS)
-                self.notes.append(mv.DeclaredNote(self.material_id, PHASE_ID, text, mv.IN_DATA))
+                self.notes.append(mv.DeclaredNote(self.material_id, PHASE_ID, text))
         self._node_note(t, ia)
         corners = []
         for kb in (ib, ib + 1):
@@ -2541,26 +2539,23 @@ class AssemblageView(mv.RecordView):
             if c["kind"] == "frozen":
                 self.notes.append(mv.DeclaredNote(self.material_id, PHASE_ID,
                                                   f"frozen assemblage below its freeze temperature "
-                                                  f"(class: {c.get('freeze_class')}); one fixed state re-evaluated",
-                                                  mv.DECLARED_EXTENSION))   # range-flag: frozen assemblage (draft judgement)
+                                                  f"(class: {c.get('freeze_class')}); one fixed state re-evaluated"))
             elif c["kind"] == "above_solidus":
                 self.notes.append(mv.DeclaredNote(self.material_id, PHASE_ID,
                                                   "solid above the solidus cap: SLB extrapolated in T (metastable "
-                                                  "solid); melt mixed by the phase-1 rule (C120)",
-                                                  mv.DECLARED_EXTENSION))   # range-flag: SLB past its solidus cap
+                                                  "solid); melt mixed by the phase-1 rule (C120)"))
         bands = [c["dtdp_eq_band"] for c in cells if c.get("dtdp_eq_band") is not None] if band else []
         if bands:
             self.notes.append(mv.BandNote(self.material_id, "dT/dP model consistency", "relative", None, None,
                                           "equilibrium isentrope (route A)", self.band_origin, max(bands),
-                                          self.band_origin, range=mv.IN_DATA))
+                                          self.band_origin))
         if p < self.ps[0]:
             k_t = self._floor_k_t(t)
             if k_t:
                 self.notes.append(mv.BandNote(self.material_id, "p_min floor", "relative",
                                               (self.ps[0] - max(p, 0.0)) / k_t, None,
                                               "extrapolated in P below the grid floor",
-                                              self.record["assemblage"]["floor_band"]["origin"],
-                                              range=mv.DECLARED_EXTENSION))   # range-flag: below the grid floor
+                                              self.record["assemblage"]["floor_band"]["origin"]))
 
     def _term_notes(self, p, t, rho_s, g_s, cp_s):
         """One BandNote per term block at the read's cell (§4, §7.4), for a read at P ≤ p_dataset: the cell's terms,
@@ -2582,12 +2577,12 @@ class AssemblageView(mv.RecordView):
                 if e[0]:
                     self.notes.append(mv.BandNote(
                         self.material_id, edge, "relative", e[0], None, grade,
-                        f"{lead}; cell ({ia}, {ib}); {key} {src}; {RETIRED_TERMS}", scale=scale, range=mv.IN_DATA))
+                        f"{lead}; cell ({ia}, {ib}); {key} {src}; {RETIRED_TERMS}", scale=scale))
                 continue
             self.notes.append(mv.BandNote(
                 self.material_id, edge, "relative", e[0], None, grade,
                 f"{lead}; cell ({ia}, {ib}); {key} {src}", dtdp_error=e[1], dtdp_origin=f"{lead}; cell ({ia}, {ib})",
-                c_p_error=e[2], c_p_origin=f"{lead}; cell ({ia}, {ib})", scale=scale, range=mv.IN_DATA))
+                c_p_error=e[2], c_p_origin=f"{lead}; cell ({ia}, {ib})", scale=scale))
         if self.s_read:
             self._closure_note(ia, ib, g_s)
 
@@ -2601,7 +2596,7 @@ class AssemblageView(mv.RecordView):
         why = f"{lead}; cell ({ia}, {ib})" + (f"; (1 − w)·e, w = {w:.6g} (note 7's taper)" if w else "")
         self.notes.append(mv.BandNote(self.material_id, edge, "relative", None, None, grade, why,
                                       dtdp_error=(1.0 - w) * e, dtdp_origin=why,
-                                      scale=(1.0, max(abs(g), f_dtdp), 1.0), range=mv.IN_DATA))
+                                      scale=(1.0, max(abs(g), f_dtdp), 1.0)))
 
     def _floor_k_t(self, t):
         """K_T at the floor node on the read's T, ρ·∂P/∂ρ over the first two P nodes (r2 N2), at the nearest node T."""
@@ -2622,7 +2617,7 @@ class AssemblageView(mv.RecordView):
         try:
             if phi >= 1.0:                       # the liquid alone: no solid cell is read (note 3 §1)
                 rho, g, _ = _lm().silicate_melt_mix(pe, t, self.variant, None, None, None)
-                self.notes.append(mv.DeclaredNote(self.material_id, PHASE_ID, LIQUID_ALONE_NOTE, mv.IN_DATA))
+                self.notes.append(mv.DeclaredNote(self.material_id, PHASE_ID, LIQUID_ALONE_NOTE))
                 return (rho, g, tuple(self.notes))
             got = self._solid(pe, t)
             if isinstance(got, st.Stop):            # the refusal names the solver's P, not the clamped read (ea F4)
@@ -3133,7 +3128,7 @@ class BasalView(mv.RecordView):
         self.notes.append(mv.DeclaredNote(self.material_id, self._phase_id,
                                           "molten basal layer: density declared by the layer (graded «declared»; band "
                                           "origin «the declared layer density»); dT/dP from the overlying assemblage "
-                                          f"record {self.overlying.material_id} at the same (P, T)", mv.IN_DATA))
+                                          f"record {self.overlying.material_id} at the same (P, T)"))
         # the overlying view's dT/dP band rides with the basal layer's answer, attributed to the basal record (68)
         # only its dT/dP terms: the layer's ρ is declared and it reads no c_P, so a term note's ρ and c_P terms stay
         # with the overlying record (68 B1 on fc3aa664); scale kept, its dT/dP entry is the overlying read's
