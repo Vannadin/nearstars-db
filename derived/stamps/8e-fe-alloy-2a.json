@@ -77,7 +77,7 @@
   "solver/events.py": "4e58ea389945bcd2",
   "solver/fall_sets.py": "e61d884fde69d350",
   "solver/fixed_grid.py": "a522288b971dbb5d",
-  "solver/from_v1.py": "7dd8fcd40af28374",
+  "solver/from_v1.py": "3839d418d0c93cc4",
   "solver/kview.py": "3378239a6c9ae02f",
   "solver/legacy_materials.py": "b393add8d7305e25",
   "solver/lid.py": "2ac0b041312af0be",
@@ -93,7 +93,7 @@
   "solver/phase_zones.py": "6c056c2b44479368",
   "solver/range_sites.py": "296cc1ccab5dcd0f",
   "solver/read_view.py": "54fc0bf298df4ef6",
-  "solver/refusals.py": "69a55a1f3c090ff5",
+  "solver/refusals.py": "88b0acfe6a75808a",
   "solver/result.py": "2c9e1315c55b1a92",
   "solver/rhs.py": "5f8a3521d39314a1",
   "solver/seam_join.py": "7b0872049761d97a",
@@ -118,7 +118,7 @@
   "solver/materials/fe_alloy_2a.yaml": "faa2b25cee37e483d978a001492c26a3c5489e87"
  },
  "out_of_tree": {
-  "_ref": "refs/remotes/origin/main abb10af03a206ea6c7de727905463bc2664623c8",
+  "_ref": "refs/remotes/origin/main a12191df93cb57e302d76828b5d2dfbb6d181835",
   "rewrite/phase2-records/gen_fe_alloy_2a.py": "e14a9c2ff0cc4d8e390199ef22f96df8832f0718",
   "rewrite/phase2-records/huang2023-transcription.yaml": "d2e075ff436d62978a90cc5fef6ad86e0caccda6"
  },
@@ -126,5 +126,5 @@
  "python": "3.12.16",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "check:A1Transcription PASS at 8734ec23 (Darwin-arm64, Mac)"
+ "why": "check:90c0673391bac367f720073bd17d1b5b9a01b954 (PC run 2 pc/m-landing-ad021ee0 7485a9c7 out/steps/d20.log, check rc 0; board M)"
 }

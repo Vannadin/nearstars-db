@@ -70,7 +70,7 @@
   "solver/body.py": "107f8567bb36ca69",
   "solver/coexist.py": "25cb6e4480fc3463",
   "solver/fall_sets.py": "e61d884fde69d350",
-  "solver/from_v1.py": "7dd8fcd40af28374",
+  "solver/from_v1.py": "3839d418d0c93cc4",
   "solver/legacy_materials.py": "b393add8d7305e25",
   "solver/material_assemblage.py": "1a72767daa9cd040",
   "solver/material_checks.py": "8c4f2ae6e44e28b8",
@@ -79,7 +79,7 @@
   "solver/material_registry.py": "6c344412945efabb",
   "solver/material_view.py": "c4c3964243b8181b",
   "solver/partition.py": "674e1e29ea65ad56",
-  "solver/refusals.py": "69a55a1f3c090ff5",
+  "solver/refusals.py": "88b0acfe6a75808a",
   "solver/result.py": "2c9e1315c55b1a92",
   "solver/rho_fall_build.py": "3462a13b470820b9",
   "solver/rhs.py": "5f8a3521d39314a1",
@@ -199,5 +199,5 @@
   "solver/yamlio.py": "b6bcd2f5a5eae8dad29c9cf238ffbf906b643f48"
  },
  "stamp_rule": "source-v1",
- "why": "rebuild:PC block 1 at fe92b5dd, OUT artifacts 24fd858fc294d2d0e3d94c5c34920a32f31734e5 (block1-fe92b5dd-r1), G7 PASS and compare_sets on the Mac"
+ "why": "check:2d5e44241b120d37b531518e26ab22458cac5260 (PC run 2 pc/m-landing-ad021ee0 7485a9c7 out/steps/d22.log, Linux reference machine, check rc 0; board M)"
 }
