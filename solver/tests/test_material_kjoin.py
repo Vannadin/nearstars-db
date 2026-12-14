@@ -239,7 +239,7 @@ class A3MachineDifference(unittest.TestCase):
     def test_k_lo_survives_last_bit_noise(self):
         """The machine difference simulated on one machine: ±4 ulp of noise on f and on ∂f/∂ρ (seeded) leaves the
         derived k_lo within 1e-9 of the record's. Control: with the generator's B read switched back to the served
-        (central-difference) one, the same noise moves k_lo past 1e-9 (the A3 defect, measured ~2.6e-6)."""
+        read and the served _p put back to its pre-2-25 central difference, the same noise moves k_lo past 1e-9 (the A3 defect, measured ~2.6e-6)."""
         import random
 
         def noisy(seed):
@@ -254,8 +254,12 @@ class A3MachineDifference(unittest.TestCase):
             with pf, pd:
                 got, _ = mk.derive(view(), IX, A, B, JOIN["p_lo"])
             self.assertLessEqual(abs(got["k_lo"] / JOIN["k_lo"] - 1.0), 1e-9, seed)
+        def old_fd_p(s, rho, t):                            # the pre-2-25 served _p, put back explicitly (55 H1 on 1687c321)
+            h = 1e-6 * max(1.0, rho)
+            return rho ** 2 * (s.f(rho + h, t) - s.f(rho - h, t)) / (2.0 * h)
         pf, pd = noisy(1)
-        with pf, pd, mock.patch.object(mk, "_ln_exact", mk._ln):
+        with pf, pd, mock.patch.object(mk, "_ln_exact", mk._ln), \
+                mock.patch.object(mv.FrenchRedmer2015, "_p", old_fd_p):
             got, _ = mk.derive(view(), IX, A, B, JOIN["p_lo"])
         self.assertGreater(abs(got["k_lo"] / JOIN["k_lo"] - 1.0), 1e-9)
 
