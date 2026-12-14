@@ -1,4 +1,6 @@
-# 천체별 맨틀 기본 경로 — 화성·금성은 레코드 경로(보드 M, 오너 12-14); 목록에 없는 천체는 legacy. 7단계에서 기본 경로가 사라지면 이 파일도 사라짐
+# 천체별 맨틀 기본 경로 — 화성·금성(보드 M, 오너 12-14)·지구·판도라(보드 EP, 오너 12-15)는 레코드 경로; 목록에 없는 천체는 legacy. 7단계에서 기본 경로가 사라지면 이 파일도 사라짐
 routes:
   engine/bodies/mars.yaml: records
   engine/bodies/venus.yaml: records
+  engine/bodies/earth.yaml: records
+  engine/bodies/pandora.yaml: records
