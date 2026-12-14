@@ -75,9 +75,10 @@
   "solver/material_assemblage.py": "1a72767daa9cd040",
   "solver/material_checks.py": "8c4f2ae6e44e28b8",
   "solver/material_joins.py": "0a5b0da1769f9069",
+  "solver/material_kjoin.py": "92d837a2c676e00c",
   "solver/material_library.py": "f6a2f3df625e17cd",
-  "solver/material_registry.py": "6c344412945efabb",
-  "solver/material_view.py": "c4c3964243b8181b",
+  "solver/material_registry.py": "dae30b262b499b16",
+  "solver/material_view.py": "a7870c507c016d90",
   "solver/partition.py": "674e1e29ea65ad56",
   "solver/refusals.py": "88b0acfe6a75808a",
   "solver/result.py": "2c9e1315c55b1a92",
@@ -95,7 +96,7 @@
   "solver/data/presets.yaml": "c2c366ccb236941452fcf93a13fc14f17007f8ef",
   "solver/data/roles.yaml": "d5166b1cd22562b3398e7d574de207223379da8d",
   "solver/data/schema.yaml": "a5c2eaad8fc9a6280a485d75d9f8745dc8953c87",
-  "solver/materials/schema.yaml": "d637e9349d1287e741a27b91b46c1c5d3cb0760c",
+  "solver/materials/schema.yaml": "beeb1055793f194462b54e3c09ba3304ac576a5d",
   "solver/materials/silicate_basal_const.yaml": "b36472669f2ff71a2e1b315267e85408252d1815",
   "solver/materials/silicate_crust_const.yaml": "559d576aea5147d672528ebd11b962f9f249fd50",
   "solver/materials/sources.yaml": "f4a202fa25e1f935d042557127028c48668ae464"
@@ -107,7 +108,7 @@
   "solver/materials/fe_alloy_hp.yaml": "b14f10edb86053e7bfd1212f2148368466b81bda",
   "solver/materials/fe_prem.yaml": "fe90ef864f75289e6f72b3920c19dc3bcafa1cc2",
   "solver/materials/fe_prem_legacy.yaml": "0ea62c50c886ae104114936a14deca1be7e4a211",
-  "solver/materials/h2o.yaml": "1374b8527079208931ec0c0c4e28be0ed8aa4bb4",
+  "solver/materials/h2o.yaml": "f8c90de15941fdfe5511c506193451313cc46b29",
   "solver/materials/silicate_prem_zeng2016.yaml": "5616947dbb203b044f4ef67f8bef29bf4b50a50b",
   "solver/materials/silicate_slb_default_bse.yaml": "2dc3594756a5b5ac27a8977e117048674c30724c",
   "solver/materials/silicate_slb_earth_dmm_wh2005.yaml": "44f37c6eace12f2cd82be4e188d198dc19c1fe82",
@@ -120,9 +121,9 @@
  "entry": "7-fall-sets",
  "external": {},
  "files": {
-  "solver/materials/fall_sets/silicate_slb_default_bse.json.gz": "cc809aed42e6f273a951457275ce26531dfb74ca",
-  "solver/materials/fall_sets/silicate_slb_earth_dmm_wh2005.json.gz": "3c40b95af0a7280ec973e906ea439893d4fc4fe7",
-  "solver/materials/fall_sets/silicate_slb_mars_khan2022.json.gz": "513d5ef92dcfdca842f6bcc444a1b9c6f69ea591"
+  "solver/materials/fall_sets/silicate_slb_default_bse.json.gz": "56355741d36a47bac05ebf1e51000b606f6a503e",
+  "solver/materials/fall_sets/silicate_slb_earth_dmm_wh2005.json.gz": "c0f14f80e4c858d3981e5f9baf5ac1534c8417d1",
+  "solver/materials/fall_sets/silicate_slb_mars_khan2022.json.gz": "885fbf5eeda9e5c0c0f0012f9b2ef6f046b21214"
  },
  "out_of_tree": {},
  "packages": {},
@@ -188,9 +189,10 @@
   "solver/material_assemblage.py": "a21205fa634a7d0910e257f051d2eb7108eb45fd",
   "solver/material_checks.py": "c1cbb75c0d9307629e4efcd4fdc9d50bb5daac3a",
   "solver/material_joins.py": "96af9c6b42c55ad5e8b66a13c3c2046c7fdeac0a",
+  "solver/material_kjoin.py": "f53c3889a306d0f16f14b712eda7613157a2485e",
   "solver/material_library.py": "f719c35d635d0cca063d64996a20852e252feb22",
-  "solver/material_registry.py": "9be3c919ced2e9396571d19e7d48f26e5bcfb12a",
-  "solver/material_view.py": "31ee36b8ca129061cb2fe7822b326985383e862b",
+  "solver/material_registry.py": "220add5059977edba5b2d121e8ddd255366effdc",
+  "solver/material_view.py": "26d3da94610aac1da887cafe0fde16dae838ed6a",
   "solver/result.py": "f53832d6c8635850991f609db5e83b19bc3970c6",
   "solver/rhs.py": "a74aedded58a47e2bdf397204bd82189a82913e6",
   "solver/seam_join.py": "1d3d07117611f54d9392e2a9ed4ef6c3c5dccfa8",
@@ -199,5 +201,5 @@
   "solver/yamlio.py": "b6bcd2f5a5eae8dad29c9cf238ffbf906b643f48"
  },
  "stamp_rule": "source-v1",
- "why": "check:2d5e44241b120d37b531518e26ab22458cac5260 (PC run 2 pc/m-landing-ad021ee0 7485a9c7 out/steps/d22.log, Linux reference machine, check rc 0; board M)"
+ "why": "rebuild:PC block A at 2e258129, OUT artifacts b3e13998b772a94dbe90a608e4a317ff6947531f, G7 PASS and compare_sets on the Mac"
 }
