@@ -327,11 +327,20 @@ def _sid(body, options, answer=None) -> str:
     return context.solve_id_of(sv._canonical(body), lm.material_bytes(), options) if body is not None else ""
 
 
-def one(body_yaml: str, state, options=context.Options(x0_strict=True), chain: bool = True, member=None,
+def one(body_yaml: str, state, options=None, chain: bool = True, member=None,
         registry=None) -> dict:
     """The comparator record of one (body, state). `state` is «declared» or a T_pot float. `chain` False skips the old
     chain (legacy_nodes stays {}), for O9 states only (--no-chain-for-points). `member`: member.member_of(body),
     solved once by a caller with many states; None solves it here when the body is inverse."""
+    if options is None:                              # board M: the body's route (silicate_routes.yaml); explicit Options win
+        route = from_v1.silicate_route(body_yaml)
+        if isinstance(route, result.Refusal):
+            opts0 = context.Options(x0_strict=True)
+            return {"header": {**_header(opts0, ""), "chain": chain or state == "declared"}, "body": Path(body_yaml).stem,
+                    "state": state, "outcome_kind": "refusal", "quantities": [], "boundaries": [],
+                    "refusal": {"id": route.id, "evidence": result.plain(dict(route.evidence))}, "no_answer": None,
+                    "legacy_nodes": {}, "table_read": False, "notes": []}
+        options = context.Options(x0_strict=True, silicate_records=route)
     rec = _one(body_yaml, state, options, chain if state != "declared" else True, member, registry)
     rec["header"]["chain"] = chain or state == "declared"
     return rec
@@ -481,7 +490,7 @@ def main(argv=None) -> int:
     chain = "--no-chain-for-points" not in argv
     if not chain:
         argv.remove("--no-chain-for-points")
-    silicate = context.Options().silicate_records
+    silicate = None                                  # board M: no flag → the body's route (silicate_routes.yaml)
     if "--silicate-records" in argv:
         i = argv.index("--silicate-records")
         val = argv[i + 1] if i + 1 < len(argv) else None
@@ -502,8 +511,17 @@ def main(argv=None) -> int:
     materials = "legacy" if "--legacy-materials" in argv else "registry"
     if materials == "legacy":
         argv.remove("--legacy-materials")
-    if silicate and materials == "legacy":            # 68 B2: legacy resolution ignores the switch; the header would lie
-        print("STOP: --silicate-records on needs the registry (not --legacy-materials): a legacy solve reads no record")
+    if silicate is None:
+        if len(argv) != 3:
+            print(__doc__)
+            return 2
+        silicate = from_v1.silicate_route(argv[0])
+        if isinstance(silicate, result.Refusal):
+            print(f"STOP: silicate_route: {silicate.text}")
+            return 2
+    if silicate and materials == "legacy":            # board M: a routed body with no flag lands here too (intended)            # 68 B2: legacy resolution ignores the switch; the header would lie
+        print("STOP: --silicate-records on (or a body routed to records by solver/data/silicate_routes.yaml) needs the "
+              "registry (not --legacy-materials): a legacy solve reads no record; pass --silicate-records off")
         return 2
     if len(argv) != 3:
         print(__doc__)

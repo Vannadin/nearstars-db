@@ -319,7 +319,7 @@ def main(argv=None) -> int:
         i = argv.index("--steps")
         steps = int(argv[i + 1])
         del argv[i:i + 2]
-    silicate = context.Options().silicate_records     # run_oracle's flag, stated the same way (silicate §4)
+    silicate = None                                   # run_oracle's flag; no flag → the body's route (board M)
     if "--silicate-records" in argv:
         i = argv.index("--silicate-records")
         if i + 1 >= len(argv) or argv[i + 1] not in ("on", "off"):
@@ -327,6 +327,12 @@ def main(argv=None) -> int:
             return 2
         silicate = argv[i + 1] == "on"
         del argv[i:i + 2]
+    if silicate is None and argv[:1] in (["run"], ["controls"]) and len(argv) >= 2:
+        silicate = from_v1.silicate_route(argv[1])
+        if isinstance(silicate, result.Refusal):
+            print(f"STOP: silicate_route: {silicate.text}")
+            return 2
+    silicate = bool(silicate)
     if argv[:1] == ["run"] and len(argv) == 4:
         return run(argv[1], argv[2], argv[3], steps, silicate)
     if argv[:1] == ["controls"] and len(argv) == 2:

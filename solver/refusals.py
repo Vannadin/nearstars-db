@@ -175,6 +175,8 @@ _INPUT = (
     Entry("input.cross_field", ("rule", "detail"), "선언 사이가 맞지 않는다 — {rule}: {detail}"),
     Entry("input.duplicate_name", ("name", "paths"), "천체 이름 '{name}' 이(가) 여러 파일에 있다 — {paths}"),
     Entry("input.v1_unmapped", ("key", "detail"), "옛 꼴(v1) 키 '{key}' 에 층 목록 뜻이 없다 — {detail}"),
+    Entry("input.silicate_route", ("path", "why"),
+          "맨틀 경로 파일 '{path}' 을(를) 쓸 수 없다 — {why} (보드 M: 값은 legacy|records, 키는 있는 engine/bodies 파일)"),
     Entry("input.composition_undeclared", ("body_class", "looked_for"),
           "조성이 선언되지 않았다 — {looked_for} 가 없고, '{body_class}' 는 반지름으로 조성을 역산할 수 있는 무리가 아니다. 선언이 필요하다"),
     Entry("input.class_out_of_scope", ("body_class", "why"), "'{body_class}' 는 이 내부구조 솔버 밖이다 — {why}"),

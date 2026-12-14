@@ -235,14 +235,15 @@ def shell_estimate(rho_c: float, rho_m: float, r_m: float, h_m: float) -> dict:
 
 
 def walk_rho_m(doc, crusted_r: float, mass: float, h_m: float, t_s: float, d_lid_m: float | None,
-               t_b: float | None, t_pot: float | None) -> dict:
+               t_b: float | None, t_pot: float | None, opts=None) -> dict:
     """§2.3: the mass-mean ρ over the top h of the crust-free body's top layer, along a hydrostatic walk from the crusted
     Answer's R (not a solve). P from 0 with g = GM/r², WALK_STEPS equal r steps; T by the top layer's thermal kind."""
     from solver import crust_x0
+    opts = context.Options() if opts is None else opts
     body0 = crust_x0.load_without_crust(doc, "crust_ground")
     if isinstance(body0, result.Refusal):
         raise Refused("crust_ground.walk", f"the crust-free load refused: {body0.id}")
-    views = _views_or_refuse(body0, context.Options(), False, "walk")
+    views = _views_or_refuse(body0, opts, opts.silicate_records, "walk")   # board M (i): the card's own Options
     top = body0.layers[-1]
     view = views[top.id]
     conductive = top.thermal == "conductive"
@@ -360,7 +361,7 @@ def declaration_hash(body_path) -> str:
     return h.hexdigest()
 
 
-def build_card(body_path, body, doc, ans, views) -> dict:
+def build_card(body_path, body, doc, ans, views, opts=None) -> dict:
     """The card from the body, its one solve's Answer and that solve's views (no solve here)."""
     analogs, bounds = _data()
     dec = read_declaration(doc)
@@ -392,7 +393,7 @@ def build_card(body_path, body, doc, ans, views) -> dict:
     else:
         w = walk_rho_m(doc, r, mass, h_m, dec["t_surface_k"] or 0.0,
                        None if dec["lithosphere_thickness_km"] is None else dec["lithosphere_thickness_km"] * 1e3,
-                       None if lid is None else lid["t_k"], body.surface.t_pot)
+                       None if lid is None else lid["t_k"], body.surface.t_pot, opts)
         se = shell_estimate(dec["density"], w["rho_m"], r, h_m)
         cons["walk"] = w
         cons["shell_estimate"] = se
@@ -465,8 +466,16 @@ def _views_or_refuse(body, opts, silicate, where):
     return views
 
 
-def _load(body_path):
-    got = from_v1.load_v1(str(body_path))
+def route_of(body_path) -> bool:
+    """Board M: the body file's mantle route (solver/data/silicate_routes.yaml), or Refused."""
+    got = from_v1.silicate_route(body_path)
+    if isinstance(got, result.Refusal):
+        raise Refused("crust_ground.silicate_route", got.text)
+    return got
+
+
+def _load(body_path, silicate=False):
+    got = from_v1.load_v1(str(body_path), silicate_records=silicate)
     body = got[0] if isinstance(got, tuple) else got
     if isinstance(body, result.Refusal):
         raise Refused("crust_ground.body_refused", f"{body.id} {getattr(body, 'evidence', '')}")
@@ -477,9 +486,9 @@ def card_path(body_path) -> Path:
     return CARD_DIR / f"{Path(body_path).stem}.crust-card.yaml"
 
 
-def solve_id_now(body) -> str:
-    """solve_id as solve.py forms it for the default Options, without a solve (§2.4 check 2)."""
-    opts = context.Options()
+def solve_id_now(body, silicate=False) -> str:
+    """solve_id as solve.py forms it for the card's Options (the body's route, board M), without a solve (§2.4 check 2)."""
+    opts = context.Options(silicate_records=silicate)
     views = _views_or_refuse(body, opts, opts.silicate_records, "solve_id_now")
     return context.solve_id_of(sv._canonical(body), sv._material_bytes(views), opts)
 
@@ -500,25 +509,26 @@ def views_at_solution(body, reads, views):
 
 
 def write(body_path) -> int:
-    body, doc = _load(body_path)
+    silicate = route_of(body_path)
+    body, doc = _load(body_path, silicate)
     dec = read_declaration(doc)
     if dec is None:
         print("no crust declared: no card written (N5)")
         return 0
-    opts = context.Options()
+    opts = context.Options(silicate_records=silicate)
     ans = sv.solve(body, opts)
     ans = ans[0] if isinstance(ans, tuple) else ans
     if not isinstance(ans, result.Answer):
         raise Refused("crust_ground.no_answer", f"the body's solve gave no Answer: {getattr(ans, 'id', ans)}")
     views = _views_or_refuse(body, opts, opts.silicate_records, "write")
     views = views_at_solution(body, answer_reads(body, ans), views)
-    card = build_card(body_path, body, doc, ans, views)
+    card = build_card(body_path, body, doc, ans, views, opts)
     CARD_DIR.mkdir(parents=True, exist_ok=True)
     p = card_path(body_path)
     p.write_text(yaml.safe_dump(json.loads(json.dumps(card)), allow_unicode=True, sort_keys=False, width=120),
                  encoding="utf-8")
     sid = card["crust_grounding_card"]["solve"]["solve_id"]
-    print(f"wrote {p.relative_to(TREE)}; solve_id {sid}; recomputed {solve_id_now(body)}")
+    print(f"wrote {p.relative_to(TREE)}; solve_id {sid}; recomputed {solve_id_now(body, silicate)}")
     return 0
 
 
@@ -528,7 +538,8 @@ def check(body_path) -> int:
     if not p.exists():
         print(f"STALE {p.name}: no card"); return 1
     card = yaml.safe_load(p.read_text(encoding="utf-8"))["crust_grounding_card"]
-    body, doc = _load(body_path)
+    silicate = route_of(body_path)
+    body, doc = _load(body_path, silicate)
     dec = read_declaration(doc)
     analogs, bounds = _data()
     bad = []
@@ -538,7 +549,7 @@ def check(body_path) -> int:
     if card["solve_free"] != want:
         keys = [k for k in want if card["solve_free"].get(k) != want[k]]
         bad.append(f"declaration side: solve-free values {keys}")
-    sid = solve_id_now(body)
+    sid = solve_id_now(body, silicate)
     if card["solve"]["solve_id"] != sid:
         bad.append(f"solve side: solve_id {card['solve']['solve_id'][:12]} ≠ now {sid[:12]}")
     if card["solve"]["platform"] != this_platform():

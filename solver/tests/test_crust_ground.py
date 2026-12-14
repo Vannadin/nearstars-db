@@ -299,10 +299,11 @@ class G10CheckIsStrict(unittest.TestCase):
         self.body = BODIES / "venus.yaml"
 
     def fresh_card(self, body_path):
-        body, doc = cg._load(body_path)
+        route = cg.route_of(body_path)                     # board M: the card is the body's route's (venus → records)
+        body, doc = cg._load(body_path, route)
         dec = cg.read_declaration(doc)
         a, b = cg._data()
-        sid = cg.solve_id_now(body)
+        sid = cg.solve_id_now(body, route)
         card = {"crust_grounding_card": {"declaration_hash": cg.declaration_hash(body_path),
                                          "solve": {"solve_id": sid, "tree": "t", "platform": cg.this_platform()},
                                          "solve_free": cg.solve_free(body_path, dec, a, b)}}

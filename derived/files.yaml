@@ -272,6 +272,7 @@ entries:
     # files, the schema and solver/data inputs the loader reads, the chain, every material record, and two derived files
     data: [engine/bodies/earth.yaml, engine/bodies/mars.yaml, engine/bodies/venus.yaml, engine/chain.yaml,
            solver/data/crust_analogs.yaml, solver/data/crust_bounds.yaml, solver/data/schema.yaml,
+           solver/data/silicate_routes.yaml,   # board M: crust_ground reads the body's route (prereg-M-switch §3)
            solver/data/bse_ms95.yaml, solver/data/presets.yaml, solver/data/roles.yaml, solver/materials/schema.yaml,
            solver/materials/silicate_basal_const.yaml, solver/materials/silicate_crust_const.yaml,
            solver/materials/sources.yaml]

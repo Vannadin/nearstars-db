@@ -442,6 +442,42 @@ class _V1Loader(yaml.SafeLoader):
         return super().construct_mapping(node, deep=deep)
 
 
+#: board M (prereg-M-switch §1): the solver-side mantle route per shipped body file, repo-relative key → legacy|records
+SILICATE_ROUTES = Path(__file__).resolve().parent / "data" / "silicate_routes.yaml"
+_REPO = Path(__file__).resolve().parent.parent          # the solver's own tree root (as fall_sets.REPO)
+
+
+def silicate_route(body_path, routes=None):
+    """Board M: True iff the route file names `body_path` with `records`; a Refusal (input.silicate_route) for a bad file.
+    The key is the resolved path made relative to the solver's tree, so absolute, cwd-relative and worktree spellings
+    agree; a path outside REPO/engine/bodies (a temp copy, a symlink resolving outside) is no key → False (legacy).
+    The whole file is validated on every lookup (fail-closed, 64 n1): one bad value or stale key refuses every
+    body's lookup, Earth's included. `routes` (a mapping or a file path) replaces the shipped file, for tests only."""
+    where = str(SILICATE_ROUTES.name)
+    if routes is None or not isinstance(routes, Mapping):
+        src = Path(routes) if routes is not None else SILICATE_ROUTES
+        where = src.name
+        try:
+            doc = yaml.safe_load(src.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, yaml.YAMLError) as e:
+            return rf.make("input.silicate_route", where, path=str(src), why=f"unreadable: {type(e).__name__}")
+        routes = (doc or {}).get("routes") if isinstance(doc, dict) else None
+        if not isinstance(routes, Mapping):
+            return rf.make("input.silicate_route", where, path=str(src), why="no «routes» mapping")
+    bodies = _REPO / "engine" / "bodies"
+    for k, v in routes.items():
+        if v not in ("legacy", "records"):
+            return rf.make("input.silicate_route", where, path=str(k), why=f"value {v!r} is not legacy|records")
+        f = _REPO / str(k)
+        if not (f.parent == bodies and f.is_file()):
+            return rf.make("input.silicate_route", where, path=str(k), why="not an existing engine/bodies file")
+    try:
+        key = Path(body_path).resolve().relative_to(_REPO).as_posix()
+    except ValueError:
+        return False
+    return routes.get(key) == "records"
+
+
 def load_v1(path, materials=vd.PRODUCTION, registry=None, silicate_records=False):
     """Read a v1 body file, convert it and validate it: `(Body | Refusal, aside)`. `materials` defaults to the legacy
     adapter's, reading record ids from `registry` when the run has loaded one (phase-1 design note 14 item 4).
