@@ -77,6 +77,13 @@ class TEntryPoints(unittest.TestCase):
     """Acceptance 11: each routed entry point reaches the route; with the lookup removed (a mutant), it does not.
     The unmutated case runs first in each test."""
 
+    def setUp(self):                                   # 64 H2: no test here may write a shipped card
+        self._cards = {f: f.read_bytes() for f in (REPO / "solver" / "cards" / "crust").glob("*.yaml")}
+
+    def tearDown(self):
+        now = {f: f.read_bytes() for f in (REPO / "solver" / "cards" / "crust").glob("*.yaml")}
+        self.assertEqual(now, self._cards, "a test wrote solver/cards/crust")
+
     def _ro_main(self, path):
         seen = {}
 
@@ -125,7 +132,7 @@ class TEntryPoints(unittest.TestCase):
     def _cg_sid(self, path):
         seen = {}
 
-        def sid(body, silicate=False):
+        def sid(body, silicate=False, k=None):
             seen["s"] = silicate
             return "x"
         card = cg.card_path(path)
@@ -182,3 +189,21 @@ class TEntryPoints(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TSolveIdAtK(unittest.TestCase):
+    """The record route's solve_id is formed from the views at the solved k; solve_id_now takes the card's k."""
+
+    def test_k_reaches_the_views(self):
+        seen = {}
+        real = cg.sv._views_at
+
+        def views_at(body, views, k):
+            seen["k"] = k
+            return real(body, views, k)
+        body, _doc = cg._load(MARS, True)
+        with mock.patch.object(cg.sv, "_views_at", views_at):
+            cg.solve_id_now(body, True, 1.0123)
+        self.assertEqual(seen["k"], 1.0123)
+        self.assertEqual(cg._card_k({"crust_grounding_card": {"solve_dependent": {"consistency": {"inversion": {"k": 2.0}}}}}), 2.0)
+        self.assertIsNone(cg._card_k({"crust_grounding_card": {}}))

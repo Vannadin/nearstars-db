@@ -519,7 +519,7 @@ def main(argv=None) -> int:
         if isinstance(silicate, result.Refusal):
             print(f"STOP: silicate_route: {silicate.text}")
             return 2
-    if silicate and materials == "legacy":            # board M: a routed body with no flag lands here too (intended)            # 68 B2: legacy resolution ignores the switch; the header would lie
+    if silicate and materials == "legacy":            # 68 B2: legacy resolution ignores the switch (board M: a routed body too)
         print("STOP: --silicate-records on (or a body routed to records by solver/data/silicate_routes.yaml) needs the "
               "registry (not --legacy-materials): a legacy solve reads no record; pass --silicate-records off")
         return 2

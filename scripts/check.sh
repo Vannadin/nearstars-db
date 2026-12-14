@@ -1416,6 +1416,7 @@ step "test_read_view.py" bash -c 'exec python3 -m unittest solver/tests/test_rea
 step "test_stepper_exact.py" bash -c 'exec python3 -m unittest solver/tests/test_stepper_exact.py'
 step "test_tjump.py" bash -c 'exec python3 -m unittest solver/tests/test_tjump.py'
 step "test_crust_ground.py" bash -c 'exec python3 -m unittest solver/tests/test_crust_ground.py'
+step "test_silicate_route_file.py" bash -c 'exec python3 -m unittest solver/tests/test_silicate_route_file.py'   # board M: the route file and its entry points (zero-solve)
 # 잡 1 — 낡은 슬로 시험 고쳐 엮기(등록 + 사후 메모 1–8, 오너 12-07 · 지휘석 12-08). 표가 다시 지어지며 엉뚱한 곳을 짚던
 #   위치 핀을 성질 선택자로 바꾸고(옛 표 928a8344 대조), test_b4_input(메모 1)과 test_switchover(메모 4)를 함께 엮는다.
 #   붙든 빨강 셋: test_s_read_band(SREAD-BAND-TODAY-F4) · test_edge_extension(EDGE-PSI-F2) · test_assemblage_c1(C1-KINKS-HELD, 메모 8). test_rho_rev3d 는 UNWIRED 에 남음.

@@ -486,11 +486,22 @@ def card_path(body_path) -> Path:
     return CARD_DIR / f"{Path(body_path).stem}.crust-card.yaml"
 
 
-def solve_id_now(body, silicate=False) -> str:
-    """solve_id as solve.py forms it for the card's Options (the body's route, board M), without a solve (§2.4 check 2)."""
+def solve_id_now(body, silicate=False, k=None) -> str:
+    """solve_id as solve.py forms it for the card's Options (the body's route, board M), without a solve (§2.4 check 2).
+    `k`: an inversion body's solved density factor (the card's consistency.inversion.k). solve.py forms solve_id from the
+    views at the solved k, and a record view's bytes carry k (a legacy view's do not), so on the record route the views at
+    closure.lo give another id (board M, found on the Mars/Venus rebuild)."""
     opts = context.Options(silicate_records=silicate)
     views = _views_or_refuse(body, opts, opts.silicate_records, "solve_id_now")
+    if k is not None:
+        views = sv._views_at(body, views, k)
     return context.solve_id_of(sv._canonical(body), sv._material_bytes(views), opts)
+
+
+def _card_k(card):
+    """The card's solved density factor k (consistency.inversion.k), or None for a body that is not an inversion."""
+    inv = ((card["crust_grounding_card"].get("solve_dependent") or {}).get("consistency") or {}).get("inversion") or {}
+    return inv.get("k")
 
 
 def views_at_solution(body, reads, views):
@@ -528,7 +539,7 @@ def write(body_path) -> int:
     p.write_text(yaml.safe_dump(json.loads(json.dumps(card)), allow_unicode=True, sort_keys=False, width=120),
                  encoding="utf-8")
     sid = card["crust_grounding_card"]["solve"]["solve_id"]
-    print(f"wrote {p.relative_to(TREE)}; solve_id {sid}; recomputed {solve_id_now(body, silicate)}")
+    print(f"wrote {p.relative_to(TREE)}; solve_id {sid}; recomputed {solve_id_now(body, silicate, _card_k(card))}")
     return 0
 
 
@@ -549,7 +560,7 @@ def check(body_path) -> int:
     if card["solve_free"] != want:
         keys = [k for k in want if card["solve_free"].get(k) != want[k]]
         bad.append(f"declaration side: solve-free values {keys}")
-    sid = solve_id_now(body, silicate)
+    sid = solve_id_now(body, silicate, _card_k({"crust_grounding_card": card}))
     if card["solve"]["solve_id"] != sid:
         bad.append(f"solve side: solve_id {card['solve']['solve_id'][:12]} ≠ now {sid[:12]}")
     if card["solve"]["platform"] != this_platform():
