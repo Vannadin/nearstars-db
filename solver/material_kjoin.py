@@ -151,16 +151,45 @@ def _K_tangent_a(view, pi, a, p, t):
     return None if isinstance(l0, st.Stop) or isinstance(l1, st.Stop) else DP_TANGENT_A / (l0 - l1)
 
 
-def _K_secant_b(view, pi, b, p, t):
-    lp, lm = _ln(view, pi, b, p + DP_SECANT_B, t), _ln(view, pi, b, p - DP_SECANT_B, t)
+def _ln_exact(view, pi, sid, p_gpa, t):
+    """ln ρ of an evaluator source whose potential has an analytic ∂f/∂ρ (FR2015), on P = ρ²·∂f/∂ρ inverted by
+    bisection to the last bit. The generator's end slopes read it (2-14 A3): K′_B is two finite differences of ln ρ_B,
+    and the served inversion (a secant on a central-difference P, ~4e-9 roundoff) left k_lo 1.4e-6 apart between the
+    Mac and the PC. Any other source falls back to the served read. → ln ρ, or the served read's Stop."""
+    ev = getattr(view.source_engine(pi, sid), "ev", None) if hasattr(view, "source_engine") else None
+    if not hasattr(ev, "_dfdrho"):
+        return _ln(view, pi, sid, p_gpa, t)
+    a, b = ev.rho_lo, ev.rho_hi
+    g = lambda r: r * r * ev._dfdrho(r, t) - p_gpa                 # noqa: E731
+    ga, gb = g(a), g(b)
+    if not (ga <= 0.0 <= gb):
+        return _ln(view, pi, sid, p_gpa, t)                        # outside the bracket: the served read refuses
+    for _ in range(200):
+        m = 0.5 * (a + b)
+        if m in (a, b):
+            break
+        gm = g(m)
+        if gm == 0.0:
+            a = b = m
+            break
+        a, b = (m, b) if gm < 0.0 else (a, m)
+    else:
+        raise ValueError(f"{sid}: the analytic-P bisection did not close at {p_gpa:g} GPa, {t:g} K")
+    return math.log(0.5 * (a + b) * 1e3)
+
+
+def _K_secant_b(view, pi, b, p, t, ln=_ln):
+    lp, lm = ln(view, pi, b, p + DP_SECANT_B, t), ln(view, pi, b, p - DP_SECANT_B, t)
     return None if isinstance(lp, st.Stop) or isinstance(lm, st.Stop) else 2.0 * DP_SECANT_B / (lp - lm)
 
 
 def end_slopes(view, pi, a, b, p_lo, W, t, db=0.5):
-    """(K′_A at p_lo over 0.5 GPa below, K′_B at p_lo + W over ± db GPa), the registration's end slopes."""
+    """(K′_A at p_lo over 0.5 GPa below, K′_B at p_lo + W over ± db GPa), the registration's end slopes. B is read on
+    its analytic P (_ln_exact). Runtime state() still reads K_B at the window's end through the served central-difference
+    P. That mismatch is not exact: its size in ρ at the window ends is measured in the 2-14 A3 note, at the 1e-9 class."""
     ka0, ka1 = _K_tangent_a(view, pi, a, p_lo, t), _K_tangent_a(view, pi, a, p_lo - 0.5, t)
     ph = p_lo + W
-    kbp, kbm = _K_secant_b(view, pi, b, ph + db, t), _K_secant_b(view, pi, b, ph - db, t)
+    kbp, kbm = (_K_secant_b(view, pi, b, ph + db, t, _ln_exact), _K_secant_b(view, pi, b, ph - db, t, _ln_exact))
     if None in (ka0, ka1, kbp, kbm):
         return None
     return (ka0 - ka1) / 0.5, (kbp - kbm) / (2.0 * db)

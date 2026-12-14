@@ -218,5 +218,47 @@ class Outside(unittest.TestCase):
                 self.assertEqual(a[:2], b[:2], (p, t))
 
 
+class A3MachineDifference(unittest.TestCase):
+    """2-14 A3 (PC block A): k_lo was 1.4e-6 apart between the Mac and the PC, because K′_B differenced a density
+    inverted on a central-difference P. The generator now reads B on the analytic P (material_kjoin._ln_exact)."""
+
+    def test_dfdrho_against_a_sixth_order_difference_of_f(self):
+        """The analytic ∂f/∂ρ is the physics, not a copy: against a 6th-order central difference of f (h 1e-3 g/cm³,
+        truncation ~h⁶) over ρ 1.6–5.7 g/cm³ × 4 T. Measured max 1.8e-11; the line 1e-10 is that with a margin of 5."""
+        ev = view().source_engine(IX, B).ev
+        worst = 0.0
+        for k in range(83):
+            rho = 1.6 + 0.05 * k
+            for t in (300.0, 700.0, 1200.0, 1600.0):
+                h = 1e-3
+                fd = (-ev.f(rho - 3 * h, t) + 9 * ev.f(rho - 2 * h, t) - 45 * ev.f(rho - h, t)
+                      + 45 * ev.f(rho + h, t) - 9 * ev.f(rho + 2 * h, t) + ev.f(rho + 3 * h, t)) / (60 * h)
+                worst = max(worst, abs(ev._dfdrho(rho, t) / fd - 1.0))
+        self.assertLess(worst, 1e-10)
+
+    def test_k_lo_survives_last_bit_noise(self):
+        """The machine difference simulated on one machine: ±4 ulp of noise on f and on ∂f/∂ρ (seeded) leaves the
+        derived k_lo within 1e-9 of the record's. Control: with the generator's B read switched back to the served
+        (central-difference) one, the same noise moves k_lo past 1e-9 (the A3 defect, measured ~2.6e-6)."""
+        import random
+
+        def noisy(seed):
+            F, D = mv.FrenchRedmer2015.f, mv.FrenchRedmer2015._dfdrho
+
+            def nz(v, key):
+                return v + random.Random(hash((key, seed))).randint(-4, 4) * math.ulp(v)
+            return (mock.patch.object(mv.FrenchRedmer2015, "f", lambda s, r, t: nz(F(s, r, t), (r, t, 0))),
+                    mock.patch.object(mv.FrenchRedmer2015, "_dfdrho", lambda s, r, t: nz(D(s, r, t), (r, t, 1))))
+        for seed in (1, 2):
+            pf, pd = noisy(seed)
+            with pf, pd:
+                got, _ = mk.derive(view(), IX, A, B, JOIN["p_lo"])
+            self.assertLessEqual(abs(got["k_lo"] / JOIN["k_lo"] - 1.0), 1e-9, seed)
+        pf, pd = noisy(1)
+        with pf, pd, mock.patch.object(mk, "_ln_exact", mk._ln):
+            got, _ = mk.derive(view(), IX, A, B, JOIN["p_lo"])
+        self.assertGreater(abs(got["k_lo"] / JOIN["k_lo"] - 1.0), 1e-9)
+
+
 if __name__ == "__main__":
     unittest.main()

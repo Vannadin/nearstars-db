@@ -1388,7 +1388,7 @@ step "test_bulk_validate.py" bash -c 'exec python3 -m unittest solver/tests/test
 step "test_silicate_source.py" bash -c 'exec python3 -m unittest solver/tests/test_silicate_source.py'
 step "test_alloy_mix.py" bash -c 'exec python3 -m unittest solver/tests/test_alloy_mix.py'
 step "test_alloy_hp.py" bash -c 'exec python3 -m unittest solver/tests/test_alloy_hp.py'
-# 얼음 VII (c) 이음(2-14, c-join PFN1·PFN2) — k_join 유도·단조·창 밖 불변·G7 85×41 격자·심은 실패 둘. 맥 실측 28 초(읽기 후크 아래, 12-15)
+# 얼음 VII (c) 이음(2-14, c-join PFN1·PFN2) — k_join 유도·단조·창 밖 불변·G7 85×41 격자·심은 실패 둘·A3 기계 차이 대조. 맥 실측 60 초(읽기 후크 아래, 12-15)
 step "test_material_kjoin.py" bash -c 'exec python3 -m unittest solver/tests/test_material_kjoin.py'
 step "test_types.py" bash -c 'exec python3 -m unittest solver/tests/test_types.py'
 # 비교기 기록(run_oracle) — 지구·단테·금성(boundary_mass)의 기록과 덩어리 화성(bulk) 끝까지 한 번. S1 9c4ea96b 의 금성 회귀가

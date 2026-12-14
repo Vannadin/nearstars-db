@@ -342,6 +342,23 @@ class FrenchRedmer2015:
             ft += gm * t * math.log(-math.expm1(-tj / t)) * rho ** (k / self.k0)
         return ue + un + ft
 
+    def _dfdrho(self, rho, t):
+        """∂f/∂ρ [kJ/g per g/cm³] term by term (the Debye and Einstein factors carry no ρ, only ρ^(k/k0) does).
+        Only the k_join generator reads it (material_kjoin.derive, 2-14 A3): `_p` below stays the central difference
+        that legacy ice_fr2015 uses, so every served value is unchanged (P3b's bit-equality holds)."""
+        a0, a1, a2, a3, a4, a5 = self.ue
+        ln = math.log(rho)
+        d = a1 + 2.0 * a2 * rho + 3.0 * a3 * rho ** 2 + (a4 + 2.0 * a5 * ln) / rho
+        b0, b1, b2, b3, b4 = self.un
+        d += b1 + 2.0 * b2 * rho - 10.0 * b3 * b4 * rho ** 9 * math.exp(-b4 * rho ** 10)
+        for (i, k), a in self.alpha.items():
+            ti, e = self.t_d * self.a_d ** i, k / self.k0
+            d += a * t * (3.0 * math.log(-math.expm1(-ti / t)) - self._debye(ti / t)) * e * rho ** (e - 1.0)
+        for (j, k), gm in self.gamma.items():
+            tj, e = self.t_e * self.a_e ** j, k / self.k0
+            d += gm * t * math.log(-math.expm1(-tj / t)) * e * rho ** (e - 1.0)
+        return d
+
     def _p(self, rho, t):                                  # GPa
         h = 1e-6 * max(1.0, rho)
         return rho ** 2 * (self.f(rho + h, t) - self.f(rho - h, t)) / (2.0 * h)
