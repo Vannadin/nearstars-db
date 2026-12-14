@@ -315,7 +315,7 @@ class SilicateFlag(unittest.TestCase):
 
     def test_on_and_off_reach_the_options(self):
         for flag, want in ((("--silicate-records", "on"), True), (("--silicate-records", "off"), False),
-                           ((), context.Options().silicate_records)):
+                           ((), True)):     # board EP (prereg-EP-switch §2): earth.yaml is routed, no flag = records
             with self.subTest(flag=flag):
                 rc, seen = self._main_options(*flag)
                 self.assertEqual(rc, 0)

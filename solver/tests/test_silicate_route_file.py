@@ -13,6 +13,7 @@ from solver import context, crust_ground as cg, from_v1, method_term as mt, resu
 REPO = Path(from_v1.__file__).resolve().parent.parent
 MARS = REPO / "engine" / "bodies" / "mars.yaml"
 EARTH = REPO / "engine" / "bodies" / "earth.yaml"
+DANTE = REPO / "engine" / "bodies" / "dante_fixture.yaml"   # board EP: the shipped unlisted body (legacy by §4's line)
 
 
 class TRouteReader(unittest.TestCase):
@@ -30,7 +31,7 @@ class TRouteReader(unittest.TestCase):
         self.assertIs(from_v1.silicate_route(REPO / "engine" / "bodies" / "venus.yaml"), True)
 
     def test_unlisted_and_outside_paths_are_legacy(self):
-        self.assertIs(from_v1.silicate_route(EARTH), False)
+        self.assertIs(from_v1.silicate_route(DANTE), False)                      # board EP: Earth is routed now
         d = Path(tempfile.mkdtemp())
         (d / "mars.yaml").write_bytes(MARS.read_bytes())
         self.assertIs(from_v1.silicate_route(d / "mars.yaml"), False)            # a temp copy is no key
@@ -70,7 +71,8 @@ class TRouteReader(unittest.TestCase):
     def test_the_shipped_file(self):
         import yaml
         doc = yaml.safe_load(from_v1.SILICATE_ROUTES.read_text(encoding="utf-8"))
-        self.assertEqual(doc, {"routes": {"engine/bodies/mars.yaml": "records", "engine/bodies/venus.yaml": "records"}})
+        self.assertEqual(doc, {"routes": {"engine/bodies/mars.yaml": "records", "engine/bodies/venus.yaml": "records",
+                                    "engine/bodies/earth.yaml": "records", "engine/bodies/pandora.yaml": "records"}})
 
 
 class TEntryPoints(unittest.TestCase):
@@ -159,10 +161,14 @@ class TEntryPoints(unittest.TestCase):
             with self.subTest(mutant=k):
                 self.assertIs(v, False)
 
-    def test_earth_stays_legacy_and_explicit_options_win(self):
-        self.assertIs(self._ro_main(EARTH)[1].silicate_records, False)
-        self.assertIs(self._ro_one(EARTH).silicate_records, False)
-        self.assertIs(self._mt_main(EARTH), False)
+    def test_earth_routes_dante_stays_legacy_and_explicit_options_win(self):
+        # board EP (prereg-EP-switch §2): Earth is routed; Dante is the shipped unlisted body
+        self.assertIs(self._ro_main(EARTH)[1].silicate_records, True)
+        self.assertIs(self._ro_one(EARTH).silicate_records, True)
+        self.assertIs(self._mt_main(EARTH), True)
+        self.assertIs(self._ro_main(DANTE)[1].silicate_records, False)
+        self.assertIs(self._ro_one(DANTE).silicate_records, False)
+        self.assertIs(self._mt_main(DANTE), False)
         seen = {}
         with mock.patch.object(ro, "_one", lambda b, s, o, c, m=None, r=None: seen.setdefault("o", o) and {"header": {}}):
             ro.one(str(MARS), "declared", context.Options(x0_strict=True))
@@ -184,7 +190,8 @@ class TEntryPoints(unittest.TestCase):
         p.write_text("[]")
         with mock.patch("builtins.print"):
             self.assertEqual(ro.main([str(MARS), str(p), tempfile.mkdtemp(), "--legacy-materials"]), 2)
-            self.assertEqual(ro.main([str(EARTH), str(p), tempfile.mkdtemp(), "--legacy-materials"]), 0)
+            self.assertEqual(ro.main([str(EARTH), str(p), tempfile.mkdtemp(), "--legacy-materials"]), 2)   # board EP
+            self.assertEqual(ro.main([str(DANTE), str(p), tempfile.mkdtemp(), "--legacy-materials"]), 0)
 
 
 if __name__ == "__main__":
