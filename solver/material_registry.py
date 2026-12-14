@@ -496,7 +496,7 @@ def _sources_and_joins(ph: Mapping, file):
         kind = j["kind"]
         need = {"blend": ("overlap", "weight", "sampling"), "cross_check": ("overlap",),
                 "taper": ("edge_p", "side", "weight"),
-                "seam": ()}[kind]
+                "seam": (), "k_join": ("p_lo", "w_star", "k_lo", "k_hi", "t_lo", "t_hi")}[kind]
         gone = [f for f in need if f not in j]
         if gone:
             raise _Stop("material.join_rule", file=file, phase=ph["id"], join=i, why=f"{kind} needs {gone}")
@@ -531,6 +531,17 @@ def _sources_and_joins(ph: Mapping, file):
                 if not native and not (via in srcs and (srcs[via].get("eos") or {}).get("form") in ("library", "evaluator")):
                     raise _Stop("material.join_rule", file=file, phase=ph["id"], join=i,
                                 why=f"{kind} side {sid} has no c_P: give it a library/evaluator eos or c_p_from")
+        if kind == "k_join":                                      # the (c) rule (c-join registration, PFN1)
+            if not (0.0 < float(j["k_lo"]) < float(j["k_hi"]) and float(j["w_star"]) > 0.0
+                    and float(j["t_lo"]) <= float(j["t_hi"])):
+                raise _Stop("material.join_rule", file=file, phase=ph["id"], join=i,
+                            why="a k_join has 0 < k_lo < k_hi, W* > 0 and t_lo ≤ t_hi")
+            b = srcs[j["between"][1]]
+            native = (b.get("eos") or {}).get("form") in ("library", "evaluator")
+            via = b.get("c_p_from")
+            if not native and not (via in srcs and (srcs[via].get("eos") or {}).get("form") in ("library", "evaluator")):
+                raise _Stop("material.join_rule", file=file, phase=ph["id"], join=i,
+                            why="a k_join serves α and c_P from its second source, which has none")
         if kind == "taper" and "width" in j:
             w, pe = j["width"]["p_end"], j["edge_p"]
             if (j["side"] == "upper" and w <= pe) or (j["side"] == "lower" and w >= pe):
@@ -1244,7 +1255,7 @@ def answering_keys(ph: Mapping) -> set:
     keys = set(_eos_keys(ph["eos"]))
     srcs = {s["id"]: s for s in ph.get("sources", ())}
     for j in ph.get("joins_within", ()):
-        if j["kind"] in ("taper", "blend", "seam"):
+        if j["kind"] in ("taper", "blend", "seam", "k_join"):
             ids = j["between"]
         elif j["kind"] == "cross_check" and srcs[j["between"][0]].get("eos") is not None \
                 and srcs[j["between"][0]]["eos"] != ph["eos"]:

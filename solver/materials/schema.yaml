@@ -628,7 +628,7 @@ sigma_region:
 
 join_within:
   between:     {shape: list, required: true}               # [preferred source id, other source id]
-  kind:        {shape: enum, values: [blend, taper, seam, cross_check], required: true}
+  kind:        {shape: enum, values: [blend, taper, seam, cross_check, k_join], required: true}
   overlap:     {shape: record, of: box}                    # blend / cross_check: the data-range intersection (A1)
   weight:      {shape: enum, values: [smoothstep_p]}       # blend / taper: P only (A4)
   shared_data: {shape: text}                               # with page: one source's fit includes the other's points (A3)
@@ -639,6 +639,12 @@ join_within:
   t_extrapolation: {shape: record, of: t_extrapolation}    # a T edge (note 4 item 1.4)
   disclosures: {shape: list}                               # cross_check: «cross-check disagrees beyond 2σ at …»
   sampling:    {shape: record, of: sampling}               # cross_check / blend: the grid, declared before measuring
+  p_lo:        {shape: number, unit: Pa}                   # k_join: the window's low end (A's data edge), (c) rule
+  w_star:      {shape: number, unit: Pa}                   # k_join: W*, computed by the generator over the T domain (G1)
+  k_lo:        {shape: number}                             # k_join: the caller's constant K′ bounds (GPa per GPa)
+  k_hi:        {shape: number}
+  t_lo:        {shape: number, unit: K}                    # k_join: the T domain (phase read somewhere in the window)
+  t_hi:        {shape: number, unit: K}
 
 taper_width:
   p_end:       {shape: number, unit: Pa, required: true}

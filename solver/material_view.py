@@ -576,6 +576,7 @@ class RecordView:
         self.notes: list = []
         self._band_errors: dict = {}             # (phase index, set index) → the method's value, evaluated once
         self._source_engines: dict = {}          # (phase index, source id) → its library adapter / evaluator
+        self._kjoin_cache: dict = {}             # (phase index, join id, T) → the (c) join's θ solve (material_kjoin)
 
     # construction ─────────────────────────────────────────────────────────────────────────────────────────────────
     def _phase(self, ph):
@@ -1115,12 +1116,37 @@ class RecordView:
             self._source_engines[key] = mj.blend_cp_residual(self, pi, join)
         return self._source_engines[key]
 
+    def _k_join(self, ph):
+        pi = self.phases.index(ph)
+        for j in self.record["phases"][pi].get("joins_within", ()):
+            if j["kind"] == "k_join":                         # the (c) rule: ρ joined, α and c_P from B (PFN1)
+                return pi, j
+        return None
+
     def _taper_join(self, ph):
         pi = self.phases.index(ph)
         for j in self.record["phases"][pi].get("joins_within", ()):
             if j["kind"] in ("taper", "blend"):              # note 3 A4: both are a P-only V-blend
                 return pi, j
         return None
+
+    def _k_join_state(self, ph, kj, pe, t):
+        """The (c) join's answer at (pe, T) inside its window: the join (ρ) with B's α and c_P, its band as a
+        BandNote. Outside the window None: the phase's other join (today's taper, w = 0 below p_lo and 1 above p_hi)
+        answers as before, so nothing outside the window changes (PFN1 §2)."""
+        from solver import material_kjoin as mk
+        pi, j = kj
+        _a, b = j["between"]
+        if not mk.in_window(j, pe):
+            return None
+        got = mk.state(self, pi, j, pe, t, self._kjoin_cache)
+        if isinstance(got, st.Stop):
+            return got
+        rho, dtdp, note = got
+        self.notes.append(BandNote(self.material_id, f"{ph.id} k_join", "relative", note["band"], None,
+                                   note["grade"], f"|ρ_join/ρ_{b} − 1| at the state (c rule, PFN1)", None, None,
+                                   range=IN_DATA))          # A is read only at p_lo, B in its data (G3)
+        return (rho, dtdp, tuple(self.notes))
 
     def _declared_notes(self, ph, p, t):
         """Declared notes of a phase whose box holds (P, T) ride with the answer (c8: IAPWS-06 below 100 K)."""
@@ -1155,6 +1181,11 @@ class RecordView:
                 if isinstance(got, st.Stop):
                     return got
                 return (got[0], got[1], tuple(self.notes))
+            kj = self._k_join(ph)
+            if kj is not None:
+                got = self._k_join_state(ph, kj, pe, t)
+                if got is not None:
+                    return got
             tj = self._taper_join(ph)
             if tj is not None:                             # impl note 4 item 1: the phase's value comes from its sources
                 from solver import material_joins as mj
