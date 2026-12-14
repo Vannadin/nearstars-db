@@ -149,9 +149,9 @@ def g7_worst(v):
     taper = next(j for j in REC["phases"][IX]["joins_within"] if j["kind"] == "taper")
     zone_hi = mj.taper_zone(taper, None)[1]
     worst = (0.0, None)
-    for t in [295.0 + 20 * k for k in range(22)]:
-        for i in range(21):
-            p = (P_LO + W * i / 20) * GPA
+    for t in [JOIN["t_lo"] + 5 * k for k in range(85)]:        # PFN1 ed. 2's grid: 85 T × 41 P (55 H1)
+        for i in range(41):
+            p = (P_LO + W * i / 40) * GPA
             if v.phase_read(p, t) != "vii_x":
                 continue
             got = v.state(p, t)
@@ -187,7 +187,21 @@ class G7(unittest.TestCase):
             return rho, aj * t / (rho * note["c_p"]), note
         with mock.patch.object(mk, "state", planted):
             r, at = g7_worst(view())
+        print(f"\nG7 plant (join's own α): worst {r:.1%} at {at[0]:.4f} GPa, {at[1]:g} K")
         self.assertGreater(r, 0.3, at)
+
+
+    def test_plant_bs_alpha_in_the_zone_is_red_in_the_zone(self):
+        """G3/G7 inside the zone (55 rule-3): serve B's α in the taper zone too (taper ignored) → G7 red there."""
+        real = mk.state
+
+        def planted(v, pi, join, p, t, cache=None, taper=None):
+            return real(v, pi, join, p, t, cache, None)
+        with mock.patch.object(mk, "state", planted):
+            r, at = g7_worst(view())
+        print(f"\nzone plant (B's α in the zone): worst {r:.1%} at {at[0]:.4f} GPa, {at[1]:g} K")
+        self.assertGreater(r, 0.3, at)
+        self.assertLessEqual(at[0], 1.5 * P_LO + 1e-9, at)
 
 
 class Outside(unittest.TestCase):
