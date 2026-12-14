@@ -155,15 +155,17 @@ def _ln_exact(view, pi, sid, p_gpa, t):
     """ln ρ of an evaluator source whose potential has an analytic ∂f/∂ρ (FR2015), on P = ρ²·∂f/∂ρ inverted by
     bisection to the last bit. The generator's end slopes read it (2-14 A3): K′_B is two finite differences of ln ρ_B,
     and the served inversion (a secant on a central-difference P, ~4e-9 roundoff) left k_lo 1.4e-6 apart between the
-    Mac and the PC. Any other source falls back to the served read. → ln ρ, or the served read's Stop."""
+    Mac and the PC. There is no fallback to the served read: it would bring that split back silently (55 H1 on
+    c21a7bb0), so a source without an analytic ∂f/∂ρ, or a P outside its bracket, raises ValueError and derive refuses.
+    → ln ρ."""
     ev = getattr(view.source_engine(pi, sid), "ev", None) if hasattr(view, "source_engine") else None
     if not hasattr(ev, "_dfdrho"):
-        return _ln(view, pi, sid, p_gpa, t)
+        raise ValueError(f"{sid}: the generator's end slope needs a source with an analytic ∂f/∂ρ (FR2015); none here")
     a, b = ev.rho_lo, ev.rho_hi
     g = lambda r: r * r * ev._dfdrho(r, t) - p_gpa                 # noqa: E731
     ga, gb = g(a), g(b)
     if not (ga <= 0.0 <= gb):
-        return _ln(view, pi, sid, p_gpa, t)                        # outside the bracket: the served read refuses
+        raise ValueError(f"{sid}: {p_gpa:g} GPa at {t:g} K is outside the analytic-P bracket")
     for _ in range(200):
         m = 0.5 * (a + b)
         if m in (a, b):

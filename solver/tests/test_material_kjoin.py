@@ -259,6 +259,20 @@ class A3MachineDifference(unittest.TestCase):
             got, _ = mk.derive(view(), IX, A, B, JOIN["p_lo"])
         self.assertGreater(abs(got["k_lo"] / JOIN["k_lo"] - 1.0), 1e-9)
 
+    def test_no_silent_fallback_to_the_served_read(self):
+        """55 H1 on c21a7bb0: a B without an analytic ∂f/∂ρ, or a P outside its bracket, makes derive refuse (a
+        ValueError naming it). It never falls back to the central-difference read that split k_lo between machines."""
+        d = mv.FrenchRedmer2015._dfdrho
+        del mv.FrenchRedmer2015._dfdrho                       # a B whose potential has no analytic ∂f/∂ρ
+        try:
+            with self.assertRaisesRegex(ValueError, "analytic ∂f/∂ρ"):
+                mk.derive(view(), IX, A, B, JOIN["p_lo"])
+        finally:
+            mv.FrenchRedmer2015._dfdrho = d
+        v = view()
+        with self.assertRaisesRegex(ValueError, "outside the analytic-P bracket"):
+            mk._ln_exact(v, IX, B, 1e4, 500.0)
+
 
 if __name__ == "__main__":
     unittest.main()
