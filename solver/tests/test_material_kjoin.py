@@ -82,7 +82,8 @@ class G2(unittest.TestCase):
 
 class G3(unittest.TestCase):
     def test_a_is_read_only_at_p_lo(self):
-        """G3: inside the window A is read only at p_lo and its tangent step; B at p_hi, its secant and the state's P."""
+        """G3: the join reads A only at p_lo and its tangent step. Above today's taper zone nothing else reads A; inside
+        the zone today's taper α reads A as today (PFN2), so the spy runs above the zone."""
         v = view()
         seen = []
         real = v.source_density
@@ -91,7 +92,7 @@ class G3(unittest.TestCase):
             seen.append((sid, round(p / GPA, 6)))
             return real(pi, sid, p, t)
         with mock.patch.object(v, "source_density", spy):
-            for p in (12.0, 20.0, 30.0):
+            for p in (16.0, 20.0, 30.0):
                 v.state(p * GPA, 400.0)
         a_ps = {p for sid, p in seen if sid == A}
         self.assertTrue(a_ps <= {round(P_LO, 6), round(P_LO - mk.DP_TANGENT_A, 6)}, a_ps)
@@ -142,8 +143,11 @@ class G6(unittest.TestCase):
 
 
 def g7_worst(v):
-    """the served α (from the served (dT/dP)_S, ρ and B's c_P) against B's α, worst relative over the grid"""
+    """G7 as PFN2 restates it: the served α (from the served (dT/dP)_S, ρ and B's c_P) against today's taper α in
+    the taper zone and B's above it; worst relative over the grid"""
     from solver import material_joins as mj
+    taper = next(j for j in REC["phases"][IX]["joins_within"] if j["kind"] == "taper")
+    zone_hi = mj.taper_zone(taper, None)[1]
     worst = (0.0, None)
     for t in [295.0 + 20 * k for k in range(22)]:
         for i in range(21):
@@ -156,7 +160,11 @@ def g7_worst(v):
             rho, dtdp = got[0], got[1]
             cp = mj.source_cp(v, IX, B, p, t)
             served = dtdp * rho * cp / t
-            ab = -(math.log(v.source_density(IX, B, p, t + 0.5)) - math.log(v.source_density(IX, B, p, t - 0.5)))
+            if p <= zone_hi:
+                rt, dt, _n = mj.taper_state(v, IX, taper, p, t)
+                ab = dt * rt * cp / t
+            else:
+                ab = -(math.log(v.source_density(IX, B, p, t + 0.5)) - math.log(v.source_density(IX, B, p, t - 0.5)))
             r = abs(served / ab - 1)
             if r > worst[0]:
                 worst = (r, (p / GPA, t))
@@ -164,7 +172,7 @@ def g7_worst(v):
 
 
 class G7(unittest.TestCase):
-    def test_served_alpha_is_bs(self):
+    def test_served_alpha_is_todays_taper_then_bs(self):
         r, at = g7_worst(view())
         self.assertLess(r, 1e-12, at)
 
@@ -172,8 +180,8 @@ class G7(unittest.TestCase):
         """PFN1's plant: serve −∂ln ρ_join/∂T instead of B's α → G7 red at the worst point (17.67 GPa, 295 K: 57 %)."""
         real = mk.state
 
-        def planted(v, pi, join, p, t, cache=None):
-            rho, dtdp, note = real(v, pi, join, p, t, cache)
+        def planted(v, pi, join, p, t, cache=None, taper=None):
+            rho, dtdp, note = real(v, pi, join, p, t, cache, taper)
             lo_t, hi_t = max(t - 0.5, float(join["t_lo"])), min(t + 0.5, float(join["t_hi"]))   # one-sided at the edges
             aj = -(mk.ln_rho(v, pi, join, p, hi_t, cache) - mk.ln_rho(v, pi, join, p, lo_t, cache)) / (hi_t - lo_t)
             return rho, aj * t / (rho * note["c_p"]), note

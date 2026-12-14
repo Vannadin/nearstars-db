@@ -117,9 +117,12 @@ def in_window(join, p):
     return p_lo <= p / GPA <= p_lo + W
 
 
-def state(view, pi, join, p, t, cache=None):
-    """(ρ, (dT/dP)_S, note) inside the window: ρ the join; α and c_P B's (PFN1 §1–§2, G7). note carries the band
-    |ρ_join/ρ_B − 1| at the state. A Stop where a source or the construction cannot answer."""
+def state(view, pi, join, p, t, cache=None, taper=None):
+    """(ρ, (dT/dP)_S, note) inside the window: ρ the join; c_P B's (PFN1 §1). α (PFN2, directing 12-14 (c)): inside
+    the phase's taper zone (`taper`, today's A→B join) today's taper α, recovered from its (ρ, dT/dP) with B's c_P (A
+    carries c_p_from B, so the taper's c_P is B's); above the zone B's. So α moves from today nowhere and every
+    (dT/dP)_S move is the ρ move. note carries the band |ρ_join/ρ_B − 1| at the state. A Stop where a source or the
+    construction cannot answer."""
     from solver import material_joins as mj
     _a, b, *_ = window(join)
     lr = ln_rho(view, pi, join, p, t, cache)
@@ -131,7 +134,12 @@ def state(view, pi, join, p, t, cache=None):
     for x in (rb, rbh, rbl, cp):
         if isinstance(x, st.Stop):
             return x
-    alpha = -(math.log(rbh) - math.log(rbl)) / (2.0 * DT_ALPHA)          # B's α, the served one (G7)
+    alpha = -(math.log(rbh) - math.log(rbl)) / (2.0 * DT_ALPHA)          # B's α (G7 above the taper zone)
+    if taper is not None and p <= mj.taper_zone(taper, mj._src(view, pi, taper["between"][0]))[1]:
+        got = mj.taper_state(view, pi, taper, p, t)                     # today's taper α in its zone (PFN2)
+        if isinstance(got, st.Stop):
+            return got
+        alpha = got[1] * got[0] * cp / t
     dtdp = alpha * t / (rho * cp)
     return rho, dtdp, {"grade": f"joined ({_a}→{b}, c rule)", "band": abs(rho / rb - 1.0), "alpha": alpha, "c_p": cp}
 

@@ -1139,7 +1139,8 @@ class RecordView:
         _a, b = j["between"]
         if not mk.in_window(j, pe):
             return None
-        got = mk.state(self, pi, j, pe, t, self._kjoin_cache)
+        tj = self._taper_join(ph)
+        got = mk.state(self, pi, j, pe, t, self._kjoin_cache, taper=None if tj is None else tj[1])
         if isinstance(got, st.Stop):
             return got
         rho, dtdp, note = got
