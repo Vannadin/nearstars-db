@@ -71,14 +71,14 @@
   "solver/closure.py": "d88a301555a8c1f8",
   "solver/coexist.py": "25cb6e4480fc3463",
   "solver/context.py": "5c7d208994dca2a5",
-  "solver/crust_ground.py": "b9983372a38c5d5a",
+  "solver/crust_ground.py": "65cc586dd056d150",
   "solver/crust_view.py": "ccdc008ccdf1d9fe",
   "solver/crust_x0.py": "68c1c501847b6c6b",
   "solver/crust_x0_mid.py": "f6249797d8b5e3a2",
   "solver/events.py": "4e58ea389945bcd2",
   "solver/fall_sets.py": "e61d884fde69d350",
   "solver/fixed_grid.py": "a522288b971dbb5d",
-  "solver/from_v1.py": "7dd8fcd40af28374",
+  "solver/from_v1.py": "3839d418d0c93cc4",
   "solver/kview.py": "3378239a6c9ae02f",
   "solver/legacy_materials.py": "b393add8d7305e25",
   "solver/lid.py": "2ac0b041312af0be",
@@ -93,7 +93,7 @@
   "solver/phase_zones.py": "6c056c2b44479368",
   "solver/range_sites.py": "296cc1ccab5dcd0f",
   "solver/read_view.py": "54fc0bf298df4ef6",
-  "solver/refusals.py": "69a55a1f3c090ff5",
+  "solver/refusals.py": "88b0acfe6a75808a",
   "solver/result.py": "2c9e1315c55b1a92",
   "solver/rhs.py": "5f8a3521d39314a1",
   "solver/seam_join.py": "7b0872049761d97a",
@@ -115,6 +115,7 @@
   "solver/data/presets.yaml": "c2c366ccb236941452fcf93a13fc14f17007f8ef",
   "solver/data/roles.yaml": "d5166b1cd22562b3398e7d574de207223379da8d",
   "solver/data/schema.yaml": "a5c2eaad8fc9a6280a485d75d9f8745dc8953c87",
+  "solver/data/silicate_routes.yaml": "960b0be71b3f789843a057c3c91538837ef52815",
   "solver/materials/schema.yaml": "d637e9349d1287e741a27b91b46c1c5d3cb0760c",
   "solver/materials/silicate_basal_const.yaml": "b36472669f2ff71a2e1b315267e85408252d1815",
   "solver/materials/silicate_crust_const.yaml": "559d576aea5147d672528ebd11b962f9f249fd50",
@@ -134,14 +135,14 @@
  "entry": "11-crust-cards",
  "external": {},
  "files": {
-  "solver/cards/crust/earth.crust-card.yaml": "93b70b5c3455e6d08bbf5a2a97d3288dcc44924a",
-  "solver/cards/crust/mars.crust-card.yaml": "a36197b45ec83f26dc4987e9af40c24f84ad4f73",
-  "solver/cards/crust/venus.crust-card.yaml": "af94f9bdfc54d0fdfd4395cc3f9b75060b1da859"
+  "solver/cards/crust/earth.crust-card.yaml": "9cc08d0d787f2498f2814e001838e4d474d2ba2c",
+  "solver/cards/crust/mars.crust-card.yaml": "aad42be93a9e11ea702293766a07d753aea43408",
+  "solver/cards/crust/venus.crust-card.yaml": "ac6d13f7f3bf4dc0d96d5ccc3d8a54461f5ba775"
  },
  "out_of_tree": {},
  "packages": {},
  "python": "3.12.16",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "rebuild:cards 93b70b5c a36197b4 af94f9bd  at b4cc2a61 (Darwin-arm64, Mac)"
+ "why": "rebuild:cards 9cc08d0d aad42be9 ac6d13f7 at 789a03bd (Darwin-arm64, Mac; board M)"
 }
