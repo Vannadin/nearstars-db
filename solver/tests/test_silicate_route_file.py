@@ -13,6 +13,7 @@ from solver import context, crust_ground as cg, from_v1, method_term as mt, resu
 REPO = Path(from_v1.__file__).resolve().parent.parent
 MARS = REPO / "engine" / "bodies" / "mars.yaml"
 EARTH = REPO / "engine" / "bodies" / "earth.yaml"
+PANDORA = REPO / "engine" / "bodies" / "pandora.yaml"
 DANTE = REPO / "engine" / "bodies" / "dante_fixture.yaml"   # board EP: the shipped unlisted body (legacy by §4's line)
 
 
@@ -166,6 +167,7 @@ class TEntryPoints(unittest.TestCase):
         self.assertIs(self._ro_main(EARTH)[1].silicate_records, True)
         self.assertIs(self._ro_one(EARTH).silicate_records, True)
         self.assertIs(self._mt_main(EARTH), True)
+        self.assertIs(self._ro_one(PANDORA).silicate_records, True)                # 64 n1: Pandora by name
         self.assertIs(self._ro_main(DANTE)[1].silicate_records, False)
         self.assertIs(self._ro_one(DANTE).silicate_records, False)
         self.assertIs(self._mt_main(DANTE), False)
