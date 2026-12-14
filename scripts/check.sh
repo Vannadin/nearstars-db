@@ -1390,6 +1390,8 @@ step "test_alloy_mix.py" bash -c 'exec python3 -m unittest solver/tests/test_all
 step "test_alloy_hp.py" bash -c 'exec python3 -m unittest solver/tests/test_alloy_hp.py'
 # 얼음 VII (c) 이음(2-14, c-join PFN1·PFN2) — k_join 유도·단조·창 밖 불변·G7 85×41 격자·심은 실패 둘·A3 기계 차이 대조. 맥 실측 60 초(읽기 후크 아래, 12-15)
 step "test_material_kjoin.py" bash -c 'exec python3 -m unittest solver/tests/test_material_kjoin.py'
+# FR2015 해석 도함수(2-25) — 기록 경로·옛 ice_fr2015 를 50 자리 f 의 6차 차분에 대고(동결 선 3·(R+T)), ±3 ulp 안정성 1e-12, 옛 중앙차분 심기 넷. 맥 실측 3 초
+step "test_fr2015_analytic.py" bash -c 'exec python3 -m unittest solver/tests/test_fr2015_analytic.py'
 step "test_types.py" bash -c 'exec python3 -m unittest solver/tests/test_types.py'
 # 비교기 기록(run_oracle) — 지구·단테·금성(boundary_mass)의 기록과 덩어리 화성(bulk) 끝까지 한 번. S1 9c4ea96b 의 금성 회귀가
 #   이 시험이 안 엮여(UNWIRED) 초록 게이트로 착지했다(지휘석 11-13: 이 묶음에서 엮는다). 맥 ~4 분 + 금성·화성 풀이
