@@ -85,10 +85,11 @@
   "solver/material_assemblage.py": "1a72767daa9cd040",
   "solver/material_checks.py": "8c4f2ae6e44e28b8",
   "solver/material_joins.py": "0a5b0da1769f9069",
+  "solver/material_kjoin.py": "92d837a2c676e00c",
   "solver/material_library.py": "f6a2f3df625e17cd",
   "solver/material_notes.py": "5228944b3c1e18b1",
-  "solver/material_registry.py": "6c344412945efabb",
-  "solver/material_view.py": "c4c3964243b8181b",
+  "solver/material_registry.py": "dae30b262b499b16",
+  "solver/material_view.py": "a7870c507c016d90",
   "solver/partition.py": "674e1e29ea65ad56",
   "solver/phase_zones.py": "6c056c2b44479368",
   "solver/range_sites.py": "296cc1ccab5dcd0f",
@@ -115,8 +116,8 @@
   "solver/data/presets.yaml": "c2c366ccb236941452fcf93a13fc14f17007f8ef",
   "solver/data/roles.yaml": "d5166b1cd22562b3398e7d574de207223379da8d",
   "solver/data/schema.yaml": "a5c2eaad8fc9a6280a485d75d9f8745dc8953c87",
-  "solver/data/silicate_routes.yaml": "960b0be71b3f789843a057c3c91538837ef52815",
-  "solver/materials/schema.yaml": "d637e9349d1287e741a27b91b46c1c5d3cb0760c",
+  "solver/data/silicate_routes.yaml": "314d7fdb6849b951bb6574adfb2be756428581cf",
+  "solver/materials/schema.yaml": "beeb1055793f194462b54e3c09ba3304ac576a5d",
   "solver/materials/silicate_basal_const.yaml": "b36472669f2ff71a2e1b315267e85408252d1815",
   "solver/materials/silicate_crust_const.yaml": "559d576aea5147d672528ebd11b962f9f249fd50",
   "solver/materials/sources.yaml": "f4a202fa25e1f935d042557127028c48668ae464"
@@ -126,7 +127,7 @@
   "engine/reference_adiabats.json": "511cd56e49beb39a02620f9a3f11f59c189fde39",
   "solver/materials/fe_prem.yaml": "fe90ef864f75289e6f72b3920c19dc3bcafa1cc2",
   "solver/materials/fe_prem_legacy.yaml": "0ea62c50c886ae104114936a14deca1be7e4a211",
-  "solver/materials/h2o.yaml": "1374b8527079208931ec0c0c4e28be0ed8aa4bb4",
+  "solver/materials/h2o.yaml": "f8c90de15941fdfe5511c506193451313cc46b29",
   "solver/materials/silicate_prem_zeng2016.yaml": "5616947dbb203b044f4ef67f8bef29bf4b50a50b",
   "solver/materials/silicate_slb_default_bse.yaml": "2dc3594756a5b5ac27a8977e117048674c30724c",
   "solver/materials/silicate_slb_earth_dmm_wh2005.yaml": "44f37c6eace12f2cd82be4e188d198dc19c1fe82",
@@ -135,14 +136,14 @@
  "entry": "11-crust-cards",
  "external": {},
  "files": {
-  "solver/cards/crust/earth.crust-card.yaml": "9cc08d0d787f2498f2814e001838e4d474d2ba2c",
-  "solver/cards/crust/mars.crust-card.yaml": "aad42be93a9e11ea702293766a07d753aea43408",
-  "solver/cards/crust/venus.crust-card.yaml": "ac6d13f7f3bf4dc0d96d5ccc3d8a54461f5ba775"
+  "solver/cards/crust/earth.crust-card.yaml": "da099252ac455f8e2e3d0f1a16dac083e7e3fd50",
+  "solver/cards/crust/mars.crust-card.yaml": "0b6e5a21e915654ef622ca6fa7e7a33fc780e8cb",
+  "solver/cards/crust/venus.crust-card.yaml": "347fa9cdcadd03a4e4739fe0645036fa1e15ea66"
  },
  "out_of_tree": {},
  "packages": {},
  "python": "3.12.16",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "rebuild:cards 9cc08d0d aad42be9 ac6d13f7 at 789a03bd (Darwin-arm64, Mac; board M)"
+ "why": "rebuild:cards da099252 0b6e5a21 347fa9cd  at 809a265a (Darwin-arm64, Mac)"
 }
