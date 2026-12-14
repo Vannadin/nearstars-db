@@ -444,9 +444,10 @@ class X0Readers(unittest.TestCase):
         ("solver/crust_x0_mid.py", "key_terms"): "699d70e9188eafdb",
         ("solver/crust_x0_mid.py", "recompute"): "94192c32377031ea",
         ("solver/crust_x0_mid.py", "with_x0"): "2c75660573bd618d",
-        ("solver/crust_ground.py", "solve_id_now"): "816f8b98221387ed",   # Mars to the record (directing P2), re-reviewed:
-        #   the views come from _views_or_refuse, which raises on a registry or views refusal instead of passing
-        #   registry=None; the function still hashes the canonical body and the views' material bytes, never an x₀ value
+        ("solver/crust_ground.py", "solve_id_now"): "4a659224cb3c2ec4",   # board M re-review (k parameter): the views
+        #   still come from _views_or_refuse; with k given they are re-formed by solve._views_at at the card's solved k
+        #   (consistency.inversion.k, a card value, never the body's x₀); the function hashes the canonical body and the
+        #   views' material bytes only, so a placeholder x₀ is never read as a value. Earlier: Mars to the record (P2).
         ("solver/member.py", "forward_member"): "1b8ff080740af700",
         ("solver/member.py", "member_of"): "079d22d46af29824",
         ("solver/run_oracle.py", "_sid"): "d0d331fe7fb26eec",
