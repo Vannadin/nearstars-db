@@ -22,7 +22,7 @@
   "engine/graph.py": "91f610a9001993ee",
   "engine/hhe_table.py": "d905cfc7b7bd4252",
   "engine/hop_track.py": "52249e09fa56c331",
-  "engine/ice_fr2015.py": "add7f8f596ee0186",
+  "engine/ice_fr2015.py": "e43eab7c86fe89bd",
   "engine/ice_melt_table.py": "9f05f3f716b8e67b",
   "engine/interior.py": "16d72c9043bdf012",
   "engine/lid_regime.py": "9e9c52586a7874a0",
@@ -78,7 +78,7 @@
   "solver/material_kjoin.py": "92d837a2c676e00c",
   "solver/material_library.py": "f6a2f3df625e17cd",
   "solver/material_registry.py": "dae30b262b499b16",
-  "solver/material_view.py": "a7870c507c016d90",
+  "solver/material_view.py": "2f15826fbfd530eb",
   "solver/partition.py": "674e1e29ea65ad56",
   "solver/refusals.py": "88b0acfe6a75808a",
   "solver/result.py": "2c9e1315c55b1a92",
@@ -121,9 +121,9 @@
  "entry": "7-fall-sets",
  "external": {},
  "files": {
-  "solver/materials/fall_sets/silicate_slb_default_bse.json.gz": "56355741d36a47bac05ebf1e51000b606f6a503e",
-  "solver/materials/fall_sets/silicate_slb_earth_dmm_wh2005.json.gz": "c0f14f80e4c858d3981e5f9baf5ac1534c8417d1",
-  "solver/materials/fall_sets/silicate_slb_mars_khan2022.json.gz": "885fbf5eeda9e5c0c0f0012f9b2ef6f046b21214"
+  "solver/materials/fall_sets/silicate_slb_default_bse.json.gz": "73b24f5ade16a2b6c89506aef98e8c56c858b430",
+  "solver/materials/fall_sets/silicate_slb_earth_dmm_wh2005.json.gz": "e8f422dfa40c857749227cb749ed9cc2113be03e",
+  "solver/materials/fall_sets/silicate_slb_mars_khan2022.json.gz": "eff7497f5cf285ce258a49caad2f2c04a039d56b"
  },
  "out_of_tree": {},
  "packages": {},
@@ -148,7 +148,7 @@
   "engine/fermi.py": "b92dcb9f7d685b2a98775d11cc56c4ccc18fd52b",
   "engine/graph.py": "1057a3437cd7556b552f1dad67379dd2f436119a",
   "engine/hhe_table.py": "d8f8e3940caf1b0026c68c66c292d7581923f3e5",
-  "engine/ice_fr2015.py": "9b7ae7c5a3cdc2201829cb179ab2e8f49f1b2a20",
+  "engine/ice_fr2015.py": "efdcff76f29c9b35e696243f7d33831374cf6176",
   "engine/ice_melt_table.py": "57ccacf104728ff23c9718a7c880c20bc486ebc6",
   "engine/interior.py": "7920bf5a68b573046bb68dc0d7f87e3f82f12745",
   "engine/lid_regime.py": "d194787cc46fa69af74bad5975d2d522561c7a8b",
@@ -189,10 +189,10 @@
   "solver/material_assemblage.py": "a21205fa634a7d0910e257f051d2eb7108eb45fd",
   "solver/material_checks.py": "c1cbb75c0d9307629e4efcd4fdc9d50bb5daac3a",
   "solver/material_joins.py": "96af9c6b42c55ad5e8b66a13c3c2046c7fdeac0a",
-  "solver/material_kjoin.py": "f53c3889a306d0f16f14b712eda7613157a2485e",
+  "solver/material_kjoin.py": "d20d3aa434f6cf1abb443881b6dee9457d32d05d",
   "solver/material_library.py": "f719c35d635d0cca063d64996a20852e252feb22",
   "solver/material_registry.py": "220add5059977edba5b2d121e8ddd255366effdc",
-  "solver/material_view.py": "26d3da94610aac1da887cafe0fde16dae838ed6a",
+  "solver/material_view.py": "de7895aff2cb583eb0916977cac57c85b7b4dae0",
   "solver/result.py": "f53832d6c8635850991f609db5e83b19bc3970c6",
   "solver/rhs.py": "a74aedded58a47e2bdf397204bd82189a82913e6",
   "solver/seam_join.py": "1d3d07117611f54d9392e2a9ed4ef6c3c5dccfa8",
@@ -201,5 +201,5 @@
   "solver/yamlio.py": "b6bcd2f5a5eae8dad29c9cf238ffbf906b643f48"
  },
  "stamp_rule": "source-v1",
- "why": "rebuild:PC block A at 2e258129, OUT artifacts b3e13998b772a94dbe90a608e4a317ff6947531f, G7 PASS and compare_sets on the Mac"
+ "why": "rebuild:PC A-sets at ea7bbbf2, return 3facfd41188a7d476986dd9e3a837464b731469f, G7 PASS and compare_sets on the Mac"
 }
