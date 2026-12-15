@@ -108,7 +108,7 @@ class MaterialSchema(unittest.TestCase):
         self.assertEqual(tuple(self.s["kinds"]), tuple(self.s["record"]["kind"]["values"]))
         self.assertEqual(tuple(self.s["boundary"]["kind"]["values"]), ("solid_solid", "melting"))
         self.assertIn("table", self.s["eos"]["form"]["values"])
-        self.assertEqual(tuple(self.s["join_within"]["kind"]["values"]), ("blend", "taper", "seam", "cross_check"))
+        self.assertEqual(tuple(self.s["join_within"]["kind"]["values"]), ("blend", "taper", "seam", "cross_check", "k_join"))   # k_join: (c) join, engine 9c720d15 (2-14)
         self.assertEqual(tuple(self.s["join_within"]["weight"]["values"]), ("smoothstep_p",))   # P only (note 3 A4)
         # bme4 is not built until a cached source prints its formula (impl P3)
         self.assertNotIn("bme4", self.s["eos"]["form"]["values"])
