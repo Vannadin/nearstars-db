@@ -18,7 +18,7 @@ NSUB = 4
 #: the cases named in §2–§4 (T_k a node; P in Pa) and r2's R2 khan case, with a window half-width in ln P
 CASE_A = (BSE, 2200.0, 4.0e6, 2.0)           # §2 (A): a corner/outer refusal at the shared row
 CASE_B = (KHAN, 2350.0, 15.14e9, 0.15)      # §2 (B): the holding row gained at T_k (R2ContinuityInT's khan reds)
-CASE_D4 = (BSE, 912.5, 12.991e9)             # §4: the widening overshoot
+CASE_D4 = (BSE, 312.5, 10029277196.373743)   # §4: the widening overshoot (2-20b: the first site by property on today's table)
 #: §2 (B)'s data, as Job B's PC build left them (artifacts jobB-sets-af8408a7 ec38f7f0,
 #: pc/ea-jobB/raw-af8408a7/sets/silicate_slb_mars_khan2022.json, blob 3758f7ae): khan's S_41..S_43 near 23.40 ln P,
 #: the sets R2ContinuityInT reds at 2300 K on (curves 171 / 174 / 199) — a fixture for D2, which no rebuild can move
@@ -138,7 +138,7 @@ class Plants(_Cases):
         self.assertTrue(any(a < x < b for a, b, *_r in ivs), ivs)
 
     def test_p5_the_widening_is_capped(self):
-        """P5 (D4): bse 12.991 GPa, 912.5 K: the regain-side end b′ sits on R(b)·(1 + τ_w) to the bisection's 1e-6 in
+        """P5 (D4), at CASE_D4: the regain-side end b′ sits on R(b)·(1 + τ_w) to the bisection's 1e-6 in
         ln P (τ_w from the build's own cap at that cell), and the repaired ρ there is ≤ max(R(a), R(x))·(1 + τ_w) + 1e-8·R."""
         rid, t, p = CASE_D4
         v = _fresh(rid)
@@ -295,9 +295,8 @@ if __name__ == "__main__":
     unittest.main()
 
 
-#: rev3d amendment 2 (+ delta 1; 68 d8e82397 / 01e26b00, r2 cleared): khan's S_k intervals at the two R2 sites, from the
-#: rev3d PC round's sets (artifacts 673cd6e7 raw-ae300563/sets), installed directly
-KHAN_155 = {45: [[23.387925502475596, 23.389586550345008]], 46: [[23.387925502475596, 23.389586550345008]]}
+#: rev3d amendment 2 (+ delta 1; 68 d8e82397 / 01e26b00, r2 cleared): khan's S_35 and S_36 intervals, from the rev3d PC
+#: round's sets (artifacts 673cd6e7 raw-ae300563/sets), installed directly (P8 and the floor test)
 KHAN_254 = {35: [[23.82767187441592, 23.876428525839785]], 36: [[23.82767187441592, 23.87543686958455]]}
 
 
@@ -316,6 +315,22 @@ def _khan(sets):
     v = _fresh(KHAN)
     v._fall_sets = sets
     return v
+
+
+def _shipped(rid):
+    """A fresh view on the record's shipped fall sets, through the read's own loader (2-20b: sites re-pinned by property
+    on today's tables, artifacts pc/2-20b/find_sites.py; the first site it prints per property)."""
+    v = _fresh(rid)
+    v._fall_sets = None
+    if not v._fall_set_load():
+        raise AssertionError(f"{rid}: no shipped fall sets")
+    return v
+
+
+#: P7 and P10's sites (2-20b): (record, curve id, node T). khan curves 155 / 254 of the 673cd6e7 sets are ids 202 / 313
+#: today; P7's first site by property is bse's, with a mutant 1.2e-5 where khan's was 1.1e-9
+P7_SITE = (BSE, 85, 950.0)
+P10_SITE = (KHAN, 313, 2000.0)
 
 
 class Amendment2(unittest.TestCase):
@@ -350,12 +365,13 @@ class Amendment2(unittest.TestCase):
             _off, on_m, rho_m = step(_fresh(BSE))
         self.assertLess(on_m, -1e-6 * rho_m)
 
-    def test_p7_khan_155_continuous_and_the_step_mutant_red(self):
-        """P7: khan curve 155 at 2450 K, + 0.4w (the PC's R2 red before the amendment, 1.1e-9): R2 ≤ 1e-9. Mutant: λ a
-        step function (0 / 1 at h = 0) — red."""
-        self.assertLessEqual(_r2_solid(_khan(KHAN_155), 155, 2450.0), 1e-9)
+    def test_p7_continuous_at_a_row_step_and_the_step_mutant_red(self):
+        """P7: a curve's x_b + 0.4w at a node, inside a shipped interval with a row step (P7_SITE): R2 ≤ 1e-9. Mutant: λ
+        a step function (0 / 1 at h = 0) — red."""
+        rid, cid, tk = P7_SITE
+        self.assertLessEqual(_r2_solid(_shipped(rid), cid, tk), 1e-9)
         with mock.patch.object(ma, "ROW_STEP_LAMBDA", lambda u: 1.0 if u > 0 else 0.0):
-            self.assertGreater(_r2_solid(_khan(KHAN_155), 155, 2450.0), 1e-9)
+            self.assertGreater(_r2_solid(_shipped(rid), cid, tk), 1e-9)
 
     def test_p8_two_steps_in_transition_stop(self):
         """P8: two non-coincident row steps in transition in one piece (planted λ 0.5, above the floor): the named STOP."""
@@ -402,13 +418,18 @@ class Amendment2(unittest.TestCase):
         a, b = pieces(mock.patch.object(ma.AssemblageView, "_row_step_lambdas", fixed_h0))
         self.assertGreater(abs(a[0] - b[0]), 1e-9 * abs(b[0]), (a, b))
 
-    def test_p10_khan_254_hand_over_lands_fully(self):
-        """P10 (delta 1): khan curve 254 at 2000 K — swap 271's cut swap hands over to its holding-row step 7 (h ≈ 283
-        kg/m³): λ = 1 and R2 ≤ 1e-9. Mutant: Rng including the step's own jump (λ ≤ ½) — red (≈ 80 kg/m³ at T_k)."""
-        v = _khan(KHAN_254)
-        (z,) = v._row_step_lambdas(2000.00005, 36, 36, 23.82767187441592, 23.87543686958455)
+    def test_p10_hand_over_lands_fully(self):
+        """P10 (delta 1): P10_SITE — a cut swap hands over to its holding-row step (h ≈ 283 kg/m³): λ = 1 and R2 ≤ 1e-9.
+        Mutant: Rng including the step's own jump (λ ≤ ½) — red (≈ 1e-2 relative)."""
+        rid, cid, tk = P10_SITE
+        v = _shipped(rid)
+        k = v.ts.index(tk)
+        (xb,) = [math.log(c.p_b_ext(tk, v._reach)) for c in v._cut if c.id == cid]
+        x = xb + 0.4 * v._width(xb)
+        ((lo, hi),) = [iv for iv in v._fall_sets[k] if iv[0] < x < iv[1]]
+        (z,) = v._row_step_lambdas(tk + 5e-5, k, k, lo, hi)
         self.assertEqual(z[1], 1.0)
-        self.assertLessEqual(_r2_solid(v, 254, 2000.0), 1e-9)
+        self.assertLessEqual(_r2_solid(v, cid, tk), 1e-9)
         rl = ma.AssemblageView._row_step_lambdas
         real = ma.AssemblageView._edge_read
 
@@ -422,7 +443,7 @@ class Amendment2(unittest.TestCase):
                 out.append((xs_, ma.ROW_STEP_LAMBDA(min(max(h / h0, 0.0), 1.0)), h, h0))
             return out
         with mock.patch.object(ma.AssemblageView, "_row_step_lambdas", with_jump):
-            self.assertGreater(_r2_solid(_khan(KHAN_254), 254, 2000.0), 1e-9)
+            self.assertGreater(_r2_solid(_shipped(rid), cid, tk), 1e-9)
 
     def test_the_floor_counts_and_bridges(self):
         """r2 877c7679: khan piece 35 at 1900.00005 K holds row steps 6 and 7 at λ ~1e-15 (h ~1e-5 against a fall of ~285
@@ -434,23 +455,29 @@ class Amendment2(unittest.TestCase):
         self.assertGreater(v.cut_counts.get("row_step_floored", 0), before)
 
 
+#: the absorbed row step's site (2-20b, find_sites.py's first AB site): record, T cell, ln P window; khan row step 7 at
+#: x_s 23.876428526839785. One sample of the cell absorbs there (three did at the bse site of the older tables)
+AB_SITE = (KHAN, 34, (23.876428526839785 - 0.0085, 23.876428526839785 + 0.0085))
+AB_N = 1
+
+
 class Amendment2Build(unittest.TestCase):
     """§3: the build's rule-2 absorbed end at a row step stands for node k only where the read's own _row_step_lambdas
     lands the step fully (λ = 1), else rule 1 or the STOP; unlanded_for_nodes is then empty by construction."""
 
     def _scan(self, v):
         st, ab = [], []
-        for smp in rfb.cell_falls(v, 9, nsub=NSUB, xr=(22.375, 22.392)):
+        for smp in rfb.cell_falls(v, AB_SITE[1], nsub=NSUB, xr=AB_SITE[2]):
             st += [s_ for s_ in smp.get("stops", []) if "amendment 2" in str(s_.get("bound", ""))]
             ab += [a for a in smp.get("absorbed", ()) if isinstance(a.get("by"), str)]
         return st, ab
 
     def test_row_step_absorbed_only_when_landed(self):
-        """bse cell 9 at ln P 22.3834 (row step 16, the PC's 22.38 class): three samples absorb at the step, landed for
-        both nodes (λ = 1, the sub-bridge's fall on the near side only); none STOPs."""
-        st, ab = self._scan(_fresh(BSE))
+        """AB_SITE: AB_N samples absorb at the row step, landed for both nodes (λ = 1, the sub-bridge's fall on the near
+        side only); none STOPs."""
+        st, ab = self._scan(_fresh(AB_SITE[0]))
         self.assertEqual(st, [])
-        self.assertEqual(len(ab), 3)
+        self.assertEqual(len(ab), AB_N)
         self.assertTrue(all(a["unlanded_for_nodes"] == [] for a in ab), ab)
 
     def test_mutant_partial_landing_is_not_absorbed(self):
@@ -458,9 +485,9 @@ class Amendment2Build(unittest.TestCase):
         rl = ma.AssemblageView._row_step_lambdas
         with mock.patch.object(ma.AssemblageView, "_row_step_lambdas",
                                lambda self, *a: [(z[0], 0.5, z[2], z[3]) for z in rl(self, *a)]):
-            st, ab = self._scan(_fresh(BSE))
+            st, ab = self._scan(_fresh(AB_SITE[0]))
         self.assertEqual(ab, [])
-        self.assertEqual(len(st), 3)
+        self.assertEqual(len(st), AB_N)
 
 
 class _TwoSteps:
@@ -494,10 +521,11 @@ class Amendment2Review(unittest.TestCase):
             self.assertLess(z[1], 0.6, z)
 
     def test_b1_the_merged_set_checks_the_reads_landing(self):
-        """bse cells 9–10 at ln P 22.3834 (row step 16): sets_from records no «row step not fully landed by the read»
+        """AB_SITE's cell and the next: sets_from records no «row step not fully landed by the read»
         STOP; with the read's λ forced to ½ it does, at the node's samples."""
-        v = _fresh(BSE)
-        per = {ib: rfb.cell_falls(v, ib, nsub=NSUB, xr=(22.375, 22.392)) for ib in (9, 10)}
+        rid, cell, xr = AB_SITE
+        v = _fresh(rid)
+        per = {ib: rfb.cell_falls(v, ib, nsub=NSUB, xr=xr) for ib in (cell, cell + 1)}
         stops = []
         rfb.sets_from(v, per, [], stops)
         self.assertEqual([s for s in stops if s.get("why") == "row step not fully landed by the read"], [])
@@ -505,36 +533,32 @@ class Amendment2Review(unittest.TestCase):
         with mock.patch.object(ma.AssemblageView, "_row_step_lambdas",
                                lambda self, *a: [(z[0], min(z[1], 0.5), z[2], z[3]) for z in rl(self, *a)]):
             stops = []
-            rfb.sets_from(_fresh(BSE), per, [], stops)
+            rfb.sets_from(_fresh(rid), per, [], stops)
         self.assertTrue([s for s in stops if s.get("why") == "row step not fully landed by the read"], stops[:3])
 
 
-#: khan's S_17..S_19 around x_s 23.93622 as F13-A built them on the F13 records at 16be158e (artifacts
-#: ea-f13a-out-16be158e b3587407, pc/ea-f13/out-f13a-16be158e/sets/silicate_slb_mars_khan2022.json), the intervals the
-#: reads at 1100 K use there — a fixture for the one-row swap hand-over pin
-H_SETS = {17: [[23.935511244634238, 23.938354614172734], [23.96528401110338, 24.014119487816476]],
-          18: [[23.935511244634238, 23.938354614172734]],
-          19: [[23.935521502708813, 23.93832383994901]]}
+#: khan's one-row swap pair (2-20b: ids 163 and 164 on today's tables, 117 and 118 on the F13 records), read on the
+#: shipped sets
+H_IDS = [163, 164]
 H_T, H_XS = 1100.0, 23.936222
 
 
 class OneRowSwapHandOver(unittest.TestCase):
     """The disclosed defect of the F13 records (owner-direction 2026-10-22 01:43, main 4fdb9bf3; rev3d amendment 2 delta
-    2, 68 a0c2fdf9, fixed with E24's records build): khan's one-row swaps 117 and 118 (t0 = t1 = 1100 K) always land at
+    2, 68 a0c2fdf9, fixed with E24's records build): khan's one-row swaps H_IDS (t0 = t1 = 1100 K) always land at
     exactly 1100 K while their holding-row step is bridged (λ = 0) at every other T, so the repaired read breaks C⁰ in T
-    at that one T (5.16e-5 relative at x_s ± 1e-4). test_preconditions pins the site (it goes red when a rebuild moves
+    at that one T (5.16e-5 relative at x_s ± 1e-4 on the F13 records; 5.04e-4 on the shipped sets at
+    84b841a6, still open). test_preconditions pins the site (it goes red when a rebuild moves
     it); test_c0_in_t_at_the_one_row_swap is the expected failure E24's fix turns green — that commit removes the
     decorator."""
 
     def _view(self):
-        v = _fresh(KHAN)
-        v._fall_sets = {k: [tuple(iv) for iv in ivs] for k, ivs in H_SETS.items()}
-        return v
+        return _shipped(KHAN)
 
     def test_preconditions(self):
         v = self._view()
-        cs = {c.id: c for c in v._cut if c.id in (117, 118)}
-        self.assertEqual(sorted(cs), [117, 118])
+        cs = {c.id: c for c in v._cut if c.id in H_IDS}
+        self.assertEqual(sorted(cs), H_IDS)
         for c in cs.values():
             self.assertEqual((c.kind, c.t0, c.t1), ("swap", H_T, H_T))
             self.assertAlmostEqual(math.log(c.p_b(H_T)), H_XS, places=5)

@@ -1500,7 +1500,7 @@ step "test_crust_ground.py" bash -c 'exec python3 -m unittest solver/tests/test_
 step "test_silicate_route_file.py" bash -c 'exec python3 -m unittest solver/tests/test_silicate_route_file.py'   # board M: the route file and its entry points (zero-solve)
 # 잡 1 — 낡은 슬로 시험 고쳐 엮기(등록 + 사후 메모 1–8, 오너 12-07 · 지휘석 12-08). 표가 다시 지어지며 엉뚱한 곳을 짚던
 #   위치 핀을 성질 선택자로 바꾸고(옛 표 928a8344 대조), test_b4_input(메모 1)과 test_switchover(메모 4)를 함께 엮는다.
-#   붙든 빨강 셋: test_s_read_band(SREAD-BAND-TODAY-F4) · test_edge_extension(EDGE-PSI-F2) · test_assemblage_c1(C1-KINKS-HELD, 메모 8). test_rho_rev3d 는 UNWIRED 에 남음.
+#   붙든 빨강 셋: test_s_read_band(SREAD-BAND-TODAY-F4) · test_edge_extension(EDGE-PSI-F2) · test_assemblage_c1(C1-KINKS-HELD, 메모 8). test_rho_rev3d 는 2-20b 에서 엮음.
 #   맥 실측(읽기 후크 켠 단독 실행, nice 19): assemblage_c1 801 · edge_extension 23 · p1fix_b3 280 · rho_net_fall 232 · rho_row_steps 321 · rho_zero_height 201 · s_read 156 · s_read_band 145 · b4_input 1 · switchover 618 초, 합 2778 초
 step "test_assemblage_c1.py" bash -c 'exec python3 -m unittest solver/tests/test_assemblage_c1.py'
 step "test_edge_extension.py" bash -c 'exec python3 -m unittest solver/tests/test_edge_extension.py'
@@ -1508,6 +1508,9 @@ step "test_p1fix_b3.py" bash -c 'exec python3 -m unittest solver/tests/test_p1fi
 step "test_rho_net_fall.py" bash -c 'exec python3 -m unittest solver/tests/test_rho_net_fall.py'
 step "test_rho_row_steps.py" bash -c 'exec python3 -m unittest solver/tests/test_rho_row_steps.py'
 step "test_rho_zero_height.py" bash -c 'exec python3 -m unittest solver/tests/test_rho_zero_height.py'
+# 2-20b (c8 12-16): 남은 안 엮인 시험 둘. rho_rev3d 는 지금 표에서 성질로 다시 고정(artifacts pc/2-20b/find_sites.py), 맥 약 2분. t_mars 는 tier 환경 밖에서 건너뜀(닫힘 다섯과 같음).
+step "test_rho_rev3d.py" bash -c 'exec python3 -m unittest solver/tests/test_rho_rev3d.py'
+step "test_t_mars.py" bash -c 'exec python3 -m unittest solver/tests/test_t_mars.py'
 step "test_s_read.py" bash -c 'exec python3 -m unittest solver/tests/test_s_read.py'
 step "test_s_read_band.py" bash -c 'exec python3 -m unittest solver/tests/test_s_read_band.py'
 step "test_b4_input.py" bash -c 'exec python3 -m unittest solver/tests/test_b4_input.py'
