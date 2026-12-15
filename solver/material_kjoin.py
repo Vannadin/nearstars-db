@@ -154,7 +154,7 @@ def _K_tangent_a(view, pi, a, p, t):
 def _ln_exact(view, pi, sid, p_gpa, t):
     """ln ρ of an evaluator source whose potential has an analytic ∂f/∂ρ (FR2015), on P = ρ²·∂f/∂ρ inverted by
     bisection to the last bit. The generator's end slopes read it (2-14 A3): K′_B is two finite differences of ln ρ_B,
-    and the served inversion (a secant on a central-difference P, ~4e-9 roundoff) left k_lo 1.4e-6 apart between the
+    and the served inversion (a secant on a central-difference P before 2-25, ~4e-9 roundoff) left k_lo 1.4e-6 apart between the
     Mac and the PC. There is no fallback to the served read: it would bring that split back silently (55 H1 on
     c21a7bb0), so a source without an analytic ∂f/∂ρ, or a P outside its bracket, raises ValueError and derive refuses.
     → ln ρ."""
@@ -187,8 +187,9 @@ def _K_secant_b(view, pi, b, p, t, ln=_ln):
 
 def end_slopes(view, pi, a, b, p_lo, W, t, db=0.5):
     """(K′_A at p_lo over 0.5 GPa below, K′_B at p_lo + W over ± db GPa), the registration's end slopes. B is read on
-    its analytic P (_ln_exact). Runtime state() still reads K_B at the window's end through the served central-difference
-    P. That mismatch is not exact: its size in ρ at the window ends is measured in the 2-14 A3 note, at the 1e-9 class."""
+    its analytic P (_ln_exact). Runtime state() reads K_B at the window's end through the served P, analytic since 2-25
+    but inverted by the served secant (1e-10 relative), not bisection to the last bit. That mismatch is not exact: its
+    size in ρ at the window ends was measured in the 2-14 A3 note, at the 1e-9 class, on the pre-2-25 central difference."""
     ka0, ka1 = _K_tangent_a(view, pi, a, p_lo, t), _K_tangent_a(view, pi, a, p_lo - 0.5, t)
     ph = p_lo + W
     kbp, kbm = (_K_secant_b(view, pi, b, ph + db, t, _ln_exact), _K_secant_b(view, pi, b, ph - db, t, _ln_exact))

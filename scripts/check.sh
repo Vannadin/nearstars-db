@@ -1390,6 +1390,8 @@ step "test_alloy_mix.py" bash -c 'exec python3 -m unittest solver/tests/test_all
 step "test_alloy_hp.py" bash -c 'exec python3 -m unittest solver/tests/test_alloy_hp.py'
 # 얼음 VII (c) 이음(2-14, c-join PFN1·PFN2) — k_join 유도·단조·창 밖 불변·G7 85×41 격자·심은 실패 둘·A3 기계 차이 대조. 맥 실측 60 초(읽기 후크 아래, 12-15)
 step "test_material_kjoin.py" bash -c 'exec python3 -m unittest solver/tests/test_material_kjoin.py'
+# FR2015 해석 도함수(2-25) — 기록 경로·옛 ice_fr2015 를 50 자리 f 의 6차 차분에 대고(동결 선 3·(R+T)), ±3 ulp 안정성 1e-12, 옛 중앙차분 심기 넷. 맥 실측 3 초
+step "test_fr2015_analytic.py" bash -c 'exec python3 -m unittest solver/tests/test_fr2015_analytic.py'
 step "test_types.py" bash -c 'exec python3 -m unittest solver/tests/test_types.py'
 # 2-20 (c8 12-15): the pinned UNWIRED tests, wired longest first (Mac walls from ea R1 d3601e41 unwired-2-20.tsv 2a3e8b1e; engine/ and nodes/ unmeasured)
 step "test_member.py" bash -c 'exec python3 -m unittest solver/tests/test_member.py'

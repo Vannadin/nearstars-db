@@ -22,7 +22,7 @@
   "engine/graph.py": "91f610a9001993ee",
   "engine/hhe_table.py": "d905cfc7b7bd4252",
   "engine/hop_track.py": "52249e09fa56c331",
-  "engine/ice_fr2015.py": "add7f8f596ee0186",
+  "engine/ice_fr2015.py": "e43eab7c86fe89bd",
   "engine/ice_melt_table.py": "9f05f3f716b8e67b",
   "engine/interior.py": "16d72c9043bdf012",
   "engine/lid_regime.py": "9e9c52586a7874a0",
@@ -83,5 +83,5 @@
  "python": "3.12.16",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "check:b473f92c1bd8a4438e5220a751ee04370ffa64d4 at 731d477f (Linux-x86_64, PC block 3 run 1, artifacts pc/mars-record-b3-731d477f-r1 3fea56291)"
+ "why": "check:PC P0 64fd64503c950d4aff2849a3efc97d42e374a05a derived.log 814b26e10786626b0eac4e94527d03ee62cc6562: [GREEN] 3-ice-giant-anchor — stamp moved (code engine/ice_fr2015.py moved); check: rc 0 · [LOAD] 3-ice-giant-anchor — 22 project modules loaded (children includ"
 }

@@ -280,8 +280,9 @@ class FrenchRedmer2015:
     """French & Redmer 2015 (2015PhRvB..91a4308F) ices VII/X: f(ρ,T) = u_e(ρ) + u_n(ρ) + f_t(ρ,T), eqs (6), (9), (11),
     (12), (14), (15), Tables I (HSE), II, III. Coefficients are in the fit's own units as printed (ρ g/cm³, f kJ/g);
     this boundary converts: ρ in kg/m³ → g/cm³, p GPa → Pa, c_V kJ/(g·K) → J/(kg·K). The same arithmetic as legacy
-    ice_fr2015 at 097a8aa3: 32-node Gauss–Legendre Debye integral, central differences (ΔT 1e-3·max(1, T/1000) K,
-    Δρ 1e-6·max(1, ρ) g/cm³), the guarded-secant inversion to 1e-10 relative. The proton entropy s_p (eq. 10) is
+    ice_fr2015: 32-node Gauss–Legendre Debye integral, analytic P, ∂P/∂ρ, ∂P/∂T and c_V (2-25, `derivs`; before 2-25
+    both used central differences, ΔT 1e-3·max(1, T/1000) K, Δρ 1e-6·max(1, ρ) g/cm³), the guarded-secant inversion to
+    1e-10 relative. The proton entropy s_p (eq. 10) is
     constant in ρ and left out (c8). Per-view state only (nodes, cache)."""
 
     NEEDS = mr.EVALUATOR_PARAMS["french_redmer2015"]
@@ -344,8 +345,8 @@ class FrenchRedmer2015:
 
     def _dfdrho(self, rho, t):
         """∂f/∂ρ [kJ/g per g/cm³] term by term (the Debye and Einstein factors carry no ρ, only ρ^(k/k0) does).
-        Only the k_join generator reads it (material_kjoin.derive, 2-14 A3): `_p` below stays the central difference
-        that legacy ice_fr2015 uses, so every served value is unchanged (P3b's bit-equality holds)."""
+        The k_join generator reads it (material_kjoin.derive, 2-14 A3), and since 2-25 `derivs` builds the served P
+        from it too, in the same arithmetic as legacy ice_fr2015 (P3b's bit-equality holds)."""
         a0, a1, a2, a3, a4, a5 = self.ue
         ln = math.log(rho)
         d = a1 + 2.0 * a2 * rho + 3.0 * a3 * rho ** 2 + (a4 + 2.0 * a5 * ln) / rho
@@ -359,9 +360,51 @@ class FrenchRedmer2015:
             d += gm * t * math.log(-math.expm1(-tj / t)) * e * rho ** (e - 1.0)
         return d
 
-    def _p(self, rho, t):                                  # GPa
-        h = 1e-6 * max(1.0, rho)
-        return rho ** 2 * (self.f(rho + h, t) - self.f(rho - h, t)) / (2.0 * h)
+    def _thermal_terms(self, rho, t):
+        """The thermal sums with their T derivatives, analytic (2-25): per Debye term A(T) = T·(3L − D), A′ = 3L − 4D,
+        A″ = (9z/(e^z − 1) − 12D)/T; per Einstein term B(T) = T·L, B′ = L − z/(e^z − 1), B″ = −z²e^z/(T(e^z − 1)²);
+        z = θ/T, L = ln(1 − e^−z), D′(z) = 3/(e^z − 1) − 3D/z. → (Σc·ρ^e, Σc·e·ρ^(e−1), Σc·e(e−1)·ρ^(e−2)) for
+        c ∈ {X, X′, X″}: rows ft, ft_T, ft_TT; columns ρ⁰, ∂ρ, ∂ρ²."""
+        out = [[0.0, 0.0, 0.0] for _ in range(3)]
+
+        def add(cs, e):
+            r0, r1, r2 = rho ** e, e * rho ** (e - 1.0), e * (e - 1.0) * rho ** (e - 2.0)
+            for row, c in zip(out, cs):
+                row[0] += c * r0
+                row[1] += c * r1
+                row[2] += c * r2
+        for (i, k), a in self.alpha.items():
+            z = self.t_d * self.a_d ** i / t
+            em1, lg, d = math.expm1(z), math.log(-math.expm1(-z)), self._debye(z)
+            add((a * t * (3.0 * lg - d), a * (3.0 * lg - 4.0 * d), a * (9.0 * z / em1 - 12.0 * d) / t), k / self.k0)
+        for (j, k), gm in self.gamma.items():
+            z = self.t_e * self.a_e ** j / t
+            em1, lg = math.expm1(z), math.log(-math.expm1(-z))
+            add((gm * t * lg, gm * (lg - z / em1), -gm * z * z * (em1 + 1.0) / (t * em1 * em1)), k / self.k0)
+        return out
+
+    def _d_rho(self, rho):
+        """(u′, u″) of u_e + u_n in ρ, analytic (2-25)."""
+        a0, a1, a2, a3, a4, a5 = self.ue
+        ln = math.log(rho)
+        d1 = a1 + 2.0 * a2 * rho + 3.0 * a3 * rho ** 2 + (a4 + 2.0 * a5 * ln) / rho
+        d2 = 2.0 * a2 + 6.0 * a3 * rho + (2.0 * a5 - a4 - 2.0 * a5 * ln) / rho ** 2
+        b0, b1, b2, b3, b4 = self.un
+        ex = math.exp(-b4 * rho ** 10)
+        d1 += b1 + 2.0 * b2 * rho - 10.0 * b3 * b4 * rho ** 9 * ex
+        d2 += 2.0 * b2 - 10.0 * b3 * b4 * (9.0 * rho ** 8 - 10.0 * b4 * rho ** 18) * ex
+        return d1, d2
+
+    def derivs(self, rho, t):
+        """(P [GPa], ∂P/∂ρ|_T, ∂P/∂T|_V [GPa/K], c_V [kJ/(g·K)]), every one analytic (2-25: the central differences
+        sat on roundoff, 1e-3–2e-2 under ±3 ulp of ρ)."""
+        u1, u2 = self._d_rho(rho)
+        (_f0, f1, f2), (_t0, ft1, _t2), (ftt, _x, _y) = self._thermal_terms(rho, t)
+        fr, frr = u1 + f1, u2 + f2
+        return rho * rho * fr, 2.0 * rho * fr + rho * rho * frr, rho * rho * ft1, -t * ftt
+
+    def _p(self, rho, t):                                  # GPa, analytic (2-25)
+        return self.derivs(rho, t)[0]
 
     def _rho(self, p_gpa, t):
         lo, hi = self.rho_lo, self.rho_hi
@@ -396,12 +439,8 @@ class FrenchRedmer2015:
         rho = self._rho(p / 1e9, t)
         if rho is None:
             raise ValueError(f"french_redmer2015: {p:g} Pa at {t:g} K is outside the ρ search bracket")
-        ht = 1e-3 * max(1.0, t * 1e-3)
-        f0 = self.f(rho, t)
-        cv = -t * (self.f(rho, t + ht) - 2.0 * f0 + self.f(rho, t - ht)) / ht ** 2
-        dpdt = (self._p(rho, t + ht) - self._p(rho, t - ht)) / (2.0 * ht)
-        hr = 1e-6 * max(1.0, rho)
-        kt = rho * (self._p(rho + hr, t) - self._p(rho - hr, t)) / (2.0 * hr)
+        _p, dpdr, dpdt, cv = self.derivs(rho, t)          # analytic (2-25)
+        kt = rho * dpdr
         out = {"dpdt_v": dpdt * 1e9, "c_v": cv * 1e6, "gruneisen": 0.0 if cv <= 0.0 else dpdt / (rho * cv),
                "k_t": kt * 1e9, "density": rho * 1e3}
         if len(self.cache) >= self.CACHE_MAX:

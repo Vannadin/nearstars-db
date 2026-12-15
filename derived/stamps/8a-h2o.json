@@ -22,7 +22,7 @@
   "engine/graph.py": "91f610a9001993ee",
   "engine/hhe_table.py": "d905cfc7b7bd4252",
   "engine/hop_track.py": "52249e09fa56c331",
-  "engine/ice_fr2015.py": "add7f8f596ee0186",
+  "engine/ice_fr2015.py": "e43eab7c86fe89bd",
   "engine/ice_melt_table.py": "9f05f3f716b8e67b",
   "engine/interior.py": "16d72c9043bdf012",
   "engine/lid_regime.py": "9e9c52586a7874a0",
@@ -75,7 +75,7 @@
   "solver/material_kjoin.py": "92d837a2c676e00c",
   "solver/material_library.py": "f6a2f3df625e17cd",
   "solver/material_registry.py": "dae30b262b499b16",
-  "solver/material_view.py": "a7870c507c016d90",
+  "solver/material_view.py": "2f15826fbfd530eb",
   "solver/result.py": "2c9e1315c55b1a92",
   "solver/rhs.py": "5f8a3521d39314a1",
   "solver/seam_join.py": "7b0872049761d97a",
@@ -106,5 +106,5 @@
  "python": "3.12.16",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "check:A3 PASS on PC block A (b3e13998b772a94dbe90a608e4a317ff6947531f, a3-walk.out d1f6606af72856950eb033afdc4c4a273b47d7e7)"
+ "why": "check:Mac gen_h2o at ea7bbbf2 byte-equal to h2o.yaml (a-h2o.log df4fbd664b27ade1bb7c0a920287a37aee1e01c9)"
 }

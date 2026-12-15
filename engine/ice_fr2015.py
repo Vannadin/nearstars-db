@@ -154,9 +154,10 @@ def free_energy(rho: float, t: float, column: str = "HSE") -> float:
 #
 # ⚠ **논문은 성질을 인쇄하지 않는다 — 퍼텐셜을 인쇄한다.** 그래서 아래는 전부 식 (6) 의 미분이고,
 #   등급 라벨이 «printed potential, our derivative» 인 이유가 이것이다.
-# ⚠ **중앙차분을 쓴다.** 해석 미분도 가능하지만 D(z) 의 미분이 또 하나의 적분이 되고, 검증이
-#   Fig. 8 의 «논문 자신의 두 곡선이 벌어지는 폭» 안에서 이뤄지므로 (브리프 190 §5) 차분의
-#   1e-6 급 오차는 그 폭보다 네 자리 작다. 그 사실은 모듈 시험이 수로 낸다.
+# ⚠ **P · K_T · (∂P/∂T)_ρ · c_V 는 해석 미분이다 (2-25).** 예전 중앙차분은 반올림 위에 앉아 ρ 끝자리
+#   ±3 ulp 에 1e-3–2e-2 씩 흔들렸다. D′(z) = 3/(eᶻ−1) − 3D/z 라 새 적분은 생기지 않는다. 산술은
+#   solver/material_view.FrenchRedmer2015.derivs 와 같은 순서라 P3b 의 비트 동일이 그대로 선다.
+#   entropy 만 중앙차분으로 남는다(2-25 등록 밖, 소비자 시험 대상 아님).
 
 _DT = 1e-3          # K. T 방향 차분 폭 — f 는 T 에 매끄럽다
 _DRHO = 1e-6        # g/cm³
@@ -168,31 +169,71 @@ def entropy(rho: float, t: float, column: str = "HSE") -> float:
     return -(free_energy(rho, t + h, column) - free_energy(rho, t - h, column)) / (2.0 * h)
 
 
+def _thermal_terms(rho: float, t: float) -> list:
+    """열항과 그 T 미분의 ρ 미분들, 해석적 (2-25). 디바이 항 A = T(3L − D), A′ = 3L − 4D,
+    A″ = (9z/(eᶻ−1) − 12D)/T; 아인슈타인 항 B = T·L, B′ = L − z/(eᶻ−1), B″ = −z²eᶻ/(T(eᶻ−1)²);
+    z = θ/T, L = ln(1 − e⁻ᶻ). → 행 (f_t, ∂f_t/∂T, ∂²f_t/∂T²), 열 (ρ⁰, ∂ρ, ∂ρ²)."""
+    out = [[0.0, 0.0, 0.0] for _ in range(3)]
+
+    def add(cs, e):
+        r0, r1, r2 = rho ** e, e * rho ** (e - 1.0), e * (e - 1.0) * rho ** (e - 2.0)
+        for row, c in zip(out, cs):
+            row[0] += c * r0
+            row[1] += c * r1
+            row[2] += c * r2
+    for (i, k), a in ALPHA.items():
+        z = T_D * A_D ** i / t
+        em1, lg, d = math.expm1(z), math.log(-math.expm1(-z)), _debye(z)
+        add((a * t * (3.0 * lg - d), a * (3.0 * lg - 4.0 * d), a * (9.0 * z / em1 - 12.0 * d) / t), k / K0)
+    for (j, k), gm in GAMMA.items():
+        z = T_E * A_E ** j / t
+        em1, lg = math.expm1(z), math.log(-math.expm1(-z))
+        add((gm * t * lg, gm * (lg - z / em1), -gm * z * z * (em1 + 1.0) / (t * em1 * em1)), k / K0)
+    return out
+
+
+def _d_rho(rho: float, column: str = "HSE") -> tuple:
+    """u_e + u_n 의 (u′, u″), 해석적 (2-25). u_electronic 과 같은 열 가드를 든다 — 미분 경로가 그 가드를 비켜 가지 않게."""
+    a0, a1, a2, a3, a4, a5 = UE_COLUMNS[column]
+    if (column == "HSE") != (a0 < 0.0):
+        raise ValueError(f"Table I 의 {column} 계수가 이름과 맞지 않는다 — a0={a0!r} "
+                         f"(HSE 만 음수, 나머지 넷은 양수)")
+    ln = math.log(rho)
+    d1 = a1 + 2.0 * a2 * rho + 3.0 * a3 * rho ** 2 + (a4 + 2.0 * a5 * ln) / rho
+    d2 = 2.0 * a2 + 6.0 * a3 * rho + (2.0 * a5 - a4 - 2.0 * a5 * ln) / rho ** 2
+    b0, b1, b2, b3, b4 = UN_B
+    ex = math.exp(-b4 * rho ** 10)
+    d1 += b1 + 2.0 * b2 * rho - 10.0 * b3 * b4 * rho ** 9 * ex
+    d2 += 2.0 * b2 - 10.0 * b3 * b4 * (9.0 * rho ** 8 - 10.0 * b4 * rho ** 18) * ex
+    return d1, d2
+
+
+def derivs(rho: float, t: float, column: str = "HSE") -> tuple:
+    """(P [GPa], ∂P/∂ρ|_T, ∂P/∂T|_ρ [GPa/K], c_V [kJ/(g·K)]) — 전부 해석적 (2-25)."""
+    u1, u2 = _d_rho(rho, column)
+    (_f0, f1, f2), (_t0, ft1, _t2), (ftt, _x, _y) = _thermal_terms(rho, t)
+    fr, frr = u1 + f1, u2 + f2
+    return rho * rho * fr, 2.0 * rho * fr + rho * rho * frr, rho * rho * ft1, -t * ftt
+
+
 def c_v(rho: float, t: float, column: str = "HSE") -> float:
-    """c_V = T(∂s/∂T)_ρ = −T(∂²f/∂T²)_ρ [kJ/(g·K)] — 식 (16) 의 정의 그대로."""
-    h = _DT * max(1.0, t * 1e-3)
-    f0 = free_energy(rho, t, column)
-    return -t * (free_energy(rho, t + h, column) - 2.0 * f0
-                 + free_energy(rho, t - h, column)) / h ** 2
+    """c_V = −T(∂²f/∂T²)_ρ [kJ/(g·K)] — 식 (16) 의 정의, 해석 미분 (2-25)."""
+    return derivs(rho, t, column)[3]
 
 
 def pressure(rho: float, t: float, column: str = "HSE") -> float:
-    """p = ρ²(∂f/∂ρ)_T [GPa] — §V 가 실험과 대는 그 양이다."""
-    h = _DRHO * max(1.0, rho)
-    return rho ** 2 * (free_energy(rho + h, t, column)
-                       - free_energy(rho - h, t, column)) / (2.0 * h)
+    """p = ρ²(∂f/∂ρ)_T [GPa] — §V 가 실험과 대는 그 양이다. 해석 미분 (2-25)."""
+    return derivs(rho, t, column)[0]
 
 
 def dp_dt(rho: float, t: float, column: str = "HSE") -> float:
-    """(∂P/∂T)_ρ [GPa/K]."""
-    h = _DT * max(1.0, t * 1e-3)
-    return (pressure(rho, t + h, column) - pressure(rho, t - h, column)) / (2.0 * h)
+    """(∂P/∂T)_ρ [GPa/K], 해석 미분 (2-25)."""
+    return derivs(rho, t, column)[2]
 
 
 def k_t(rho: float, t: float, column: str = "HSE") -> float:
-    """K_T = ρ(∂P/∂ρ)_T [GPa]."""
-    h = _DRHO * max(1.0, rho)
-    return rho * (pressure(rho + h, t, column) - pressure(rho - h, t, column)) / (2.0 * h)
+    """K_T = ρ(∂P/∂ρ)_T [GPa], 해석 미분 (2-25)."""
+    return rho * derivs(rho, t, column)[1]
 
 
 def gruneisen(rho: float, t: float, column: str = "HSE") -> float:

@@ -202,7 +202,9 @@ ORACLE_ENGINE_FILES = REPO / "solver" / "oracle_engine_files.txt"
 #: G4 EQUAL against T0″'s declaration (artifacts c8-mars-record rewrite/core-alloy-code-note/trial/g4).
 #: Re-declared 12-12 (alloy landing pfn-3): engine/bodies/mars.yaml's record-route x₀ block reprinted at c5911475 (stamp
 #: fields only, value byte-identical); was ef0b4d8bc906a94c9695103613905b5069ea10991f648e6a0b7ebe4006948f36. G4 at T1 (M1 step 6).
-ORACLE_ENGINE_DIGEST = "61bec4950ad3928ab870a53fcfc01473b42268a9866d95571cdbc740c3300b74"
+#: Re-declared 12-16 (board 2-25): engine/ice_fr2015.py gives P, K_T, ∂P/∂T and c_V by analytic derivatives (107b3530);
+#: was 61bec4950ad3928ab870a53fcfc01473b42268a9866d95571cdbc740c3300b74. G4 against 84b841a6.
+ORACLE_ENGINE_DIGEST = "83ee93ffb148b63b1ded47e6646e8750d7f8ac8024a41ddb068d9f1ec4459306"
 
 
 def oracle_engine_list(path=None) -> list:
