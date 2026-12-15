@@ -1140,7 +1140,8 @@ step "scripts/check_methodology_coverage.py" bash -c 'python3 scripts/check_meth
 # ⚠ **맞춤을 돌리는 자리는 여기 하나다**: 한 맞춤이 사원계 역산 아홉 번이라, 노드를 푸는 자리마다
 # 물리면 한 게이트가 역산을 열세 번 더 푼다 (측정 2026-09-20: 픽스처만으로 +814 s). 노드와
 # 픽스처는 굳힌 값을 읽고, 이 단계가 그 값을 다시 대본다. 역산 16 회 ~1090 s.
-step "test_mars_sulphur.py" bash -c 'cd engine && exec python3 test_mars_sulphur.py'
+# 2-22: the three fits run side by side (C135 job list); pool weight 3 in pool_weights.yaml / step-weights.tsv (c8 12-15)
+step "test_mars_sulphur.py" bash -c 'cd engine && GATE_INNER_POOL=3 exec python3 test_mars_sulphur.py'
 # 취미용 표 가속이 값을 안 바꾸는가 — 압력식 재배열 · 따뜻한 근 찾기 · 풀이마다 초기화 · 빠른 판 (C161). ~21 s.
 step "test_hobby_table.py" bash -c 'cd engine && exec python3 test_hobby_table.py'
 # ⚠ ANSWER 시험 — 그 시간이 사는 곳이다. ⚠ **2026-09-18 부터 이 파일은 둘이다** — 바다 절이
