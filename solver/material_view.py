@@ -280,8 +280,9 @@ class FrenchRedmer2015:
     """French & Redmer 2015 (2015PhRvB..91a4308F) ices VII/X: f(ρ,T) = u_e(ρ) + u_n(ρ) + f_t(ρ,T), eqs (6), (9), (11),
     (12), (14), (15), Tables I (HSE), II, III. Coefficients are in the fit's own units as printed (ρ g/cm³, f kJ/g);
     this boundary converts: ρ in kg/m³ → g/cm³, p GPa → Pa, c_V kJ/(g·K) → J/(kg·K). The same arithmetic as legacy
-    ice_fr2015 at 097a8aa3: 32-node Gauss–Legendre Debye integral, central differences (ΔT 1e-3·max(1, T/1000) K,
-    Δρ 1e-6·max(1, ρ) g/cm³), the guarded-secant inversion to 1e-10 relative. The proton entropy s_p (eq. 10) is
+    ice_fr2015: 32-node Gauss–Legendre Debye integral, analytic P, ∂P/∂ρ, ∂P/∂T and c_V (2-25, `derivs`; before 2-25
+    both used central differences, ΔT 1e-3·max(1, T/1000) K, Δρ 1e-6·max(1, ρ) g/cm³), the guarded-secant inversion to
+    1e-10 relative. The proton entropy s_p (eq. 10) is
     constant in ρ and left out (c8). Per-view state only (nodes, cache)."""
 
     NEEDS = mr.EVALUATOR_PARAMS["french_redmer2015"]
@@ -344,8 +345,8 @@ class FrenchRedmer2015:
 
     def _dfdrho(self, rho, t):
         """∂f/∂ρ [kJ/g per g/cm³] term by term (the Debye and Einstein factors carry no ρ, only ρ^(k/k0) does).
-        Only the k_join generator reads it (material_kjoin.derive, 2-14 A3): `_p` below stays the central difference
-        that legacy ice_fr2015 uses, so every served value is unchanged (P3b's bit-equality holds)."""
+        The k_join generator reads it (material_kjoin.derive, 2-14 A3), and since 2-25 `derivs` builds the served P
+        from it too, in the same arithmetic as legacy ice_fr2015 (P3b's bit-equality holds)."""
         a0, a1, a2, a3, a4, a5 = self.ue
         ln = math.log(rho)
         d = a1 + 2.0 * a2 * rho + 3.0 * a3 * rho ** 2 + (a4 + 2.0 * a5 * ln) / rho
