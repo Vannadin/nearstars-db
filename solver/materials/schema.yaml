@@ -408,20 +408,21 @@ field:
   grade:  {shape: text}
 
 curve:
-  form:  {shape: enum, values: [clapeyron, scaled, table, library, ln_sum, t_of_p_lnsqrt], required: true}
+  form:  {shape: enum, values: [clapeyron, scaled, table, library, ln_sum, simon, t_of_p_lnsqrt], required: true}
   p0:    {shape: constant}                                   # clapeyron: P_b(T) = p0 + slope·(T − t0)
   t0:    {shape: constant}
   slope: {shape: constant}
   p_star: {shape: constant}                                  # ln_sum: P_b(T) = p*·exp(Σ a_i (1 − θ^b_i)), θ = T/T*
   t_star: {shape: constant}                                  # (IAPWS R14-08 eqs (1)–(5), Simon-type melting lines)
   terms:  {shape: list, of: ln_term}
+  branches: {shape: list, of: simon_branch}                  # simon: P_b(T) = p0 + a·((T/t0)^c − 1), each branch from its own t0 up
   x1:    {shape: constant}                                   # t_of_p_lnsqrt: T_b(P) = x1 + x2·P + x3·ln P + x4·√P, P in Pa
   x2:    {shape: constant}                                   # (AQUA 2020 eq. (22)); P_b(T) by bisection over [p_min, p_max],
   x3:    {shape: constant}                                   # where T_b must be strictly monotone (checked at load)
   x4:    {shape: constant}
   p_min: {shape: constant}
   p_max: {shape: constant}
-  t_min: {shape: constant}                                   # clapeyron, ln_sum, t_of_p_lnsqrt: the printed T range; outside it the curve is
+  t_min: {shape: constant}                                   # clapeyron, ln_sum, simon, t_of_p_lnsqrt: the printed T range; outside it the curve is
   t_max: {shape: constant}                                   # absent and a query refuses (68 N32), as a table does
   t_min_end: {shape: record, of: curve_end}                  # impl note 7 item 1: what the low-T end is (default data)
   t_max_end: {shape: record, of: curve_end}                  # … and the high-T end
@@ -537,6 +538,12 @@ ln_term:
   a: {shape: constant, required: true}
   b: {shape: constant, required: true}
 
+simon_branch:                                                # Simon–Glatzel; a branch starts where the one below ends
+  p0: {shape: constant, required: true}
+  t0: {shape: constant, required: true}
+  a:  {shape: constant, required: true}
+  c:  {shape: constant, required: true}
+
 join:
   between: {shape: list, required: true}                     # [lower material id, upper material id]
   p:       {shape: constant, required: true}
@@ -645,6 +652,7 @@ join_within:
   k_hi:        {shape: number}
   t_lo:        {shape: number, unit: K}                    # k_join: the T domain (phase read somewhere in the window)
   t_hi:        {shape: number, unit: K}
+  above_t_hi:  {shape: text}                               # k_join: the source that answers alone in the window above t_hi (2-24)
 
 taper_width:
   p_end:       {shape: number, unit: Pa, required: true}

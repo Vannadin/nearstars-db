@@ -47,6 +47,11 @@ def _v(c) -> float:
     return float(c["value"])
 
 
+def simon_p(br, t):
+    """One Simon–Glatzel branch: P = p0 + a·((T/t0)^c − 1) [Pa]."""
+    return _v(br["p0"]) + _v(br["a"]) * ((t / _v(br["t0"])) ** _v(br["c"]) - 1.0)
+
+
 def t_of_p_lnsqrt(curve, p) -> float:
     """T_b(P) [K] = x1 + x2·P + x3·ln P + x4·√P with P in Pa (AQUA 2020 eq. (22))."""
     return (_v(curve["x1"]) + _v(curve["x2"]) * p + _v(curve["x3"]) * math.log(p) + _v(curve["x4"]) * math.sqrt(p))
@@ -703,6 +708,10 @@ class RecordView:
                 return None
             th = t / _v(curve["t_star"])
             return _v(curve["p_star"]) * math.exp(sum(_v(x["a"]) * (1.0 - th ** _v(x["b"])) for x in curve["terms"]))
+        if form == "simon":                            # 2-24: Simon–Glatzel branches, each from its own t0 up
+            if t < _v(curve["t_min"]) or t > _v(curve["t_max"]):
+                return None
+            return simon_p([b for b in curve["branches"] if _v(b["t0"]) <= t][-1], t)
         if form == "t_of_p_lnsqrt":                    # c8: AQUA 2020 eq. (22), T(P) inverted by bisection
             if t < _v(curve["t_min"]) or t > _v(curve["t_max"]):
                 return None
@@ -1196,12 +1205,17 @@ class RecordView:
     def _k_join_state(self, ph, kj, pe, t):
         """The (c) join's answer at (pe, T) inside its window: the join (ρ) with B's α and c_P, its band as a
         BandNote. Outside the window None: the phase's other join (today's taper, w = 0 below p_lo and 1 above p_hi)
-        answers as before, so nothing outside the window changes (PFN1 §2)."""
+        answers as before, so nothing outside the window changes (PFN1 §2). Above the join's t_hi the source named by
+        `above_t_hi`, where declared, answers alone (2-24); without the key the join refuses there."""
         from solver import material_kjoin as mk
         pi, j = kj
         _a, b = j["between"]
         if not mk.in_window(j, pe):
             return None
+        if "above_t_hi" in j and t > float(j["t_hi"]):
+            from solver import material_joins as mj
+            got = mj.source_state(self, pi, j["above_t_hi"], pe, t)
+            return got if isinstance(got, st.Stop) else (got[0], got[1], tuple(self.notes))
         tj = self._taper_join(ph)
         got = mk.state(self, pi, j, pe, t, self._kjoin_cache, taper=None if tj is None else tj[1])
         if isinstance(got, st.Stop):

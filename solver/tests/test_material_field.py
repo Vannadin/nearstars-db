@@ -265,6 +265,44 @@ class SourceSeamRules(unittest.TestCase):
             mr._source_seams(rec, "toy.yaml")
 
 
+class SimonCurve(unittest.TestCase):
+    """2-24 S2: the branched Simon–Glatzel melting line's load rules."""
+
+    @staticmethod
+    def curve():
+        def br(p0, t0, a, c):
+            return {"p0": const(p0, "Pa"), "t0": const(t0, "K"), "a": const(a, "Pa"), "c": const(c, "1")}
+        kink = mv.simon_p(br(2.0e9, 300.0, 1.5e9, 2.5), 800.0)
+        return {"form": "simon", "branches": [br(2.0e9, 300.0, 1.5e9, 2.5), br(kink, 800.0, 2.0e10, 1.3)],
+                "t_min": const(300.0, "K"), "t_max": const(1800.0, "K")}
+
+    def test_good_curve_and_each_control(self):
+        mr._curves({"boundaries": [{"curve": self.curve()}]}, "toy.yaml")
+
+        def step(c):
+            c["branches"][1]["p0"]["value"] *= 1.0 + 1e-6
+
+        def order(c):
+            c["branches"].reverse()
+
+        def falling(c):
+            c["branches"][0]["a"]["value"] *= -1.0
+
+        def early(c):
+            c["t_min"]["value"] = 290.0
+
+        def empty(c):
+            c["branches"] = []
+
+        def no_range(c):
+            c.pop("t_max")
+        for edit in (step, order, falling, early, empty, no_range):
+            c = self.curve()
+            edit(c)
+            with self.subTest(edit.__name__), self.assertRaises(mr._Stop):
+                mr._curves({"boundaries": [{"curve": c}]}, "toy.yaml")
+
+
 class SourceSeamHalfOpen(unittest.TestCase):
     """Phase-2 design note 5: exactly t belongs to the upper side of a source seam; just below, the lower side."""
 
@@ -319,7 +357,7 @@ class SharedCurveEnd(unittest.TestCase):
 
 
 class DeepWater(unittest.TestCase):
-    """2-24 S1 on the shipped h2o record, read directly (board 2-24 registration, parts A, B and D)."""
+    """2-24 S1 and S2 on the shipped h2o record, read directly (board 2-24 registrations)."""
 
     @classmethod
     def setUpClass(cls):
@@ -335,9 +373,13 @@ class DeepWater(unittest.TestCase):
         return got.record.refusal if isinstance(got, st.Stop) else got.id
 
     def test_phases_where_the_record_refused(self):
-        for p, t, want in ((2.35e9, 380.0, "water2"), (4.5e9, 499.0, "water2"), (2.3e9, 380.0, "water1"),
+        for p, t, want in ((2.35e9, 380.0, "water2"), (4.3e9, 499.0, "water2"), (4.5e9, 499.0, "vii_x"), (2.3e9, 380.0, "water1"),
                            (2.35e9, 356.0, "vii_x"), (2.26e9, 356.0, "vii_x"), (2.25e9, 300.0, "vii_x"),
-                           (3.0e9, 501.0, "input.material_out_of_data"), (1.0e10, 720.0, "input.material_out_of_data")):
+                           (3.0e9, 501.0, "water2"), (1.0e10, 720.0, "water2"), (1.2e10, 700.0, "vii_x"),
+                           (2.0e9, 500.0, "water1"), (2.0e9, 500.1, "input.material_out_of_data"),
+                           (1.0e8, 1800.0, "input.material_out_of_data"),
+                           (9.0e7, 600.0, "input.material_out_of_data"), (1.0e9, 1900.0, "input.material_out_of_data"),
+                           (1.0e10, 1900.0, "input.material_out_of_data"), (5.0e10, 1500.0, "vii_x")):
             with self.subTest(p=p, t=t):
                 self.assertEqual(self.ph(p, t), want)
 
@@ -356,6 +398,16 @@ class DeepWater(unittest.TestCase):
         self.assertEqual(self.ph(near[0], 400.0), "water2")
         names = [e.name for e in events.record_events(self.v)]
         self.assertEqual(len(names), len(set(names)))
+
+    def test_the_melting_line_is_the_declared_one(self):
+        """Its anchor, its kink and its end: R14-08's triple point, 14.6 GPa on the lower branch, 54 GPa."""
+        c = self.rec["boundaries"][0]["curve"]
+        pb = lambda t: self.v.boundary_pressure(c, t)                                      # noqa: E731
+        self.assertEqual(pb(355.0), 2.216e9)
+        self.assertAlmostEqual(pb(837.02) / 1e9, 14.6, places=3)
+        self.assertAlmostEqual(pb(1863.0) / 1e9, 53.98, places=2)
+        self.assertIsNone(pb(1864.0))
+        self.assertEqual(c, self.rec["boundaries"][1]["curve"])
 
     def test_both_liquids_stay_terminal_at_ice_vii(self):
         """D-P3 until S3: each liquid's melting event is terminal."""

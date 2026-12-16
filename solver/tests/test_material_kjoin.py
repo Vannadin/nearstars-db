@@ -25,6 +25,7 @@ def _h2o():
 
 REC, IX, JOIN = _h2o()
 A, B = JOIN["between"]
+T_HI_DERIVED = 716.0         # 2-24: W* and the bounds are those of 295–715 K; the record carries them to t_hi 1300 K
 P_LO, W = JOIN["p_lo"] / GPA, JOIN["w_star"] / GPA
 TS = [float(t) for t in range(int(JOIN["t_lo"]), int(JOIN["t_hi"]) + 1, 5)]
 
@@ -41,9 +42,10 @@ class G1(unittest.TestCase):
     def test_w_star_is_computed_and_the_record_carries_it(self):
         """G1: W*, the bounds and the T domain from the sources equal the record's (written by gen_h2o), and W* is
         23.25 GPa within the 0.25 GPa scan step (the registration's number)."""
-        got, info = mk.derive(view(), IX, A, B, JOIN["p_lo"])
-        for k in ("p_lo", "w_star", "k_lo", "k_hi", "t_lo", "t_hi"):
+        got, info = mk.derive(view(), IX, A, B, JOIN["p_lo"], t_hi=T_HI_DERIVED)
+        for k in ("p_lo", "w_star", "k_lo", "k_hi", "t_lo"):
             self.assertEqual(got[k], JOIN[k], k)
+        self.assertEqual((got["t_hi"], JOIN["t_hi"], JOIN["above_t_hi"]), (715.0, 1300.0, B))
         self.assertLessEqual(abs(W - 23.25), 0.25)
         self.assertEqual(max(info["w_per_t"].values()), W)
 
@@ -103,7 +105,7 @@ class G4(unittest.TestCase):
 
     def test_just_infeasible_width_refuses(self):
         v = view()
-        _j, info = mk.derive(v, IX, A, B, JOIN["p_lo"])
+        _j, info = mk.derive(v, IX, A, B, JOIN["p_lo"], t_hi=T_HI_DERIVED)
         t, w = max(info["w_per_t"].items(), key=lambda x: x[1])
         ok, why, _ = mk.row_check(v, IX, A, B, P_LO, w - 0.25, t, 0.5, 2.0)
         self.assertFalse(ok, f"{t} {w}")
@@ -120,6 +122,25 @@ class G4(unittest.TestCase):
     def test_outside_the_t_domain_refuses(self):
         v = view()
         self.assertIsInstance(mk.theta(v, IX, JOIN, JOIN["t_hi"] + 5.0, 20e9), st.Stop)
+
+
+class AboveTHi(unittest.TestCase):
+    """2-24 S2: above t_hi the window reads the declared second source alone; without the key it refuses."""
+    P, T = 33.0e9, 1340.0                      # inside the window, on the ice side of the melting line
+
+    def test_the_second_source_answers_alone(self):
+        v = view()
+        rho, dtdp, _n = v.state(self.P, self.T)
+        self.assertEqual(rho, v.source_density(IX, B, self.P, self.T))
+        self.assertGreater(dtdp, 0.0)
+        lo, hi = v.state(self.P, 1300.0), v.state(self.P, math.nextafter(1300.0, 2000.0))
+        self.assertLessEqual(abs(hi[0] / lo[0] - 1.0), 1e-3)
+
+    def test_without_the_key_it_refuses(self):
+        rec = mv.thaw_plain(REC)
+        j = next(x for x in rec["phases"][IX]["joins_within"] if x["kind"] == "k_join")
+        j.pop("above_t_hi")
+        self.assertIsInstance(mv.RecordView(rec, 300.0).state(self.P, self.T), st.Stop)
 
 
 class G6(unittest.TestCase):
@@ -252,7 +273,7 @@ class A3MachineDifference(unittest.TestCase):
         for seed in (1, 2):
             pf, pd = noisy(seed)
             with pf, pd:
-                got, _ = mk.derive(view(), IX, A, B, JOIN["p_lo"])
+                got, _ = mk.derive(view(), IX, A, B, JOIN["p_lo"], t_hi=T_HI_DERIVED)
             self.assertLessEqual(abs(got["k_lo"] / JOIN["k_lo"] - 1.0), 1e-9, seed)
         def old_fd_p(s, rho, t):                            # the pre-2-25 served _p, put back explicitly (55 H1 on 1687c321)
             h = 1e-6 * max(1.0, rho)
@@ -260,7 +281,7 @@ class A3MachineDifference(unittest.TestCase):
         pf, pd = noisy(1)
         with pf, pd, mock.patch.object(mk, "_ln_exact", mk._ln), \
                 mock.patch.object(mv.FrenchRedmer2015, "_p", old_fd_p):
-            got, _ = mk.derive(view(), IX, A, B, JOIN["p_lo"])
+            got, _ = mk.derive(view(), IX, A, B, JOIN["p_lo"], t_hi=T_HI_DERIVED)
         self.assertGreater(abs(got["k_lo"] / JOIN["k_lo"] - 1.0), 1e-9)
 
     def test_no_silent_fallback_to_the_served_read(self):
@@ -270,7 +291,7 @@ class A3MachineDifference(unittest.TestCase):
         del mv.FrenchRedmer2015._dfdrho                       # a B whose potential has no analytic ∂f/∂ρ
         try:
             with self.assertRaisesRegex(ValueError, "analytic ∂f/∂ρ"):
-                mk.derive(view(), IX, A, B, JOIN["p_lo"])
+                mk.derive(view(), IX, A, B, JOIN["p_lo"], t_hi=T_HI_DERIVED)
         finally:
             mv.FrenchRedmer2015._dfdrho = d
         v = view()

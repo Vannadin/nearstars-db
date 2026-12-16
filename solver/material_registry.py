@@ -536,6 +536,10 @@ def _sources_and_joins(ph: Mapping, file):
                     and float(j["t_lo"]) <= float(j["t_hi"])):
                 raise _Stop("material.join_rule", file=file, phase=ph["id"], join=i,
                             why="a k_join has 0 < k_lo < k_hi, W* > 0 and t_lo ≤ t_hi")
+            if "above_t_hi" in j and j["above_t_hi"] != j["between"][1]:
+                raise _Stop("material.join_rule", file=file, phase=ph["id"], join=i,
+                            why=f"above_t_hi names the join's second source {j['between'][1]!r}, the one it meets "
+                                f"(got {j['above_t_hi']!r})")
             b = srcs[j["between"][1]]
             native = (b.get("eos") or {}).get("form") in ("library", "evaluator")
             via = b.get("c_p_from")
@@ -657,11 +661,38 @@ def _curves(rec: Mapping, file):
                 raise _Stop("material.kind_rule", file=file,
                             why=f"boundary {i}: [t_min, t_max] lies outside T_b over [p_min, p_max] "
                                 f"({t_lo:.6g}–{t_hi:.6g} K)")
-        if c["form"] in ("clapeyron", "ln_sum") and not ("t_min" in c and "t_max" in c):
+        if c["form"] in ("clapeyron", "ln_sum", "simon") and not ("t_min" in c and "t_max" in c):
             raise _Stop("material.kind_rule", file=file,
                         why=f"boundary {i}: a {c['form']} curve declares t_min and t_max")
         if c["form"] == "ln_sum" and not ("p_star" in c and "t_star" in c and c.get("terms")):
             raise _Stop("material.kind_rule", file=file, why=f"boundary {i}: an ln_sum curve needs p_star, t_star, terms")
+        if c["form"] == "simon":
+            _simon(c, i, file)
+
+
+JOINT_RTOL = 1.0e-9      # P of two branches at their shared T: float rounding only, so the line has no step
+
+
+def _simon(c: Mapping, i, file):
+    """A Simon–Glatzel line in branches (2-24): each rises (a, c > 0), they follow one another in T, and each starts
+    on the one below it."""
+    from solver import material_view as mv
+
+    def no(why):
+        raise _Stop("material.kind_rule", file=file, why=f"boundary {i}: a simon curve {why}")
+    br = c.get("branches") or ()
+    if not br:
+        no("needs branches")
+    v = [{k: float(x[k]["value"]) for k in ("p0", "t0", "a", "c")} for x in br]
+    if not all(x["a"] > 0.0 and x["c"] > 0.0 and x["t0"] > 0.0 for x in v):
+        no("rises with T: a, c and t0 are > 0")
+    t_lo, t_hi = float(c["t_min"]["value"]), float(c["t_max"]["value"])
+    if not (_increasing([x["t0"] for x in v]) and v[0]["t0"] <= t_lo < t_hi and v[-1]["t0"] < t_hi):
+        no(f"has its branches in rising t0, the first at or below t_min {t_lo:g} K, the last below t_max {t_hi:g} K")
+    for lo, hi in zip(br, br[1:]):
+        p_lo, p_hi = mv.simon_p(lo, float(hi["t0"]["value"])), float(hi["p0"]["value"])
+        if abs(p_lo - p_hi) > JOINT_RTOL * p_hi:
+            no(f"steps at {hi['t0']['value']:g} K: {p_lo:.9g} Pa below, {p_hi:.9g} Pa above")
 
 
 def _source_seams(rec: Mapping, file):
@@ -820,7 +851,7 @@ def _field_record(rec: Mapping, ids: list, pairs: list, file):
         if a not in ids or b not in ids:
             raise _Stop("material.kind_rule", file=file, why=f"boundary {a}–{b} names a phase the record lacks")
     for bnd in rec.get("boundaries", ()):
-        if bnd["curve"]["form"] not in ("clapeyron", "table", "ln_sum", "t_of_p_lnsqrt"):
+        if bnd["curve"]["form"] not in ("clapeyron", "table", "ln_sum", "simon", "t_of_p_lnsqrt"):
             raise _Stop("material.kind_rule", file=file,
                         why=f"boundary {tuple(bnd['between'])}: a field record's boundary is a declared curve")
 
