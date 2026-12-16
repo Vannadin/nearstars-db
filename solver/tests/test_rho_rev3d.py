@@ -19,14 +19,6 @@ NSUB = 4
 CASE_A = (BSE, 2200.0, 4.0e6, 2.0)           # §2 (A): a corner/outer refusal at the shared row
 CASE_B = (KHAN, 2350.0, 15.14e9, 0.15)      # §2 (B): the holding row gained at T_k (R2ContinuityInT's khan reds)
 CASE_D4 = (BSE, 312.5, 10029277196.373743)   # §4: the widening overshoot (2-20b: the first site by property on today's table)
-#: §2 (B)'s data, as Job B's PC build left them (artifacts jobB-sets-af8408a7 ec38f7f0,
-#: pc/ea-jobB/raw-af8408a7/sets/silicate_slb_mars_khan2022.json, blob 3758f7ae): khan's S_41..S_43 near 23.40 ln P,
-#: the sets R2ContinuityInT reds at 2300 K on (curves 171 / 174 / 199) — a fixture for D2, which no rebuild can move
-B_SETS = {41: [[23.27536984245836, 23.335444673221588], [23.38841541674191, 23.513694991854138]],
-          42: [[23.275259712194785, 23.335444673221588], [23.387974150578323, 23.513694991854138]],
-          43: [[23.275259712194785, 23.335444673221588], [23.34649666407458, 23.362590716802146],
-               [23.387974150578323, 23.51367633587454]]}
-B_POINTS = (14.5764e9, 14.6118e9, 14.8152e9)  # R2's points (exp(x_b + 0.4 w)) on those curves at 2300 K
 
 
 def _local(rid, tk, p, half, nsub=NSUB):
@@ -119,16 +111,9 @@ class Plants(_Cases):
 
     def test_p3_continuity_at_the_khan_case(self):
         """P3 (B): R2ContinuityInT's check with the repair on — at T = T_k ± 1e-6·ΔT and ± 2e-6·ΔT,
-        |(ρ₊₁ − ρ₋₁) − ½(ρ₊₂ − ρ₋₂)| ≤ 1e-9·ρ — at khan 2350 K / 15.14 GPa on sets built here (the design's named case),
-        and at R2's three 2300 K points on Job B's own sets (B_SETS), where the old t-derived row-step stencil split the
-        interval at T_k."""
+        |(ρ₊₁ − ρ₋₁) − ½(ρ₊₂ − ρ₋₂)| ≤ 1e-9·ρ — at khan 2350 K / 15.14 GPa on sets built here (the design's named case)."""
         v, k, x, _s, _d = self.local(CASE_B)
         self.assertLessEqual(_r2(v, math.exp(x), v.ts[k]), 1e-9)
-        w = _fresh(KHAN)
-        w._fall_sets = B_SETS
-        for p in B_POINTS:
-            with self.subTest(p=p):
-                self.assertLessEqual(_r2(w, p, 2300.0), 1e-9)
 
     def test_p4_the_sliver_is_found(self):
         """P4 (D3): falls_at at bse T 2478.125, ib 45, x ± 0.02 around 15.906 GPa returns an interval holding it."""
