@@ -7,6 +7,7 @@ own s returns to s_L where c ln(T/T_e) − b ln(P/P_e) = −Δs with T = T_b(P):
 
 Run from the worktree root:  <solver venv>/python -m unittest solver.tests.test_coexist
 """
+import dataclasses
 import math
 import unittest
 
@@ -163,6 +164,41 @@ class SegmentRoutes(unittest.TestCase):
         res = self._run(_hook(), m_end=0.5 * (m_in + m_out))
         self.assertEqual(res.stop.kind, "refused")
         self.assertEqual(res.stop.record.kind, "coexist_unfinished")
+
+    def _mid_segment(self):
+        m0, y0 = _start()
+        full = st.run(rh.make_rhs(_View()), m0, y0, 3.95e24, _opt(), _events(_hook()))
+        a = [e for e in full.events if e[0].startswith("coexist-in")][0]
+        b = [e for e in full.events if e[0].startswith("coexist-out")][0]
+        return m0, y0, 0.5 * (a[1] + b[1]), 0.5 * (a[2][0] + b[2][0]), abs(a[2][0] - b[2][0]), (b[1], a[1])
+
+    def _refused(self, res, m_span, reason):
+        """The refusal as the answer carries it: the field set is the registry's, m is a mass inside the segment."""
+        from solver import solve as sv
+        self.assertEqual(res.stop.kind, "refused")
+        self.assertIsNone(res.event)
+        self.assertEqual(res.stop.record.kind, "coexist_unfinished")
+        ref = sv._to_refusal(dataclasses.replace(res.stop, state={}), "mantle", 1.0, "composition", "accepted")
+        self.assertEqual(ref.id, "solve.coexist_unfinished")
+        self.assertEqual(ref.evidence["reason"], reason)
+        self.assertLess(m_span[0], ref.evidence["m"])
+        self.assertLess(ref.evidence["m"], m_span[1])
+
+    def test_a_radius_base_on_the_segment_is_coexist_unfinished(self):
+        """2-29: the base is a terminal event, which returned an answer before the check at x1."""
+        _m0, y0, _m, r_mid, _dr, span = self._mid_segment()
+        base = st.Event("layer_end", lambda m, y: y[0] - r_mid, scale=y0[0])
+        self._refused(self._run(_hook(), [base]), span, "layer end on the segment (layer_end)")
+
+    def test_both_fixed_grid_ends_on_the_segment_are_coexist_unfinished(self):
+        """2-29: the grid's mass end is a terminal event; B2: the refusal's m is a mass at both ends, not the r-form's x."""
+        from solver import fixed_grid as fg
+        m0, y0, m_mid, r_mid, dr, span = self._mid_segment()
+        for m_end, r_end, reason in ((m_mid, 1e6, "layer end on the segment (mass end)"),
+                                     (3.0e24, r_mid, "layer end on the segment")):
+            with self.subTest(reason=reason):
+                res = fg.run_r(rh.make_rhs(_View()), m0, y0, m_end, r_end, "layer_end", dr / 8, _events(_hook()), m_scale=m0)
+                self._refused(res, span, reason)
 
     def test_the_curve_ending_before_the_exit_is_coexist_unfinished(self):
         short = cx.Segment("phase:planted|swap", s_side, rho_side, p_b, (lambda p: t_b(p) if p < 10.01e9 else None),

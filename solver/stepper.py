@@ -606,6 +606,10 @@ def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] 
                 if got is not None:
                     return got
             if fired.terminal:
+                if seg is not None and not fired.name.startswith("melt:"):      # 2-29: as at x1 (68 B3); a melting curve
+                    return stop("refused", Stop("coexist_unfinished", {         # keeps its own name
+                        "curve": seg[0].name, "m": x, "P": y[1], "T": y[3],
+                        "reason": f"layer end on the segment ({fired.name})"}))
                 return Result(x, y, Stop("event"), event=fired.name, h_last=h, path=tuple(path),
                               events=tuple(landed), counters=cnt, band_grazes=tuple(grazes), coexist=tuple(segs))
             landed.append((fired.name, x, y))

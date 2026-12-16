@@ -128,5 +128,11 @@ def run_r(f, m0: float, y0: tuple, m_end: float, r_end: float, r_end_name: str, 
         stop, event = st.Stop("event"), r_end_name
     elif stop.kind == "event" and event == "_m_end":
         stop, event = st.Stop("end"), None
+    elif stop.kind == "refused" and isinstance(stop.record, st.Stop) and stop.record.kind == "coexist_unfinished" \
+            and stop.record.record["m"] == res.x:       # 2-29 B2: the stepper's own x is r here; the hook's m is a mass
+        rec = dict(stop.record.record, m=res.y[0])
+        if "reason" in rec:
+            rec["reason"] = rec["reason"].replace("(_m_end)", "(mass end)")
+        stop = dataclasses.replace(stop, record=dataclasses.replace(stop.record, record=rec))
     return st.Result(res.y[0], _y_of(res.x, res.y), stop, event, res.h_last, path, landed, res.counters,
                      coexist=res.coexist)
