@@ -299,6 +299,10 @@ class FrenchRedmer2015:
         self.gamma = {(j, -k): g[f"gamma_{j}_m{k}"] for j in range(4) for k in (4, 3, 2)}
         self.t_d, self.t_e, self.a_d, self.a_e, self.k0 = g["t_d"], g["t_e"], g["a_d"], g["a_e"], g["k0"]
         self.rho_lo, self.rho_hi = g["rho_search_min"] / 1e3, g["rho_search_max"] / 1e3     # g/cm³
+        ext = params.get("rho_search_min_extrapolated")       # 2-24 B: optional; tried only below rho_lo's pressure
+        self.rho_ext = None if ext is None else _v(ext) / 1e3
+        if self.rho_ext is not None and not 0.0 < self.rho_ext < self.rho_lo:
+            raise ValueError("french_redmer2015: rho_search_min_extrapolated must lie in (0, rho_search_min)")
         self.nodes = self._gl_nodes(32)
         self.cache: dict = {}
 
@@ -409,6 +413,9 @@ class FrenchRedmer2015:
     def _rho(self, p_gpa, t):
         lo, hi = self.rho_lo, self.rho_hi
         f_lo, f_hi = self._p(lo, t) - p_gpa, self._p(hi, t) - p_gpa
+        if f_lo > 0.0 and self.rho_ext is not None:        # 2-24 B: below the MD grid, a bracket of its own, so a read
+            lo, hi, f_hi = self.rho_ext, lo, f_lo          # inside the grid keeps every bit (registration 2-24 §4 B)
+            f_lo = self._p(lo, t) - p_gpa
         if f_lo > 0.0 or f_hi < 0.0:
             return None                                    # outside the search bracket: the caller refuses
         a, b, fa = lo, hi, f_lo
@@ -1278,13 +1285,15 @@ class RecordView:
 
     # boundaries ───────────────────────────────────────────────────────────────────────────────────────────────────
     def seams(self) -> tuple:
-        """Pressures where the integrand changes piece: phase windows and thermal-set seams (finite, > 0)."""
+        """Pressures where the integrand changes piece: phase windows and thermal-set seams (finite, > 0). A window that
+        ends at b and one that opens at the next float (h2o's water1 and water2, 2-24) meet in one seam, kept at the
+        upper value: there the read is already the new side's."""
         out = set()
         for ph in self.phases:
             for b in [ph.p_min, ph.p_max] + [x for s in ph.sets for x in (s.p_min, self._set_top(s))]:
                 if 0.0 < b < math.inf:
                     out.add(b)
-        return tuple(sorted(out))
+        return tuple(b for b in sorted(out) if math.nextafter(b, math.inf) not in out)
 
     def onset_curves(self, p: float, t: float) -> list:
         """Legacy's signature (eos.Material.onset_curves → [(name, T_on)]) for the graze monitor and onset events

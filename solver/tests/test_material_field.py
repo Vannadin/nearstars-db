@@ -287,5 +287,82 @@ class SourceSeamHalfOpen(unittest.TestCase):
         self.assertEqual(v._field_at(p, 300.0001).id, "VII")
 
 
+class SharedCurveEnd(unittest.TestCase):
+    """2-24 A: two liquids on one printed melting line share its physical end (material_registry._curve_ends)."""
+
+    def record(self):
+        rec = field_record()
+        c = rec["boundaries"][1]["curve"]
+        c["t_min_end"] = {"kind": "physical", "reason": "toy", "source": {"formula": "toy"}}
+        rec["triple_points"] = [{"phases": ["water1", "VI", "VII"], "p": const(2.2e9, "Pa"), "t": const(250.0, "K"),
+                                 "tolerance": {"dp": 1e7, "dt": 1.0, "reason": "toy"}}]
+        rec["boundaries"].append({"between": ["water2", "VII"], "kind": "melting", "curve": copy.deepcopy(c)})
+        return rec
+
+    def test_the_twin_shares_the_end(self):
+        mr._curve_ends(self.record(), "toy.yaml")
+
+    def test_another_curve_or_another_solid_does_not(self):
+        def other_curve(r):
+            r["boundaries"][2]["curve"]["p0"] = const(2.21e9, "Pa")
+
+        def other_solid(r):
+            r["boundaries"][2]["between"] = ["water2", "VIII"]
+
+        def no_triple(r):
+            r["triple_points"] = []
+        for edit in (other_curve, other_solid, no_triple):
+            rec = self.record()
+            edit(rec)
+            with self.subTest(edit.__name__), self.assertRaises(mr._Stop):
+                mr._curve_ends(rec, "toy.yaml")
+
+
+class DeepWater(unittest.TestCase):
+    """2-24 S1 on the shipped h2o record, read directly (board 2-24 registration, parts A, B and D)."""
+
+    @classmethod
+    def setUpClass(cls):
+        from pathlib import Path
+
+        import yaml
+        f = Path(mr.__file__).parent / "materials" / "h2o.yaml"
+        cls.rec = yaml.safe_load(f.read_text(encoding="utf-8"))
+        cls.v = mv.RecordView(cls.rec, T)
+
+    def ph(self, p, t):
+        got = self.v._phase_at(p, t)
+        return got.record.refusal if isinstance(got, st.Stop) else got.id
+
+    def test_phases_where_the_record_refused(self):
+        for p, t, want in ((2.35e9, 380.0, "water2"), (4.5e9, 499.0, "water2"), (2.3e9, 380.0, "water1"),
+                           (2.35e9, 356.0, "vii_x"), (2.26e9, 356.0, "vii_x"), (2.25e9, 300.0, "vii_x"),
+                           (3.0e9, 501.0, "input.material_out_of_data"), (1.0e10, 720.0, "input.material_out_of_data")):
+            with self.subTest(p=p, t=t):
+                self.assertEqual(self.ph(p, t), want)
+
+    def test_ice_vii_below_the_grid_answers_and_says_so(self):
+        for t in (300.0, 354.0):
+            rho, dtdp, notes = self.v.state(2.3e9, t)
+            self.assertTrue(1500.0 < rho < 1700.0 and dtdp > 0.0)
+            self.assertTrue(any("1530" in getattr(n, "text", "") for n in notes))
+        self.assertFalse(any("1530" in getattr(n, "text", "") for n in self.v.state(6.0e9, 300.0)[2]))
+
+    def test_the_two_liquids_meet_in_one_seam(self):
+        """water1 ends at 2.30 GPa and water2 opens at the next float: one seam event, already on water2's side."""
+        from solver import events
+        near = [p for p in self.v.seams() if abs(p - 2.3e9) < 1.0]
+        self.assertEqual(near, [math.nextafter(2.3e9, math.inf)])
+        self.assertEqual(self.ph(near[0], 400.0), "water2")
+        names = [e.name for e in events.record_events(self.v)]
+        self.assertEqual(len(names), len(set(names)))
+
+    def test_both_liquids_stay_terminal_at_ice_vii(self):
+        """D-P3 until S3: each liquid's melting event is terminal."""
+        from solver import events
+        got = {e.name: e.terminal for e in events.record_events(self.v) if e.name.endswith("|vii_x")}
+        self.assertEqual(got, {"melt:water1|vii_x": True, "melt:water2|vii_x": True, "phase:VI|vii_x": False})
+
+
 if __name__ == "__main__":
     unittest.main()

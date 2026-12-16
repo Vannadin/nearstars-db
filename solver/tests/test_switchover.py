@@ -56,13 +56,13 @@ class RecordEvents(unittest.TestCase):
     def test_h2o_vi_vii_curve_lands_under_the_clamp(self):
         """68 N2 / directing 10-17 (b): h2o's VI|vii_x solid–solid curve carries component 1 and lands under the old-side
         clamp. Walked inward from 2.0 GPa, 340 K, on h2o's own ice VI, with a planted far side: past the curve, ice VI's
-        state at the curve 4 % denser and with dT/dP 4 % lower, because h2o's vii_x source (french_redmer2015) refuses
-        just past the line at 330–354 K (its ρ bracket; logged for the h2o range list). Unheld (component None, the
+        state at the curve 4 % denser and with dT/dP 4 % lower, planted when h2o's vii_x source still refused just
+        past the line at 330–354 K (it answers there since 2-24; the plant keeps the jump's size fixed). Unheld (component None, the
         mutant) the landing chatters.
         The far side starts at g = 0, as the stepper's does (_crossed, _land's new-side iterate, _new_side_k1): h2o's own
-        view at exactly P_b reads vii_x, which refuses there. A planted «g > 0» sent a read with g == 0.0 bit-exactly
-        (a landing iterate's FSAL stage, P 2186210490.7848, T 343.481 on the PC; directing 10-18) to that refusal, so
-        the read on the seam is checked directly (mutant: «g > 0»)."""
+        view at exactly P_b reads vii_x. A planted «g > 0» sent a read with g == 0.0 bit-exactly (a landing iterate's
+        FSAL stage, P 2186210490.7848, T 343.481 on the PC; directing 10-18) to h2o's own vii_x, so the read on the
+        seam is checked directly (mutant: «g > 0»)."""
         import dataclasses
         from solver import rhs
         v = mv.RecordView(_record("h2o"), 340.0)
@@ -79,8 +79,10 @@ class RecordEvents(unittest.TestCase):
         t_s = 343.481
         p_s = vi.g(0.0, (0.0, 0.0, t_s, t_s, 0.0, 0.0)) * -1.0             # P_b(t_s): g = P − P_b, exactly 0 there
         self.assertEqual(vi.g(0.0, (0.0, p_s, t_s, t_s, 0.0, 0.0)), 0.0)
-        self.assertIsInstance(v.state(p_s, t_s, None), st.Stop)              # h2o's own read on the seam refuses
-        self.assertNotIsInstance(Past().state(p_s, t_s, None), st.Stop)      # the planted far side reads it
+        own, vi_s = v.state(p_s, t_s, None), v.state(p_s * (1.0 - 1e-9), t_s, None)
+        self.assertEqual(v._phase_at(p_s, t_s).id, "vii_x")                  # h2o's own read on the seam: ice VII
+        self.assertEqual(Past().state(p_s, t_s, None)[0], vi_s[0] * 1.04)    # the planted far side reads it
+        self.assertNotEqual(own[0], vi_s[0] * 1.04)
         m_, r_ = 5.972e24, 6.371e6
         rs = rhs.r_scale_of(m_, 3.0 * m_ / (4.0 * math.pi * r_ ** 3))
         opt = st.Options(rtol=1e-10, floors=rhs.floors(m_, rs), h0=3e-4 * m_, h_min=1e-15 * m_, h_max=m_ / 50.0,

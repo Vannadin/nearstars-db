@@ -108,5 +108,37 @@ class Iapws06(unittest.TestCase):
             mv.Iapws06Ih({k: {"value": v} for k, v in IAPWS06.items() if k != "r22_im"})
 
 
+class SecondFloor(unittest.TestCase):
+    """2-24 B: rho_search_min_extrapolated is tried only where the MD-grid bracket refuses."""
+
+    def ev(self, floor):
+        return mv.FrenchRedmer2015({**legacy_params(), "rho_search_min_extrapolated": {"value": floor}})
+
+    def test_answers_below_the_grid_and_nowhere_moves_inside_it(self):
+        base, ext = mv.FrenchRedmer2015(legacy_params()), self.ev(1530.0)
+        below = inside = 0
+        for p in (2.3e9, 2.6e9, 2.8e9, 3.0e9, 3.4e9, 4.0e9, 6.0e9, 20e9):       # ice VII's field at these T
+            for t in (300.0, 330.0, 350.0):
+                with self.subTest(p=p, t=t):
+                    try:
+                        a = base.at(p, t)
+                    except ValueError:
+                        self.assertTrue(1530.0 <= ext.at(p, t)["density"] < 1600.0)
+                        below += 1
+                    else:
+                        self.assertEqual(ext.at(p, t), a)           # every bit
+                        inside += 1
+        self.assertTrue(below >= 5 and inside >= 5, (below, inside))
+
+    def test_below_the_second_floor_refuses(self):
+        with self.assertRaises(ValueError):
+            self.ev(1590.0).at(2.3e9, 400.0)
+
+    def test_a_second_floor_not_below_the_first_is_refused(self):
+        for bad in (1600.0, 1700.0, 0.0, -1.0):
+            with self.assertRaises(ValueError):
+                self.ev(bad)
+
+
 if __name__ == "__main__":
     unittest.main()

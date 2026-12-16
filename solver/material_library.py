@@ -25,9 +25,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
 
-#: Submodels a record may name (impl P6: liquid and Ih/II/III/V/VI). VII_X_French is not a record submodel
-#: (directing, 2026-10-11); a test reaches it through `SeaFreezePhase(…, test_only=True)`.
-RECORD_SUBMODELS = ("water1", "Ih", "II", "III", "V", "VI")
+#: Submodels a record may name (impl P6: liquid and Ih/II/III/V/VI; water2, Brown 2018, since 2-24). VII_X_French is
+#: not a record submodel (directing, 2026-10-11); a test reaches it through `SeaFreezePhase(…, test_only=True)`.
+RECORD_SUBMODELS = ("water1", "water2", "Ih", "II", "III", "V", "VI")
 TEST_ONLY_SUBMODELS = ("VII_X_French",)
 PACKAGES = MappingProxyType({"SeaFreeze": "seafreeze"})       # distribution name → import package
 

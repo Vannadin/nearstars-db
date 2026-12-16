@@ -584,8 +584,14 @@ def _reference_and_sets(ph: Mapping, file):
 
 def _curve_ends(rec: Mapping, file):
     """Impl note 7: a physical curve end carries its reason and source, and (r2) matches a declared triple point:
-    same T within that point's dt, and the triple names both phases of the curve."""
+    same T within that point's dt, and the triple names both phases of the curve. One printed line may bound a phase
+    against two fits of the other state (h2o's ice VII against water1 and water2, 2-24): the same curve shares the end
+    its twin matched."""
     tps = rec.get("triple_points") or ()
+
+    def at_triple(between, t_end):
+        return any(set(between) <= set(tp["phases"])
+                   and abs(float(tp["t"]["value"]) - t_end) <= float(tp["tolerance"]["dt"]) for tp in tps)
     for i, b in enumerate(rec.get("boundaries", ())):
         c = b["curve"]
         for key, tkey in (("t_min_end", "t_min"), ("t_max_end", "t_max")):
@@ -598,9 +604,9 @@ def _curve_ends(rec: Mapping, file):
                 t_end = float(c["nodes"][0 if key == "t_min_end" else -1][0])
             else:
                 t_end = float(c[tkey]["value"])
-            ok = any(set(b["between"]) <= set(tp["phases"])
-                     and abs(float(tp["t"]["value"]) - t_end) <= float(tp["tolerance"]["dt"]) for tp in tps)
-            if not ok:
+            twins = [x["between"] for x in rec["boundaries"]
+                     if x is not b and x["curve"] == c and x["between"][1] == b["between"][1]]
+            if not any(at_triple(bt, t_end) for bt in [b["between"], *twins]):
                 raise _Stop("material.kind_rule", file=file,
                             why=f"boundary {i} {key} at {t_end:g} K is physical but matches no declared triple point")
 
