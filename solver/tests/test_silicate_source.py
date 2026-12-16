@@ -214,17 +214,19 @@ class CallerWrites(unittest.TestCase):
 
     def test_failure_leg_leaves_neither(self):
         """A raise planted inside the run's try, after the request is written to tmp (68 n4: not the move loop)."""
-        real = ro.write_request
+        real, reached = ro.write_request, []
 
         def planted(rec, stem, tmp):
             f = real(rec, stem, tmp)
             self.assertIsNotNone(f)
+            reached.append(f)
             raise RuntimeError("planted after the request write")
         ro.write_request = planted
         try:
             self.assertEqual(self.run_it(), 2)
         finally:
             ro.write_request = real
+        self.assertTrue(reached, "the run failed before the planted raise (e.g. a registry LoadStop, also rc 2)")
         self.assertFalse(self.out.exists() and any(self.out.iterdir()))
         rd = ro.requests_dir(self.out)
         self.assertFalse(rd.exists() and any(rd.iterdir()))
