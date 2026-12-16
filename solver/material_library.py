@@ -10,14 +10,20 @@ registry):
   relpath (UTF-8) · b"\\0" · file bytes · b"\\0". The whole tree is hashed (all splines, used or not): the pin is the
   package. The PyPI sdist sha256 stays in the record as the cite; it is enforced at install time.
 
+- `EVALUATOR_TREES`: the same sha256 of the two packages that do the evaluation, mlbspline and lbftd. They come in the
+  SeaFreeze distribution itself, but outside the tree the record pins.
+
 `SeaFreezePhase(submodel)` evaluates one SeaFreeze phase at (P [Pa], T [K]): ρ [kg/m³], α [1/K], c_P [J/kg/K],
-K_T [Pa], and (dT/dP)_S = αT/(ρ c_P) [K/Pa]. getProp takes P in MPa and returns K in MPa; the conversion is here,
-and (dT/dP)_S is checked against SeaFreeze's own Js [K/MPa] at every evaluation. A (P, T) outside the submodel's knot
-box (seafreeze.phaselines.phase_range) is out of range before getProp is called: SeaFreeze silences its own
+K_T [Pa], and (dT/dP)_S = αT/(ρ c_P) [K/Pa]. SeaFreeze takes P in MPa and returns K in MPa; the conversion is here.
+It does not go through SeaFreeze's getProp, which opens the phase's file anew at every state (most of a read's time): the
+file is loaded once per process and evaluated by lbftd's public function, as getProp does inside. The test suite holds
+the two bit-identical (tests/test_material_library.py, SameBitsAsGetProp). A (P, T) outside the submodel's knot
+box (seafreeze.phaselines.phase_range) is out of range before the spline is read: SeaFreeze silences its own
 «outside the knot sequence» warning, so that warning is not relied on (68 N34).
 """
 from __future__ import annotations
 
+import functools
 import hashlib
 import importlib.metadata
 import importlib.util
@@ -30,6 +36,16 @@ from types import MappingProxyType
 RECORD_SUBMODELS = ("water1", "water2", "Ih", "II", "III", "V", "VI")
 TEST_ONLY_SUBMODELS = ("VII_X_French",)
 PACKAGES = MappingProxyType({"SeaFreeze": "seafreeze"})       # distribution name → import package
+#: the packages of the same distribution that load and evaluate the splines, and their tree sha256 (SeaFreeze 1.1.0)
+EVALUATOR_TREES = MappingProxyType({
+    "mlbspline": "10ab7742874f5a94484f0d49c281f2463520f0a9ec18e24dae31aca79832e670",
+    "lbftd": "8253fef1d7bf1f9456168307f5a38699242a27d19b88f0fe03b399db1a47b7c2"})
+#: each submodel's coefficient file under the package's splines/ directory
+SPLINE_FILES = MappingProxyType({
+    "water1": ("water_Bollengier", "water_Bollengier.mat"), "water2": ("water_Brown", "water_Brown.mat"),
+    "Ih": ("ice_Ih", "ice_Ih.mat"), "II": ("ice_II", "ice_II.mat"), "III": ("ice_III", "ice_III.mat"),
+    "V": ("ice_V", "ice_V.mat"), "VI": ("ice_VI", "ice_VI.mat"),
+    "VII_X_French": ("ice_VII_X_French", "ice_VII_X_French.mat")})
 
 
 @dataclass(frozen=True)
@@ -40,9 +56,13 @@ class PinStop:
 def tree_sha256(distribution: str) -> str | PinStop:
     """The installed package tree's sha256 (framing in the module docstring)."""
     pkg = PACKAGES.get(distribution)
-    spec = importlib.util.find_spec(pkg) if pkg else None
+    return PinStop(f"{distribution} is not installed") if pkg is None else _package_sha256(pkg, distribution)
+
+
+def _package_sha256(pkg: str, named: str) -> str | PinStop:
+    spec = importlib.util.find_spec(pkg)
     if spec is None or spec.origin is None:
-        return PinStop(f"{distribution} is not installed")
+        return PinStop(f"{named} is not installed")
     root = Path(spec.origin).parent
     h = hashlib.sha256()
     for f in sorted((p for p in root.rglob("*") if p.is_file() and "__pycache__" not in p.parts),
@@ -73,7 +93,20 @@ def check_pin(library, tree_sha: str | PinStop | None = None) -> PinStop | None:
         return sha
     if sha != library["sha256"]:
         return PinStop(f"{name} tree sha256 {sha[:12]}… differs from the pinned {library['sha256'][:12]}…")
+    for pkg, want in EVALUATOR_TREES.items():
+        sha = _package_sha256(pkg, pkg)
+        if sha != want:
+            return sha if isinstance(sha, PinStop) else PinStop(
+                f"{name}'s evaluator package {pkg}: tree sha256 {sha[:12]}… differs from the pinned {want[:12]}…")
     return None
+
+
+@functools.lru_cache(maxsize=None)
+def _spline(submodel: str) -> dict:
+    """The submodel's spline, loaded once per process. The evaluation only reads it."""
+    from mlbspline import load
+    from seafreeze.seafreeze import defpath
+    return load.loadSpline(str(Path(defpath, *SPLINE_FILES[submodel])), "sp")
 
 
 class LibraryOutOfRange(Exception):
@@ -83,7 +116,7 @@ class LibraryOutOfRange(Exception):
 class SeaFreezePhase:
     """One SeaFreeze phase at (P [Pa], T [K]), in SI."""
 
-    JS_RTOL = 1e-9          # αT/(ρc_P) against SeaFreeze's Js: the same quantity, so only float rounding separates them
+    PROPS = ("rho", "alpha", "Cp", "Kt", "G", "S")       # what `at` returns, all that lbftd is asked for
 
     def __init__(self, submodel: str, test_only: bool = False):
         allowed = RECORD_SUBMODELS + (TEST_ONLY_SUBMODELS if test_only else ())
@@ -93,8 +126,8 @@ class SeaFreezePhase:
 
     def at(self, p: float, t: float) -> dict:
         import numpy as np
+        from lbftd import evalGibbs                   # 68 N33: an ImportError is its own error, never «out of data»
         from seafreeze.phaselines import phase_range  # 68 N34: the spline's knot box, checked before evaluation
-        from seafreeze.seafreeze import getProp       # 68 N33: an ImportError is its own error, never «out of data»
         rng = phase_range(self.submodel)
         if not (rng.P[0] <= p / 1e6 <= rng.P[1] and rng.T[0] <= t <= rng.T[1]):
             raise LibraryOutOfRange(f"{self.submodel} at ({p:g} Pa, {t:g} K): outside the spline's knot box "
@@ -102,7 +135,7 @@ class SeaFreezePhase:
         pt = np.empty((1,), dtype=object)
         pt[0] = (p / 1e6, t)
         try:
-            o = getProp(pt, self.submodel)
+            o = evalGibbs.evalSolutionGibbsScatter(_spline(self.submodel), pt, *self.PROPS, allowExtrapolations=False)
 
             def one(name):
                 x = float(np.ravel(getattr(o, name))[0])
@@ -110,13 +143,10 @@ class SeaFreezePhase:
                     raise ValueError(f"{name} is not finite")
                 return x
             rho, alpha, cp = one("rho"), one("alpha"), one("Cp")
-            kt, js, gibbs, s = one("Kt"), one("Js"), one("G"), one("S")
+            kt, gibbs, s = one("Kt"), one("G"), one("S")
+            dtdp = alpha * t / (rho * cp)           # ρ or c_P of 0 on the box's edge: no state there, out of range
         except (ImportError, ModuleNotFoundError):
             raise
         except Exception as e:                      # 68 N28: whatever SeaFreeze raises becomes one named outcome
             raise LibraryOutOfRange(f"{self.submodel} at ({p:g} Pa, {t:g} K): {type(e).__name__}: {e}") from e
-        dtdp = alpha * t / (rho * cp)
-        js = js * 1e-6
-        if abs(dtdp - js) > self.JS_RTOL * abs(js):
-            raise ValueError(f"{self.submodel} at ({p:g} Pa, {t:g} K): αT/(ρc_P) {dtdp:.6e} vs Js {js:.6e}")
         return {"rho": rho, "alpha": alpha, "c_p": cp, "k_t": kt * 1e6, "dtdp": dtdp, "g": gibbs, "s": s}

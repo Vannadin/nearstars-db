@@ -5,10 +5,13 @@ Run from the worktree root:  solver/.venv/bin/python -m unittest solver.tests.te
 """
 import copy
 import importlib.metadata
+import math
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
+import numpy as np
 import yaml
 
 from solver import material_library as ml
@@ -63,6 +66,100 @@ class Pin(unittest.TestCase):
         with self.assertRaises(ValueError):
             ml.SeaFreezePhase("VII_X_French")
         ml.SeaFreezePhase("VII_X_French", test_only=True)
+
+
+def _by_getprop(submodel, p, t):
+    """The state as SeaFreeze's own getProp gives it: `at`'s dict, or None where that raises or is not finite."""
+    from seafreeze.seafreeze import getProp
+    pt = np.empty((1,), dtype=object)
+    pt[0] = (p / 1e6, t)
+    try:
+        o = getProp(pt, submodel)
+    except Exception:                                                   # noqa: BLE001
+        return None
+    x = {n: float(np.ravel(getattr(o, n))[0]) for n in ("rho", "alpha", "Cp", "Kt", "G", "S", "Js")}
+    if not all(np.isfinite(v) for v in x.values()):
+        return None
+    out = {"rho": x["rho"], "alpha": x["alpha"], "c_p": x["Cp"], "k_t": x["Kt"] * 1e6,
+           "dtdp": x["alpha"] * t / (x["rho"] * x["Cp"]), "g": x["G"], "s": x["S"]}
+    assert abs(out["dtdp"] - x["Js"] * 1e-6) <= 1e-9 * abs(out["dtdp"]), (submodel, p, t)
+    return out
+
+
+class SameBitsAsGetProp(unittest.TestCase):
+    """The adapter reads the spline without getProp; every submodel a record may name must give getProp's own bits: inside
+    its knot box, on the box's edges and corners, and at the temperatures where the h2o record changes source."""
+
+    @staticmethod
+    def points(submodel, n=24):
+        import random
+        from seafreeze.phaselines import phase_range
+        rng, box = random.Random(224), phase_range(submodel)
+        (p0, p1), (t0, t1) = [[float(v) for v in b] for b in (box.P, box.T)]
+        ps = [p0, p1, *(rng.uniform(p0, p1) for _ in range(n))]
+        ts = [t0, t1, *(rng.uniform(t0, t1) for _ in range(n))]
+        out = [(a, b) for a in ps[:4] for b in ts[:4]] + list(zip(ps[4:], ts[4:]))
+        out += [(p, t) for t in (130.0, 355.0, 500.0, math.nextafter(500.0, 0.0)) if t0 <= t <= t1 for p in ps[2:6]]
+        out += [(p, t) for p in (0.1, 2300.0, 2216.0) if p0 <= p <= p1 for t in ts[2:6]]
+        return [(p * 1e6, t) for p, t in out]
+
+    def differing(self, submodel):
+        n = answers = 0
+        for p, t in self.points(submodel):
+            try:
+                got = ml.SeaFreezePhase(submodel).at(p, t)
+            except ml.LibraryOutOfRange as e:
+                if "knot box" in str(e):                                 # the Pa → MPa rounding at an edge: no read made
+                    continue
+                got = None
+            want = _by_getprop(submodel, p, t)
+            answers += want is not None
+            n += got != want
+        return n, answers
+
+    def test_every_record_submodel(self):
+        for sub in ml.RECORD_SUBMODELS:
+            with self.subTest(sub):
+                n, answers = self.differing(sub)
+                self.assertEqual(n, 0)
+                self.assertGreater(answers, 30)
+
+    def test_our_file_names_are_seafreezes(self):
+        from seafreeze import seafreeze as sf
+        self.assertEqual(set(ml.SPLINE_FILES), set(ml.RECORD_SUBMODELS + ml.TEST_ONLY_SUBMODELS))
+        for sub, f in ml.SPLINE_FILES.items():
+            self.assertEqual(tuple(sf._SPLINE_MAP[sub]), f, sub)
+
+    def test_a_wrong_file_is_seen(self):
+        ml._spline.cache_clear()
+        self.addCleanup(ml._spline.cache_clear)
+        with mock.patch.object(ml, "SPLINE_FILES", {**ml.SPLINE_FILES, "water1": ml.SPLINE_FILES["water2"]}):
+            self.assertGreater(self.differing("water1")[0], 0)
+            with self.assertRaises(AssertionError):
+                self.test_our_file_names_are_seafreezes()
+
+    def test_a_changed_evaluation_is_seen(self):
+        """One part in 1e12 on the coefficients, and a changed evaluator tree, both turn it red."""
+        ml._spline.cache_clear()
+        sp = dict(ml._spline("water1"))
+        sp["coefs"] = sp["coefs"] * (1.0 + 1e-12)
+        with mock.patch.object(ml, "_spline", lambda _s: sp):
+            self.assertGreater(self.differing("water1")[0], 0)
+        good = lib_record()["phases"][0]["eos"]["library"]
+        with mock.patch.object(ml, "EVALUATOR_TREES", {**ml.EVALUATOR_TREES, "lbftd": "0" * 64}):
+            got = ml.check_pin(good)
+            self.assertIsInstance(got, ml.PinStop)
+            self.assertIn("lbftd", got.why)
+
+    def test_reads_leave_the_loaded_spline_unchanged(self):
+        import pickle
+        before = pickle.dumps(ml._spline("water2"))
+        for p, t in self.points("water2", 6):
+            try:
+                ml.SeaFreezePhase("water2").at(p, t)
+            except ml.LibraryOutOfRange:
+                pass
+        self.assertEqual(pickle.dumps(ml._spline("water2")), before)
 
 
 class Units(unittest.TestCase):
