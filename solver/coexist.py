@@ -155,6 +155,133 @@ class Segment:
         return (y[0], y[1], t, t) + tuple(y[4:])
 
 
+class MeltSegment:
+    """One melting transition crossed with its latent heat (design note 6, impl note 10): liquid → solid, inward only.
+    - The solid's s is tied to the liquid's on the curve by Clapeyron at every P: s_sol = s_liq + (v_sol − v_liq)·dP_b/dT.
+    - The liquid is read in one phase for the whole segment, the group's deepest; the solid as the record reads it.
+    - The curve is read on one branch, continued smoothly past its kink until the kink's row has landed. The branch held
+      belongs to the segment's token (55 B1), never to this hook: a view's hooks serve many passes."""
+    TOL_DS = 3e-9      # the exit's landing tolerance as a share of the entropy step at the entry (the read's noise is 4e-11)
+
+    def __init__(self, name, view, curve, liquids, solid):
+        self.name, self.view, self.liquids, self.solid = name, view, tuple(liquids), solid
+        self.liq = max((p for p in view.phases if p.id in self.liquids), key=lambda p: p.p_max)
+        self.br = [{k: float(b[k]["value"]) for k in ("p0", "t0", "a", "c")} for b in curve["branches"]]
+        self.p_end = self._pb(float(curve["t_max"]["value"]), len(self.br) - 1)
+
+    # ── the curve on one branch ──────────────────────────────────────────────────────────────────────────────────
+    def _pb(self, t, i):
+        b = self.br[i]
+        return b["p0"] + b["a"] * ((t / b["t0"]) ** b["c"] - 1.0)
+
+    def _tb(self, p, i):
+        b = self.br[i]
+        x = (p - b["p0"]) / b["a"] + 1.0
+        return None if x <= 0.0 or p > self.p_end else b["t0"] * x ** (1.0 / b["c"])
+
+    def _slope(self, t, i):
+        b = self.br[i]
+        return b["a"] * b["c"] / b["t0"] * (t / b["t0"]) ** (b["c"] - 1.0)
+
+    # ── the two sides ────────────────────────────────────────────────────────────────────────────────────────────
+    def _liquid(self, p, t):
+        from solver import material_library as ml
+        try:
+            return self.liq.library.at(p, t)
+        except (ml.LibraryOutOfRange, ValueError) as e:
+            return st.Stop("coexist_side_read", {"curve": self.name, "p": p, "t": t, "field": self.liq.id,
+                                                 "reason": str(e)})
+
+    def rho_side(self, side, p, t):
+        if side < 0:
+            q = self._liquid(p, t)
+            return q if isinstance(q, st.Stop) else q["rho"]
+        r = self.view.solid_density(self.solid, p, t)
+        if not isinstance(r, st.Stop):
+            return r
+        return st.Stop("coexist_side_read", {"curve": self.name, "p": p, "t": t, "field": self.solid,
+                                             "reason": str(getattr(r.record, "why", r.kind))})
+
+    def s_side(self, side, p, t, i):
+        q = self._liquid(p, t)
+        if isinstance(q, st.Stop) or side < 0:
+            return q if isinstance(q, st.Stop) else q["s"]
+        r = self.rho_side(1, p, t)
+        return r if isinstance(r, st.Stop) else q["s"] + (1.0 / r - 1.0 / q["rho"]) * self._slope(t, i)
+
+    def _on(self, tok):
+        """The assemblage segment's own walk (rhs, exit's g, projection) over this curve, on the branch the token holds."""
+        return Segment(self.name, lambda side, p, t: self.s_side(side, p, t, tok["branch"]), self.rho_side,
+                       lambda t: self._pb(t, tok["branch"]), lambda p: self._tb(p, tok["branch"]),
+                       lambda t: self._slope(t, tok["branch"]))
+
+    def phi(self, tok, p, t):
+        """The frozen fraction at a landed or accepted node, on the branch held now."""
+        s_l, s_s = self.s_side(-1, p, t, tok["branch"]), self.s_side(1, p, t, tok["branch"])
+        return (tok["s_L"] - s_l) / (s_s - s_l)
+
+    # ── the segment ──────────────────────────────────────────────────────────────────────────────────────────────
+    def enter_from(self, m, y, g0):
+        """At the landed node, coming from the side g0 = P − P_b had before it: a token, or the named refusal (never a
+        sharp step: that would drop the latent heat)."""
+        p, t = y[1], y[3]
+        i = max(k for k, b in enumerate(self.br) if k == 0 or p >= b["p0"])
+        s_l, s_s = self.s_side(-1, p, t, i), self.s_side(1, p, t, i)
+        if not g0 < 0.0 or isinstance(s_l, st.Stop) or isinstance(s_s, st.Stop) or not s_s < s_l:
+            at = next((q.id for q in self.view.phases if q.id in self.liquids and q.p_min <= p <= q.p_max), self.liq.id)
+            return st.Stop("melting_not_in_phase2", {"material_id": self.view.material_id, "boundary": (at, self.solid),
+                                                     "p": p, "t": t})
+        return st.CoexistToken({"curve": self.name, "old": -1, "new": 1, "s_L": s_l, "ds_read": s_s - s_l,
+                                "ds_model": None, "delta": None, "entry": (m, p, t), "phi_range": [math.inf, -math.inf],
+                                "rho_jump_entry": None, "exit": None, "rho_jump_exit": None, "projection": None,
+                                "latent": True, "liquid": self.liq.id, "solid": self.solid, "branch": i, "kinks": [],
+                                "cut": None, "phi_end": None, "exit_m": None})
+
+    def rhs(self, tok, f_mat):
+        return self._on(tok).rhs(tok, f_mat)
+
+    def exit_g(self, tok):
+        return self._on(tok).exit_g(tok)
+
+    def exit_scale(self, tok):
+        """The landing tolerance is event_tol·scale: TOL_DS of the entropy step, above the s read's noise (impl note 10)."""
+        return self.TOL_DS * abs(tok["ds_read"]) / st.Options.event_tol
+
+    def row_events(self, tok):
+        return [st.Event(f"coexist-row:{self.name}:{k}", (lambda m, y, p=b["p0"]: y[1] - p), scale=b["p0"], terminal=False,
+                         seam=True, component=1) for k, b in enumerate(self.br) if k > tok["branch"]]
+
+    def row_exit(self, tok, name, m, y):
+        """At the kink's landed node: φ on both sides (P_b's slope steps there), the next branch from here on. True when φ
+        passed 1 in the step: the solid then starts at the curve's T, hotter by dt_dropped than s would put it."""
+        k = int(name.rsplit(":", 1)[1])
+        p, t = self.br[k]["p0"], self.br[k]["t0"]
+        lo = self.phi(tok, p, t)
+        tok["branch"] = k
+        hi = self.phi(tok, p, t)
+        over = hi >= 1.0
+        d_t = None
+        if over:
+            c_p = self.view.solid_cp(self.solid, p, t)
+            if not isinstance(c_p, st.Stop):
+                d_t = (self.s_side(1, p, t, k) - tok["s_L"]) * t / c_p
+            tok["exit_m"], tok["phi_end"] = m, 1.0
+        tok["kinks"].append({"p": p, "t": t, "phi_below": lo, "phi_above": hi, "dt_dropped": d_t})
+        return over
+
+    def layer_end(self, tok, m, y):
+        """The layer ends while the liquid is still freezing: an answer (design note 6 item 5), T and T_ad on the curve."""
+        t = self._tb(y[1], tok["branch"])
+        tok["cut"], tok["phi_end"] = (y[1], t), self.phi(tok, y[1], t)
+        return (y[0], y[1], t, t) + tuple(y[4:])
+
+    def note_exit(self, tok, m, y, k_mat):
+        tok["exit_m"], tok["phi_end"] = m, 1.0
+
+    def project(self, tok, y):
+        return self._on(tok).project(tok, y)
+
+
 class SharpOnly:
     """A cut swap with no single-valued T_b(P) (one row, or P_b not monotone in T): the sharp step, named (§2.2's
     fallback), never a silent None."""
@@ -420,6 +547,29 @@ def cut_census(table):
     return out
 
 
+#: design note 6 item 6: what the choices behind a melting segment are worth (30 % water, R 7600 km), said with the answer
+MELT_TIE = "s_solid = s_liquid + (v_solid − v_liquid)·dP_b/dT at every P (Clapeyron on the declared curve)"
+MELT_SIZES = {"entropy tied once near the triple point": "R ≤ 0.5 %, base T −17 to +12 %",
+              "another published melting line": "R ≤ 0.31 %, base T down to −16 %",
+              "another published hot liquid density": "R 0.29–0.68 %, base T +2.7 to +8.6 %"}
+
+
+def _melt_note(rc, layer):
+    """A melting segment's note (impl note 10 item 6). φ comes from landed nodes only (55 B2): phi_range also holds trial
+    stages, so φ's range here is 0 at the entry to phi_end."""
+    from solver import result
+    (_m, p_in, t_in), ex, cut, end = rc["entry"], rc["exit"], rc["cut"], rc["phi_end"]
+    p_out, t_out = ex or cut
+    how = "all frozen" if ex else f"the layer ends with {end:.3f} of it frozen"
+    return result.Note("coexistence_segment", f"melting segment: {rc['curve']}, P {p_in / 1e9:.6g} → {p_out / 1e9:.6g} GPa, "
+                       f"T {t_in:.6g} → {t_out:.6g} K, {how}", {
+                           "layer": layer, "curve": rc["curve"], "entry_p": p_in, "entry_t": t_in,
+                           "exit_p": ex[0] if ex else None, "exit_t": ex[1] if ex else None, "ds_read": rc["ds_read"],
+                           "ds_model": None, "delta": None, "phi_min": 0.0, "phi_max": end, "phi_end": end, "cut": cut,
+                           "kink": list(rc["kinks"]), "projection": rc["projection"], "liquid": rc["liquid"],
+                           "entropy_tie": MELT_TIE, "choice_sizes": dict(MELT_SIZES)})
+
+
 def notes_of(records, views):
     """solve's notes from Result.coexist (note 4 S6), and the SWAP_NOTE texts to drop (68 B4, keyed by curve: m2).
     Returns (notes, drop) — drop is a set of (layer id, SWAP_NOTE text prefix) for every curve walked as a segment;
@@ -428,7 +578,9 @@ def notes_of(records, views):
     out, drop = [], set()
     for rc in records:
         kind, layer = rc.get("kind"), rc.get("layer")
-        if kind == "segment":
+        if kind == "segment" and rc.get("latent"):
+            out.append(_melt_note(rc, layer))
+        elif kind == "segment":
             (_m, p_in, t_in), ex = rc["entry"], rc.get("exit")
             p_out, t_out = (ex if ex else (None, None))
             text = (f"coexistence segment (Q-P3 (a)): {rc['curve']}, P {p_in / 1e9:.6g} → "

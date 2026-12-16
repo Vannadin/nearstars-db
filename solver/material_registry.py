@@ -831,6 +831,30 @@ def _table(ph: Mapping, file):
                     no(f"α {v} outside its declared range {list(rng)} at node ({first[i]}, {ts[k]})")
 
 
+def _crossings(rec: Mapping, file):
+    """Design note 6, impl note 10 item 2: `crossing: coexistence` is for a melting boundary liquid | solid whose curve has
+    a closed inverse (simon) and whose liquid is a library phase (its s is read); boundaries that share a curve and a
+    solid are one transition, so they all declare it or none does."""
+    def no(i, why):
+        raise _Stop("material.kind_rule", file=file, why=f"boundary {i}: crossing {why}")
+    phs, bs = {p["id"]: p for p in rec["phases"]}, list(rec.get("boundaries", ()))
+    for i, b in enumerate(bs):
+        twins = [x for x in bs if x["kind"] == b["kind"] == "melting" and x["between"][1] == b["between"][1]
+                 and x["curve"] == b["curve"]]
+        if any(("crossing" in x) != ("crossing" in b) for x in twins):
+            no(i, "is declared on one of two boundaries that share a curve and a solid")
+        if "crossing" not in b:
+            continue
+        if b["crossing"] != "coexistence":
+            no(i, f"{b['crossing']!r} is not «coexistence»")
+        if b["kind"] != "melting":
+            no(i, f"is for a melting boundary, not {b['kind']}")
+        if b["curve"]["form"] != "simon":
+            no(i, "needs a simon curve (its inverse and slope in closed form)")
+        if (phs[b["between"][0]].get("eos") or {}).get("form") != "library":
+            no(i, "needs a library liquid (its entropy is read)")
+
+
 def _field_record(rec: Mapping, ids: list, pairs: list, file):
     """Impl note 6 item 4: every phase has a gibbs or sourced field; the gibbs phases are library-form phases of one
     pin (one source); each boundary names two of the record's phases and is a declared curve (clapeyron / table),
@@ -1161,6 +1185,7 @@ def check_record(raw, file: str, registered: frozenset = frozenset()) -> Mapping
         _refusal_ids(raw, "record", file)
         _kind(raw, file)
         _curves(raw, file)
+        _crossings(raw, file)
         _source_seams(raw, file)
         _disclosures(raw, file)
         _curve_ends(raw, file)

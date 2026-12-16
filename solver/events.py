@@ -248,8 +248,9 @@ def record_events(view, t_index: int = 2) -> list:
     - P seams: seams() (phase windows, thermal-set seams), landed as legacy's seam events.
     - Field boundaries from transitions(): a solid–solid curve is a seam event g = P − P_b(T_ad) (None where the curve is
       absent); a gibbs boundary (curve form library) g = (G_a − G_b)/(v_a − v_b) at (P, T_ad), P − P_b to first order;
-      a melting curve is terminal: reaching it refuses as solve.melting_not_in_phase2 (D-P3). All are held on the old
-      side (component 1).
+      a melting curve is terminal: reaching it refuses as solve.melting_not_in_phase2 (D-P3), unless its boundary
+      declares `crossing: coexistence`, which walks a melting segment (design note 6). All are held on the old side
+      (component 1).
     - Source-seam isotherms: T_ad = t (design note 5).
     - Onset curves: none for a record that declares none (legacy's onset_curves gives none for iron either); a view
       that declares `onset_curve_names` (the assemblage kind: legacy silicate's solidus, registration §3.1) gets
@@ -259,8 +260,18 @@ def record_events(view, t_index: int = 2) -> list:
     out = [st.Event(f"seam:{p_b:.9g}", (lambda m, y, p_b=p_b: y[1] - p_b), scale=p_b, terminal=False, seam=True,
                     component=1) for p_b in view.seams()]
     by_id = {ph.id: ph for ph in view.phases}
+    # impl note 10 item 3: boundaries crossed with their latent heat make one event per curve and solid. Not in the lid
+    # (t_index 3): no isentrope there, so each pair keeps its own terminal event
+    groups = view.melt_segments() if t_index == 2 and hasattr(view, "melt_segments") else ()
+    grouped = {(a, sol): k for k, (liq, sol, _c) in enumerate(groups) for a in liq}
     for between, kind, curve in view.transitions():
         name = f"{'melt' if kind == 'melting' else 'phase'}:{between[0]}|{between[1]}"
+        k = grouped.get(tuple(between)) if kind == "melting" else None
+        if k is not None:
+            liquids, solid, _c = groups[k]
+            if between[0] != liquids[0]:
+                continue                                # its group's event is built at the group's first pair
+            name = f"melt:{'+'.join(liquids)}|{solid}"
         if curve.get("form") == "library":
             a, b = by_id[between[0]], by_id[between[1]]
 
@@ -292,7 +303,11 @@ def record_events(view, t_index: int = 2) -> list:
         if kind == "solid_solid" and t_index == 2 and curve.get("form") in ("assemblage_curve", "assemblage_row_step"):
             from solver import coexist as cx
             hook = cx.view_hook(view, curve, name)
-        out.append(st.Event(name, g, scale=scale, terminal=(kind == "melting"), seam=(kind != "melting"),
+        if k is not None:
+            from solver import coexist as cx
+            hook = cx.MeltSegment(name, view, curve, liquids, solid)
+        ends = kind == "melting" and hook is None
+        out.append(st.Event(name, g, scale=scale, terminal=ends, seam=not ends,
                             component=1, coexist=hook,
                             new_side=("jump" if curve.get("form") == "library" else "walk")))     # step 3 note 4
     for t_s, between in view.source_seams():

@@ -42,14 +42,20 @@ def _edge427(v, events):
 
 class RecordEvents(unittest.TestCase):
     def test_h2o_events_from_its_declarations(self):
-        """Seams, solid–solid curves (seam events), melting curves (terminal) and the 130 K source-seam isotherm."""
+        """Seams, solid–solid curves (seam events), melting curves and the 130 K source-seam isotherm."""
         v = mv.RecordView(_record("h2o"), 300.0)
         evs = events.layer_events(v)
         kinds = {(e.terminal, e.seam) for e in evs}
         self.assertIn((False, True), kinds)                                   # seams and solid–solid curves
         melts = events.melting_events(v)
         self.assertTrue(melts)
-        self.assertEqual({e.name for e in evs if e.terminal}, set(melts))      # every melting curve is terminal
+        # design note 6: liquid | ice VII is one event for its two pairs, crossed with its latent heat; any other melting
+        # curve is terminal. Read in the lid (t_index 3), every one is
+        crossed = {f"melt:{q}|{sol}" for liq, sol, _c in v.melt_segments() for q in liq}
+        self.assertEqual(crossed, {"melt:water1|vii_x", "melt:water2|vii_x"})
+        self.assertEqual({e.name for e in evs if e.terminal}, set(melts) - crossed)
+        self.assertEqual([e.name for e in evs if e.name.startswith("melt:") and not e.terminal], ["melt:water1+water2|vii_x"])
+        self.assertEqual({e.name for e in events.layer_events(v, t_index=3) if e.terminal}, set(melts))
         self.assertIn("source_seam:ih_cold|Ih", {e.name for e in evs})
         self.assertEqual(len([e for e in evs if e.name.startswith("seam:")]), len(v.seams()))   # noqa: test-side name
 

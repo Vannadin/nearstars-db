@@ -75,6 +75,22 @@ class _RHook:
         return self.hook.project(tok, z)              # P, T_ad, T sit at the same indices in z as in y
 
 
+class _RMelt(_RHook):
+    """The same for a melting segment (impl note 10 item 5): its entry side, its kink and its layer end pass through too."""
+
+    def enter_from(self, r, z, g0):
+        return self.hook.enter_from(z[0], _y_of(r, z), g0)
+
+    def row_exit(self, tok, name, r, z):
+        return self.hook.row_exit(tok, name, z[0], _y_of(r, z))
+
+    def note_exit(self, tok, r, z, _k):
+        self.hook.note_exit(tok, z[0], _y_of(r, z), None)
+
+    def layer_end(self, tok, r, z):
+        return self.hook.layer_end(tok, r, z)         # P, T_ad, T sit at the same indices in z as in y
+
+
 class _RTJumpRefused:
     """A tagged curve's T-jump hook seen in the r-form: the jump is built for the mass-form stepper only (note 6), so a
     fixed-grid crossing refuses by name (tjump_refused) instead of reaching enter() as a «sharp» record (C3 class
@@ -95,7 +111,9 @@ class _RTJumpRefused:
 def _r_hook(hook, f):
     if hook is None:
         return None
-    return _RTJumpRefused(hook) if getattr(hook, "t_jump", None) is not None else _RHook(hook, f)
+    if getattr(hook, "t_jump", None) is not None:
+        return _RTJumpRefused(hook)
+    return (_RMelt if hasattr(hook, "layer_end") else _RHook)(hook, f)
 
 
 def run_r(f, m0: float, y0: tuple, m_end: float, r_end: float, r_end_name: str, dr: float, events=(),
@@ -120,7 +138,7 @@ def run_r(f, m0: float, y0: tuple, m_end: float, r_end: float, r_end_name: str, 
                      frozen_ref=P_COMPONENT)
     acc = None if on_accept is None else (lambda r, z: on_accept(z[0], _y_of(r, z)))
     z0 = (m0, *y0[1:])
-    res = st.run(fr, y0[0], z0, r_end, opt, evs, on_accept=acc)
+    res = st.run(fr, y0[0], z0, r_end, opt, evs, on_accept=acc, m_of=lambda _r, z: z[0])
     path = tuple((z[0], _y_of(r, z), _k_m(k)) for r, z, k in res.path)
     landed = tuple((name, z[0], _y_of(r, z)) for name, r, z in res.events)
     stop, event = res.stop, res.event
@@ -129,10 +147,8 @@ def run_r(f, m0: float, y0: tuple, m_end: float, r_end: float, r_end_name: str, 
     elif stop.kind == "event" and event == "_m_end":
         stop, event = st.Stop("end"), None
     elif stop.kind == "refused" and isinstance(stop.record, st.Stop) and stop.record.kind == "coexist_unfinished" \
-            and stop.record.record["m"] == res.x:       # 2-29 B2: the stepper's own x is r here; the hook's m is a mass
-        rec = dict(stop.record.record, m=res.y[0])
-        if "reason" in rec:
-            rec["reason"] = rec["reason"].replace("(_m_end)", "(mass end)")
+            and "(_m_end)" in stop.record.record.get("reason", ""):         # this run's own name for the mass end
+        rec = dict(stop.record.record, reason=stop.record.record["reason"].replace("(_m_end)", "(mass end)"))
         stop = dataclasses.replace(stop, record=dataclasses.replace(stop.record, record=rec))
     return st.Result(res.y[0], _y_of(res.x, res.y), stop, event, res.h_last, path, landed, res.counters,
                      coexist=res.coexist)

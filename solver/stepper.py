@@ -352,7 +352,8 @@ def _crossed(g0, g1) -> bool:
 
 
 def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] = (),
-        disabled_until: dict | None = None, on_accept: Callable[[float, Vec], None] | None = None) -> Result:
+        disabled_until: dict | None = None, on_accept: Callable[[float, Vec], None] | None = None,
+        m_of: Callable[[float, Vec], float] = lambda x, _y: x) -> Result:
     """Integrate from x0 to x1 (either direction). Stops at x1, at the first terminal event, or with a Stop.
     `on_accept(x, y)` is called at every accepted node, the start included (e.g. the graze monitor, §A1.3).
 
@@ -364,7 +365,10 @@ def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] 
     a real crossing is never skipped), EVENT_RESTARTS_STEP (one event landing more than event_restarts_step times
     since the last plain step; note 17 §1), EVENT_RESTARTS_SOLVE (more than event_restarts_run landings in the run).
     After a landing the controller restarts from the event with h = min(|h of the crossing step|, h_max) and no
-    error history (the step-size rule has none)."""
+    error history (the step-size rule has none).
+
+    `m_of(x, y)` is the mass a refusal of this run names as its place: x itself, or y's mass where x is a radius
+    (fixed_grid.run_r)."""
     names = [ev.name for ev in events]
     if len(set(names)) != len(names):          # P1R-G1-C-11: event state is keyed by name; two events, one slot
         raise ValueError(f"event names collide: {sorted(n for n in set(names) if names.count(n) > 1)}")
@@ -569,12 +573,12 @@ def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] 
             if seg is not None and fired.name != seg[3] and not fired.name.startswith("coexist-row:") \
                     and fired.name.startswith("phase:"):     # 68 B3: any transitions() curve; melt stays terminal
                 # reg-coexistence §3.2: another phase curve crossed on the segment (an invariant point) is not built
-                return stop("refused", Stop("coexist_crossed", {"segment": seg[0].name, "crossed": fired.name, "m": x_e,
+                return stop("refused", Stop("coexist_crossed", {"segment": seg[0].name, "crossed": fired.name, "m": m_of(x_e, y_e),
                                                                 "P": y_e[1], "T": y_e[3]}))
             xe = last_fire.get(fired.name)
             if reenter is not None and fired.name == reenter[0].name and abs(x_e - reenter[1]) < opt.event_min_progress:
-                return stop("refused", Stop("coexist_reentered", {"curve": fired.name, "m": x_e, "P": y_e[1],
-                                                                  "T": y_e[3], "exit_m": reenter[1]}))
+                return stop("refused", Stop("coexist_reentered", {"curve": fired.name, "m": m_of(x_e, y_e), "P": y_e[1],
+                                                                  "T": y_e[3], "exit_m": reenter[3]}))
             if xe is not None and abs(x_e - xe) < opt.event_min_progress:
                 return stop("chatter", {"event": fired.name, "count": run_events, "cap_name": "EVENT_MIN_PROGRESS",
                                         "cap_value": opt.event_min_progress})
@@ -593,9 +597,15 @@ def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] 
                 if got is not None:
                     grazes.append(got)
             x, y, k1 = x_e, y_e, k_e
+            # impl note 10 item 5: a melting curve's kink, landed as a row of its segment; the hook takes the next branch
+            # (before k1 is read) and says whether φ passed 1 in the kink's step, which ends the segment at this node
+            seg_over = seg is not None and fired.name.startswith("coexist-row:") and hasattr(seg[0].coexist, "row_exit") \
+                and seg[0].coexist.row_exit(seg[1], fired.name, x, y)
             if fired.component is not None:          # G1-C-01: both modes; the adaptive FSAL k1 too
                 k1 = _new_side_k1(f, fired, x, y, k1, g_prev[fired.name])
                 if isinstance(k1, Stop):
+                    if k1.kind in ("seam_side_undefined", "seam_side_unreached"):
+                        k1 = Stop(k1.kind, dict(k1.record, x=m_of(x, y)))
                     return stop("refused", k1)
             path.append((x, y, k1))
             if on_accept is not None:
@@ -606,18 +616,23 @@ def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] 
                 if got is not None:
                     return got
             if fired.terminal:
-                if seg is not None and not fired.name.startswith("melt:"):      # 2-29: as at x1 (68 B3); a melting curve
+                if seg is not None and hasattr(seg[0].coexist, "layer_end"):    # a melting segment cut here answers
+                    y = seg[0].coexist.layer_end(seg[1], x, y)
+                elif seg is not None and not fired.name.startswith("melt:"):    # 2-29: as at x1 (68 B3); a melting curve
                     return stop("refused", Stop("coexist_unfinished", {         # keeps its own name
-                        "curve": seg[0].name, "m": x, "P": y[1], "T": y[3],
+                        "curve": seg[0].name, "m": m_of(x, y), "P": y[1], "T": y[3],
                         "reason": f"layer end on the segment ({fired.name})"}))
                 return Result(x, y, Stop("event"), event=fired.name, h_last=h, path=tuple(path),
                               events=tuple(landed), counters=cnt, band_grazes=tuple(grazes), coexist=tuple(segs))
             landed.append((fired.name, x, y))
-            if seg is not None and fired.name == seg[3]:
+            if seg is not None and (fired.name == seg[3] or seg_over):
                 # note 4 S2 exit: T and T_ad projected onto T_b(P) (recorded in the token), back on the material; the
                 # curve re-armed from the one-ulp-past new-side state (68 B1), g0 the entry's old-side g_prev
                 cev, tok, f_mat, _name, g0c = seg
-                landed[-1] = (f"coexist-out:{cev.name}", x, y)
+                if seg_over:
+                    landed.append((f"coexist-out:{cev.name}", x, y))           # after the kink's own entry
+                else:
+                    landed[-1] = (f"coexist-out:{cev.name}", x, y)
                 y = cev.coexist.project(tok, y)
                 f = f_mat
                 live = [ev for ev in events if ev.name not in retired]     # note 6 step 3: a retired curve stays out
@@ -642,7 +657,7 @@ def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] 
                 g_prev = {ev.name: ev.g(x, y) for ev in live}
                 g_prev[cev.name] = cev.g(x, y_arm)
                 last_fire[cev.name] = x
-                reenter = (cev, x, g0c)
+                reenter = (cev, x, g0c, m_of(x, y))
                 seg = None
                 h = direction * min(abs(h), opt.h_max)
                 continue
@@ -672,7 +687,10 @@ def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] 
                     return stop("refused", k1)
                 path.append((x, y, k1))                # the jump's second node, same m (note 6 step 2)
             elif seg is None and fired.coexist is not None:
-                got = fired.coexist.enter(x, y)
+                side = getattr(fired.coexist, "enter_from", None)       # a melting segment: told the side it comes from
+                got = fired.coexist.enter(x, y) if side is None else side(x, y, g0_fired)
+                if isinstance(got, Stop):
+                    return stop("refused", got)
                 if isinstance(got, CoexistToken):
                     tok = got
                     tok["kind"] = "segment"
@@ -716,17 +734,19 @@ def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] 
             if got is not None:
                 return got
         if reenter is not None:                         # 68 B1: re-entry = the curve's g back on the old side at an
-            rc, rx, rg0 = reenter                       # accepted node before |x − x_exit| ≥ event_min_progress
+            rc, rx, rg0, r_m = reenter                       # accepted node before |x − x_exit| ≥ event_min_progress
             if abs(x - rx) >= opt.event_min_progress:
                 reenter = None
             else:
                 gr = g_new.get(rc.name)
                 if gr is not None and gr * rg0 > 0.0:
-                    return stop("refused", Stop("coexist_reentered", {"curve": rc.name, "m": x, "P": y[1], "T": y[3],
-                                                                      "exit_m": rx}))
-        if seg is not None and direction * (x - x1) >= 0.0:   # 68 B3: the layer ends on the segment
-            return stop("refused", Stop("coexist_unfinished", {"curve": seg[0].name, "m": x, "P": y[1], "T": y[3],
-                                                               "reason": "layer end on the segment"}))
+                    return stop("refused", Stop("coexist_reentered", {"curve": rc.name, "m": m_of(x, y), "P": y[1], "T": y[3],
+                                                                      "exit_m": r_m}))
+        if seg is not None and direction * (x - x1) >= 0.0 and hasattr(seg[0].coexist, "layer_end"):
+            y = seg[0].coexist.layer_end(seg[1], x, y)        # design note 6 item 5: a melting segment cut here answers
+        elif seg is not None and direction * (x - x1) >= 0.0:   # 68 B3: the layer ends on the segment
+            return stop("refused", Stop("coexist_unfinished", {"curve": seg[0].name, "m": m_of(x, y), "P": y[1],
+                                                               "T": y[3], "reason": "layer end on the segment"}))
         if direction * (x - x1) >= 0.0:
             return Result(x, y, Stop("end"), h_last=h, path=tuple(path), events=tuple(landed), counters=cnt,
                           band_grazes=tuple(grazes), coexist=tuple(segs))

@@ -1244,7 +1244,36 @@ class RecordView:
         # review 2 M-C1a-04: every read of this state at the P its phase is chosen at, max(P, p_stop) (1 bar at P ≤ 0),
         # as legacy reads ρ and as this view's dtdp already does; a read at P ≤ 0 no longer reaches log(0)
         pe = max(p, self.p_stop) if p > 0.0 else max(1.0e5, self.p_stop)
-        ph = self._phase_at(pe, t)
+        return self._state_of(self._phase_at(pe, t), p, t, pe, guess_rho)
+
+    def solid_density(self, phase_id, p, t):
+        """ρ of one named phase as this record reads it (its joins included), whatever the field says at (P, T): the solid
+        side of a melting segment (impl note 10 item 4). Leaves this view's notes as they were. A Stop where it refuses."""
+        ph = next(x for x in self.phases if x.id == phase_id)
+        if self._k_join(ph) is None and self._taper_join(ph) is None:      # one source: its own eos
+            got = self.phase_props(phase_id, p, t)
+            return got if isinstance(got, st.Stop) else got["rho"]
+        kept = list(self.notes)
+        self.notes.clear()
+        try:
+            got = self._state_of(ph, p, t, p, None)
+        finally:
+            self.notes[:] = kept
+        return got if isinstance(got, st.Stop) else got[0]
+
+    def solid_cp(self, phase_id, p, t):
+        """c_P of one named phase from its own eos at (P, T); a Stop where that cannot give it."""
+        got = self.phase_props(phase_id, p, t)
+        lib = next(x for x in self.phases if x.id == phase_id).library
+        if not isinstance(got, st.Stop) or not isinstance(lib, _EvaluatorPhase):
+            return got if isinstance(got, st.Stop) else got["c_p"]
+        try:
+            x = lib.ev.at(p, t)
+        except (ValueError, ZeroDivisionError, OverflowError):
+            return got
+        return x["c_v"] + t * x["dpdt_v"] ** 2 / (x["density"] * x["k_t"]) if "c_v" in x else got
+
+    def _state_of(self, ph, p, t, pe, guess_rho):
         if not isinstance(ph, st.Stop):
             self._declared_notes(ph, p, t)
             if pe != p:                                    # review 2 C1 (r2 214f37c0): the clamp is said, not silent
@@ -1341,6 +1370,21 @@ class RecordView:
     def transitions(self) -> tuple:
         """Declared univariant boundaries (design §I): (between, kind, curve). Source seams are never listed here."""
         return tuple((tuple(b["between"]), b["kind"], b["curve"]) for b in self.boundaries)
+
+    def melt_segments(self) -> tuple:
+        """The melting transitions crossed with their latent heat (`crossing: coexistence`; impl note 10 item 3): one
+        (liquid ids in record order, solid id, curve) per curve and solid."""
+        out = []
+        for b in self.boundaries:
+            if b.get("crossing") != "coexistence":
+                continue
+            liq, sol = b["between"]
+            hit = next((x for x in out if x[1] == sol and x[2] == b["curve"]), None)
+            if hit is None:
+                out.append([[liq], sol, b["curve"]])
+            else:
+                hit[0].append(liq)
+        return tuple((tuple(a), s, c) for a, s, c in out)
 
 
 def alloy_view(record, weights, t_pot: float, p_stop: float = 0.0):

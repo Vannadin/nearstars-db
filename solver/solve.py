@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import contextvars
 import dataclasses
+import itertools
 from collections.abc import Mapping
 import math
 from types import MappingProxyType
@@ -393,6 +394,11 @@ def _inward(body, views, x, opt: context.Options, want_graze: bool = True) -> Pa
         kind = res.stop.kind
         if kind not in ("end", "event"):
             return _at(res.stop, res.y, res.x)
+        for c, twice in itertools.combinations([c for c in getattr(res, "coexist", ()) if "latent" in c], 2):
+            if c["solid"] == twice["solid"]:          # impl note 10 item 5: one melting transition, entered once per pass
+                return _at(st.Stop("coexist_reentered", {"curve": twice["curve"], "m": twice["entry"][0],
+                                                         "P": twice["entry"][1], "T": twice["entry"][2],
+                                                         "exit_m": c["exit_m"]}), res.y, res.x)
         m, y = res.x, res.y
         melts = events.melting_events(view)             # D-P3: phase 2 does not cross a melting boundary
         if kind == "event" and res.event in melts:

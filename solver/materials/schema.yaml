@@ -468,6 +468,7 @@ boundary:
   between: {shape: list, required: true}                     # [lower-P phase id, higher-P phase id]
   kind:    {shape: enum, values: [solid_solid, melting], required: true}   # D-P3; a triple point refuses at solve
   curve:   {shape: record, of: curve, required: true}
+  crossing: {shape: enum, values: [coexistence]}             # melting only: crossed with its latent heat (design note 6); absent = a refusal
   delta_rho: {shape: constant}                               # the per-side ruler checks the step equals this (P4)
 
 refusal_region:

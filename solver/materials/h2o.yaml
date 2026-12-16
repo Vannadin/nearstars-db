@@ -1654,6 +1654,7 @@ boundaries:
   - water1
   - vii_x
   kind: melting
+  crossing: coexistence
   curve:
     form: simon
     branches:
@@ -1753,6 +1754,7 @@ boundaries:
   - water2
   - vii_x
   kind: melting
+  crossing: coexistence
   curve:
     form: simon
     branches:
