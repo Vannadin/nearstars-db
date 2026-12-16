@@ -604,10 +604,47 @@ class Transitions(unittest.TestCase):
                 got = st.run(rhs.make_rhs(Sloped()), m_, (r_, 0.0, 1600.0, 1600.0, 0.0, 0.0), 0.5 * m_, o, [e])
                 self.assertEqual(got.stop.kind, want, (comp, h0))
 
-    def test_only_curve_seams_are_held(self):
-        """68 B2 (c) on 652004f9: a melting curve (terminal: reaching it refuses) takes no component. A solid–solid curve
-        g = P − P_b(T) and, since directing 10-17, a gibbs boundary (its g now (G_a − G_b)/(v_a − v_b), a P) take 1.
-        Mutants: melting given 1; gibbs left None."""
+    def test_a_terminal_melting_event_lands_held(self):
+        """2-24 part E: the sloped toy as a liquid meeting a solid of lower dT/dP. The terminal event record_events builds
+        ends the run on the curve at every step size; the same event without its component chatters. Where the far side
+        has no data, the run ends in that named refusal, never in an answer or a chatter."""
+        import dataclasses
+        from types import SimpleNamespace
+
+        from solver import rhs
+        m_, r_, pb, k = 5.972e24, 6.371e6, 23.83e9, 9.4e6
+        stub = SimpleNamespace(phases=(SimpleNamespace(id="liq"), SimpleNamespace(id="sol")), seams=lambda: (),
+                               source_seams=lambda: (), transitions=lambda: ((("liq", "sol"), "melting",
+                                                                              {"form": "clapeyron"}),),
+                               boundary_pressure=lambda c, t: pb + k * (t - 1600.0) if 1000.0 <= t <= 1900.0 else None)
+        (ev,) = events.record_events(stub)
+        self.assertEqual((ev.name, ev.terminal, ev.seam), ("melt:liq|sol", True, False))
+
+        class Sloped:
+            def __init__(self, data):
+                self.data = data
+
+            def state(self, p, t, guess):
+                if p < pb + k * (t - 1600.0):
+                    return 3717.0, 9.6e-9
+                return (3720.0, 9.2e-9) if self.data else st.Stop("refused", "no data past the curve")
+        rs = rhs.r_scale_of(m_, 3.0 * m_ / (4.0 * math.pi * r_ ** 3))
+        for comp, data, want in ((1, True, "event"), (None, True, "chatter"), (1, False, "refused"), (None, False, "refused")):
+            for h0 in (1e-3, 7.3e-4, 1.37e-3):
+                with self.subTest(comp=comp, data=data, h0=h0):
+                    o = st.Options(rtol=1e-10, floors=rhs.floors(m_, rs), h0=h0 * m_, h_min=1e-15 * m_, h_max=m_ / 20.0,
+                                   max_steps=200000)
+                    got = st.run(rhs.make_rhs(Sloped(data)), m_, (r_, 0.0, 1600.0, 1600.0, 0.0, 0.0), 0.5 * m_, o,
+                                 [dataclasses.replace(ev, component=comp)])
+                    self.assertEqual(got.stop.kind, want)
+                    if want == "event":
+                        self.assertEqual(got.event, "melt:liq|sol")
+                        self.assertLessEqual(abs(ev.g(0.0, got.y)), o.event_tol * ev.scale)
+
+    def test_every_boundary_is_held(self):
+        """A solid–solid curve g = P − P_b(T), a gibbs boundary (directing 10-17: its g now (G_a − G_b)/(v_a − v_b), a P)
+        and a melting curve (2-24 part E, reversing 68 B2 (c) on 652004f9) all take component 1. Mutants: either left
+        None."""
         from types import SimpleNamespace
         ph = SimpleNamespace(id="a"), SimpleNamespace(id="b"), SimpleNamespace(id="c")
         stub = SimpleNamespace(phases=ph, seams=lambda: (), source_seams=lambda: (), boundary_pressure=lambda c, t: 1e9,
@@ -615,7 +652,7 @@ class Transitions(unittest.TestCase):
                                                     (("b", "c"), "melting", {"form": "clapeyron"}),
                                                     (("a", "c"), "solid_solid", {"form": "clapeyron"})))
         got = {e.name: e.component for e in events.record_events(stub)}
-        self.assertEqual(got, {"phase:a|b": 1, "melt:b|c": None, "phase:a|c": 1})   # directing 10-17: gibbs held too
+        self.assertEqual(got, {"phase:a|b": 1, "melt:b|c": 1, "phase:a|c": 1})
 
     def test_pending_gives_none(self):
         tb = table()

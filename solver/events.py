@@ -248,8 +248,8 @@ def record_events(view, t_index: int = 2) -> list:
     - P seams: seams() (phase windows, thermal-set seams), landed as legacy's seam events.
     - Field boundaries from transitions(): a solid–solid curve is a seam event g = P − P_b(T_ad) (None where the curve is
       absent); a gibbs boundary (curve form library) g = (G_a − G_b)/(v_a − v_b) at (P, T_ad), P − P_b to first order;
-      both are held on the old side (component 1); a melting curve is terminal: reaching
-      it refuses as solve.melting_not_in_phase2 (D-P3).
+      a melting curve is terminal: reaching it refuses as solve.melting_not_in_phase2 (D-P3). All are held on the old
+      side (component 1).
     - Source-seam isotherms: T_ad = t (design note 5).
     - Onset curves: none for a record that declares none (legacy's onset_curves gives none for iron either); a view
       that declares `onset_curve_names` (the assemblage kind: legacy silicate's solidus, registration §3.1) gets
@@ -284,8 +284,8 @@ def record_events(view, t_index: int = 2) -> list:
         # without it a stage that crosses the curve reads the new side's dT/dP, the re-step's end T jumps with its
         # length, and on a steep curve g jumps with it (Mars 1774 K on (R1)'s swap extension: |g| between 0.17 and 40
         # Pa, never ≤ 1e-3; solve.event_chatter). A gibbs boundary, its g in P, is held alike (directing 10-17: a planted
-        # Ih|water1 walk chattered unheld at h0 3e-3); a melting curve is terminal and takes none
-        comp = 1 if kind != "melting" else None
+        # Ih|water1 walk chattered unheld at h0 3e-3), and so is a terminal melting curve (2-24 E: h2o's liquid chattered
+        # at ice VII, whose dT/dP is lower, once ice VII answered past the line)
         # coexistence (reg-coexistence §3.3, note 4 S5): a cut swap run walks its segment, a cut edge run records the
         # read's δs (a FINDING), a row step its Δs (a restart); runs read across and other forms take none
         hook = None                                     # the lid (t_index 3) keeps the sharp step: no isentrope (§2.3)
@@ -293,7 +293,7 @@ def record_events(view, t_index: int = 2) -> list:
             from solver import coexist as cx
             hook = cx.view_hook(view, curve, name)
         out.append(st.Event(name, g, scale=scale, terminal=(kind == "melting"), seam=(kind != "melting"),
-                            component=comp, coexist=hook,
+                            component=1, coexist=hook,
                             new_side=("jump" if curve.get("form") == "library" else "walk")))     # step 3 note 4
     for t_s, between in view.source_seams():
         out.append(st.Event(f"source_seam:{between[0]}|{between[1]}", (lambda m, y, t_s=t_s: y[t_index] - t_s),

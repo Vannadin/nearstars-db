@@ -571,7 +571,8 @@ def _ns_kinds():
     constructors (record_events on a planted view, ammonia_events on a planted Ammonia); coexist_row and lgside_c/r are
     hand-built with their constructors' g form (coexist.py, light_read.py), so a change to those two constructors is not
     caught here. Every non-library curve form takes record_events' one `else` branch, so «curve» stands for all of them;
-    onset events and melting curves carry component None and never reach _new_side_k1."""
+    onset events carry component None and never reach _new_side_k1. A melting curve is terminal but held (2-24 part E), so
+    it does reach it."""
     out = []
     (ev,) = events.record_events(_ns_view(seams=(_NS_PB,)))
     out.append(("seam", ev, (0.0, _NS_PB, 1600.0, 1600.0, 0.0, 0.0)))
@@ -580,6 +581,10 @@ def _ns_kinds():
                                        boundary_pressure=lambda c, t: _NS_PB + _NS_K * (t - 1600.0),
                                        phases=(SimpleNamespace(id="a"), SimpleNamespace(id="b"))))
     out.append(("curve", ev, (0.0, _NS_PB + _NS_K * 10.0, 1610.0, 1610.0, 0.0, 0.0)))
+    (ev,) = events.record_events(_ns_view(transitions=((("a", "b"), "melting", curve),),
+                                       boundary_pressure=lambda c, t: _NS_PB + _NS_K * (t - 1600.0),
+                                       phases=(SimpleNamespace(id="a"), SimpleNamespace(id="b"))))
+    out.append(("melting", ev, (0.0, _NS_PB + _NS_K * 10.0, 1610.0, 1610.0, 0.0, 0.0)))
     (ev,) = events.record_events(_ns_view(transitions=((("a", "b"), "solid_solid", {"form": "library"}),),
                                        phases=(SimpleNamespace(id="a", library=_NsLib(True)),
                                                SimpleNamespace(id="b", library=_NsLib(False)))))
