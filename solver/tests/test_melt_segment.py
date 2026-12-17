@@ -309,8 +309,11 @@ class InTheLid(unittest.TestCase):
         from solver import lid
         v = _View()
         got = lid.lid_pass(v, M0, 7.0e6, 8.0e5, 1.0e5, 360.0, 368.0, 7.0e6, events=tuple(events.layer_events(v, t_index=3)))
-        self.assertEqual((got.kind, got.record["layer_id"]), ("lid_base_not_reached", "lid"))
+        # registration-vi post-freeze note (directing (ii) 2026-12-17): the stop names the line, P, T and depth
+        self.assertEqual((got.kind, got.record["layer_id"]), ("lid_meets_boundary", "lid"))
+        self.assertTrue(got.record["curve"].startswith("melt:"), got.record["curve"])
         self.assertTrue(0.0 < got.record["m"] < M0)
+        self.assertTrue(0.0 < got.record["depth_m"] < 8.0e5 and got.record["p"] > 1.0e5 and got.record["t"] > 0.0)
         shallow = lid.lid_pass(v, M0, 7.0e6, 4.0e5, 1.0e5, 360.0, 368.0, 7.0e6, events=tuple(events.layer_events(v, t_index=3)))
         self.assertIsInstance(shallow, lid.LidResult)
 

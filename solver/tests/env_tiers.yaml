@@ -39,6 +39,8 @@ tiers:
       - solver.tests.test_fall_sets.CensusDrift.test_extra_import_in_the_read_is_red
       - solver.tests.test_fall_sets.CensusDrift.test_extra_data_open_in_the_read_is_red
       - solver.tests.test_surface_default.Surface.test_line_7_hot_surfaces_answer
+      - solver.tests.test_surface_default.LidMeetsBoundary.test_a_thick_lid_meeting_vi_is_named_and_a_thin_one_answers
+      - solver.tests.test_surface_default.LidMeetsBoundary.test_control_without_the_mapping_the_stop_is_generic
       - solver.tests.test_surface_default.Surface.test_line_9_the_default_and_its_note
       - solver.tests.test_surface_default.Surface.test_line_9_the_answer_carries_the_note
       - solver.tests.test_surface_default.Surface.test_product_entry_an_ocean_body_answers

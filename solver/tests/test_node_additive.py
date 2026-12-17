@@ -103,6 +103,9 @@ NODE_IDS = ("node.out_of_domain", "node.input_missing", "node.source_not_cached"
             "node.record_not_measured", "node.fiction_in_measured_db")   # sixth: prereg-orbit-adopted D1
 #: Solver ids added after C1 (b0a17107), one line each with the commit that added it; C1's PARENT_IDS stay pinned.
 ADDED_AFTER_C1 = {"input.no_table_for_composition": "silicate step 4 aa48d1bf",
+                  "input.surface_water_boils": "2-34 design note 10 (engine ea-2-24 6d5f948c)",
+                  "input.surface_no_liquid": "2-34 design note 10 (engine ea-2-24 6d5f948c)",
+                  "solve.lid_meets_boundary": "registration-vi post-freeze note, directing (ii) 2026-12-17 (engine ea-2-24)",
                   "core_fold_off_domain": "core-tc-fold C4 (engine/tc-fold-c8)",
                   "core_fold_states": "core-tc-fold C4 (engine/tc-fold-c8)",
                   "solve.frozen_band_trapped": "s-read post-freeze note 3 §2.4 (engine ea-sA-note3)",

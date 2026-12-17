@@ -171,6 +171,7 @@ REGISTRY = {
     "test_swap_extension:CoincidentEdgeSwapsReachZero.test_flags_left_to_build_curves_is_red:raise": ("data", ("expr", "'extension' in __import__('solver.material_registry', "
                                                 "fromlist=['load']).load().tables[BSE].get('boundaries', {})")),
     "test_surface_default:Surface:skipUnless": ("tier", "NS_SLOW_TESTS"),
+    "test_surface_default:LidMeetsBoundary:skipUnless": ("tier", "NS_SLOW_TESTS"),
     "test_switchover:RecordEvents.test_edge_lands_at_its_p_scale:skipUnless": ("data", ("expr", "_shipped_bse()")),
     "test_t_mars:TwoRootsStable:skipUnless": ("tier", "NEARSTARS_HEAVY"),
     "test_t_mars:MeltWindow:skipUnless": ("tier", "NEARSTARS_HEAVY"),

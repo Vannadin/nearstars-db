@@ -106,6 +106,19 @@ class Upper:
     monitor: object = None
 
 
+def _early_end(res, layer_id, radius):
+    """A lid pass that ended before its base. A material boundary's event (a melting or phase line: a «melt:» or
+    «phase:» name) ends it there, since the conductive lid keeps each pair's event terminal (design note 6): the stop
+    names the line, P, T and the depth, so the refusal says why (registration-vi post-freeze note, directing (ii)
+    2026-12-17). Anything else is the lid base not reached, as before."""
+    name = res.event if res.stop.kind == "event" else None
+    if name and name.split(":", 1)[0] in ("melt", "phase"):
+        y = res.y
+        return st.Stop("lid_meets_boundary", {"layer_id": layer_id, "m": res.x, "curve": name, "p": float(y[1]),
+                                              "t": float(y[2]), "depth_m": float(radius - y[0])})
+    return st.Stop("lid_base_not_reached", {"layer_id": layer_id, "m": res.x})
+
+
 def lid_pass(view, mass: float, radius: float, depth: float, p_s: float, t_s, t_pot: float,
              r_scale: float, opt: rhs.PassOptions = rhs.PassOptions(), lid_iters: int = 8,
              lid_t_tol: float = 1e-9, t_b_seed: float | None = None, layer_id: str = "lid", events=(),
@@ -170,7 +183,7 @@ def lid_pass(view, mass: float, radius: float, depth: float, p_s: float, t_s, t_
         if res.stop.kind != "event" or res.event != "lid_base":
             rec = res.stop.record if isinstance(res.stop.record, dict) else {"record": res.stop.record}
             if res.stop.kind in ("end", "event"):
-                return st.Stop("lid_base_not_reached", {"layer_id": layer_id, "m": res.x})
+                return _early_end(res, layer_id, radius)
             return st.Stop(res.stop.kind, {**rec, "layer_id": layer_id}) if res.stop.kind != "refused" \
                 else res.stop
         return res
@@ -178,7 +191,7 @@ def lid_pass(view, mass: float, radius: float, depth: float, p_s: float, t_s, t_
     def stop_of(res, end, end_id):
         rec = res.stop.record if isinstance(res.stop.record, dict) else {"record": res.stop.record}
         if res.stop.kind in ("end", "event"):
-            return st.Stop("lid_base_not_reached", {"layer_id": end_id, "m": res.x})
+            return _early_end(res, end_id, radius)
         return st.Stop(res.stop.kind, {**rec, "layer_id": end_id}) if res.stop.kind != "refused" else res.stop
 
     def piece(f, m0, y0, r_end, name, evs, h_cap_, step_check_, on_accept):

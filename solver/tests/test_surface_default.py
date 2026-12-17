@@ -176,8 +176,12 @@ class Surface(unittest.TestCase):
         real = sv.surface_start
         try:
             sv.surface_start = lambda body, top: (sv.surface_floor(body, top), None)
+            # TODAY was made on the Mac; another machine's libm and BLAS move the last digits (the PC gave 5.1e-9 at
+            # 280 K), so the reference's origin sets the form: another machine → a stated bound, 1e-8 relative
+            # (owner 12-14, the job-list convention), reported, not exact
             for t, want in TODAY.items():
-                self.assertEqual(self.base(wet(0.3, t)), want)
+                got = self.base(wet(0.3, t))
+                self.assertLessEqual(abs(got / want - 1.0), 1e-8, (t, got, want))
         finally:
             sv.surface_start = real
 
@@ -231,7 +235,10 @@ class EveryViewClass(unittest.TestCase):
                 if not isinstance(v, mv.RecordView):
                     continue
                 seen.add(type(v).__name__)
-                sv.surface_start(body, v)                       # raised AttributeError before the fix
+                got = sv.surface_start(body, v)                 # raised AttributeError before the fix
+                self.assertIsNone(v.water_surface(body.surface.t_pot or 288.0), (name, lid))     # not water: no join
+                want = body.surface.p_s if body.surface.p_s is not None else sv.surface_floor(body, v)
+                self.assertEqual(got, (want, None), (name, lid))  # r2 B1: what it returns, not only that it returns
                 if type(v)._field_at is mv.RecordView._field_at:
                     try:
                         v._field_at(1.0e9, 2000.0)
@@ -240,3 +247,49 @@ class EveryViewClass(unittest.TestCase):
                     except Exception:                       # a refusal or out-of-range is not this test's subject
                         pass
         self.assertGreaterEqual(seen, {"KView", "CrustView"})
+
+
+@unittest.skipUnless(os.environ.get("NS_SLOW_TESTS") == "1", "slow tier: two passes of a lidded wet body")
+class LidMeetsBoundary(unittest.TestCase):
+    """registration-vi post-freeze note (directing (ii) 2026-12-17): a conductive ice lid whose own column meets a
+    melting line ends with a stop that names it (curve, P, T, depth), not the generic «lid base not reached»; a thin
+    lid still answers. Control: the mapping removed, the thick lid gives the generic stop again."""
+
+    @staticmethod
+    def lidded(depth_km):
+        bd = wet(0.3, 280.0)
+        ls = list(bd.layers)
+        im = next(i for i, x in enumerate(ls) if x.role == "mantle")
+        io = next(i for i, x in enumerate(ls) if x.role == "ocean")
+        ls[im] = dataclasses.replace(ls[im], extent=b.Extent("mass_fraction", 0.675 * 0.7))
+        ls[io] = dataclasses.replace(ls[io], extent=None)
+        lid = b.Layer(id="ice", role="ice", material="h2o", thermal="conductive",
+                      extent=b.Extent("depth_from_surface", depth_km * 1e3))
+        sf = dataclasses.replace(bd.surface, t_s=250.0, t_pot=280.0)
+        return dataclasses.replace(bd, layers=tuple(ls) + (lid,), surface=sf)
+
+    def column(self, depth_km):
+        bd = self.lidded(depth_km)
+        got = sv._views(bd, R, registry=mr.load())
+        views = got[0] if isinstance(got, tuple) else got
+        return sv.inward(bd, views, R, context.Options())
+
+    def test_a_thick_lid_meeting_vi_is_named_and_a_thin_one_answers(self):
+        o = self.column(160.0)
+        self.assertEqual(getattr(o, "kind", None), "lid_meets_boundary", repr(o)[:300])
+        rec = o.record
+        self.assertEqual((rec["layer_id"], rec["curve"]), ("ice", "melt:water1|VI"))
+        self.assertAlmostEqual(rec["p"] / 1e9, 1.22, delta=0.02)
+        self.assertAlmostEqual(rec["t"], 313.2, delta=1.0)
+        self.assertTrue(0.0 < rec["depth_m"] < 160.0e3)
+        ref = sv._to_refusal(o, "fixture.solve", None, "R", "wall")
+        self.assertEqual(ref.id, "solve.lid_meets_boundary")
+        thin = self.column(5.0)
+        self.assertTrue(getattr(thin, "boundaries", None), repr(thin)[:300])     # no physics change: it still answers
+
+    def test_control_without_the_mapping_the_stop_is_generic(self):
+        from solver import lid, stepper as st
+        generic = lambda res, layer_id, radius: st.Stop("lid_base_not_reached", {"layer_id": layer_id, "m": res.x})
+        with mock.patch.object(lid, "_early_end", generic):
+            o = self.column(160.0)
+        self.assertEqual(getattr(o, "kind", None), "lid_base_not_reached", repr(o)[:300])

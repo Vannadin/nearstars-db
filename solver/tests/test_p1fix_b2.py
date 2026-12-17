@@ -89,6 +89,16 @@ class ToRefusalBranches(unittest.TestCase):
         self.assertTrue(math.isnan(ev["got_r"]))
         self._common(got)
 
+    def test_lid_meets_boundary(self):
+        """registration-vi post-freeze note (directing (ii) 2026-12-17): the lid's named stop keeps its fields."""
+        got = self._map("lid_meets_boundary", {"layer_id": "ice", "m": 5.85e24, "curve": "melt:water1|VI",
+                                               "p": 1.22e9, "t": 313.2, "depth_m": 1.6e5})
+        self.assertEqual(got.id, "solve.lid_meets_boundary")
+        ev = got.evidence
+        self.assertEqual((ev["layer_id"], ev["curve"], ev["p"], ev["t"], ev["depth_m"], ev["got_m"]),
+                         ("ice", "melt:water1|VI", 1.22e9, 313.2, 1.6e5, 5.85e24))
+        self._common(got)
+
     def test_layer_order_passes_its_record(self):
         rec = {"layer_id": "mantle", "rule": "r_monotone", "expected": "r falls", "got_m": 1.0e24, "got_r": 3.0e6}
         got = self._map("layer_order", rec)

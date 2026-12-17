@@ -64,6 +64,10 @@ _SOLVE = (
           optional=("new_side",)),   # step 3 note 4: as above
     Entry("solve.event_chatter", ("event_name", "count", "cap_name", "cap_value"),
           "경계 사건 '{event_name}' 이(가) {count} 번 되풀이돼 {cap_name} {cap_value} 에 걸렸다", optional=("g", "tol")),
+    # registration-vi post-freeze note (directing (ii) 2026-12-17): a conductive lid that meets a material line
+    Entry("solve.lid_meets_boundary", ("layer_id", "curve", "p", "t", "depth_m", "got_m"),
+          "전도 뚜껑 '{layer_id}' 이(가) 바닥에 닿기 전에 물질의 경계 '{curve}' 를 만난다 — {p} Pa · {t} K, 깊이 {depth_m} m. "
+          "뚜껑은 한 물질의 한 상으로 선언되어 경계를 건너지 않는다; 더 깊은 상은 따로 층으로 선언한다"),
     Entry("solve.layer_order", ("layer_id", "rule", "expected", "got_m", "got_r"),
           "층 '{layer_id}' 의 경계({rule})가 순서를 어긴다 — 기대 {expected}, 실제 m {got_m} · r {got_r}"),
     Entry("solve.closure_discontinuous", ("check", "F_root", "tol_F", "n_acc", "rtol", "bracket", "probes"),

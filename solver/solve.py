@@ -1224,6 +1224,9 @@ def _to_refusal(stop: st.Stop, where: str, x, kind: str, pass_kind: str, scan=No
                                      "(crust step 2: the Moho inside the conductive block)")
         return refusals.make("input.extent_invalid", where, layer_id=rec["layer_id"],
                              why=f"conductive layer depth {rec['value']!r} must lie in (0, R) (R-LITHO-6)")
+    if stop.kind == "lid_meets_boundary":              # registration-vi post-freeze note (directing (ii) 2026-12-17)
+        return refusals.make("solve.lid_meets_boundary", where, layer_id=rec["layer_id"], curve=rec["curve"],
+                             p=rec["p"], t=rec["t"], depth_m=rec["depth_m"], got_m=rec["m"], **common)
     if stop.kind == "lid_base_not_reached":
         return refusals.make("solve.layer_order", where, layer_id=rec["layer_id"], rule="depth_from_surface",
                              expected="the lid base reached before the centre end", got_m=rec["m"],
