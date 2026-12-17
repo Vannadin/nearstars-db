@@ -18,7 +18,8 @@ from solver.tests import test_solve as ts
 
 R = 7.6e6
 #: the ocean base at the base tip 62e16333 (today's start, 0 Pa), by repr: the default-off control must give these bits
-TODAY = {280.0: 896.3632622252213, 300.0: 969.7491467331031, 396.0: 1072.28025411398}
+#: re-pinned at the 2-39 tip on Darwin arm64: the old pin carried the Mac's faulty splev derivatives (2-34 post-freeze note 2)
+TODAY = {280.0: 896.3632686059624, 300.0: 969.7491374139654, 396.0: 1072.2802516649458}
 #: registration item 1's table (scope-2-34 §5), K
 HOT = {510.0: 1211.66, 540.0: 1221.40, 560.0: 1237.69, 580.0: 1303.15}
 
