@@ -176,12 +176,17 @@ class Surface(unittest.TestCase):
         real = sv.surface_start
         try:
             sv.surface_start = lambda body, top: (sv.surface_floor(body, top), None)
-            # TODAY was made on the Mac; another machine's libm and BLAS move the last digits (the PC gave 5.1e-9 at
-            # 280 K), so the reference's origin sets the form: another machine → a stated bound, 1e-8 relative
-            # (owner 12-14, the job-list convention), reported, not exact
+            # TODAY was made on the Mac (arm64 Darwin): there the line is exact, as registered (2-34 line 9). Another
+            # machine moves the last digits (the PC gave 5.1e-9 at 280 K): there a stated bound, 1e-8 relative
+            # (owner 12-14, «machine differences pass»), r2 B1 on a7d9d740
+            import platform
+            home = platform.system() == "Darwin" and platform.machine() == "arm64"
             for t, want in TODAY.items():
                 got = self.base(wet(0.3, t))
-                self.assertLessEqual(abs(got / want - 1.0), 1e-8, (t, got, want))
+                if home:
+                    self.assertEqual(got, want)
+                else:
+                    self.assertLessEqual(abs(got / want - 1.0), 1e-8, (t, got, want))
         finally:
             sv.surface_start = real
 

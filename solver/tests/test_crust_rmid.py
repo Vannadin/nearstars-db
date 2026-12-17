@@ -461,14 +461,18 @@ class X0Readers(unittest.TestCase):
         ("solver/solve.py", "_record_view"): "2adc445a2a83771e",
         ("solver/solve.py", "_alloy_view"): "b93e4ed2457880ef",
         ("solver/solve.py", "_silicate_route"): "bd006903bdde33d8",
-        ("solver/solve.py", "_solve"): "47b231e5822f58ee",   # light-grid formal step 3 §2, re-reviewed on 8d2663c4: the
+        ("solver/solve.py", "_solve"): "55424f8e86f3c474",   # light-grid formal step 3 §2, re-reviewed on 8d2663c4: the
         #   read_counts note gains «grades» from acc.read_counts, after the solve-entry guard; no read takes a placeholder x₀
         #   re-reviewed 12-13 (T2 test_switchover, 55 H1): the roll-up reads material_notes.range_notes of the pass's made notes (the accepted pass's
         #   range notes, after the guard), not the collected notes; no extent/composition read added
+        #   re-reviewed 12-17 (2-34 6d5f948c, seam note 3 66c532b3): surface_start's start or refusal and its note, and
+        #   method_parameter_notes over the views' records, after the guard; no extent/composition read added
         ("solver/solve.py", "_held_x0"): "7b72b2f669ccb294",
         ("solver/solve.py", "_top_of"): "213a28b28dc80094",
         ("solver/solve.py", "_view_for"): "c222ed04a14830fc",
-        ("solver/solve.py", "_inward"): "82be18f5b4735256",
+        ("solver/solve.py", "_inward"): "038e99ab8e0ec742",   # re-reviewed 12-17 (2-24 S3 81bd9e3b, 2-34 6d5f948c): p_s
+        #   from surface_start (body.surface and the top view, not an extent) and the coexist_reentered guard over the
+        #   pass's tokens; no extent/composition read added
         ("solver/solve.py", "solve"): "a1cf352d62128289",
         ("solver/validate.py", "_closure"): "8d1684376e556ea8",
         ("solver/validate.py", "_crust_card_rules"): "a6630576a34a3d3c",

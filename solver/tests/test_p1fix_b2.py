@@ -99,6 +99,23 @@ class ToRefusalBranches(unittest.TestCase):
                          ("ice", "melt:water1|VI", 1.22e9, 313.2, 1.6e5, 5.85e24))
         self._common(got)
 
+    def test_lid_early_end_branches(self):
+        """r2 B2 on a7d9d740: _early_end's three classes — a «melt:» and a «phase:» event name the line; any other
+        early end (a seam's event, the run's end) stays lid_base_not_reached."""
+        import types
+        from solver import lid
+        y = (7.5e6, 1.2e9, 313.0, 313.0, 0.0, 0.0)
+
+        def res(kind, event=None):
+            return types.SimpleNamespace(stop=st.Stop(kind, {}), event=event, x=5.8e24, y=y)
+        for name in ("melt:water1|VI", "phase:V|VI"):
+            got = lid._early_end(res("event", name), "ice", 7.6e6)
+            self.assertEqual((got.kind, got.record["curve"]), ("lid_meets_boundary", name))
+            self.assertEqual((got.record["p"], got.record["t"], got.record["depth_m"]), (1.2e9, 313.0, 1.0e5))
+        for r in (res("event", "seam:2.3e+09"), res("end")):
+            got = lid._early_end(r, "ice", 7.6e6)
+            self.assertEqual((got.kind, got.record), ("lid_base_not_reached", {"layer_id": "ice", "m": 5.8e24}))
+
     def test_layer_order_passes_its_record(self):
         rec = {"layer_id": "mantle", "rule": "r_monotone", "expected": "r falls", "got_m": 1.0e24, "got_r": 3.0e6}
         got = self._map("layer_order", rec)
