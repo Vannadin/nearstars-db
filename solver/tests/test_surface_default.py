@@ -5,6 +5,7 @@ body (R 7600 km) is several seconds, so the class is in the slow tier (NS_SLOW_T
 import dataclasses
 import os
 import unittest
+from unittest import mock
 
 from solver import body as b
 from solver import context
@@ -37,6 +38,16 @@ def wet(f, t_top, p_s=None):
         surface = dataclasses.replace(surface, p_s=p_s, p_s_source="declared")
     return dataclasses.replace(e, name=f"wet{f}", layers=tuple(ls), surface=surface,
                                jumps={**(e.jumps or {}), "mantle/ocean": 1600.0 - t_top})
+
+
+class Wiring(unittest.TestCase):
+    """r2 B2 on 6d5f948c: the refusals go through sv.solve itself (quick: they stop before any column)."""
+
+    def test_a_declared_pressure_that_boils_refuses_the_solve(self):
+        self.assertEqual(sv.solve(wet(0.3, 450.0, p_s=1.0e5))[0].id, "input.surface_water_boils")
+
+    def test_an_undeclared_surface_above_t_c_refuses_the_solve(self):
+        self.assertEqual(sv.solve(wet(0.3, 660.0))[0].id, "input.surface_no_liquid")
 
 
 @unittest.skipUnless(os.environ.get("NS_SLOW_TESTS") == "1", "slow tier: one pass of a wet body is seconds")
@@ -81,6 +92,15 @@ class Surface(unittest.TestCase):
         self.assertEqual(got.id, "input.surface_no_liquid")
         self.assertEqual(self.start(wet(0.3, 660.0, p_s=2.5e7)), (2.5e7, None))
         self.assertEqual(self.start(wet(0.3, 260.0)), (0.0, None))                        # an ice surface keeps its floor
+
+    def test_line_9_the_answer_carries_the_note(self):
+        """A double, by name: h2o's own user-declared values stop every ocean solve at input.declared_grade_not_wired
+        until the grade rewrite lands (switch-over note 3), so that stop alone is lifted for h2o here."""
+        real = mr.has_user_declared
+        with mock.patch.object(mr, "has_user_declared", lambda rec: False if rec.get("id") == "h2o" else real(rec)):
+            got = sv.solve(wet(0.3, 300.0), registry=self.reg)[0]
+        self.assertIsInstance(got, result.Answer)
+        self.assertEqual([n.kind for n in got.notes].count("surface_pressure_assumed"), 1)
 
     def test_line_9_control_the_default_off_gives_todays_bits(self):
         real = sv.surface_start

@@ -40,6 +40,7 @@ tiers:
       - solver.tests.test_fall_sets.CensusDrift.test_extra_data_open_in_the_read_is_red
       - solver.tests.test_surface_default.Surface.test_line_7_hot_surfaces_answer
       - solver.tests.test_surface_default.Surface.test_line_9_the_default_and_its_note
+      - solver.tests.test_surface_default.Surface.test_line_9_the_answer_carries_the_note
       - solver.tests.test_surface_default.Surface.test_line_9_declared_refused_and_ice
       - solver.tests.test_surface_default.Surface.test_line_9_control_the_default_off_gives_todays_bits
       - solver.tests.test_surface_default.Surface.test_line_9_control_an_invented_default_above_t_c
