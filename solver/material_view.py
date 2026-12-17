@@ -636,6 +636,11 @@ class RecordView:
     """One material record as the integrator sees it (P3). `t_pot` is the body's potential temperature; `p_stop` the
     outermost material's floor, as for LegacyView."""
 
+    # Views whose own __init__ does not run this one (AssemblageView, BasalView and their subclasses KView, CrustView)
+    # still inherit the methods that read these two; with no join of two water sources there is nothing to read
+    _hot_ids: frozenset = frozenset()                       # 2-34 (01bdf2dd): the joins' hot-source phases
+    _joined: Mapping = MappingProxyType({})                 # 2-24 seam (65df35cf): phase id → its joined liquid
+
     def __init__(self, record: Mapping, t_pot: float, p_stop: float = 0.0):
         self.material_id = record["id"]
         self.t_pot = float(t_pot)

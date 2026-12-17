@@ -193,3 +193,50 @@ class Surface(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EveryViewClass(unittest.TestCase):
+    """2-34 (01bdf2dd) set _hot_ids, and the 2-24 seam (65df35cf) _joined, only in RecordView.__init__, which
+    AssemblageView and BasalView (and KView, CrustView under them) never run; the inherited lookups raised
+    AttributeError on every silicate and crust solve. The control: drop the two class defaults, and both tests go red."""
+
+    def test_every_recordview_subclass_has_the_defaults(self):
+        import importlib
+        import pkgutil
+        import solver
+        from solver import material_view as mv
+        for m in pkgutil.iter_modules(solver.__path__):
+            if not m.name.startswith("test"):
+                importlib.import_module("solver." + m.name)
+
+        def subs(c):
+            for s in c.__subclasses__():
+                yield s
+                yield from subs(s)
+        got = list(subs(mv.RecordView))
+        self.assertGreaterEqual({c.__name__ for c in got}, {"AssemblageView", "BasalView", "KView", "CrustView"})
+        for c in got:
+            self.assertIsInstance(getattr(c, "_hot_ids", None), frozenset, c.__qualname__)
+            self.assertIsInstance(getattr(c, "_joined", None), Mapping, c.__qualname__)
+
+    def test_surface_start_and_field_lookup_on_the_record_route_views(self):
+        from solver import from_v1
+        from solver import material_view as mv
+        seen = set()
+        for name in ("earth", "venus"):
+            body, _ = from_v1.load_v1(f"engine/bodies/{name}.yaml")
+            opt = context.Options(silicate_records=True)
+            views = sv._views(body, registry=sv.registry_for(body, opt), silicate=True)
+            for lid, v in views.items():
+                if not isinstance(v, mv.RecordView):
+                    continue
+                seen.add(type(v).__name__)
+                sv.surface_start(body, v)                       # raised AttributeError before the fix
+                if type(v)._field_at is mv.RecordView._field_at:
+                    try:
+                        v._field_at(1.0e9, 2000.0)
+                    except AttributeError:
+                        raise
+                    except Exception:                       # a refusal or out-of-range is not this test's subject
+                        pass
+        self.assertGreaterEqual(seen, {"KView", "CrustView"})
