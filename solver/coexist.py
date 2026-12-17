@@ -16,6 +16,7 @@ from __future__ import annotations
 import bisect
 import functools
 import math
+import types
 
 from solver import rhs as rh, stepper as st
 
@@ -738,9 +739,9 @@ def cut_census(table):
 #: design note 6 item 6: what the choices behind a melting segment are worth (30 % water, R 7600 km), said with the answer
 MELT_TIE = "s_solid = s_liquid + (v_solid − v_liquid)·dP_b/dT at every P (Clapeyron on the declared curve)"
 MELT_LEAD = "on ice {0}'s leg both entropies are SeaFreeze's own (design note 7)"
-MELT_SIZES = {"entropy tied once near the triple point": "R ≤ 0.5 %, base T −17 to +12 %",
+MELT_SIZES = types.MappingProxyType({"entropy tied once near the triple point": "R ≤ 0.5 %, base T −17 to +12 %",
               "another published melting line": "R ≤ 0.31 %, base T down to −16 %",
-              "another published hot liquid density": "R 0.29–0.68 %, base T +2.7 to +8.6 %"}
+              "another published hot liquid density": "R 0.29–0.68 %, base T +2.7 to +8.6 %"})
 
 
 def _melt_note(rc, layer):

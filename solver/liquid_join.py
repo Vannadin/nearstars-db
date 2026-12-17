@@ -9,7 +9,7 @@
 so a − b = D to second order on both edges. Every property is a derivative of the shifted G. `g` stays each source's own:
 the choice between phases, and with it every phase line, does not move (`v_g`, `s_g`: the volume and entropy of that G).
 Below `t_cold` the p edge is not read (`high` is no liquid there): its coefficients go on by their expansion at t_cold.
-The edges are read once per process, at the first state asked."""
+The edges are read once per process, at the first state asked; after that a Join does not change."""
 from __future__ import annotations
 
 import bisect
@@ -64,7 +64,7 @@ class Join:
     def __init__(self, low, high, p, t, n_p, n_t, t_cold, s0, p_nodes, t_nodes):
         self.low, self.high = ml.SeaFreezePhase(low), ml.SeaFreezePhase(high)
         self.p, self.t, self.n_p, self.n_t, self.t_cold, self.s0 = p, t, n_p, n_t, t_cold, s0
-        self.p_nodes, self.t_nodes, self._last = p_nodes, t_nodes, (None, None)
+        self.p_nodes, self.t_nodes = p_nodes, t_nodes
 
     @functools.cached_property
     def edges(self):
@@ -118,8 +118,6 @@ class Join:
 
     def at(self, p, t):
         """The liquid's state at (P, T), from the source whose side it is on."""
-        if self._last[0] == (p, t):                     # the field's choice and the read that follows ask for one state
-            return self._last[1]
         side = 0 if p <= self.p and t <= self.t else 1
         o = (self.low, self.high)[side].at(p, t)
         d = self.shift(p, t)[side]
@@ -127,21 +125,22 @@ class Join:
         v = v0 + float(d[1, 0])
         vt, kv = v0 * o["alpha"] + float(d[1, 1]), v0 / o["k_t"] - float(d[2, 0])
         s, c_p = s0 - float(d[0, 1]), o["c_p"] - t * float(d[0, 2])
-        got = {"rho": 1.0 / v, "alpha": vt / v, "c_p": c_p, "k_t": v / kv, "dtdp": vt * t / c_p, "g": o["g"], "s": s,
-               "v_g": v0, "s_g": s0}
-        self._last = ((p, t), got)
-        return got
+        return {"rho": 1.0 / v, "alpha": vt / v, "c_p": c_p, "k_t": v / kv, "dtdp": vt * t / c_p, "g": o["g"], "s": s,
+                "v_g": v0, "s_g": s0}
 
 
 class JoinedPhase(ml.SeaFreezePhase):
-    """One phase id of the joined liquid: the same surface whichever id asks."""
+    """One phase id of the joined liquid: the same surface whichever id asks. It belongs to one view, and keeps the last
+    state it gave: the field's choice and the read that follows ask for the same one."""
 
     def __init__(self, submodel, join):
         super().__init__(submodel)
-        self.join = join
+        self.join, self._last = join, (None, None)
 
     def at(self, p, t):
-        return self.join.at(p, t)
+        if self._last[0] != (p, t):
+            self._last = ((p, t), self.join.at(p, t))
+        return self._last[1]
 
 
 @functools.lru_cache(maxsize=None)

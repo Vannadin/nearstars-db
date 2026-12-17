@@ -1358,7 +1358,8 @@ class RecordView:
         """Pressures where the integrand changes piece: phase windows and thermal-set seams (finite, > 0). A window that
         ends at b and one that opens at the next float (h2o's water1 and water2, 2-24) meet in one seam, kept at the
         upper value: there the read is already the new side's. A joined liquid (design note 8) has no seam inside it: only
-        the top of its whole range counts. Ice VI's window ends at the same 2.3 GPa, past its own field (2.216)."""
+        the top of its whole range counts. Ice VI's window ends at the same 2.3 GPa, past its own field (2.216).
+        That pressure is dropped for every phase of the record: a solid whose field really changes there needs its seam back."""
         out, top = set(), max((ph.p_max for ph in self.phases if ph.id in self._joined), default=0.0)
         inner = {_v(j["p"]) for j in self.record.get("source_joins", ())}
         for ph in self.phases:

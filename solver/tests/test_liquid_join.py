@@ -66,9 +66,7 @@ class OneCurve(unittest.TestCase):
         zero = lambda _x, _nu=0: np.zeros(3)                                                       # noqa: E731
         for drop in (lambda a, b, c, d: (a, b, c * 0.0, d), lambda a, b, c, d: (a, zero, c, [x * 0.0 for x in d])):
             with mock.patch.object(lj.Join, "shift", with_out(drop)):
-                self.j._last = (None, None)
                 self.assertGreater(self.steps(self.j), 1.0e-3)
-        self.j._last = (None, None)
 
     def test_every_property_is_one_g_s(self):
         """ρ, s, c_P and α against differences of the shifted G taken here, outside the module."""
@@ -170,6 +168,16 @@ class Declared(unittest.TestCase):
 
     def test_the_shipped_entry_holds(self):
         mr._source_joins(REC, "h2o.yaml")
+
+    def test_a_source_seam_stands_in_for_the_entry(self):
+        """Design note 8, Data: two sources with no source_joins entry pass when note 5 declares their seam, and only then."""
+        def seamed(r, *ids):
+            r.pop("source_joins")
+            r["source_seams"].extend({"between": list(x)} for x in ids)
+        rec = copy.deepcopy(REC)
+        seamed(rec, ("water1", "water2"), ("water1", "water2_hot"))
+        mr._source_joins(rec, "h2o.yaml")
+        self.no(lambda r: seamed(r, ("water1", "water2")))                  # the hot liquid's seam is not declared
 
     def test_what_is_refused(self):
         j = lambda r: r["source_joins"][0]                                                         # noqa: E731

@@ -48,6 +48,20 @@ CONTEXTVARS = {
 }
 
 
+#: Memos reviewed against §A6: each holds one value that depends on its key or its object alone, is built once and never
+#: written again, so no answer can depend on what ran before. Any other memo is a finding. (file, function) → reason.
+REVIEWED_MEMOS = {
+    ("coexist.py", "_nodes"): "GibbsLine's solved nodes: from its two phases and its ends, per line object (2-24, ice VI)",
+    ("coexist.py", "t_top"): "GibbsLine's T at its top pressure: from the nodes, per line object (2-24, ice VI)",
+    ("liquid_join.py", "_join"): "one Join per set of the record's numbers; a Join does not change once built (2-24)",
+    ("liquid_join.py", "edges"): "the Join's edge tables: from the pinned library and its numbers (2-24)",
+    ("liquid_join.py", "_fit"): "the splines through those tables (2-24)",
+    ("material_library.py", "_spline"): "a pinned library file's coefficients; the evaluation only reads them "
+                                        "(test_material_library holds them unchanged after reads)",
+    ("material_view.py", "_joints"): "the record's melting joints: from the view's own frozen record (2-24, ice VI)",
+}
+
+
 #: Owner «가» (12-13, alloy landing): module-level sets that only an audit hook fills. They record what the process
 #: opened, never what it computes. Default-deny on occurrences (68 H1, directing (b) on a0f1fc0e): every reference to
 #: the name in its own module must be one of the forms listed for it, at the function listed; any other reference
@@ -223,13 +237,24 @@ class NoModuleState(unittest.TestCase):
     def test_solver_has_no_unowned_module_state(self):
         got = scan()
         new = [f for f in got if (f[0], f[1]) not in KNOWN and (f[0], f[1]) not in CONTEXTVARS
-               and (f[0], f[1]) not in AUDIT_SINKS]
+               and (f[0], f[1]) not in AUDIT_SINKS and not (f[3] == "memo decorator" and (f[0], f[1]) in REVIEWED_MEMOS)]
         self.assertEqual(new, [], "mutable module state or global in solver/ (phase1-design §A6)")
 
     def test_known_entries_still_fire(self):
         """An owned entry that was fixed must leave KNOWN in the same commit (the list only shrinks)."""
         fired = {(f[0], f[1]) for f in scan()}
         self.assertEqual(sorted(k for k in KNOWN if k not in fired), [])
+
+    def test_reviewed_memos_still_fire(self):
+        fired = {(f[0], f[1]) for f in scan() if f[3] == "memo decorator"}
+        self.assertEqual(sorted(k for k in REVIEWED_MEMOS if k not in fired), [])
+
+    def test_an_unlisted_memo_is_red(self):
+        """The list names functions, never a file or the decorator: one more memo in a listed file is a finding."""
+        for rel in sorted({k[0] for k in REVIEWED_MEMOS}):
+            src = (ROOT / rel).read_text(encoding="utf-8") + "\n\n@functools.lru_cache(maxsize=None)\ndef _planted(x):\n    return [x]\n"
+            new = [f for f in findings(src, rel) if f[3] == "memo decorator" and (f[0], f[1]) not in REVIEWED_MEMOS]
+            self.assertEqual([f[1] for f in new], ["_planted"])
 
     def test_reviewed_contextvars_fire_and_are_reset_in_finally(self):
         """Each reviewed ContextVar is still found, and every `<name>.set(...)` in its file binds a token that a

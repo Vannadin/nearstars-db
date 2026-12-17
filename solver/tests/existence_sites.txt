@@ -54,8 +54,8 @@ solver/light_contract.py · why_from_errors · exists · 1
 solver/light_read.py · load_grid · exists · 2
 solver/light_read.py · load_read · exists · 1
 solver/material_assemblage.py · AssemblageView._fall_set_load · exists · 1
-solver/material_library.py · tree_sha256 · is_file · 1
-solver/material_library.py · tree_sha256 · rglob · 1
+solver/material_library.py · _package_sha256 · is_file · 1
+solver/material_library.py · _package_sha256 · rglob · 1
 solver/material_p4.py · cite_problems · is_file · 1
 solver/material_p4.py · record_problems · is_dir · 1
 solver/material_registry.py · load · glob · 1

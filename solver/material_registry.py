@@ -736,8 +736,9 @@ def _source_joins(rec: Mapping, file):
     subs = {i: ph["eos"]["library"]["submodel"] for i, ph in liquids.items()}
     joins = rec.get("source_joins", ())
     if not joins:
-        if len(set(subs.values())) > 1:
-            raise no(f"the liquid has sources {sorted(set(subs.values()))} and no source_joins entry")
+        seamed = {x for sm in rec.get("source_seams", ()) for x in sm["between"]}      # note 5's own way to join two sources
+        if len(set(subs.values())) > 1 and not set(liquids) <= seamed:
+            raise no(f"the liquid has sources {sorted(set(subs.values()))} and neither a source_joins entry nor a source seam (note 5)")
         return
     if len(joins) != 1 or set(joins[0]["between"]) != set(liquids) or len(joins[0]["between"]) != len(liquids):
         raise no(f"one entry names the library liquids {sorted(liquids)}, each once")
