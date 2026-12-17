@@ -26,6 +26,8 @@ record:
   primary_family:  {shape: record, of: primary_family, required: true}   # design note 4: required from P7 on
   source_seams:    {shape: list, of: source_seam}          # a source seam in T inside one physical phase, split as two
                                                            # phases of one family with a nil step (design note 5)
+  source_joins:    {shape: list, of: source_join}          # two sources of one phase joined on one curve of G (design
+                                                           # note 8); every gibbs phase of that phase is named
   refusals:        {shape: list, of: refusal_region}       # declared refusal regions (frozen P6: a region with no cached
                                                            # source is a named refusal); they win over every field
   joins:           {shape: list, of: join}                 # hand_over: required (D-P1, r2 N7)
@@ -503,6 +505,18 @@ source_seam:
   nil:      {shape: record, of: seam_nil, required: true}
   band:     {shape: record, of: seam_band, required: true}
   source:   {shape: source, required: true}
+
+source_join:
+  between:  {shape: list, required: true}                  # [the low source's phase id, then the high source's id(s)]
+  p:        {shape: constant, required: true}              # the low source answers at P ≤ p and T ≤ t
+  t:        {shape: constant, required: true}
+  power_p:  {shape: constant, required: true}              # the weight's powers, rⁿ/(1 + rⁿ)
+  power_t:  {shape: constant, required: true}
+  t_cold:   {shape: constant, required: true}              # below it the high source is no liquid on the p edge
+  s_zero:   {shape: constant, required: true}              # added to the high source's s: the zero the two share, with its state
+  p_nodes:  {shape: list, required: true}                  # [[from, to, intervals], …] on the t edge, up to p
+  t_nodes:  {shape: number, required: true}                # intervals on the p edge, from t_cold to t
+  reason:   {shape: text, required: true}
 
 seam_sampling:
   p_min: {shape: number, unit: Pa, required: true}

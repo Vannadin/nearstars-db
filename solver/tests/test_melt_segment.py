@@ -316,8 +316,9 @@ class InTheLid(unittest.TestCase):
 
 
 class _LeadLib:
-    """One Gibbs source with closed G, v and s; the solid's s is ds below the liquid's. Its zero is its own (S_OFF)."""
-    S_OFF, DS, T_TOP, V6 = 700.0, 1000.0, T0 - 0.6, 1.0 / 1420.0
+    """One Gibbs source with closed G, v and s; the solid's s is ds below the liquid's. The liquid is the curve's own
+    (one zero, design note 8) unless S_OFF parts them."""
+    S_OFF, DS, T_TOP, V6 = 0.0, 1000.0, T0 - 0.6, 1.0 / 1420.0
 
     def __init__(self, solid=False, ds=None):
         self.solid, self.ds = solid, self.DS if ds is None else ds
@@ -421,16 +422,23 @@ class TheLead(unittest.TestCase):
         self.assertGreater(tok["exit"][0], P0)
         self.assertFalse([e for e in res.events if e[0] == "phase:low|sol"])     # quiet while the lead holds its solid
 
-    def test_controls_on_the_hand_over(self):
-        """The zero not moved, and the step between the two ends dropped, both leave the two sides unequal."""
-        def phi_above(moved):
-            with mock.patch.object(cx.MeltSegment, "_moved", moved):
-                return self.walk()[1]["handover"]["phi_above"]
-        good, ds = self.walk()[1]["handover"]["phi_above"], (v_s(P0) - v_l(P0)) * slope(P0)
-        raw = phi_above(lambda self, p, t, s=None: s)
-        drop = phi_above(lambda self, p, t, s=None: self._liquid(p, T0)["s"] + s - self._lead_side(-1, p, t)["s"])
-        self.assertGreater(abs(raw - good), 0.1)
-        self.assertAlmostEqual((drop - good) * ds, CP_L * math.log(T0 / _LeadLib.T_TOP), places=3)
+    def test_control_two_zeros_are_seen(self):
+        """The hand-over counts on one liquid (design note 8): with another zero of s below the joint the fraction steps."""
+        good = self.walk()[1]["handover"]["phi_above"]
+        with mock.patch.object(_LeadLib, "S_OFF", 30.6):
+            raw = self.walk()[1]["handover"]["phi_above"]
+        self.assertAlmostEqual((raw - good) * (v_s(P0) - v_l(P0)) * slope(P0), 30.6, places=6)
+
+    def test_the_line_is_the_sources_own(self):
+        """A joined liquid's shifted v and s do not move the line: it reads the G it was built on (v_g, s_g)."""
+        a, b = self._two()
+        at = a.library.at
+        a.library = types.SimpleNamespace(at=lambda p, t: (lambda q: dict(q, rho=q["rho"] * 1.02, s=q["s"] + 20.0,
+                                                                          v_g=1.0 / q["rho"], s_g=q["s"]))(at(p, t)))
+        c, d = cx.GibbsLine(a, b, t_lead(0.8e9), P0), cx.GibbsLine(*self._two(), t_lead(0.8e9), P0)
+        for p in (0.9e9, 1.5e9, 1.9e9):
+            self.assertEqual(c.t_b(p), d.t_b(p))
+            self.assertEqual(c.slope(c.t_b(p)), d.slope(d.t_b(p)))
 
     def test_a_column_between_the_two_ends(self):
         res, tok = self.walk(349.7, 1.9995e9)

@@ -184,7 +184,10 @@ class GibbsLine:
     def _gap(self, p, t):
         """(G_s − G_l, v_s − v_l, s_s − s_l), or None."""
         a, b = self.side(-1, p, t), self.side(1, p, t)
-        return None if a is None or b is None else (b["g"] - a["g"], 1.0 / b["rho"] - 1.0 / a["rho"], b["s"] - a["s"])
+        if a is None or b is None:
+            return None
+        v, s = a.get("v_g", 1.0 / a["rho"]), a.get("s_g", a["s"])       # a joined liquid's own source (design note 8 (e))
+        return b["g"] - a["g"], 1.0 / b["rho"] - v, b["s"] - s
 
     def _newton(self, f, x):
         for _ in range(20):
@@ -271,7 +274,8 @@ class GibbsLine:
 class MeltSegment:
     """One melting transition crossed with its latent heat (design note 6, impl note 10): liquid → solid, inward only.
     - The solid's s is tied to the liquid's on the curve by Clapeyron at every P: s_sol = s_liq + (v_sol − v_liq)·dP_b/dT.
-    - The liquid is read in one phase for the whole segment, the group's deepest; the solid as the record reads it.
+    - The liquid is read in one phase for the whole segment, the group's deepest (a joined liquid is one surface whichever
+      of its ids is asked: design note 8); the solid as the record reads it.
     - The curve is read on one branch, continued smoothly past its kink until the kink's row has landed. The branch held
       belongs to the segment's token (55 B1), never to this hook: a view's hooks serve many passes.
     - `lead` (design note 7): a library leg below the curve's start, liquid → a lower solid on one Gibbs source, held as
@@ -383,7 +387,7 @@ class MeltSegment:
         s_l, s_s = self.s_side(-1, p, t_line, i), self.s_side(1, p, t_line, i)
         ds = None if isinstance(s_l, st.Stop) or isinstance(s_s, st.Stop) else s_s - s_l
         if t_line != t and ds is not None:              # between the two legs' ends: onto the curve with the entropy kept
-            s_l = self._moved(p, t)
+            s_l = self.s_side(-1, p, t, -1)
         if not g0 < 0.0 or isinstance(s_l, st.Stop) or isinstance(s_s, st.Stop) or not ds < 0.0:
             at = next((q.id for q in self.view.phases if q.id in self.liquids and q.p_min <= p <= q.p_max), self.liq.id)
             return st.Stop("melting_not_in_phase2", {"material_id": self.view.material_id, "boundary": (at, self.solid),
@@ -394,14 +398,6 @@ class MeltSegment:
                                 "latent": True, "liquid": self.liq.id, "solid": self.solid, "branch": i, "kinks": [],
                                 "lead": self.lead.sol.id if i < 0 else None, "handover": None,
                                 "cut": None, "phi_end": None, "exit_m": None})
-
-    def _moved(self, p, t, s=None):
-        """s (default the lead liquid's own at (p, t)) carried from the lead liquid's entropy zero to the deepest liquid's:
-        the two are set equal at the curve's start T, at this P (design note 7 item 3)."""
-        t0 = self.br[0]["t0"]
-        a, b, c = self._liquid(p, t0), self._lead_side(-1, p, t0), self._lead_side(-1, p, t)
-        bad = next((q for q in (a, b, c) if isinstance(q, st.Stop)), None)
-        return bad if bad is not None else a["s"] + ((c["s"] if s is None else s) - b["s"])
 
     def entry_state(self, tok, y):
         """A column that lands between the two legs' ends starts on the curve, at its T."""
@@ -447,8 +443,6 @@ class MeltSegment:
         t_lo = t if k else self.lead.t_top
         lo = self.phi(tok, p, t_lo)
         tok["branch"] = k
-        if k == 0:
-            tok["s_L"] = self._moved(p, t_lo, tok["s_L"])
         hi = self.phi(tok, p, t)
         over = hi >= 1.0
         d_t = None

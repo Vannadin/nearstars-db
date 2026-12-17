@@ -125,6 +125,9 @@ STOPS = MappingProxyType({
                              "A source seam in T joins two phases of one family, lower-T first, whose windows meet at "
                              "t, with its sampling inside both and its nil equal to the global SEAM_NIL (phase-2 "
                              "design note 5); otherwise keep one source for the whole phase."),
+    "material.source_join": (("file", "why"),
+                             "Two sources of one phase are joined by a `source_joins` entry naming all of its gibbs "
+                             "phases, low source first, whose windows meet at its p and t (phase-2 design note 8)."),
     "material.assemblage_table": (("file", "why"),
                                   "Regenerate the record and its compact table with rewrite/phase2-records/"
                                   "gen_silicate_records.py from the pinned table (never hand-edit either); a development "
@@ -724,6 +727,42 @@ def _source_seams(rec: Mapping, file):
                        f"its own nil)")
 
 
+def _source_joins(rec: Mapping, file):
+    """Phase-2 design note 8: a liquid answered by two library sources is joined on one curve. The entry names every such
+    phase, low source first; the windows meet at its p and t, and nothing of the high source lies inside the low box."""
+    def no(why):
+        return _Stop("material.source_join", file=file, why=why)
+    liquids = {ph["id"]: ph for ph in rec["phases"] if ph["state"] == "liquid" and ph["eos"]["form"] == "library"}
+    subs = {i: ph["eos"]["library"]["submodel"] for i, ph in liquids.items()}
+    joins = rec.get("source_joins", ())
+    if not joins:
+        if len(set(subs.values())) > 1:
+            raise no(f"the liquid has sources {sorted(set(subs.values()))} and no source_joins entry")
+        return
+    if len(joins) != 1 or set(joins[0]["between"]) != set(liquids) or len(joins[0]["between"]) != len(liquids):
+        raise no(f"one entry names the library liquids {sorted(liquids)}, each once")
+    j = joins[0]
+    low, *high = j["between"]
+    if len({subs[i] for i in high}) != 1 or subs[low] in {subs[i] for i in high}:
+        raise no("the first id has the low source, the others all the high one")
+    p, t, cold = (float(j[k]["value"]) for k in ("p", "t", "t_cold"))
+    w = liquids[low]["window"]
+    if float(w["p_max"]) != p or float(w["t_max"]) != t:
+        raise no(f"{low}'s window must end at p = {p:g} Pa and t = {t:g} K")
+    for i in high:
+        w = liquids[i]["window"]
+        if not (float(w["p_min"]) == math.nextafter(p, math.inf) or float(w["t_min"]) == math.nextafter(t, math.inf)):
+            raise no(f"{i}'s window must open at the next float above p or above t")
+    if not (w_lo := float(liquids[low]["window"]["t_min"])) < cold < t:
+        raise no(f"t_cold {cold:g} K lies between {w_lo:g} and {t:g} K")
+    if not (float(j["power_p"]["value"]) > 2.0 and float(j["power_t"]["value"]) > 2.0):
+        raise no("a power of 2 or less moves the compressibility or c_P where the curve starts")
+    ends = [x for a, b, _n in j["p_nodes"] for x in (float(a), float(b))]
+    if ends[-1] != p or ends != sorted(ends) or any(a != b for a, b in zip(ends[1:-1:2], ends[2::2])) \
+            or any(not (n == int(n) and n >= 1) for *_x, n in j["p_nodes"]) or not j["t_nodes"] >= 3:
+        raise no("p_nodes are adjoining [from, to, intervals] up to p, t_nodes at least 3")
+
+
 def _increasing(xs) -> bool:
     return all(_is_number(x) for x in xs) and all(b > a for a, b in zip(xs, xs[1:]))
 
@@ -1210,6 +1249,7 @@ def check_record(raw, file: str, registered: frozenset = frozenset()) -> Mapping
         _curves(raw, file)
         _crossings(raw, file)
         _source_seams(raw, file)
+        _source_joins(raw, file)
         _disclosures(raw, file)
         _curve_ends(raw, file)
         _bands(raw, "record", file)

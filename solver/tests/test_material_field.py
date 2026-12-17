@@ -376,8 +376,8 @@ class DeepWater(unittest.TestCase):
         for p, t, want in ((2.35e9, 380.0, "water2"), (4.3e9, 499.0, "water2"), (4.5e9, 499.0, "vii_x"), (2.3e9, 380.0, "water1"),
                            (2.35e9, 356.0, "vii_x"), (2.26e9, 356.0, "vii_x"), (2.25e9, 300.0, "vii_x"),
                            (3.0e9, 501.0, "water2"), (1.0e10, 720.0, "water2"), (1.2e10, 700.0, "vii_x"),
-                           (2.0e9, 500.0, "water1"), (2.0e9, 500.1, "input.material_out_of_data"),
-                           (1.0e8, 1800.0, "input.material_out_of_data"),
+                           (2.0e9, 500.0, "water1"), (2.0e9, 500.1, "water2_hot"), (2.3e9, 1800.0, "water2_hot"),
+                           (1.0e8, 1800.0, "water2_hot"), (9.99e7, 500.1, "input.material_out_of_data"),
                            (9.0e7, 600.0, "input.material_out_of_data"), (1.0e9, 1900.0, "input.material_out_of_data"),
                            (1.0e10, 1900.0, "input.material_out_of_data"), (5.0e10, 1500.0, "vii_x")):
             with self.subTest(p=p, t=t):
@@ -390,12 +390,12 @@ class DeepWater(unittest.TestCase):
             self.assertTrue(any("1530" in getattr(n, "text", "") for n in notes))
         self.assertFalse(any("1530" in getattr(n, "text", "") for n in self.v.state(6.0e9, 300.0)[2]))
 
-    def test_the_two_liquids_meet_in_one_seam(self):
-        """water1 ends at 2.30 GPa and water2 opens at the next float: one seam event, already on water2's side."""
+    def test_the_two_liquids_meet_without_an_event(self):
+        """Design note 8: nothing is left to land at 2.30 GPa, at 500 K or at the hot liquid's floor."""
         from solver import events
-        near = [p for p in self.v.seams() if abs(p - 2.3e9) < 1.0]
-        self.assertEqual(near, [math.nextafter(2.3e9, math.inf)])
-        self.assertEqual(self.ph(near[0], 400.0), "water2")
+        self.assertFalse([p for p in self.v.seams() if abs(p - 2.3e9) < 1.0 or p == 1.0e8])
+        self.assertEqual([b for _t, b in self.v.source_seams()], [("ih_cold", "Ih")])
+        self.assertEqual(self.ph(math.nextafter(2.3e9, math.inf), 400.0), "water2")
         names = [e.name for e in events.record_events(self.v)]
         self.assertEqual(len(names), len(set(names)))
 

@@ -150,3 +150,21 @@ class SeaFreezePhase:
         except Exception as e:                      # 68 N28: whatever SeaFreeze raises becomes one named outcome
             raise LibraryOutOfRange(f"{self.submodel} at ({p:g} Pa, {t:g} K): {type(e).__name__}: {e}") from e
         return {"rho": rho, "alpha": alpha, "c_p": cp, "k_t": kt * 1e6, "dtdp": dtdp, "g": gibbs, "s": s}
+
+    def row(self, ps, ts) -> dict:
+        """`at`'s properties but dtdp on the grid ps × ts in one evaluation, as arrays [i][j]: the same bits as reading
+        each state (tests/test_liquid_join.py), in a hundredth of the time."""
+        import numpy as np
+        from lbftd import evalGibbs
+        from seafreeze.phaselines import phase_range
+        rng, pt = phase_range(self.submodel), np.empty((2,), dtype=object)
+        pt[0], pt[1] = np.array([p / 1e6 for p in ps]), np.array(ts, dtype=float)
+        if not (rng.P[0] <= pt[0].min() and pt[0].max() <= rng.P[1] and rng.T[0] <= pt[1].min() and pt[1].max() <= rng.T[1]):
+            raise LibraryOutOfRange(f"{self.submodel}: a grid outside the spline's knot box P {rng.P} MPa × T {rng.T} K")
+        o = evalGibbs.evalSolutionGibbsGrid(_spline(self.submodel), pt, *self.PROPS, allowExtrapolations=False)
+        got = {k: np.asarray(getattr(o, n), dtype=float).reshape(len(ps), len(ts))
+               for k, n in (("rho", "rho"), ("alpha", "alpha"), ("c_p", "Cp"), ("k_t", "Kt"), ("g", "G"), ("s", "S"))}
+        got["k_t"] = got["k_t"] * 1e6
+        if not all(np.isfinite(v).all() for v in got.values()):
+            raise LibraryOutOfRange(f"{self.submodel}: a state on the grid is not finite")
+        return got

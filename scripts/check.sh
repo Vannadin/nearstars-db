@@ -1420,6 +1420,7 @@ step "test_swap_extension.py" bash -c 'exec python3 -m unittest solver/tests/tes
 step "test_p1fix_b2.py" bash -c 'exec python3 -m unittest solver/tests/test_p1fix_b2.py'
 step "test_coexist.py" bash -c 'exec python3 -m unittest solver/tests/test_coexist.py'
 step "test_melt_segment.py" bash -c 'exec python3 -m unittest solver/tests/test_melt_segment.py'
+step "test_liquid_join.py" bash -c 'exec python3 -m unittest solver/tests/test_liquid_join.py'
 step "test_assemblage_boundaries.py" bash -c 'exec python3 -m unittest solver/tests/test_assemblage_boundaries.py'
 step "test_p1fix_l2.py" bash -c 'exec python3 -m unittest solver/tests/test_p1fix_l2.py'
 step "test_p5_stages.py" bash -c 'exec python3 -m unittest solver/tests/test_p5_stages.py'

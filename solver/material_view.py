@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Mapping
 
+from solver import liquid_join as lj
 from solver import material_checks as mc
 from solver import material_library as ml
 from solver import material_registry as mr
@@ -641,6 +642,7 @@ class RecordView:
         # 68 N27: the view reads only its own frozen copy, so a later change by the caller cannot reach it
         self.record = freeze(copy.deepcopy(thaw_plain(record)))
         self.boundaries = tuple(self.record.get("boundaries", ()))
+        self._joined = lj.from_record(self.record)      # phase id → its side of a liquid joined from two sources (note 8)
         self.phases = [self._phase(ph) for ph in self.record["phases"]]
         self.notes: list = []
         self._band_errors: dict = {}             # (phase index, set index) → the method's value, evaluated once
@@ -654,7 +656,7 @@ class RecordView:
         form = eos["form"]
         lib = None
         if form == "library":                       # note 1 §6: the pinned installed library, evaluated at runtime
-            lib, cold = ml.SeaFreezePhase(eos["library"]["submodel"]), None
+            lib, cold = self._joined.get(ph["id"]) or ml.SeaFreezePhase(eos["library"]["submodel"]), None
         elif form == "evaluator":                   # a potential gives ρ and its derivatives (c8: French & Redmer)
             lib, cold = _EvaluatorPhase(EVALUATORS[eos["evaluator"]["name"]](eos["evaluator"].get("params", {}))), None
         elif form == "table":                       # impl note 3 B1: a direct table, read as a library is
@@ -1355,13 +1357,15 @@ class RecordView:
     def seams(self) -> tuple:
         """Pressures where the integrand changes piece: phase windows and thermal-set seams (finite, > 0). A window that
         ends at b and one that opens at the next float (h2o's water1 and water2, 2-24) meet in one seam, kept at the
-        upper value: there the read is already the new side's."""
-        out = set()
+        upper value: there the read is already the new side's. A joined liquid (design note 8) has no seam inside it: only
+        the top of its whole range counts. Ice VI's window ends at the same 2.3 GPa, past its own field (2.216)."""
+        out, top = set(), max((ph.p_max for ph in self.phases if ph.id in self._joined), default=0.0)
+        inner = {_v(j["p"]) for j in self.record.get("source_joins", ())}
         for ph in self.phases:
-            for b in [ph.p_min, ph.p_max] + [x for s in ph.sets for x in (s.p_min, self._set_top(s))]:
+            for b in [x for x in (ph.p_min, ph.p_max) if ph.id not in self._joined or x >= top] + [x for s in ph.sets for x in (s.p_min, self._set_top(s))]:
                 if 0.0 < b < math.inf:
                     out.add(b)
-        return tuple(b for b in sorted(out) if math.nextafter(b, math.inf) not in out)
+        return tuple(b for b in sorted(out - inner) if math.nextafter(b, math.inf) not in out)
 
     def onset_curves(self, p: float, t: float) -> list:
         """Legacy's signature (eos.Material.onset_curves → [(name, T_on)]) for the graze monitor and onset events

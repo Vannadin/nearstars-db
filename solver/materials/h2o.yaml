@@ -791,6 +791,53 @@ phases:
       refusal: input.material_out_of_data
     t_max:
       refusal: input.material_out_of_data
+- id: water2_hot
+  label: liquid water above 500 K, 0.1 to 2.3 GPa (Brown 2018, SeaFreeze water2)
+  state: liquid
+  eos:
+    form: library
+    reference:
+      kind: state
+      p:
+        value: 0.0
+        unit: Pa
+        source:
+          library: SeaFreeze@1.1.0
+        grade: declared
+        note: 'library form: SeaFreeze''s own Gibbs reference; no reference state is read'
+      t:
+        value: 273.16
+        unit: K
+        source:
+          library: SeaFreeze@1.1.0
+        grade: declared
+        note: 'library form: SeaFreeze''s own Gibbs reference; no reference state is read'
+    library:
+      name: SeaFreeze
+      version: 1.1.0
+      sha256: 0fb040a8ed939416b19c8a1bdbd967e74e7059f5bec2015c0edf201dca1a71e1
+      submodel: water2
+  thermal:
+    source_state: liquid
+    source_composition: pure H2O
+  field:
+    kind: gibbs
+    source: *id001
+    grade: derived from the source's Gibbs surfaces at the pin (note 1 §6)
+  window:
+    p_min: 100000000.0
+    p_max: 2300000000.0
+    t_min: 500.00000000000006
+    t_max: 1863.0
+  edges:
+    p_min:
+      refusal: input.material_out_of_data
+    p_max:
+      refusal: input.material_out_of_data
+    t_min:
+      refusal: input.material_out_of_data
+    t_max:
+      refusal: input.material_out_of_data
 - id: vii_x
   label: ice VII / VII* / X (Bezacier 2014 measured to 10.11 GPa, taper to French & Redmer 2015 HSE by 15.165 GPa)
   state: solid
@@ -1973,6 +2020,14 @@ refusals:
 - id: input.material_out_of_data
   box:
     p_min: 0.0
+    p_max: 99999999.99999999
+    t_min: 500.00000000000006
+    t_max: 1863.0
+  reason: 'water hotter than 500 K below 0.1 GPa: water1 ends at 500 K, and water2''s surface is broken there from 3 to 97
+    MPa (density -84 kg/m³ at 540 K, 90 MPa); surfaces from about 485 K up meet it (design note 8)'
+- id: input.material_out_of_data
+  box:
+    p_min: 0.0
     p_max: 2140000000.0
     t_min: 150.0
     t_max: 326.41535530474357
@@ -2202,6 +2257,63 @@ source_seams:
     page: '11'
     where: §3.2.3
     sha256: 32be1644a63fa452a5fcd273d893185a065243577d0084ac7b0df2197615deff
+source_joins:
+- between:
+  - water1
+  - water2
+  - water2_hot
+  p:
+    value: 2300000000.0
+    unit: Pa
+    source:
+      cache: 2020JGRE..12506176J.pdf
+      page: '1'
+      where: 'abstract: «to 2,300 MPa»'
+      sha256: 32be1644a63fa452a5fcd273d893185a065243577d0084ac7b0df2197615deff
+    grade: read
+  t:
+    value: 500.0
+    unit: K
+    source:
+      cache: 2020JGRE..12506176J.pdf
+      page: '1'
+      where: 'abstract: «130–500 K»'
+      sha256: 32be1644a63fa452a5fcd273d893185a065243577d0084ac7b0df2197615deff
+    grade: read
+  power_p:
+    value: 4.0
+    unit: '1'
+    source: &id024
+      user_declared: phase-2 design note 8, registration-seam (2-24)
+    grade: declared
+    note: 'chosen on a coarse scan (seam-wide-probe.md): a trade between 0.1–1 and 1–2.3 GPa'
+  power_t:
+    value: 12.0
+    unit: '1'
+    source: *id024
+    grade: declared
+    note: the lowest tried that keeps ρ at 0.1 MPa near its stated 1 ppm
+  t_cold:
+    value: 362.37985209368736
+    unit: K
+    source:
+      formula: '355 K·((2.3 − 2.216)/1.555 + 1)^(1/2.557): the ice VII line at 2.3 GPa'
+    grade: derived
+  s_zero:
+    value: -0.019
+    unit: J/kg/K
+    source: *id024
+    grade: declared
+    note: s(water1) − s(water2) at 0.1 MPa, 355 K; −0.017 to −0.023 from 300 to 500 K there
+  p_nodes:
+  - - 3000000.0
+    - 100000000.0
+    - 59
+  - - 100000000.0
+    - 2300000000.0
+    - 399
+  t_nodes: 300
+  reason: two sources of one liquid, shifted to each other on G (design note 8, owner 2026-12-17)
 triple_points:
 - phases:
   - water1
@@ -2210,7 +2322,7 @@ triple_points:
   p:
     value: 2216000000.0
     unit: Pa
-    source: &id024
+    source: &id025
       cache: IAPWS-R14-08-2011.pdf
       page: -5-
       where: 'Table 1: ice VI – ice VII – liquid, 355 K / 2216 MPa'
@@ -2220,7 +2332,7 @@ triple_points:
   t:
     value: 355.0
     unit: K
-    source: *id024
+    source: *id025
     grade: read
     printed: 355 K
   tolerance:
@@ -2235,7 +2347,7 @@ triple_points:
   p:
     value: 632400000.0
     unit: Pa
-    source: &id025
+    source: &id026
       cache: IAPWS-R14-08-2011.pdf
       page: -5-
       where: 'Table 1: ice V – ice VI – liquid, 273.31 K / 632.4 MPa'
@@ -2245,7 +2357,7 @@ triple_points:
   t:
     value: 273.31
     unit: K
-    source: *id025
+    source: *id026
     grade: read
     printed: 273.31 K
   tolerance:
@@ -2288,6 +2400,13 @@ field_probes:
     t_min: 1000.0
     t_max: 1850.0
   dp: 1500000000.0
+  dt: 50.0
+- box:
+    p_min: 0.0
+    p_max: 2300000000.0
+    t_min: 510.0
+    t_max: 1860.0
+  dp: 50000000.0
   dt: 50.0
 - box:
     p_min: 0.0
@@ -2465,9 +2584,9 @@ note: 'SeaFreeze 1.1.0 is the PyPI sdist (sha256 c7574f3e9b9628d2eac6ca7f049d54c
   2b82493), graded «model-derived boundary, not measured»: AQUA''s Gibbs intersection of SeaFreeze VI and French & Redmer
   VII, gauge-aligned at Wagner 2011''s triple point; it runs 150–355 K, and ice VI starts at 150 K so no VI–VII ambiguity
   exists below it. Ice VI ends at 355 K, its printed melting range (R14-08 §3.4). Between 2.3 GPa and the ice VII melting
-  curve the liquid is SeaFreeze''s water2 (Brown 2018, 2018FlPEq.463...18B), to 1863 K and 54 GPa; below 2.3 GPa the liquid
-  ends at 500 K with water1, so hotter water there refuses. The melting line is Queyroux 2020 to 14.6 GPa and Kimura 2023
-  to 54 GPa. At its low-pressure end ice VII takes ρ from Bezacier and c_P from F&R read down to 1530 kg/m³, below F&R''s
-  1600 kg/m³ grid (board 2-24). French & Redmer 2015 prints no point value of its potential; its transcription is checked
-  against legacy ice_fr2015 (test_material_evaluators) and against SeaFreeze''s VII_X_French, the same potential (P6 test,
-  directing).'
+  curve the liquid is SeaFreeze''s water2 (Brown 2018, 2018FlPEq.463...18B), to 1863 K and 54 GPa; above 500 K it is water2
+  from 0.1 GPa up (water2_hot), and below 0.1 GPa hotter water refuses. The two sources are joined on one curve (source_joins,
+  design note 8). The melting line is Queyroux 2020 to 14.6 GPa and Kimura 2023 to 54 GPa. At its low-pressure end ice VII
+  takes ρ from Bezacier and c_P from F&R read down to 1530 kg/m³, below F&R''s 1600 kg/m³ grid (board 2-24). French & Redmer
+  2015 prints no point value of its potential; its transcription is checked against legacy ice_fr2015 (test_material_evaluators)
+  and against SeaFreeze''s VII_X_French, the same potential (P6 test, directing).'
