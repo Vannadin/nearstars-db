@@ -58,6 +58,11 @@ REVIEWED_MEMOS = {
     ("liquid_join.py", "_fit"): "the splines through those tables (2-24)",
     ("material_library.py", "_spline"): "a pinned library file's coefficients; the evaluation only reads them "
                                         "(test_material_library holds them unchanged after reads)",
+    ("material_library.py", "splev_check"): "2-39's guard: splev against BSpline per submodel name, from the pinned "
+                                            "file and this process's FITPACK; an immutable tuple, written only by its "
+                                            "first call; the tests' plants clear it before and after. It differs by "
+                                            "machine (Mac V, VI; PC none), never by call order. Answers never read it: "
+                                            "it only decides the library_derivative_path note (2-39)",
     ("material_view.py", "_joints"): "the record's melting joints: from the view's own frozen record (2-24, ice VI)",
 }
 

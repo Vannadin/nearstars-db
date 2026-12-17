@@ -70,6 +70,8 @@ ENV_EXCLUDED = MappingProxyType({
     "GIT_LITERAL_PATHSPECS": "derived/check.py's git calls only; were it to change the git reads behind solve (i)'s "
                              "material and code bytes, term 1 (solve (i)'s solve_id) would move with them",
     "XDG_CACHE_HOME": "where this cache lives, not what solve (i) computes",
+    "SF_OLD_PATH": "read by test_sf_derivs only (it swaps ml.g_derivs in the test process); no solver module reads it, "
+                   "so no x₀ depends on it",
 })
 
 

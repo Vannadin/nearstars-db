@@ -183,12 +183,14 @@ class SolveNote(unittest.TestCase):
         from solver.tests.test_surface_default import R, wet
         keep = ml.derivative_note
         ml.derivative_note = lambda sub: ml.SPLEV_NOTE if sub == "Ih" else None
+        ml.splev_check.cache_clear()                    # plants clear the guard's memo before and after (a6 entry)
         try:
             got = sv._views(wet(0.3, 280.0), R, registry=mr.load())
             notes = sv.library_derivative_notes(wet(0.3, 280.0), got[0] if isinstance(got, tuple) else got)
             self.assertEqual([list(n.fields["phases"]) for n in notes], [["Ih"]])
         finally:
             ml.derivative_note = keep
+            ml.splev_check.cache_clear()
 
 
 class OldPathOnThisMachine(unittest.TestCase):
