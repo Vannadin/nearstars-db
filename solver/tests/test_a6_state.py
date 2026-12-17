@@ -233,6 +233,12 @@ def scan() -> list:
     return out
 
 
+def memo_miscounts(found) -> list:
+    """The reviewed memos that do not stand for exactly one memo in `found`."""
+    n = [(f[0], f[1]) for f in found if f[3] == "memo decorator"]
+    return sorted(k for k in REVIEWED_MEMOS if n.count(k) != 1)
+
+
 class NoModuleState(unittest.TestCase):
     def test_solver_has_no_unowned_module_state(self):
         got = scan()
@@ -246,8 +252,12 @@ class NoModuleState(unittest.TestCase):
         self.assertEqual(sorted(k for k in KNOWN if k not in fired), [])
 
     def test_reviewed_memos_still_fire(self):
-        fired = {(f[0], f[1]) for f in scan() if f[3] == "memo decorator"}
-        self.assertEqual(sorted(k for k in REVIEWED_MEMOS if k not in fired), [])
+        self.assertEqual(memo_miscounts(scan()), [])
+
+    def test_a_second_memo_of_a_listed_name_is_red(self):
+        """An entry stands for one memo: the same name on another class of the file is not covered (audit 55, T1)."""
+        plant = [("liquid_join.py", "edges", 999, "memo decorator")]
+        self.assertEqual(memo_miscounts(scan() + plant), [("liquid_join.py", "edges")])
 
     def test_an_unlisted_memo_is_red(self):
         """The list names functions, never a file or the decorator: one more memo in a listed file is a finding."""
