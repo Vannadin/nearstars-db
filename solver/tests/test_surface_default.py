@@ -5,6 +5,8 @@ body (R 7600 km) is several seconds, so the class is in the slow tier (NS_SLOW_T
 import dataclasses
 import os
 import unittest
+from collections.abc import Mapping
+from pathlib import Path
 from unittest import mock
 
 from solver import body as b
@@ -48,6 +50,68 @@ class Wiring(unittest.TestCase):
 
     def test_an_undeclared_surface_above_t_c_refuses_the_solve(self):
         self.assertEqual(sv.solve(wet(0.3, 660.0))[0].id, "input.surface_no_liquid")
+
+
+class MethodParameter(unittest.TestCase):
+    """Seam post-freeze note 3 (owner (a) 2026-12-17): method_parameter stands only at source_joins[*].power_p and
+    power_t, checked by path (r2 B1), and note 3 does not count it; user_declared keeps its stop."""
+    MAT = Path(mr.__file__).parent / "materials"
+
+    def h2o(self):
+        import yaml
+        return yaml.safe_load((self.MAT / "h2o.yaml").read_text(encoding="utf-8"))
+
+    def load(self, rec):
+        import shutil
+        import tempfile
+        import yaml
+        with tempfile.TemporaryDirectory() as tmp:
+            shutil.copy(self.MAT / "sources.yaml", tmp)
+            Path(tmp, "h2o.yaml").write_text(yaml.safe_dump(rec, sort_keys=False, allow_unicode=True), encoding="utf-8")
+            return mr.load(Path(tmp))
+
+    def stop_of(self, rec):
+        got = self.load(rec)
+        return getattr(got, "id", None) if not isinstance(got, Mapping) else None
+
+    def test_the_shipped_record_names_its_two_powers_and_is_not_stopped(self):
+        rec = self.h2o()
+        self.assertEqual([n for n, *_ in mr.method_parameters(rec)], ["power_p", "power_t"])
+        self.assertFalse(mr.has_user_declared(rec))
+        self.assertIsNone(self.stop_of(rec))
+
+    def test_a_material_value_cannot_take_the_kind(self):
+        for where in (lambda r: r["source_joins"][0]["s_zero"],                       # same join entry, other path (B1)
+                      lambda r: next(p for p in r["phases"] if p["id"] == "water95")["eos"]["evaluator"]["params"]["t_c"]):
+            rec = self.h2o()
+            where(rec)["source"] = {"method_parameter": "plant"}
+            self.assertEqual(self.stop_of(rec), "material.bad_shape")
+
+    def test_user_declared_still_stops(self):
+        rec = self.h2o()
+        rec["source_joins"][0]["s_zero"]["source"] = {"user_declared": "plant"}
+        self.assertTrue(mr.has_user_declared(rec))
+
+
+class ProductEntry(unittest.TestCase):
+    """The landing's product-entry claim (directing 12-17, r2): an ocean body through sv.solve is not stopped by
+    switch-over note 3. Quick: the guard's own condition on the real views; its control puts one source back."""
+
+    def ocean_views(self):
+        bd = wet(0.3, 300.0)
+        got = sv._views(bd, R, registry=mr.load())
+        return got[0] if isinstance(got, tuple) else got
+
+    def test_no_layer_of_an_ocean_body_carries_a_user_declared_value(self):
+        v = self.ocean_views()
+        self.assertEqual([k for k, x in v.items() if hasattr(x, "record") and mr.has_user_declared(x.record)], [])
+
+    def test_control_one_source_put_back_stops_it(self):
+        import yaml
+        rec = yaml.safe_load((Path(mr.__file__).parent / "materials" / "h2o.yaml").read_text(encoding="utf-8"))
+        self.assertFalse(mr.has_user_declared({k: v for k, v in rec.items() if k != "source_joins"}))
+        rec["source_joins"][0]["s_zero"]["source"] = {"user_declared": "control"}
+        self.assertTrue(mr.has_user_declared(rec))
 
 
 @unittest.skipUnless(os.environ.get("NS_SLOW_TESTS") == "1", "slow tier: one pass of a wet body is seconds")
@@ -101,6 +165,12 @@ class Surface(unittest.TestCase):
             got = sv.solve(wet(0.3, 300.0), registry=self.reg)[0]
         self.assertIsInstance(got, result.Answer)
         self.assertEqual([n.kind for n in got.notes].count("surface_pressure_assumed"), 1)
+
+    def test_product_entry_an_ocean_body_answers(self):
+        """No double: sv.solve of the 300 K, 30 % body gives an Answer carrying the default's note."""
+        got = sv.solve(wet(0.3, 300.0), registry=self.reg)[0]
+        self.assertIsInstance(got, result.Answer, getattr(got, "id", None))
+        self.assertIn("surface_pressure_assumed", [n.kind for n in got.notes])
 
     def test_line_9_control_the_default_off_gives_todays_bits(self):
         real = sv.surface_start

@@ -270,13 +270,27 @@ def _section(v, name, path, file, cites: list):
 
 
 # ── load rules beyond shape ─────────────────────────────────────────────────────────────────────────────────────
+#: seam note 3 (owner (a) 2026-12-17): the only places a method_parameter source may stand
+_METHOD_PARAM_PATH = re.compile(r"record\.source_joins\[\d+\]\.power_[pt]\.source")
+
+
+def method_parameters(rec) -> list:
+    """Seam note 3: (name, value, reason) of each method_parameter in a record's joins, in join order."""
+    return [(k, float(j[k]["value"]), j[k]["source"]["method_parameter"]) for j in rec.get("source_joins") or ()
+            for k in ("power_p", "power_t") if "method_parameter" in (j.get(k) or {}).get("source", {})]
+
+
 def _cite(src: Mapping, path, file, cites: list):
     """Note 1 item 3, form only: exactly one of cache / library / doi; a cache cite has page, where and sha256."""
-    kinds = [k for k in ("cache", "library", "doi", "user_declared", "formula") if k in src]
+    kinds = [k for k in ("cache", "library", "doi", "user_declared", "formula", "method_parameter") if k in src]
     if len(kinds) != 1:
         raise _Stop("material.bad_cite", file=file, path=path,
-                    why=f"exactly one of cache/library/doi/user_declared/formula, got {kinds}")
+                    why=f"exactly one of cache/library/doi/user_declared/formula/method_parameter, got {kinds}")
     k = kinds[0]
+    if k == "method_parameter" and not _METHOD_PARAM_PATH.fullmatch(path):
+        raise _Stop("material.bad_shape", file=file, path=path,          # seam note 3: by path, never by record
+                    expected="a method_parameter source only at source_joins[*].power_p or power_t",
+                    got="method_parameter here")
     if k == "cache":
         cites.append((path, src.get("sha256")))
         gone = [f for f in ("page", "where", "sha256") if f not in src]

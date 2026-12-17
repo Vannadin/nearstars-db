@@ -3968,7 +3968,7 @@ source_joins:
     value: 4.0
     unit: '1'
     source: &id026
-      user_declared: phase-2 design note 8, registration-seam (2-24)
+      method_parameter: phase-2 design note 8, registration-seam (2-24) and its post-freeze note 3 (owner (a) 2026-12-17)
     grade: declared
     note: 'chosen on a coarse scan (seam-wide-probe.md): a trade between 0.1–1 and 1–2.3 GPa'
   power_t:

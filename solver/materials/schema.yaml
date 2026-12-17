@@ -588,6 +588,11 @@ source:
   sha256:  {shape: text}                                     # of the cached file; required with cache
   library: {shape: text}                                     # name@version
   user_declared: {shape: text}                               # no source: a one-line reason; grade «declared», counted (note 3 B2)
+  method_parameter: {shape: text}                            # a chosen number that sets how two sources of one material are
+                                                             # joined, not a material value: only at source_joins[*].power_p /
+                                                             # power_t, refused elsewhere at load; grade «declared»; not counted by
+                                                             # note 3, and the Answer carries one note per parameter (seam note 3,
+                                                             # owner (a) 2026-12-17)
   formula:  {shape: text}                                    # a value computed from a stated formula and inputs, e.g. Dulong–Petit
                                                              # «3R/M, R = 8.314462618 J/mol/K, M = 0.055845 kg/mol»; grade declared
   doi:     {shape: text}                                     # doi:…

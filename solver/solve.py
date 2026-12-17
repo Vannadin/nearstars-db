@@ -281,6 +281,23 @@ def surface_start(body, top_view):
                                f"{got[1]:.6g} Pa 에서 풀었다 (설계 노트 10)", {"p_s": got[1], "t_s": sf.t_pot})
 
 
+def method_parameter_notes(body, views) -> list:
+    """Seam note 3 (owner (a) 2026-12-17, his «쪽지»): one note per method_parameter of each record a layer reads, once
+    per record. Any body with a layer on such a record carries them, whatever phases its column meets: an all-ice
+    ocean on h2o included, so the count is the record's, not the path's (r2's nit)."""
+    out, seen = [], set()
+    for lay in body.layers:
+        rec = getattr(views.get(lay.id), "record", None)
+        if rec is None or rec["id"] in seen:
+            continue
+        seen.add(rec["id"])
+        for name, value, why in mr.method_parameters(rec):
+            out.append(result.Note("method_parameter_declared",
+                                   f"{rec['id']} 의 {name} = {value:g}: 두 자료를 이은 구간의 지수, 골라 정한 값 ({why})",
+                                   {"material": rec["id"], "name": name, "value": value, "reason": why}))
+    return out
+
+
 def surface_floor(body, top_view) -> float:
     """The surface pressure when the body declares none: the top view's p_floor; a record view has none of its own
     (an h2o top layer raised AttributeError, the N2 ocean probe 10-17), so the legacy material's, by the layer's
@@ -2128,6 +2145,7 @@ def _solve(body, options, warm, views, registry, _first=None, _id_options=None, 
         s_note = surface_start(body, views[body.layers[-1].id])[1]     # design note 10: the answer says so
         if s_note is not None:
             notes = list(notes) + [s_note]
+        notes = list(notes) + method_parameter_notes(body, views)
         ans = phase_zones.Answer(qs, lbs, profiles, (), tuple(notes), range=rng, zones=zones)
         return ans, x
     if out.kind == "two_roots":
