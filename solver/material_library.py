@@ -144,7 +144,7 @@ def _basis(axis, x, der: int):
     return np.atleast_2d((b.derivative(der) if der else b)(np.atleast_1d(np.asarray(x, dtype=float))))
 
 
-def g_derivs(submodel: str, p_mpa, t, ders) -> dict:
+def bspline_derivs(submodel: str, p_mpa, t, ders) -> dict:
     """G's partial derivatives {(i, j): ∂^(i+j)G/∂P^i∂T^j} on the grid p_mpa × t (MPa, K), by BSpline on the spline's
     own knots and coefficients: arrays [len(p)][len(t)]."""
     import numpy as np
@@ -158,6 +158,9 @@ def g_derivs(submodel: str, p_mpa, t, ders) -> dict:
         #   per element the same two dot products whatever the grid's shape: a grid read has the bits of single reads
         #   (test_liquid_join), which one BLAS product over the whole grid breaks
     return out
+
+
+g_derivs = bspline_derivs       # the path `at` and `row` take; the guard compares splev with bspline_derivs itself
 
 
 @functools.lru_cache(maxsize=None)
@@ -177,7 +180,7 @@ def splev_check(submodel: str) -> tuple:
     for name, der, rows, cols in (("T", (0, 1), pm, np.unique(np.concatenate([tk, tm]))),
                                   ("P", (1, 0), np.unique(np.concatenate([pk, pm])), tm)):
         old = np.asarray(evalMultivarSpline(sp, [rows, cols], list(der), True), dtype=float)
-        new = g_derivs(submodel, rows, cols, [der])[der]
+        new = bspline_derivs(submodel, rows, cols, [der])[der]
         rel = np.abs(old - new) / max(float(np.abs(new).max()), 1e-300)       # of the derivative's scale on the grid
         for i, j in zip(*np.nonzero(rel > DERIV_TOL)):
             bad.append((name, float(rows[i]), float(cols[j]), float(rel[i, j])))

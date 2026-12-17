@@ -298,6 +298,23 @@ def method_parameter_notes(body, views) -> list:
     return out
 
 
+def library_derivative_notes(body, views) -> list:
+    """2-39 §3 (registration-2-39.frozen.md): when this machine's splev first derivative is off for a SeaFreeze phase a
+    layer's record holds, one note per solve names the machine and the phases; the values are BSpline's either way."""
+    from solver import material_library as ml
+    subs = set()
+    for lay in body.layers:
+        for ph in getattr(views.get(lay.id), "phases", ()) or ():
+            lib = getattr(ph, "library", None)
+            if isinstance(lib, ml.SeaFreezePhase) and ml.derivative_note(lib.submodel):
+                subs.add(lib.submodel)
+    if not subs:
+        return []
+    names = sorted(subs)
+    return [result.Note("library_derivative_path", f"이 기계의 splev 1차 미분이 {', '.join(names)} 에서 어긋남: 1차 미분은 "
+                        f"BSpline 으로 읽음 ({ml.SPLEV_NOTE})", {"phases": names, "note": ml.SPLEV_NOTE})]
+
+
 def surface_floor(body, top_view) -> float:
     """The surface pressure when the body declares none: the top view's p_floor; a record view has none of its own
     (an h2o top layer raised AttributeError, the N2 ocean probe 10-17), so the legacy material's, by the layer's
@@ -2148,7 +2165,7 @@ def _solve(body, options, warm, views, registry, _first=None, _id_options=None, 
         s_note = surface_start(body, views[body.layers[-1].id])[1]     # design note 10: the answer says so
         if s_note is not None:
             notes = list(notes) + [s_note]
-        notes = list(notes) + method_parameter_notes(body, views)
+        notes = list(notes) + method_parameter_notes(body, views) + library_derivative_notes(body, views)
         ans = phase_zones.Answer(qs, lbs, profiles, (), tuple(notes), range=rng, zones=zones)
         return ans, x
     if out.kind == "two_roots":

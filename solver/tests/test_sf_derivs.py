@@ -10,6 +10,9 @@ import numpy as np
 from solver import material_library as ml
 
 PHASES = ml.RECORD_SUBMODELS + ml.TEST_ONLY_SUBMODELS
+#: r2 B1's cross-machine control: SF_OLD_PATH=1 puts mlbspline's own splev evaluation back under every first derivative.
+#: On a machine whose splev is right (the PC) every test here still passes; on the Mac acceptance 1 and 2 go red.
+OLD_PATH = __import__("os").environ.get("SF_OLD_PATH") == "1"
 HT, HP = 1e-3, 1e-2          # K, MPa: the central differences' steps
 BOUND = 1e-7                  # relative to the quantity's scale on the grid (S and α cross zero inside some boxes)
 MAC = platform.system() == "Darwin" and platform.machine() == "arm64"
@@ -20,6 +23,14 @@ def g_old(sub, p, t, der):
     from mlbspline.eval import evalMultivarSpline
     return np.asarray(evalMultivarSpline(ml._spline(sub), [np.asarray(p, float), np.asarray(t, float)], list(der), True),
                       dtype=float)
+
+
+def _old_g_derivs(sub, p_mpa, t, ders):
+    return {d: g_old(sub, np.atleast_1d(p_mpa), np.atleast_1d(t), d) for d in ders}
+
+
+if OLD_PATH:
+    ml.g_derivs = _old_g_derivs
 
 
 def grids(sub):
@@ -59,6 +70,10 @@ def served(sub, p, t, kt):
     rng = phase_range(sub)
     inside = ((rng.P[0] <= p) & (p <= rng.P[1]))[:, None] & ((rng.T[0] <= t) & (t <= rng.T[1]))[None, :]
     return inside & (kt > 0)
+
+
+#: the masked count per phase on the grids, measured (r2 H1 on 1983393e): a bounded exemption; any change is red
+MASKED = {"water2": 13066, "VII_X_French": 12}
 
 
 def physical(q):
@@ -104,7 +119,76 @@ class EveryOutput(unittest.TestCase):
                     e = off(got, want, mask)
                     worst[(sub, k)] = max(worst.get((sub, k), 0.0), e)
                     self.assertLessEqual(e, BOUND, (sub, k, e))
+        for sub in PHASES:
+            self.assertEqual(worst[(sub, "out")], MASKED.get(sub, 0), (sub, "states out of the physical mask"))
         print("\n  [2-39 a1] worst relative to scale: " + ", ".join(f"{s}.{k} {e:.1e}" if k not in ("n", "out") else f"{s} {e} states {k}" for (s, k), e in sorted(worst.items())))
+
+
+class MaskPlants(unittest.TestCase):
+    """r2 H1's plants on the mask: a sign flip of ρ in served states changes the masked count (red); an error planted in
+    a state inside the mask is still caught."""
+
+    def counts(self, flip=None, bend=None):
+        out = 0
+        for p, t in grids("III"):
+            q = new("III", p, t)
+            if flip:
+                q["rho"] = np.where(np.arange(q["rho"].size).reshape(q["rho"].shape) % 7 == 0, -q["rho"], q["rho"])
+            out += int((served("III", p, t, q["kt"]) & ~physical(q)).sum())
+        return out
+
+    def test_sign_flip_changes_the_count(self):
+        self.assertEqual(self.counts(), MASKED.get("III", 0))
+        self.assertNotEqual(self.counts(flip=True), MASKED.get("III", 0))
+
+    def test_an_error_inside_the_mask_is_caught(self):
+        p, t = grids("III")[0]
+        q = new("III", p, t)
+        mask = served("III", p, t, q["kt"]) & physical(q)
+        self.assertTrue(mask.any())
+        k = np.flatnonzero(mask)[0]
+        bent = q["s"].copy()
+        bent.flat[k] *= 1 + 1e-6                     # one state inside the mask, off by 1e-6 of itself
+        self.assertGreater(off(bent, q["s"], mask), 0.0)
+        self.assertGreater(off(bent, q["s"], mask) / (abs(q["s"].flat[k]) / np.abs(q["s"][mask]).max()), 0.5e-6)
+
+
+class SolveNote(unittest.TestCase):
+    """2-39 §3 (r2 H2): the guard's note reaches a solve's notes, once, when a layer's record holds a phase the guard
+    names; a body with no SeaFreeze phase carries none."""
+
+    def test_ocean_body_note_once_and_dry_control(self):
+        from solver import material_registry as mr
+        from solver import solve as sv
+        from solver.tests.test_surface_default import R, wet
+        from solver import from_v1
+        got = sv._views(wet(0.3, 280.0), R, registry=mr.load())
+        views = got[0] if isinstance(got, tuple) else got
+        notes = sv.library_derivative_notes(wet(0.3, 280.0), views)
+        flagged = sorted(s for s in ml.RECORD_SUBMODELS if ml.derivative_note(s))
+        if flagged:
+            self.assertEqual(len(notes), 1)
+            self.assertEqual(notes[0].kind, "library_derivative_path")
+            self.assertEqual(list(notes[0].fields["phases"]), flagged)
+        else:
+            self.assertEqual(notes, [])
+        body, _ = from_v1.load_v1("engine/bodies/earth.yaml")
+        dry = sv._views(body, registry=mr.load())
+        self.assertEqual(sv.library_derivative_notes(body, dry[0] if isinstance(dry, tuple) else dry), [])
+        print(f"\n  [2-39 note] {platform.system()} {platform.machine()}: {[n.text for n in notes]}")
+
+    def test_planted_guard_reaches_the_note(self):
+        from solver import material_registry as mr
+        from solver import solve as sv
+        from solver.tests.test_surface_default import R, wet
+        keep = ml.derivative_note
+        ml.derivative_note = lambda sub: ml.SPLEV_NOTE if sub == "Ih" else None
+        try:
+            got = sv._views(wet(0.3, 280.0), R, registry=mr.load())
+            notes = sv.library_derivative_notes(wet(0.3, 280.0), got[0] if isinstance(got, tuple) else got)
+            self.assertEqual([list(n.fields["phases"]) for n in notes], [["Ih"]])
+        finally:
+            ml.derivative_note = keep
 
 
 class OldPathOnThisMachine(unittest.TestCase):
@@ -185,7 +269,7 @@ class Guard(unittest.TestCase):
     def test_control_bspline_against_itself(self):
         import mlbspline.eval as me
         keep = me.evalMultivarSpline
-        me.evalMultivarSpline = lambda spd, x, der, allow: ml.g_derivs(
+        me.evalMultivarSpline = lambda spd, x, der, allow: ml.bspline_derivs(
             next(s for s in PHASES if ml._spline(s) is spd), x[0], x[1], [tuple(der)])[tuple(der)]
         ml.splev_check.cache_clear()
         try:
