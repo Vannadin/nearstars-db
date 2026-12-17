@@ -834,7 +834,8 @@ def _table(ph: Mapping, file):
 def _crossings(rec: Mapping, file):
     """Design note 6, impl note 10 item 2: `crossing: coexistence` is for a melting boundary liquid | solid whose curve has
     a closed inverse (simon) and whose liquid is a library phase (its s is read); boundaries that share a curve and a
-    solid are one transition, so they all declare it or none does."""
+    solid are one transition, so they all declare it or none does. Design note 7: also a library curve, two gibbs phases
+    of one pin, which ends where a simon crossing of the same liquid starts, at a declared triple point of the three."""
     def no(i, why):
         raise _Stop("material.kind_rule", file=file, why=f"boundary {i}: crossing {why}")
     phs, bs = {p["id"]: p for p in rec["phases"]}, list(rec.get("boundaries", ()))
@@ -849,16 +850,36 @@ def _crossings(rec: Mapping, file):
             no(i, f"{b['crossing']!r} is not «coexistence»")
         if b["kind"] != "melting":
             no(i, f"is for a melting boundary, not {b['kind']}")
+        if b["curve"]["form"] == "library":
+            _library_crossing(rec, b, lambda why, i=i: no(i, why))
+            continue
         if b["curve"]["form"] != "simon":
             no(i, "needs a simon curve (its inverse and slope in closed form)")
         if (phs[b["between"][0]].get("eos") or {}).get("form") != "library":
             no(i, "needs a library liquid (its entropy is read)")
 
 
+def _library_crossing(rec: Mapping, b: Mapping, no):
+    """Design note 7: the lower leg of a melting, read from one source's Gibbs surfaces, and the leg that takes over."""
+    phs = {p["id"]: p for p in rec["phases"]}
+    liq, sol = b["between"]
+    pins = [(phs[i].get("eos") or {}).get("library") for i in (liq, sol)]
+    if any(phs[i]["field"]["kind"] != "gibbs" for i in (liq, sol)) or None in pins or \
+            len({(p["name"], p["version"], p["sha256"]) for p in pins}) != 1:
+        no("on a library curve needs two gibbs phases of one library pin")
+    if not ("t_min" in b["curve"] and "t_max" in b["curve"]):
+        no("on a library curve needs t_min and t_max")
+    legs = [x for x in rec["boundaries"] if x["between"][1] == sol and "crossing" in x]
+    from solver import material_view as mv
+    if len(legs) != 1 or mv.melt_joint(rec, b) is None:
+        no("on a library curve ends at a declared triple point where one simon crossing of the same liquid starts")
+
+
 def _field_record(rec: Mapping, ids: list, pairs: list, file):
     """Impl note 6 item 4: every phase has a gibbs or sourced field; the gibbs phases are library-form phases of one
     pin (one source); each boundary names two of the record's phases and is a declared curve (clapeyron / table),
-    never a library-derived line, since G is never compared across sources."""
+    never a library-derived line, since G is never compared across sources. Design note 7: a melting crossed with its
+    latent heat may be one, between two gibbs phases (_crossings checks they share the pin)."""
     gibbs_pins = set()
     for ph in rec["phases"]:
         k = ph["field"]["kind"]
@@ -875,6 +896,8 @@ def _field_record(rec: Mapping, ids: list, pairs: list, file):
         if a not in ids or b not in ids:
             raise _Stop("material.kind_rule", file=file, why=f"boundary {a}–{b} names a phase the record lacks")
     for bnd in rec.get("boundaries", ()):
+        if bnd["curve"]["form"] == "library" and bnd["kind"] == "melting" and "crossing" in bnd:
+            continue
         if bnd["curve"]["form"] not in ("clapeyron", "table", "ln_sum", "simon", "t_of_p_lnsqrt"):
             raise _Stop("material.kind_rule", file=file,
                         why=f"boundary {tuple(bnd['between'])}: a field record's boundary is a declared curve")
@@ -1412,7 +1435,7 @@ def triple_point_misses(rec: Mapping, file: str) -> LoadStop | None:
                 return stop("marked unchecked but no declared refusal region holds the point")
             continue
         for b in rec.get("boundaries", ()):
-            if set(b["between"]) <= set(names):
+            if set(b["between"]) <= set(names) and b["curve"]["form"] != "library":     # a library line: the gibbs pairs below
                 pb = view.boundary_pressure(b["curve"], t0)
                 if pb is None or abs(pb - p0) > dp:
                     return stop(f"curve {tuple(b['between'])} at {t0:g} K is {pb!r} Pa, not within {dp:g} of {p0:g}")

@@ -517,6 +517,19 @@ def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] 
             continue                                  # replaced and band_halved); the next trial is a plain one
         g_new = {ev.name: ev.g(x_new, y_new) for ev in live}
         crossing = [ev for ev in live if _crossed(g_prev[ev.name], g_new[ev.name])]
+        for ev in [ev for ev in crossing if opt.fixed and ev.seam and ev.component is not None and g_prev[ev.name]]:
+            # 2-24, design note 7: a fixed step holds T at its start, so on a curve steep in T its stages may meet the
+            # new side where the step's end does not. Re-taken on the old side, as every landing re-step is, the whole
+            # step then ends short of the curve: that step is the one accepted, and there is nothing to land (it used to
+            # stop as «chatter»)
+            o = _stepper(opt, _old_side(f, ev, g_prev[ev.name]))(f, x, y, h, k1)
+            ge = None if isinstance(o, Stop) else ev.g(x_new, o[0])
+            if ge is not None and ge * g_prev[ev.name] > 0.0:
+                cnt.rewalks += 1
+                out, (y_new, err, k7) = o, o
+                g_new = {e_.name: e_.g(x_new, y_new) for e_ in live}
+                crossing = [e_ for e_ in live if _crossed(g_prev[e_.name], g_new[e_.name])]
+                break
         if crossing:
             # seams first (r2 S5 B2): land the earliest seam crossed in this step; other events are then tested only
             # on the old side of it, so a curve whose branch changes at the seam is never read across it
@@ -625,6 +638,11 @@ def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] 
                 return Result(x, y, Stop("event"), event=fired.name, h_last=h, path=tuple(path),
                               events=tuple(landed), counters=cnt, band_grazes=tuple(grazes), coexist=tuple(segs))
             landed.append((fired.name, x, y))
+            if seg is not None and fired.name.startswith("coexist-row:") and not seg_over and hasattr(seg[0].coexist, "row_state"):
+                moved = seg[0].coexist.row_state(seg[1], fired.name, y)     # design note 7 item 3: the next leg's T
+                if moved is not None:
+                    y = moved
+                    path.append((x, y, k1))             # the second node, same m; k1 already reads the new leg
             if seg is not None and (fired.name == seg[3] or seg_over):
                 # note 4 S2 exit: T and T_ad projected onto T_b(P) (recorded in the token), back on the material; the
                 # curve re-armed from the one-ulp-past new-side state (68 B1), g0 the entry's old-side g_prev
@@ -699,8 +717,11 @@ def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] 
                     seg = (fired, tok, f, exit_name, g0_fired)
                     if hasattr(fired.coexist, "note_entry"):
                         fired.coexist.note_entry(tok, x, y, k1)     # the material's own k1 at the landed node
+                    if hasattr(fired.coexist, "entry_state"):
+                        y = fired.coexist.entry_state(tok, y)       # design note 7 item 3: the line's own T
                     f = fired.coexist.rhs(tok, f)
-                    live = [ev for ev in events if ev.name != fired.name and ev.name not in retired] + \
+                    quiet = getattr(fired.coexist, "quiet", ())     # … and the solid boundary its forced phase lies past
+                    live = [ev for ev in events if ev.name != fired.name and ev.name not in retired and ev.name not in quiet] + \
                         [Event(exit_name, fired.coexist.exit_g(tok), scale=fired.coexist.exit_scale(tok), terminal=False,
                                seam=True)] + list(fired.coexist.row_events(tok))
                     landed[-1] = (f"coexist-in:{fired.name}", x, y)

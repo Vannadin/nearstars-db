@@ -1583,7 +1583,7 @@ phases:
       where: 'abstract: «covering the ranges 0–273.16 K and 0 Pa–210 MPa»'
       sha256: b1b1400815a16a065c685e61de4f74f619f4c198a336adde13dae5b635d394d8
     upper:
-    - &id022
+    - &id023
       form: clapeyron
       p0:
         value: 130845314.03276083
@@ -1932,82 +1932,34 @@ boundaries:
         where: 'Table 1: ice VI – ice VII – liquid, 355 K / 2216 MPa'
         sha256: 706b17a9c646979aa77c589db145a6a707e7b19527aefbdb70dc230898cfc839
     source: *id019
-refusals:
-- id: input.material_out_of_data
-  box:
-    p_min: 0.0
-    p_max: 2140000000.0
-    t_min: 150.0
-    t_max: 326.41535530474357
-  lower:
-  - form: t_of_p_lnsqrt
-    x1:
-      value: -146990.0
+- between:
+  - water1
+  - VI
+  kind: melting
+  crossing: coexistence
+  curve:
+    form: library
+    t_min:
+      value: 273.4062857135832
       unit: K
       source: &id020
-        cache: 2020A_A...643A.105H.pdf
-        page: '4'
-        where: eq. (22) and Table 2, «ice-VI/ice-VII» column
-        sha256: baf891e8361e8da9432bc06f7502fb34bc9f5ef8b614bd7e7a985d1aa7a5b02c
-      grade: read
-      printed: x1 -146990 K
-    x2:
-      value: 6.10791e-06
-      unit: K/Pa
-      source: *id020
-      grade: read
-      printed: x2 6.10791e-06 K
-    x3:
-      value: 8152.9
-      unit: K
-      source: *id020
-      grade: read
-      printed: x3 8152.9 K
-    x4:
-      value: -0.88439
-      unit: K/Pa^0.5
-      source: *id020
-      grade: read
-      printed: x4 -0.88439 K
-    p_min:
-      value: 1200000000.0
-      unit: Pa
-      source: *id020
-      grade: declared
-      note: 'the inversion interval: covers T_b 150–355 K'
-    p_max:
-      value: 2300000000.0
-      unit: Pa
-      source: *id020
-      grade: declared
-      note: 'the inversion interval: covers T_b 150–355 K'
-    t_min:
-      value: 150.0
-      unit: K
-      source:
-        cache: 2020A_A...643A.105H.pdf
-        page: '1'
-        where: 'abstract: «150 K to 10⁵ K»'
-        sha256: baf891e8361e8da9432bc06f7502fb34bc9f5ef8b614bd7e7a985d1aa7a5b02c
-      grade: declared
-      note: eq. (22) states no lower end; AQUA's whole range (directing 2026-10-11)
+        library: SeaFreeze@1.1.0
+      grade: derived
+      note: where SeaFreeze's V, VI and water1 have one G, 634.3995 MPa; R14-08 prints 273.31 K, 632.4 MPa
     t_max:
-      value: 355.0
+      value: 354.3581237859935
       unit: K
-      source:
-        cache: 2020A_A...643A.105H.pdf
-        page: '4'
-        where: «up to the triple point at 2.216 GPa»
-        sha256: baf891e8361e8da9432bc06f7502fb34bc9f5ef8b614bd7e7a985d1aa7a5b02c
-      grade: read
+      source: *id020
+      grade: derived
+      note: the line at 2216 MPa, where ice VII's line takes over at 355 K (design note 7 item 3)
     t_min_end:
-      kind: data
-      reason: AQUA's whole EoS starts at 150 K; eq. (22) states no lower end
+      kind: physical
+      reason: the L–V–VI triple point
       source:
-        cache: 2020A_A...643A.105H.pdf
-        page: '1'
-        where: abstract
-        sha256: baf891e8361e8da9432bc06f7502fb34bc9f5ef8b614bd7e7a985d1aa7a5b02c
+        cache: IAPWS-R14-08-2011.pdf
+        page: -5-
+        where: 'Table 1: ice V – ice VI – liquid, 273.31 K / 632.4 MPa'
+        sha256: 706b17a9c646979aa77c589db145a6a707e7b19527aefbdb70dc230898cfc839
     t_max_end:
       kind: physical
       reason: the L–VI–VII triple point
@@ -2017,14 +1969,13 @@ refusals:
         where: 'Table 1: ice VI – ice VII – liquid, 355 K / 2216 MPa'
         sha256: 706b17a9c646979aa77c589db145a6a707e7b19527aefbdb70dc230898cfc839
     source: *id020
-  reason: ice VII between the VI–VII line (AQUA 2020 eq. (22)) and its sources' floor, 2.14 GPa (Bezacier 2014's lowest VII
-    point, Table I), below T₆₇(2.14 GPa) = 326.4 K
+refusals:
 - id: input.material_out_of_data
   box:
     p_min: 0.0
-    p_max: .inf
+    p_max: 2140000000.0
     t_min: 150.0
-    t_max: 294.99999999999994
+    t_max: 326.41535530474357
   lower:
   - form: t_of_p_lnsqrt
     x1:
@@ -2103,6 +2054,92 @@ refusals:
         where: 'Table 1: ice VI – ice VII – liquid, 355 K / 2216 MPa'
         sha256: 706b17a9c646979aa77c589db145a6a707e7b19527aefbdb70dc230898cfc839
     source: *id021
+  reason: ice VII between the VI–VII line (AQUA 2020 eq. (22)) and its sources' floor, 2.14 GPa (Bezacier 2014's lowest VII
+    point, Table I), below T₆₇(2.14 GPa) = 326.4 K
+- id: input.material_out_of_data
+  box:
+    p_min: 0.0
+    p_max: .inf
+    t_min: 150.0
+    t_max: 294.99999999999994
+  lower:
+  - form: t_of_p_lnsqrt
+    x1:
+      value: -146990.0
+      unit: K
+      source: &id022
+        cache: 2020A_A...643A.105H.pdf
+        page: '4'
+        where: eq. (22) and Table 2, «ice-VI/ice-VII» column
+        sha256: baf891e8361e8da9432bc06f7502fb34bc9f5ef8b614bd7e7a985d1aa7a5b02c
+      grade: read
+      printed: x1 -146990 K
+    x2:
+      value: 6.10791e-06
+      unit: K/Pa
+      source: *id022
+      grade: read
+      printed: x2 6.10791e-06 K
+    x3:
+      value: 8152.9
+      unit: K
+      source: *id022
+      grade: read
+      printed: x3 8152.9 K
+    x4:
+      value: -0.88439
+      unit: K/Pa^0.5
+      source: *id022
+      grade: read
+      printed: x4 -0.88439 K
+    p_min:
+      value: 1200000000.0
+      unit: Pa
+      source: *id022
+      grade: declared
+      note: 'the inversion interval: covers T_b 150–355 K'
+    p_max:
+      value: 2300000000.0
+      unit: Pa
+      source: *id022
+      grade: declared
+      note: 'the inversion interval: covers T_b 150–355 K'
+    t_min:
+      value: 150.0
+      unit: K
+      source:
+        cache: 2020A_A...643A.105H.pdf
+        page: '1'
+        where: 'abstract: «150 K to 10⁵ K»'
+        sha256: baf891e8361e8da9432bc06f7502fb34bc9f5ef8b614bd7e7a985d1aa7a5b02c
+      grade: declared
+      note: eq. (22) states no lower end; AQUA's whole range (directing 2026-10-11)
+    t_max:
+      value: 355.0
+      unit: K
+      source:
+        cache: 2020A_A...643A.105H.pdf
+        page: '4'
+        where: «up to the triple point at 2.216 GPa»
+        sha256: baf891e8361e8da9432bc06f7502fb34bc9f5ef8b614bd7e7a985d1aa7a5b02c
+      grade: read
+    t_min_end:
+      kind: data
+      reason: AQUA's whole EoS starts at 150 K; eq. (22) states no lower end
+      source:
+        cache: 2020A_A...643A.105H.pdf
+        page: '1'
+        where: abstract
+        sha256: baf891e8361e8da9432bc06f7502fb34bc9f5ef8b614bd7e7a985d1aa7a5b02c
+    t_max_end:
+      kind: physical
+      reason: the L–VI–VII triple point
+      source:
+        cache: IAPWS-R14-08-2011.pdf
+        page: -5-
+        where: 'Table 1: ice VI – ice VII – liquid, 355 K / 2216 MPa'
+        sha256: 706b17a9c646979aa77c589db145a6a707e7b19527aefbdb70dc230898cfc839
+    source: *id022
   reason: 'ice VII below 295 K: French & Redmer''s MD grid starts at 295 K and Bezacier''s data at 300.5 K'
 - id: input.material_out_of_data
   box:
@@ -2111,7 +2148,7 @@ refusals:
     t_min: 0.0
     t_max: 129.99999999999997
   lower:
-  - *id022
+  - *id023
   reason: 'below 130 K and above ice Ih''s cap P_low(T): the Ih–II boundary is not sourced below 130 K (P_low is a lower envelope
     of it, owner-direction 2026-10-11), and ices II, III, V, VI have no source below SeaFreeze''s printed validity, «130–500
     K to 2,300 MPa» (Journaux 2020 p.1) (68 N59)'
@@ -2173,7 +2210,7 @@ triple_points:
   p:
     value: 2216000000.0
     unit: Pa
-    source: &id023
+    source: &id024
       cache: IAPWS-R14-08-2011.pdf
       page: -5-
       where: 'Table 1: ice VI – ice VII – liquid, 355 K / 2216 MPa'
@@ -2183,7 +2220,7 @@ triple_points:
   t:
     value: 355.0
     unit: K
-    source: *id023
+    source: *id024
     grade: read
     printed: 355 K
   tolerance:
@@ -2191,6 +2228,31 @@ triple_points:
     dt: 2.8
     reason: 'set before measuring: the spread of reported locations, 352.2–355 K and 2,160–2,216 MPa (Journaux et al. 2020
       p.11)'
+- phases:
+  - water1
+  - V
+  - VI
+  p:
+    value: 632400000.0
+    unit: Pa
+    source: &id025
+      cache: IAPWS-R14-08-2011.pdf
+      page: -5-
+      where: 'Table 1: ice V – ice VI – liquid, 273.31 K / 632.4 MPa'
+      sha256: 706b17a9c646979aa77c589db145a6a707e7b19527aefbdb70dc230898cfc839
+    grade: read
+    printed: 632.4 MPa
+  t:
+    value: 273.31
+    unit: K
+    source: *id025
+    grade: read
+    printed: 273.31 K
+  tolerance:
+    dp: 18971999.999999996
+    dt: 1.6
+    reason: 'R14-08 Table 2: 3 % in P for the V–liquid and VI–liquid equations, 19 MPa here; 1.6 K is that along the VI line,
+      11.4 MPa/K'
 field_probes:
 - box:
     p_min: 0.0

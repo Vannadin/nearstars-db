@@ -84,6 +84,16 @@ class _RMelt(_RHook):
     def row_exit(self, tok, name, r, z):
         return self.hook.row_exit(tok, name, z[0], _y_of(r, z))
 
+    def row_state(self, tok, name, z):
+        return self.hook.row_state(tok, name, z)      # P, T_ad, T sit at the same indices in z as in y
+
+    def entry_state(self, tok, z):
+        return self.hook.entry_state(tok, z)
+
+    @property
+    def quiet(self):
+        return self.hook.quiet
+
     def note_exit(self, tok, r, z, _k):
         self.hook.note_exit(tok, z[0], _y_of(r, z), None)
 

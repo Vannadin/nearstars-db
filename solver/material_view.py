@@ -16,6 +16,7 @@ Evaluators: dorogokupets2017_liquid_fe (Sci. Rep. 7, 41863, eqs (1), (2), (9)–
 from __future__ import annotations
 
 import copy
+import functools
 import math
 from dataclasses import dataclass, field
 from types import MappingProxyType
@@ -835,7 +836,7 @@ class RecordView:
         by_id = {x.id: x for x in self.phases}
         for b in self.boundaries:
             lo, hi = b["between"]
-            if ph.id not in (lo, hi):
+            if ph.id not in (lo, hi) or b["curve"]["form"] == "library":     # a library line is min G itself (design note 7)
                 continue
             pb = self.boundary_pressure(b["curve"], t)
             if pb is None:
@@ -898,6 +899,10 @@ class RecordView:
                 return side
             if side:
                 hits.append(ph)
+        if len(hits) != 1:
+            ph = self._joint_phase(p, t, hits, g_win)
+            if ph is not None:
+                return ph
         if not hits:
             return st.Stop("refused", RecordRefusal(self.material_id, p, t, "input.material_out_of_data",
                                                     f"no phase here ({p:g} Pa, {t:g} K)"))
@@ -905,6 +910,26 @@ class RecordView:
             return st.Stop("refused", RecordRefusal(self.material_id, p, t, "material.field_overlap",
                                                     f"fields overlap: {[h.id for h in hits]}"))
         return hits[0]
+
+    def _joint_phase(self, p, t, hits, g_win):
+        """Design note 7 item 4 (board 2-32): the two legs of one melting meet their triple point at T 0.6 K apart, so
+        inside its declared tolerance the liquid and the upper leg's solid both claim a sliver, and neither the point
+        itself. Below its P the liquid keeps every state where its G is the lowest; from its P up the solid has it. Any
+        other overlap or hole refuses."""
+        for tp, liq, _low, up in self._joints:
+            if abs(p - _v(tp["p"])) > tp["tolerance"]["dp"] or abs(t - _v(tp["t"])) > tp["tolerance"]["dt"]:
+                continue
+            if g_win is None or g_win.id != liq or not {h.id for h in hits} <= {liq, up}:
+                continue
+            if p < _v(tp["p"]):
+                return g_win if hits else None
+            return next(ph for ph in self.phases if ph.id == up)
+        return None
+
+    @functools.cached_property
+    def _joints(self) -> tuple:
+        """(triple point, liquid id, lower solid id, upper solid id) of each melting whose lower leg is a library line."""
+        return tuple(x for x in (melt_joint(self.record, b) for b in self.boundaries) if x is not None)
 
     def _phase_at(self, p, t):
         """The phase whose window holds p (p_min ≤ p ≤ p_max, as legacy Material.phase_at), or the edge's outcome. A
@@ -1373,10 +1398,12 @@ class RecordView:
 
     def melt_segments(self) -> tuple:
         """The melting transitions crossed with their latent heat (`crossing: coexistence`; impl note 10 item 3): one
-        (liquid ids in record order, solid id, curve) per curve and solid."""
-        out = []
+        (liquid ids in record order, solid id, curve, lead) per curve and solid. `lead`: None, or the library leg below
+        that one, (liquid id, solid id, its curve), one melting with it (design note 7)."""
+        out, lead = [], {up: (liq, low, b["curve"]) for b in self.boundaries if (j := melt_joint(self.record, b)) is not None
+                         for _tp, liq, low, up in (j,)}
         for b in self.boundaries:
-            if b.get("crossing") != "coexistence":
+            if b.get("crossing") != "coexistence" or b["curve"]["form"] == "library":
                 continue
             liq, sol = b["between"]
             hit = next((x for x in out if x[1] == sol and x[2] == b["curve"]), None)
@@ -1384,7 +1411,24 @@ class RecordView:
                 out.append([[liq], sol, b["curve"]])
             else:
                 hit[0].append(liq)
-        return tuple((tuple(a), s, c) for a, s, c in out)
+        return tuple((tuple(a), s, c, lead.get(s)) for a, s, c in out)
+
+
+def melt_joint(rec, b):
+    """Design note 7: where the library crossing `b` hands over to a simon crossing of the same liquid: (the declared
+    triple point of the three, liquid id, b's solid, the simon one's solid); None when b is no such leg or meets none."""
+    if b.get("crossing") != "coexistence" or b["curve"]["form"] != "library":
+        return None
+    liq, low = b["between"]
+    for x in rec["boundaries"]:
+        if x.get("crossing") != "coexistence" or x["curve"]["form"] != "simon" or x["between"][0] != liq:
+            continue
+        up, first = x["between"][1], x["curve"]["branches"][0]
+        for tp in rec.get("triple_points", ()):
+            if set(tp["phases"]) == {liq, low, up} and _v(tp["p"]) == _v(first["p0"]) and _v(tp["t"]) == _v(first["t0"]) \
+                    and abs(_v(b["curve"]["t_max"]) - _v(tp["t"])) <= tp["tolerance"]["dt"]:
+                return tp, liq, low, up
+    return None
 
 
 def alloy_view(record, weights, t_pot: float, p_stop: float = 0.0):

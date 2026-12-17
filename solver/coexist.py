@@ -13,6 +13,8 @@ On the segment T = T_b(P) (algebraic, 68 B2); the lever rule on s gives the new 
 and the exit is s_new(P, T_b(P)) = s_L: the read's own s is conserved (note 3 §2, Δs_read carried, δ = 0)."""
 from __future__ import annotations
 
+import bisect
+import functools
 import math
 
 from solver import rhs as rh, stepper as st
@@ -155,19 +157,147 @@ class Segment:
         return (y[0], y[1], t, t) + tuple(y[4:])
 
 
+class GibbsLine:
+    """Liquid → solid where two phases of one library have equal G (design note 7): T_b(P) and P_b(T) by Newton, from a
+    polynomial through a few solved nodes, to TOL. The answer depends on P or T alone, never on where a walk came from (55 B1).
+    Past the top pressure P_TOP·p_top the line is held there: a stage beyond the joint is re-stepped, never kept."""
+    TOL, NODES, P_TOP, FAR = 1e-10, 24, 1.03, 0.01
+    DT = 0.02          # K, the node slopes' difference
+
+    def __init__(self, liq, sol, t_min, p_top):
+        self.liq, self.sol, self.t_min, self.p_top, self._memo = liq, sol, t_min, p_top, {}
+        self.p_cap = min(self.P_TOP * p_top, liq.p_max, sol.p_max)
+
+    def side(self, side, p, t):
+        """The library's own state of one phase, or None outside its range."""
+        from solver import material_library as ml
+        key = (side, p, t)
+        if key not in self._memo:
+            if len(self._memo) >= 64:
+                self._memo.clear()
+            try:
+                self._memo[key] = (self.liq if side < 0 else self.sol).library.at(min(p, self.p_cap), t)
+            except (ml.LibraryOutOfRange, ValueError):
+                return None
+        return self._memo[key]
+
+    def _gap(self, p, t):
+        """(G_s − G_l, v_s − v_l, s_s − s_l), or None."""
+        a, b = self.side(-1, p, t), self.side(1, p, t)
+        return None if a is None or b is None else (b["g"] - a["g"], 1.0 / b["rho"] - 1.0 / a["rho"], b["s"] - a["s"])
+
+    def _newton(self, f, x):
+        for _ in range(20):
+            d = f(x)
+            if d is None or not math.isfinite(d):
+                return None
+            if abs(d) <= self.TOL * abs(x):             # the point just read: its state is the memo's, not a new read
+                return x
+            x += d
+        return None
+
+    def _t_at(self, p, t):
+        def f(x):
+            g = self._gap(p, x)
+            return None if g is None or g[2] == 0.0 else g[0] / g[2]
+        return self._newton(f, t)
+
+    @functools.cached_property
+    def _nodes(self):
+        """[(P, T_b, dT_b/dP)] up the line, from its low end to the cap."""
+        def f(x):
+            g = self._gap(x, self.t_min)
+            return None if g is None or g[1] == 0.0 else -g[0] / g[1]
+        p0, t, out = self._newton(f, 0.3 * self.p_top), self.t_min, []
+        if p0 is None:
+            raise ValueError(f"{self.liq.id} | {self.sol.id}: no point of equal G at {self.t_min:g} K")
+        for k in range(self.NODES + 1):
+            p = p0 + (self.p_cap - p0) * k / self.NODES
+            t = self._t_at(p, t if not out else out[-1][1] + out[-1][2] * (p - out[-1][0]))
+            if t is None:
+                raise ValueError(f"{self.liq.id} | {self.sol.id}: the line of equal G is lost at {p:g} Pa")
+            up, dn = self._gap(p, t + self.DT), self._gap(p, t - self.DT)       # Δs from G itself: the library's own s of
+            if up is None or dn is None:                                        # ice VI is off −∂G/∂T by up to 0.2 J/kg/K
+                raise ValueError(f"{self.liq.id} | {self.sol.id}: no slope at {p:g} Pa")      # below its T knots
+            out.append((p, t, -self._gap(p, t)[1] * 2.0 * self.DT / (up[0] - dn[0])))
+        return out
+
+    def _guess(self, x, i):
+        """(value, slope) of the polynomial through four nodes' values and slopes: T at P (i = 0) or P at T (i = 1)."""
+        n, j = self._nodes, 1 - i
+        k = min(max(bisect.bisect_right([a[i] for a in n], x) - 2, 0), len(n) - 4)
+        at = [a for a in n[k:k + 4] for _ in (0, 1)]                              # each node twice: Newton's form
+        z = [a[i] for a in at]
+        d = [a[j] for a in at]
+        out = [d[0]]
+        for m in range(1, 8):
+            d = [(at[q][2] if i == 0 else 1.0 / at[q][2]) if z[q + m] == z[q] else (d[q + 1] - d[q]) / (z[q + m] - z[q])
+                 for q in range(8 - m)]
+            out.append(d[0])
+        got, der = out[7], 0.0
+        for m in range(6, -1, -1):
+            got, der = out[m] + (x - z[m]) * got, got + (x - z[m]) * der
+        return got, der
+
+    def t_b(self, p):
+        p = min(p, self.p_cap)
+        return None if p < self._nodes[0][0] * (1.0 - 1e-9) else self._t_at(p, self._guess(p, 0)[0])
+
+    @functools.cached_property
+    def t_top(self):
+        """T where the line reaches the joint's pressure."""
+        return self.t_b(self.p_top)
+
+    def p_b(self, t, p=None):
+        """P_b(T). A column at `p`, more than FAR·p_top short of the line, gets that polynomial's value: only which side it
+        is on is asked there, and it is within 1e-5·p_top."""
+        if not self.t_min <= t <= self._nodes[-1][1]:
+            return None
+        x0 = self._guess(t, 1)[0]
+        if p is not None and p < x0 - self.FAR * self.p_top:
+            return x0
+
+        def f(x):
+            g = self._gap(x, t)
+            return None if g is None or g[1] == 0.0 else -g[0] / g[1]
+        x = self._newton(f, x0)
+        return None if x is None else x + f(x)          # the landing asks P_b to 4e-12: the last step is taken too
+
+    def slope(self, t):
+        """dP_b/dT of the line itself."""
+        return self._guess(t, 1)[1]
+
+
 class MeltSegment:
     """One melting transition crossed with its latent heat (design note 6, impl note 10): liquid → solid, inward only.
     - The solid's s is tied to the liquid's on the curve by Clapeyron at every P: s_sol = s_liq + (v_sol − v_liq)·dP_b/dT.
     - The liquid is read in one phase for the whole segment, the group's deepest; the solid as the record reads it.
     - The curve is read on one branch, continued smoothly past its kink until the kink's row has landed. The branch held
-      belongs to the segment's token (55 B1), never to this hook: a view's hooks serve many passes."""
+      belongs to the segment's token (55 B1), never to this hook: a view's hooks serve many passes.
+    - `lead` (design note 7): a library leg below the curve's start, liquid → a lower solid on one Gibbs source, held as
+      branch −1. At the curve's start P the column goes over to branch 0 with its entropy kept: the same melting, whose
+      solid is from there on the curve's."""
     TOL_DS = 3e-9      # the exit's landing tolerance as a share of the entropy step at the entry (the read's noise is 4e-11)
 
-    def __init__(self, name, view, curve, liquids, solid):
-        self.name, self.view, self.liquids, self.solid = name, view, tuple(liquids), solid
+    def __init__(self, name, view, curve, liquids, solid, lead=None):
+        self.name, self.view, self.curve, self.liquids, self.solid = name, view, curve, tuple(liquids), solid
         self.liq = max((p for p in view.phases if p.id in self.liquids), key=lambda p: p.p_max)
         self.br = [{k: float(b[k]["value"]) for k in ("p0", "t0", "a", "c")} for b in curve["branches"]]
         self.p_end = self._pb(float(curve["t_max"]["value"]), len(self.br) - 1)
+        self.lead, self._last = None, (None, None)
+        if lead is not None:
+            by_id, (liq, low, c) = {p.id: p for p in view.phases}, lead
+            self.lead = GibbsLine(by_id[liq], by_id[low], float(c["t_min"]["value"]), self.br[0]["p0"])
+            #: the solid boundary between the two legs' solids: on the lead the lower one's phase is forced up to the joint
+            self.quiet = (f"phase:{low}|{solid}",)
+    quiet = ()
+
+    def line(self, t, p=None):
+        """P_b(T) of the whole line, the event's: the library leg, flat at the joint's P up to the curve's T, the curve.
+        `p`: where the column is (GibbsLine.p_b)."""
+        if self.lead is None or t >= self.br[0]["t0"]:
+            return self.view.boundary_pressure(self.curve, t)
+        return self.br[0]["p0"] if t >= self.lead.t_top else self.lead.p_b(t, p)
 
     # ── the curve on one branch ──────────────────────────────────────────────────────────────────────────────────
     def _pb(self, t, i):
@@ -175,24 +305,41 @@ class MeltSegment:
         return b["p0"] + b["a"] * ((t / b["t0"]) ** b["c"] - 1.0)
 
     def _tb(self, p, i):
+        if i < 0:
+            return self.lead.t_b(p)
         b = self.br[i]
         x = (p - b["p0"]) / b["a"] + 1.0
         return None if x <= 0.0 or p > self.p_end else b["t0"] * x ** (1.0 / b["c"])
 
     def _slope(self, t, i):
+        if i < 0:
+            return self.lead.slope(t)
         b = self.br[i]
         return b["a"] * b["c"] / b["t0"] * (t / b["t0"]) ** (b["c"] - 1.0)
 
     # ── the two sides ────────────────────────────────────────────────────────────────────────────────────────────
     def _liquid(self, p, t):
         from solver import material_library as ml
+        if self._last[0] == (p, t):                     # a stage asks for s and ρ of one state
+            return self._last[1]
         try:
-            return self.liq.library.at(p, t)
+            q = self.liq.library.at(p, t)
+            self._last = ((p, t), q)
+            return q
         except (ml.LibraryOutOfRange, ValueError) as e:
             return st.Stop("coexist_side_read", {"curve": self.name, "p": p, "t": t, "field": self.liq.id,
                                                  "reason": str(e)})
 
-    def rho_side(self, side, p, t):
+    def _lead_side(self, side, p, t):
+        q = self.lead.side(side, p, t)
+        return q if q is not None else st.Stop("coexist_side_read", {
+            "curve": self.name, "p": p, "t": t, "field": (self.lead.liq if side < 0 else self.lead.sol).id,
+            "reason": "outside its library's range"})
+
+    def rho_side(self, side, p, t, i=0):
+        if i < 0:
+            q = self._lead_side(side, p, t)
+            return q if isinstance(q, st.Stop) else q["rho"]
         if side < 0:
             q = self._liquid(p, t)
             return q if isinstance(q, st.Stop) else q["rho"]
@@ -203,6 +350,9 @@ class MeltSegment:
                                              "reason": str(getattr(r.record, "why", r.kind))})
 
     def s_side(self, side, p, t, i):
+        if i < 0:
+            q = self._lead_side(side, p, t)
+            return q if isinstance(q, st.Stop) else q["s"]
         q = self._liquid(p, t)
         if isinstance(q, st.Stop) or side < 0:
             return q if isinstance(q, st.Stop) else q["s"]
@@ -211,7 +361,8 @@ class MeltSegment:
 
     def _on(self, tok):
         """The assemblage segment's own walk (rhs, exit's g, projection) over this curve, on the branch the token holds."""
-        return Segment(self.name, lambda side, p, t: self.s_side(side, p, t, tok["branch"]), self.rho_side,
+        return Segment(self.name, lambda side, p, t: self.s_side(side, p, t, tok["branch"]),
+                       lambda side, p, t: self.rho_side(side, p, t, tok["branch"]),
                        lambda t: self._pb(t, tok["branch"]), lambda p: self._tb(p, tok["branch"]),
                        lambda t: self._slope(t, tok["branch"]))
 
@@ -226,19 +377,56 @@ class MeltSegment:
         sharp step: that would drop the latent heat)."""
         p, t = y[1], y[3]
         i = max(k for k, b in enumerate(self.br) if k == 0 or p >= b["p0"])
-        s_l, s_s = self.s_side(-1, p, t, i), self.s_side(1, p, t, i)
-        if not g0 < 0.0 or isinstance(s_l, st.Stop) or isinstance(s_s, st.Stop) or not s_s < s_l:
+        t_line = t
+        if self.lead is not None and t < self.br[0]["t0"]:
+            i, t_line = (-1, t) if t < self.lead.t_top else (0, self.br[0]["t0"])
+        s_l, s_s = self.s_side(-1, p, t_line, i), self.s_side(1, p, t_line, i)
+        ds = None if isinstance(s_l, st.Stop) or isinstance(s_s, st.Stop) else s_s - s_l
+        if t_line != t and ds is not None:              # between the two legs' ends: onto the curve with the entropy kept
+            s_l = self._moved(p, t)
+        if not g0 < 0.0 or isinstance(s_l, st.Stop) or isinstance(s_s, st.Stop) or not ds < 0.0:
             at = next((q.id for q in self.view.phases if q.id in self.liquids and q.p_min <= p <= q.p_max), self.liq.id)
             return st.Stop("melting_not_in_phase2", {"material_id": self.view.material_id, "boundary": (at, self.solid),
                                                      "p": p, "t": t})
-        return st.CoexistToken({"curve": self.name, "old": -1, "new": 1, "s_L": s_l, "ds_read": s_s - s_l,
+        return st.CoexistToken({"curve": self.name, "old": -1, "new": 1, "s_L": s_l, "ds_read": ds,
                                 "ds_model": None, "delta": None, "entry": (m, p, t), "phi_range": [math.inf, -math.inf],
                                 "rho_jump_entry": None, "exit": None, "rho_jump_exit": None, "projection": None,
                                 "latent": True, "liquid": self.liq.id, "solid": self.solid, "branch": i, "kinks": [],
+                                "lead": self.lead.sol.id if i < 0 else None, "handover": None,
                                 "cut": None, "phi_end": None, "exit_m": None})
 
-    def rhs(self, tok, f_mat):
-        return self._on(tok).rhs(tok, f_mat)
+    def _moved(self, p, t, s=None):
+        """s (default the lead liquid's own at (p, t)) carried from the lead liquid's entropy zero to the deepest liquid's:
+        the two are set equal at the curve's start T, at this P (design note 7 item 3)."""
+        t0 = self.br[0]["t0"]
+        a, b, c = self._liquid(p, t0), self._lead_side(-1, p, t0), self._lead_side(-1, p, t)
+        bad = next((q for q in (a, b, c) if isinstance(q, st.Stop)), None)
+        return bad if bad is not None else a["s"] + ((c["s"] if s is None else s) - b["s"])
+
+    def entry_state(self, tok, y):
+        """A column that lands between the two legs' ends starts on the curve, at its T."""
+        t0 = self.br[0]["t0"]
+        if self.lead is None or tok["branch"] != 0 or not y[3] < t0:
+            return y
+        tok["handover"] = {"p": y[1], "t_below": y[3], "t_above": t0, "phi_below": 0.0, "phi_above": self.phi(tok, y[1], t0)}
+        return (y[0], y[1], t0, t0) + tuple(y[4:])
+
+    def row_state(self, tok, name, y):
+        """The joint's second node: T on the curve. None at a kink, where T is continuous."""
+        if int(name.rsplit(":", 1)[1]) != 0:
+            return None
+        t0 = self.br[0]["t0"]
+        return (y[0], y[1], t0, t0) + tuple(y[4:])
+
+    def rhs(self, tok, _f_mat):
+        """Of the material's own f the walk takes the quadratures alone (I, V_p), which need no read of the field: they
+        are given here in make_rhs's form, so a stage reads each side once."""
+        por = getattr(self.view, "porosity", None)
+
+        def quad(m, y):
+            a = rh.FOUR_PI * y[0] * y[0]
+            return 1.0, 0.0, 0.0, 0.0, -2.0 / 3.0 * y[0] * y[0], -(por(y[1]) if por is not None else 0.0) * a
+        return self._on(tok).rhs(tok, quad)
 
     def exit_g(self, tok):
         return self._on(tok).exit_g(tok)
@@ -256,8 +444,11 @@ class MeltSegment:
         passed 1 in the step: the solid then starts at the curve's T, hotter by dt_dropped than s would put it."""
         k = int(name.rsplit(":", 1)[1])
         p, t = self.br[k]["p0"], self.br[k]["t0"]
-        lo = self.phi(tok, p, t)
+        t_lo = t if k else self.lead.t_top
+        lo = self.phi(tok, p, t_lo)
         tok["branch"] = k
+        if k == 0:
+            tok["s_L"] = self._moved(p, t_lo, tok["s_L"])
         hi = self.phi(tok, p, t)
         over = hi >= 1.0
         d_t = None
@@ -266,7 +457,10 @@ class MeltSegment:
             if not isinstance(c_p, st.Stop):
                 d_t = (self.s_side(1, p, t, k) - tok["s_L"]) * t / c_p
             tok["exit_m"], tok["phi_end"] = m, 1.0
-        tok["kinks"].append({"p": p, "t": t, "phi_below": lo, "phi_above": hi, "dt_dropped": d_t})
+        if k:
+            tok["kinks"].append({"p": p, "t": t, "phi_below": lo, "phi_above": hi, "dt_dropped": d_t})
+        else:
+            tok["handover"] = {"p": p, "t_below": t_lo, "t_above": t, "phi_below": lo, "phi_above": hi, "dt_dropped": d_t}
         return over
 
     def layer_end(self, tok, m, y):
@@ -549,6 +743,7 @@ def cut_census(table):
 
 #: design note 6 item 6: what the choices behind a melting segment are worth (30 % water, R 7600 km), said with the answer
 MELT_TIE = "s_solid = s_liquid + (v_solid − v_liquid)·dP_b/dT at every P (Clapeyron on the declared curve)"
+MELT_LEAD = "on ice {0}'s leg both entropies are SeaFreeze's own (design note 7)"
 MELT_SIZES = {"entropy tied once near the triple point": "R ≤ 0.5 %, base T −17 to +12 %",
               "another published melting line": "R ≤ 0.31 %, base T down to −16 %",
               "another published hot liquid density": "R 0.29–0.68 %, base T +2.7 to +8.6 %"}
@@ -566,8 +761,8 @@ def _melt_note(rc, layer):
                            "layer": layer, "curve": rc["curve"], "entry_p": p_in, "entry_t": t_in,
                            "exit_p": ex[0] if ex else None, "exit_t": ex[1] if ex else None, "ds_read": rc["ds_read"],
                            "ds_model": None, "delta": None, "phi_min": 0.0, "phi_max": end, "phi_end": end, "cut": cut,
-                           "kink": list(rc["kinks"]), "projection": rc["projection"], "liquid": rc["liquid"],
-                           "entropy_tie": MELT_TIE, "choice_sizes": dict(MELT_SIZES)})
+                           "kink": list(rc["kinks"]), "lead": rc.get("lead"), "handover": rc.get("handover"), "projection": rc["projection"], "liquid": rc["liquid"],
+                           "entropy_tie": MELT_TIE + (f"; {MELT_LEAD.format(rc['lead'])}" if rc.get("lead") else ""), "choice_sizes": dict(MELT_SIZES)})
 
 
 def notes_of(records, views):

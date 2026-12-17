@@ -410,10 +410,10 @@ class DeepWater(unittest.TestCase):
         self.assertEqual(c, self.rec["boundaries"][1]["curve"])
 
     def test_the_two_liquids_share_one_event_at_ice_vii(self):
-        """Design note 6: the crossing carries the latent heat, one event for both pairs; in the lid each stays terminal."""
+        """Design notes 6 and 7: the crossing carries the latent heat, one event for both pairs and ice VI's leg; in the lid each stays terminal."""
         from solver import events
-        got = {e.name: e.terminal for e in events.record_events(self.v) if e.name.endswith("|vii_x")}
-        self.assertEqual(got, {"melt:water1+water2|vii_x": False, "phase:VI|vii_x": False})
+        got = {e.name: e.terminal for e in events.record_events(self.v) if e.name.endswith("vii_x")}
+        self.assertEqual(got, {"melt:water1+water2|VI+vii_x": False, "phase:VI|vii_x": False})
 
 
 if __name__ == "__main__":

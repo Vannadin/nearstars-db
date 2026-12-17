@@ -51,10 +51,12 @@ class RecordEvents(unittest.TestCase):
         self.assertTrue(melts)
         # design note 6: liquid | ice VII is one event for its two pairs, crossed with its latent heat; any other melting
         # curve is terminal. Read in the lid (t_index 3), every one is
-        crossed = {f"melt:{q}|{sol}" for liq, sol, _c in v.melt_segments() for q in liq}
+        crossed = {f"melt:{q}|{sol}" for liq, sol, _c, _lead in v.melt_segments() for q in liq}
         self.assertEqual(crossed, {"melt:water1|vii_x", "melt:water2|vii_x"})
+        crossed |= {"melt:" + "|".join(lead[:2]) for *_x, lead in v.melt_segments() if lead}      # design note 7: ice VI's leg
+        self.assertIn("melt:water1|VI", crossed)
         self.assertEqual({e.name for e in evs if e.terminal}, set(melts) - crossed)
-        self.assertEqual([e.name for e in evs if e.name.startswith("melt:") and not e.terminal], ["melt:water1+water2|vii_x"])
+        self.assertEqual([e.name for e in evs if e.name.startswith("melt:") and not e.terminal], ["melt:water1+water2|VI+vii_x"])
         self.assertEqual({e.name for e in events.layer_events(v, t_index=3) if e.terminal}, set(melts))
         self.assertIn("source_seam:ih_cold|Ih", {e.name for e in evs})
         self.assertEqual(len([e for e in evs if e.name.startswith("seam:")]), len(v.seams()))   # noqa: test-side name

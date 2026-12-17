@@ -263,20 +263,32 @@ def record_events(view, t_index: int = 2) -> list:
     # impl note 10 item 3: boundaries crossed with their latent heat make one event per curve and solid. Not in the lid
     # (t_index 3): no isentrope there, so each pair keeps its own terminal event
     groups = view.melt_segments() if t_index == 2 and hasattr(view, "melt_segments") else ()
-    grouped = {(a, sol): k for k, (liq, sol, _c) in enumerate(groups) for a in liq}
+    grouped = {(a, sol): k for k, (liq, sol, *_c) in enumerate(groups) for a in liq}
+    grouped |= {tuple(x[3][:2]): k for k, x in enumerate(groups) if len(x) > 3 and x[3]}     # design note 7: its library leg
     for between, kind, curve in view.transitions():
         name = f"{'melt' if kind == 'melting' else 'phase'}:{between[0]}|{between[1]}"
         k = grouped.get(tuple(between)) if kind == "melting" else None
         if k is not None:
-            liquids, solid, _c = groups[k]
-            if between[0] != liquids[0]:
+            liquids, solid, _c, *lead = groups[k]
+            lead = lead[0] if lead else None
+            if tuple(between) != (liquids[0], solid):
                 continue                                # its group's event is built at the group's first pair
-            name = f"melt:{'+'.join(liquids)}|{solid}"
-        if curve.get("form") == "library":
+            name = f"melt:{'+'.join(liquids)}|{lead[1] + '+' if lead else ''}{solid}"
+        if k is not None and lead:                      # one line over both legs, the flat step between them included
+            from solver import coexist as cx
+            hook = cx.MeltSegment(name, view, curve, liquids, solid, lead)
+
+            def g(m, y, hook=hook):
+                pb = hook.line(y[t_index], y[1])
+                return None if pb is None else y[1] - pb
+            scale = curve_p_scale(view, curve)
+        elif curve.get("form") == "library":
             a, b = by_id[between[0]], by_id[between[1]]
 
-            def g(m, y, a=a, b=b):
+            def g(m, y, a=a, b=b, ends=tuple(float(curve[e]["value"]) if e in curve else None for e in ("t_min", "t_max"))):
                 from solver import material_library as ml
+                if (ends[0] is not None and y[t_index] < ends[0]) or (ends[1] is not None and y[t_index] > ends[1]):
+                    return None                         # past its ends the line is metastable (design note 7 item 7)
                 try:
                     ra, rb = a.library.at(y[1], y[t_index]), b.library.at(y[1], y[t_index])
                 except ml.LibraryOutOfRange:            # 68 N64: only «outside its spline» means no boundary here
@@ -299,11 +311,11 @@ def record_events(view, t_index: int = 2) -> list:
         # at ice VII, whose dT/dP is lower, once ice VII answered past the line)
         # coexistence (reg-coexistence §3.3, note 4 S5): a cut swap run walks its segment, a cut edge run records the
         # read's δs (a FINDING), a row step its Δs (a restart); runs read across and other forms take none
-        hook = None                                     # the lid (t_index 3) keeps the sharp step: no isentrope (§2.3)
+        hook = hook if k is not None and lead else None  # the lid (t_index 3) keeps the sharp step: no isentrope (§2.3)
         if kind == "solid_solid" and t_index == 2 and curve.get("form") in ("assemblage_curve", "assemblage_row_step"):
             from solver import coexist as cx
             hook = cx.view_hook(view, curve, name)
-        if k is not None:
+        if k is not None and hook is None:
             from solver import coexist as cx
             hook = cx.MeltSegment(name, view, curve, liquids, solid)
         ends = kind == "melting" and hook is None

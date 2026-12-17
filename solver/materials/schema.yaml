@@ -422,7 +422,7 @@ curve:
   x4:    {shape: constant}
   p_min: {shape: constant}
   p_max: {shape: constant}
-  t_min: {shape: constant}                                   # clapeyron, ln_sum, simon, t_of_p_lnsqrt: the printed T range; outside it the curve is
+  t_min: {shape: constant}                                   # clapeyron, ln_sum, simon, t_of_p_lnsqrt, library: the T range; outside it the curve is
   t_max: {shape: constant}                                   # absent and a query refuses (68 N32), as a table does
   t_min_end: {shape: record, of: curve_end}                  # impl note 7 item 1: what the low-T end is (default data)
   t_max_end: {shape: record, of: curve_end}                  # … and the high-T end
