@@ -9,14 +9,20 @@
 so a − b = D to second order on both edges. Every property is a derivative of the shifted G. `g` stays each source's own:
 the choice between phases, and with it every phase line, does not move (`v_g`, `s_g`: the volume and entropy of that G).
 Below `t_cold` the p edge is not read (`high` is no liquid there): its coefficients go on by their expansion at t_cold.
-The edges are read once per process, at the first state asked; after that a Join does not change."""
+The edges are read once per process, at the first state asked; after that a Join does not change.
+
+`hot` (design note 9): below `hot.p_max` and above `hot.t_min` the high side's source is IAPWS-95 (solver/iapws95.py)
+with c0 + c1·T added to its g (so −c1 to its s), and the same shift b on top. The edges are still read from `high`
+(water2), so nothing above 0.1 GPa or below 500 K moves. Below its boiling pressure the formula refuses by name."""
 from __future__ import annotations
 
 import bisect
 import functools
 import math
+from collections.abc import Mapping
 
 from solver import material_library as ml
+from solver import material_registry as mr
 
 
 def _cubic(x, y):
@@ -61,8 +67,9 @@ def _terms(x, x0, n):
 class Join:
     """The curve between two SeaFreeze liquids. Parameters are the record's `source_joins` entry."""
 
-    def __init__(self, low, high, p, t, n_p, n_t, t_cold, s0, p_nodes, t_nodes):
+    def __init__(self, low, high, p, t, n_p, n_t, t_cold, s0, p_nodes, t_nodes, hot=None):
         self.low, self.high = ml.SeaFreezePhase(low), ml.SeaFreezePhase(high)
+        self.hot = hot                                   # (Iapws95, p_max, t_min, c0, c1) or None
         self.p, self.t, self.n_p, self.n_t, self.t_cold, self.s0 = p, t, n_p, n_t, t_cold, s0
         self.p_nodes, self.t_nodes = p_nodes, t_nodes
 
@@ -119,7 +126,8 @@ class Join:
     def at(self, p, t):
         """The liquid's state at (P, T), from the source whose side it is on."""
         side = 0 if p <= self.p and t <= self.t else 1
-        o = (self.low, self.high)[side].at(p, t)
+        o = self._hot(p, t) if side and self.hot is not None and p < self.hot[1] and t > self.hot[2] \
+            else (self.low, self.high)[side].at(p, t)
         d = self.shift(p, t)[side]
         v0, s0 = 1.0 / o["rho"], o["s"] + side * self.s0
         v = v0 + float(d[1, 0])
@@ -127,6 +135,16 @@ class Join:
         s, c_p = s0 - float(d[0, 1]), o["c_p"] - t * float(d[0, 2])
         return {"rho": 1.0 / v, "alpha": vt / v, "c_p": c_p, "k_t": v / kv, "dtdp": vt * t / c_p, "g": o["g"], "s": s,
                 "v_g": v0, "s_g": s0}
+
+
+    def _hot(self, p, t):
+        ev, _p_max, _t_min, c0, c1 = self.hot
+        try:
+            x = ev.state(p, t)
+        except ValueError as e:
+            raise ml.LibraryOutOfRange(str(e)) from e
+        return {"rho": x["rho"], "alpha": x["alpha"], "c_p": x["c_p"], "k_t": x["k_t"], "g": x["g"] + c0 + c1 * t,
+                "s": x["s"] - c1}
 
 
 class JoinedPhase(ml.SeaFreezePhase):
@@ -143,9 +161,22 @@ class JoinedPhase(ml.SeaFreezePhase):
         return self._last[1]
 
 
+def _frozen(args) -> tuple:
+    """An evaluator's params and arrays as a hashable key (constants by value, lists as tuples)."""
+    return tuple(sorted((k, float(v["value"]) if isinstance(v, Mapping) else tuple(float(x) for x in v))
+                        for k, v in args.items()))
+
+
 @functools.lru_cache(maxsize=None)
 def _join(*args):
-    return Join(*args)
+    """One Join per process and set of parameters, the hot source's included (`hot`: phase id, p_max, t_min, c0, c1,
+    and its evaluator's frozen args)."""
+    *key, hot = args
+    ev = None
+    if hot is not None:
+        from solver import iapws95
+        ev = (iapws95.Iapws95(dict(hot[5])), *hot[1:5])
+    return Join(*key, ev)
 
 
 def from_record(rec) -> dict:
@@ -154,7 +185,13 @@ def from_record(rec) -> dict:
     for j in rec.get("source_joins", ()):
         sub = [by_id[i]["eos"]["library"]["submodel"] for i in j["between"]]
         num = {k: float(j[k]["value"]) for k in ("p", "t", "power_p", "power_t", "t_cold", "s_zero")}
+        hs = j.get("hot_source")
+        hot = None if hs is None else (hs["phase"], float(hs["p_max"]), float(hs["t_min"]), float(hs["g_shift"]["value"]),
+                                       float(hs["g_shift_t"]["value"]))
         join = _join(sub[0], sub[1], num["p"], num["t"], num["power_p"], num["power_t"], num["t_cold"], num["s_zero"],
-                     tuple((float(a), float(b), int(n)) for a, b, n in j["p_nodes"]), int(j["t_nodes"]))
+                     tuple((float(a), float(b), int(n)) for a, b, n in j["p_nodes"]), int(j["t_nodes"]),
+                     None if hot is None else (*hot, _frozen(mr.evaluator_args(by_id[hot[0]]["eos"]["evaluator"]))))
         out.update((i, JoinedPhase(s, join)) for i, s in zip(j["between"], sub))
+        if hot is not None:
+            out[hot[0]] = JoinedPhase(sub[1], join)       # the formula's phase id reads the same joined surface
     return out

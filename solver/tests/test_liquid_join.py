@@ -143,33 +143,8 @@ class OneCurve(unittest.TestCase):
             self.assertLess(abs(o["rho"] / raw["rho"] - 1.0), 2.0e-6)
             self.assertLess(abs(o["c_p"] / raw["c_p"] - 1.0), 2.5e-4)
 
-    def fault(self):
-        """The refusal over water2's fault, as the record has it."""
-        return next(r["box"] for r in REC["refusals"] if "surface is broken" in r["reason"])
-
-    def test_the_floor_of_the_hot_liquid(self):
-        """Seam note 2, 9a: water2 answers up to its fault at 508.88 K, and above it from 0.1 GPa."""
-        for p, t in ((3.0e6, 505.0), (1.0e8, 505.0), (9.0e7, 508.8), (1.0e8, 540.0)):
-            self.assertFalse(isinstance(self.view.state(p, t), st.Stop), (p, t))
-        for p, t in ((9.0e7, 508.9), (9.9e7, 600.0), (math.nextafter(1.0e8, 0.0), 540.0)):
-            self.assertIn("508.88 K below 0.1 GPa", self.view.state(p, t).record.why)
-
-    def off_iapws95(self, t_top):
-        """The largest distance [%] of the joined liquid from the package's IAPWS-95 spline, 3-100 MPa x 500 K to t_top."""
-        import numpy as np
-        from seafreeze import seafreeze as sf
-        x = np.empty(2, dtype=object)
-        x[0], x[1] = np.linspace(3.0, 100.0, 34), np.linspace(500.001, t_top, 20)
-        ref = sf.getProp(x, "water_IAPWS95")
-        got = [[self.j.at(p * 1.0e6, float(t)) for t in x[1]] for p in x[0]]
-        return [100.0 * np.abs(np.array([[o[k] for o in row] for row in got]) / getattr(ref, a) - 1.0).max()
-                for k, a in (("rho", "rho"), ("c_p", "Cp"), ("alpha", "alpha"))]
-
-    def test_the_strip_below_the_fault_against_iapws95(self):
-        """9b, up to the record's own refusal; control: up to the source's next T knot it is far off."""
-        for off, limit in zip(self.off_iapws95(self.fault()["t_min"]), (0.005, 0.4, 0.4)):
-            self.assertLess(off, limit)
-        self.assertGreater(self.off_iapws95(521.779)[0], 1.0)
+    # Seam note 2's floor (9a, 9b) is superseded by design note 9: below 0.1 GPa above 500 K the formula answers
+    # (solver/tests/test_iapws95.py holds its lines).
 
     def test_the_500_k_join_below_0_1_gpa(self):
         """9c: one surface through 500 K from 3 MPa up, in value and in slope."""

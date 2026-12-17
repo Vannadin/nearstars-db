@@ -258,6 +258,8 @@ evaluator:
   name:   {shape: text, required: true}                      # the view's registered evaluator
   source: {shape: source, required: true}
   params: {shape: mapping, of: constant}                     # the printed parameters the evaluator reads, each as read
+  arrays: {shape: mapping}                                   # design note 9: coefficient lists read by machine and tables baked
+                                                             # by the generator, each a list of numbers under `source`
 
 # The alloy_mix form (iron-alloy record registration §1.1, §2; post-freeze note 2 §5). Every number and every text the
 # legacy two-anchor phase used is data here; solver/alloy_mix.py reads only this block, in the legacy order. Units: the
@@ -516,7 +518,16 @@ source_join:
   s_zero:   {shape: constant, required: true}              # added to the high source's s: the zero the two share, with its state
   p_nodes:  {shape: list, required: true}                  # [[from, to, intervals], …] on the t edge, up to p
   t_nodes:  {shape: number, required: true}                # intervals on the p edge, from t_cold to t
+  hot_source: {shape: record, of: hot_source}              # design note 9: the high side's source below p_max above t_min
   reason:   {shape: text, required: true}
+
+hot_source:
+  phase:      {shape: text, required: true}                # the evaluator phase that answers there (water95)
+  p_max:      {shape: number, unit: Pa, required: true}
+  t_min:      {shape: number, unit: K, required: true}
+  g_shift:    {shape: constant, required: true}            # c0, added to its g
+  g_shift_t:  {shape: constant, required: true}            # c1: c1·T added to its g, −c1 to its s
+  exception:  {shape: text, required: true}                # why this edge is not joined to second order (note 9 item 3)
 
 seam_sampling:
   p_min: {shape: number, unit: Pa, required: true}

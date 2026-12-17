@@ -23,6 +23,7 @@ from types import MappingProxyType
 from typing import Mapping
 
 from solver import liquid_join as lj
+from solver import iapws95 as _iapws95
 from solver import material_checks as mc
 from solver import material_library as ml
 from solver import material_registry as mr
@@ -531,7 +532,8 @@ class Iapws06Ih:
 
 
 EVALUATORS = MappingProxyType({"dorogokupets2017_liquid_fe": Dorogokupets2017Liquid,
-                               "french_redmer2015": FrenchRedmer2015, "iapws06_ih": Iapws06Ih})
+                               "french_redmer2015": FrenchRedmer2015, "iapws06_ih": Iapws06Ih,
+                               "iapws95": _iapws95.Iapws95})
 
 
 class _TablePhase:
@@ -643,6 +645,7 @@ class RecordView:
         self.record = freeze(copy.deepcopy(thaw_plain(record)))
         self.boundaries = tuple(self.record.get("boundaries", ()))
         self._joined = lj.from_record(self.record)      # phase id → its side of a liquid joined from two sources (note 8)
+        self._hot_ids = frozenset(j["hot_source"]["phase"] for j in self.record.get("source_joins", ()) if "hot_source" in j)
         self.phases = [self._phase(ph) for ph in self.record["phases"]]
         self.notes: list = []
         self._band_errors: dict = {}             # (phase index, set index) → the method's value, evaluated once
@@ -657,8 +660,10 @@ class RecordView:
         lib = None
         if form == "library":                       # note 1 §6: the pinned installed library, evaluated at runtime
             lib, cold = self._joined.get(ph["id"]) or ml.SeaFreezePhase(eos["library"]["submodel"]), None
+        elif form == "evaluator" and ph["id"] in self._joined:     # design note 9: the joined liquid's hot source
+            lib, cold = self._joined[ph["id"]], None
         elif form == "evaluator":                   # a potential gives ρ and its derivatives (c8: French & Redmer)
-            lib, cold = _EvaluatorPhase(EVALUATORS[eos["evaluator"]["name"]](eos["evaluator"].get("params", {}))), None
+            lib, cold = _EvaluatorPhase(EVALUATORS[eos["evaluator"]["name"]](mr.evaluator_args(eos["evaluator"]))), None
         elif form == "table":                       # impl note 3 B1: a direct table, read as a library is
             lib, cold = _TablePhase(eos["table"]), None
         else:
@@ -682,7 +687,7 @@ class RecordView:
                              c_v=_v(k["c_v"]) if "c_v" in k else 0.0,
                              t_ref=_v(s["t_ref"]) if "t_ref" in s else 0.0,
                              t_ref_kind=s.get("t_ref_kind", "isotherm"),
-                             evaluator=None if ev is None else EVALUATORS[ev["name"]](ev.get("params", {}))))
+                             evaluator=None if ev is None else EVALUATORS[ev["name"]](mr.evaluator_args(ev))))
         w = ph["window"]
         gw = th.get("gamma_window") or {"p_min": 0.0, "p_max": math.inf}     # a library phase has none
         return _Phase(id=ph["id"], p_min=_num(w["p_min"]), p_max=_num(w["p_max"]),
@@ -791,7 +796,7 @@ class RecordView:
             src = next(s for s in self.record["phases"][phase_index]["sources"] if s["id"] == source_id)
             eos = src["eos"]
             self._source_engines[key] = (ml.SeaFreezePhase(eos["library"]["submodel"]) if eos["form"] == "library" else
-                                         _EvaluatorPhase(EVALUATORS[eos["evaluator"]["name"]](eos["evaluator"].get("params", {}))))
+                                         _EvaluatorPhase(EVALUATORS[eos["evaluator"]["name"]](mr.evaluator_args(eos["evaluator"]))))
         return self._source_engines[key]
 
     def source_density(self, phase_index, source_id, p, t):
@@ -864,6 +869,24 @@ class RecordView:
     def _in_window(self, ph, p, t):
         return ph.p_min <= p <= ph.p_max and not (ph.t_max and t > ph.t_max) and not (ph.t_min and t < ph.t_min)
 
+    def water_surface(self, t):
+        """Design note 10 (2-34): the start of an ocean column at surface T. None for a record without a join's hot
+        source (not water). ("ice", None) when the field at (0 Pa, t) is a solid, or below the triple point;
+        ("liquid", p_σ(t)) from the triple point to T_c; ("supercritical", T_c) at or above T_c."""
+        if not self._hot_ids:
+            return None
+        ev = self._joined[next(iter(self._hot_ids))].join.hot[0]
+        ph = self._field_at(0.0, t)
+        if not isinstance(ph, st.Stop):
+            state = next(x["state"] for x in self.record["phases"] if x["id"] == ph.id)
+            if state == "solid":
+                return ("ice", None)
+        if t < ev.t_tp:
+            return ("ice", None)
+        if t >= ev.t_c:
+            return ("supercritical", ev.t_c)
+        return ("liquid", ev.p_sigma(t))
+
     def _field_at(self, p, t):
         """Impl note 6: the phase whose stability field holds (P, T). A gibbs phase also needs the lowest G among the
         record's gibbs phases whose window holds (one source; G never compared across sources); a tie goes to the
@@ -874,13 +897,15 @@ class RecordView:
         kinds = {ph.id: self.record["phases"][i]["field"]["kind"] for i, ph in enumerate(self.phases)}
         gibbs = [ph for ph in self.phases if kinds[ph.id] == "gibbs" and ph.library is not None
                  and self._in_window(ph, p, t)]
-        g_win = None
+        g_win, named = None, None
         if gibbs:
             best = None
             for ph in gibbs:
                 try:
                     g = ph.library.at(p, t)["g"]
-                except ml.LibraryOutOfRange:
+                except ml.LibraryOutOfRange as e:
+                    if ph.id in self._hot_ids:              # design note 9: the formula names its refusal (boiling, 1273 K, critical box)
+                        named = str(e)
                     continue                                # outside the spline: not a candidate
                 if best is None or g <= best[0]:            # ≤: a tie goes to the later (higher-P) phase
                     best = (g, ph)
@@ -907,7 +932,7 @@ class RecordView:
                 return ph
         if not hits:
             return st.Stop("refused", RecordRefusal(self.material_id, p, t, "input.material_out_of_data",
-                                                    f"no phase here ({p:g} Pa, {t:g} K)"))
+                                                    named or f"no phase here ({p:g} Pa, {t:g} K)"))
         if len(hits) > 1:
             return st.Stop("refused", RecordRefusal(self.material_id, p, t, "material.field_overlap",
                                                     f"fields overlap: {[h.id for h in hits]}"))

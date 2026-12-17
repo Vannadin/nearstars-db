@@ -411,6 +411,8 @@ def _bands(x, path, file):
 #: The params each registered evaluator reads (68 H1 on 6c735c86): a value the solver needs comes from the record, so a
 #: record lacking one STOPs at load, not at view construction. The view reads its list from here.
 EVALUATOR_PARAMS = MappingProxyType({
+    # IAPWS R6-95(2018) (design note 9): Tables 1–2 by machine from Brown 2018's IAPWS95.m; the saturation tables baked by gen_h2o
+    "iapws95": ("r", "t_c", "rho_c", "t_max", "t_triple"),
     "dorogokupets2017_liquid_fe": ("v0", "k0", "k0p", "theta0", "gamma0", "beta", "gamma_inf", "e0", "g_el", "t_ref",
                                    "molar_mass"),
     # French & Redmer 2015 (2015PhRvB..91a4308F) eqs (6), (9), (11), (12), (14), (15); coefficients in the fit's own
@@ -426,6 +428,18 @@ EVALUATOR_PARAMS = MappingProxyType({
     "iapws06_ih": ("g00", "g01", "g02", "g03", "g04", "s0", "t1_re", "t1_im", "r1_re", "r1_im", "t2_re", "t2_im",
                    "r20_re", "r20_im", "r21_re", "r21_im", "r22_re", "r22_im", "t_t", "p_t", "p0"),
 })
+#: The lists each evaluator reads from its `arrays` (design note 9): coefficients read by machine, tables baked by the generator.
+EVALUATOR_ARRAYS = MappingProxyType({
+    "iapws95": ("n", "d", "t", "c", "gauss_n", "gauss_d", "gauss_t", "gauss_alpha", "gauss_beta", "gauss_gamma",
+                "gauss_eps", "na_n", "na_a", "na_b", "na_bb", "na_c", "na_d", "na_aa", "na_beta", "n0", "gamma0",
+                "sat_t", "sat_lnp", "sat_rho_liquid"),
+})
+
+
+def evaluator_args(ev) -> dict:
+    """What an evaluator is built from: its params (constants) and its arrays (lists), as one mapping."""
+    return {**dict(ev.get("params") or {}), **dict(ev.get("arrays") or {})}
+
 
 
 def _evaluators(ph: Mapping, file):
@@ -444,6 +458,17 @@ def _evaluators(ph: Mapping, file):
         if gone:
             raise _Stop("material.kind_rule", file=file,
                         why=f"phase {ph['id']} set {i}: evaluator {ev['name']} needs params {gone}")
+        arrays = ev.get("arrays") or {}
+        want = EVALUATOR_ARRAYS.get(ev["name"], ())
+        bad = [k for k in want if not (isinstance(arrays.get(k), (list, tuple)) and arrays[k]
+                                       and all(_is_number(x) and math.isfinite(x) for x in arrays[k]))]
+        extra = sorted(set(arrays) - set(want))
+        if bad or extra:
+            raise _Stop("material.kind_rule", file=file,
+                        why=f"phase {ph['id']} set {i}: evaluator {ev['name']} arrays: missing or not finite lists {bad}, "
+                            f"not read {extra}")
+        if "sat_t" in want and not _increasing(arrays["sat_t"]):
+            raise _Stop("material.kind_rule", file=file, why=f"phase {ph['id']}: sat_t must increase")
 
 
 K_GATE = 2.0        # impl note 3 A3: fixed; a different k is a recorded change, never a per-record choice
@@ -921,10 +946,15 @@ def _field_record(rec: Mapping, ids: list, pairs: list, file):
     never a library-derived line, since G is never compared across sources. Design note 7: a melting crossed with its
     latent heat may be one, between two gibbs phases (_crossings checks they share the pin)."""
     gibbs_pins = set()
+    hot = {j["hot_source"]["phase"] for j in rec.get("source_joins", ()) if "hot_source" in j}
     for ph in rec["phases"]:
         k = ph["field"]["kind"]
         if k not in ("gibbs", "sourced"):
             raise _Stop("material.kind_rule", file=file, why=f"phase {ph['id']}: a field record's fields are gibbs or sourced")
+        if k == "gibbs" and ph["id"] in hot:
+            if ph["eos"]["form"] != "evaluator":        # design note 9: its G is shifted onto the join's library source
+                raise _Stop("material.kind_rule", file=file, why=f"phase {ph['id']}: a join's hot source is an evaluator")
+            continue
         if k == "gibbs":
             lib = ph["eos"].get("library")
             if ph["eos"]["form"] != "library" or lib is None:

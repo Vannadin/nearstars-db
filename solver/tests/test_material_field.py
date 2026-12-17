@@ -377,8 +377,8 @@ class DeepWater(unittest.TestCase):
                            (2.35e9, 356.0, "vii_x"), (2.26e9, 356.0, "vii_x"), (2.25e9, 300.0, "vii_x"),
                            (3.0e9, 501.0, "water2"), (1.0e10, 720.0, "water2"), (1.2e10, 700.0, "vii_x"),
                            (2.0e9, 500.0, "water1"), (2.0e9, 500.1, "water2_hot"), (2.3e9, 1800.0, "water2_hot"),
-                           (1.0e8, 1800.0, "water2_hot"), (9.99e7, 500.1, "water2_hot"), (9.99e7, 508.9, "input.material_out_of_data"),
-                           (9.0e7, 600.0, "input.material_out_of_data"), (1.0e9, 1900.0, "input.material_out_of_data"),
+                           (1.0e8, 1800.0, "water2_hot"), (9.99e7, 500.1, "water95"), (9.99e7, 508.9, "water95"), (1.0e8, 500.1, "water2_hot"),
+                           (9.0e7, 600.0, "water95"), (9.0e7, 1300.0, "input.material_out_of_data"), (1.0e9, 1900.0, "input.material_out_of_data"),
                            (1.0e10, 1900.0, "input.material_out_of_data"), (5.0e10, 1500.0, "vii_x")):
             with self.subTest(p=p, t=t):
                 self.assertEqual(self.ph(p, t), want)
