@@ -377,7 +377,7 @@ class DeepWater(unittest.TestCase):
                            (2.35e9, 356.0, "vii_x"), (2.26e9, 356.0, "vii_x"), (2.25e9, 300.0, "vii_x"),
                            (3.0e9, 501.0, "water2"), (1.0e10, 720.0, "water2"), (1.2e10, 700.0, "vii_x"),
                            (2.0e9, 500.0, "water1"), (2.0e9, 500.1, "water2_hot"), (2.3e9, 1800.0, "water2_hot"),
-                           (1.0e8, 1800.0, "water2_hot"), (9.99e7, 500.1, "input.material_out_of_data"),
+                           (1.0e8, 1800.0, "water2_hot"), (9.99e7, 500.1, "water2_hot"), (9.99e7, 508.9, "input.material_out_of_data"),
                            (9.0e7, 600.0, "input.material_out_of_data"), (1.0e9, 1900.0, "input.material_out_of_data"),
                            (1.0e10, 1900.0, "input.material_out_of_data"), (5.0e10, 1500.0, "vii_x")):
             with self.subTest(p=p, t=t):
@@ -393,7 +393,7 @@ class DeepWater(unittest.TestCase):
     def test_the_two_liquids_meet_without_an_event(self):
         """Design note 8: nothing is left to land at 2.30 GPa, at 500 K or at the hot liquid's floor."""
         from solver import events
-        self.assertFalse([p for p in self.v.seams() if abs(p - 2.3e9) < 1.0 or p == 1.0e8])
+        self.assertFalse([p for p in self.v.seams() if abs(p - 2.3e9) < 1.0 or p in (1.0e8, 3.0e6)])
         self.assertEqual([b for _t, b in self.v.source_seams()], [("ih_cold", "Ih")])
         self.assertEqual(self.ph(math.nextafter(2.3e9, math.inf), 400.0), "water2")
         names = [e.name for e in events.record_events(self.v)]
