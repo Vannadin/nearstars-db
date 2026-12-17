@@ -16,8 +16,10 @@ registry):
 `SeaFreezePhase(submodel)` evaluates one SeaFreeze phase at (P [Pa], T [K]): ρ [kg/m³], α [1/K], c_P [J/kg/K],
 K_T [Pa], and (dT/dP)_S = αT/(ρ c_P) [K/Pa]. SeaFreeze takes P in MPa and returns K in MPa; the conversion is here.
 It does not go through SeaFreeze's getProp, which opens the phase's file anew at every state (most of a read's time): the
-file is loaded once per process and evaluated by lbftd's public function, as getProp does inside. The test suite holds
-the two bit-identical (tests/test_material_library.py, SameBitsAsGetProp). A (P, T) outside the submodel's knot
+file is loaded once per process and evaluated by lbftd's public function, as getProp does inside, for G and c_P; the
+first derivatives (ρ, S, α, K_T) are taken by scipy's BSpline on the same knots and coefficients (2-39). The test suite
+holds G and c_P bit-identical to getProp (tests/test_material_library.py, SameBitsAsGetProp) and every output against
+differences of G (tests/test_sf_derivs.py). A (P, T) outside the submodel's knot
 box (seafreeze.phaselines.phase_range) is out of range before the spline is read: SeaFreeze silences its own
 «outside the knot sequence» warning, so that warning is not relied on (68 N34).
 """
@@ -109,6 +111,91 @@ def _spline(submodel: str) -> dict:
     return load.loadSpline(str(Path(defpath, *SPLINE_FILES[submodel])), "sp")
 
 
+#: the keys of mlbspline's loaded spline dict the first-derivative path relies on (2-39 §3); a test fails by name if
+#: the package's loader changes shape
+SPLINE_KEYS = ("knots", "coefs", "order", "dim")       # dim: the output's (1, scalar G)
+#: 2-39 (registration-2-39.frozen.md): FITPACK's splev(der=1) is wrong in some knot spans on one machine (scipy 1.13.1,
+#: arm64); der 0 and 2 are right there and scipy's BSpline is right on both. Every first derivative of G is taken by
+#: BSpline on the same knots and coefficients; this guard compares the two once per submodel and names the machine.
+DERIV_TOL = 1e-12
+SPLEV_NOTE = "this machine's splev first derivative is off; first derivatives from BSpline"
+
+
+def _axes(submodel: str):
+    """Per axis (P [MPa], T [K]): (knots, degree, number of coefficients). Fails by key name on a changed loader."""
+    import numpy as np
+    sp = _spline(submodel)
+    for k in SPLINE_KEYS:
+        if k not in sp:
+            raise KeyError(f"SeaFreeze spline dict for {submodel}: no key {k!r} (2-39 §3, the package changed shape)")
+    c = np.asarray(sp["coefs"], dtype=float)
+    if len(sp["knots"]) != 2 or c.ndim != 2 or int(sp["dim"]) != 1:
+        raise ValueError(f"SeaFreeze spline {submodel}: not a scalar P–T spline (knots {len(sp['knots'])}, coefs "
+                         f"{c.shape}, dim {sp['dim']})")
+    return tuple((np.asarray(sp["knots"][i], dtype=float), int(sp["order"][i]) - 1, c.shape[i]) for i in (0, 1)), c
+
+
+def _basis(axis, x, der: int):
+    """B-spline basis values (or their der-th derivative) at x along one axis, by scipy's BSpline: [len(x), n]."""
+    import numpy as np
+    from scipy.interpolate import BSpline
+    t, k, n = axis
+    b = BSpline(t, np.eye(n), k, extrapolate=False)
+    return np.atleast_2d((b.derivative(der) if der else b)(np.atleast_1d(np.asarray(x, dtype=float))))
+
+
+def g_derivs(submodel: str, p_mpa, t, ders) -> dict:
+    """G's partial derivatives {(i, j): ∂^(i+j)G/∂P^i∂T^j} on the grid p_mpa × t (MPa, K), by BSpline on the spline's
+    own knots and coefficients: arrays [len(p)][len(t)]."""
+    import numpy as np
+    (ap, at_), c = _axes(submodel)
+    out, bp, bt = {}, {}, {}
+    for i, j in ders:
+        bp.setdefault(i, _basis(ap, p_mpa, i))
+        bt.setdefault(j, _basis(at_, t, j))
+        cols = [c @ bt[j][b] for b in range(len(bt[j]))]   # per T one matrix–vector product, [n_P coefficients]
+        out[(i, j)] = np.array([[float(bp[i][a] @ col) for col in cols] for a in range(len(bp[i]))])
+        #   per element the same two dot products whatever the grid's shape: a grid read has the bits of single reads
+        #   (test_liquid_join), which one BLAS product over the whole grid breaks
+    return out
+
+
+@functools.lru_cache(maxsize=None)
+def splev_check(submodel: str) -> tuple:
+    """2-39's guard: splev(der=1) (mlbspline's path) against BSpline, in each direction, at every knot span's ends and
+    middle on the middle row of every knot span of the other axis. → the disagreements beyond DERIV_TOL, as
+    (axis, P MPa, T K, relative); () when the machine's splev is right."""
+    import numpy as np
+    from mlbspline.eval import evalMultivarSpline
+    (ap, at_), _c = _axes(submodel)
+    sp, bad = _spline(submodel), []
+
+    def spans(axis):
+        u = np.unique(axis[0][axis[1]:len(axis[0]) - axis[1]])
+        return u, 0.5 * (u[:-1] + u[1:])
+    (pk, pm), (tk, tm) = spans(ap), spans(at_)
+    for name, der, rows, cols in (("T", (0, 1), pm, np.unique(np.concatenate([tk, tm]))),
+                                  ("P", (1, 0), np.unique(np.concatenate([pk, pm])), tm)):
+        old = np.asarray(evalMultivarSpline(sp, [rows, cols], list(der), True), dtype=float)
+        new = g_derivs(submodel, rows, cols, [der])[der]
+        rel = np.abs(old - new) / max(float(np.abs(new).max()), 1e-300)       # of the derivative's scale on the grid
+        for i, j in zip(*np.nonzero(rel > DERIV_TOL)):
+            bad.append((name, float(rows[i]), float(cols[j]), float(rel[i, j])))
+    return tuple(bad)
+
+
+def derivative_note(submodel: str) -> str | None:
+    """The guard's named note for this machine, or None (2-39 §3)."""
+    return SPLEV_NOTE if splev_check(submodel) else None
+
+
+def _first_derivs(submodel: str, p_mpa, t) -> tuple:
+    """(ρ, S, α, K_T [MPa]) on the grid from BSpline's G_P, G_T, G_PT and G_PP, in lbftd's own formulas."""
+    d = g_derivs(submodel, p_mpa, t, [(1, 0), (0, 1), (1, 1), (2, 0)])
+    rho = 1e6 / d[(1, 0)]
+    return rho, -d[(0, 1)], 1e-6 * d[(1, 1)] * rho, -d[(1, 0)] / d[(2, 0)]
+
+
 class LibraryOutOfRange(Exception):
     """The library could not answer at (P, T): it raised, or returned a non-finite value (68 N28)."""
 
@@ -116,7 +203,7 @@ class LibraryOutOfRange(Exception):
 class SeaFreezePhase:
     """One SeaFreeze phase at (P [Pa], T [K]), in SI."""
 
-    PROPS = ("rho", "alpha", "Cp", "Kt", "G", "S")       # what `at` returns, all that lbftd is asked for
+    PROPS = ("Cp", "G")       # what lbftd is asked for: der 0 and 2 only; the first derivatives are BSpline's (2-39)
 
     def __init__(self, submodel: str, test_only: bool = False):
         allowed = RECORD_SUBMODELS + (TEST_ONLY_SUBMODELS if test_only else ())
@@ -142,8 +229,10 @@ class SeaFreezePhase:
                 if not np.isfinite(x):
                     raise ValueError(f"{name} is not finite")
                 return x
-            rho, alpha, cp = one("rho"), one("alpha"), one("Cp")
-            kt, gibbs, s = one("Kt"), one("G"), one("S")
+            cp, gibbs = one("Cp"), one("G")
+            rho, s, alpha, kt = (float(np.ravel(x)[0]) for x in _first_derivs(self.submodel, p / 1e6, t))   # 2-39
+            if not all(np.isfinite(x) for x in (rho, s, alpha, kt)):
+                raise ValueError("a first derivative is not finite")
             dtdp = alpha * t / (rho * cp)           # ρ or c_P of 0 on the box's edge: no state there, out of range
         except (ImportError, ModuleNotFoundError):
             raise
@@ -163,7 +252,8 @@ class SeaFreezePhase:
             raise LibraryOutOfRange(f"{self.submodel}: a grid outside the spline's knot box P {rng.P} MPa × T {rng.T} K")
         o = evalGibbs.evalSolutionGibbsGrid(_spline(self.submodel), pt, *self.PROPS, allowExtrapolations=False)
         got = {k: np.asarray(getattr(o, n), dtype=float).reshape(len(ps), len(ts))
-               for k, n in (("rho", "rho"), ("alpha", "alpha"), ("c_p", "Cp"), ("k_t", "Kt"), ("g", "G"), ("s", "S"))}
+               for k, n in (("c_p", "Cp"), ("g", "G"))}
+        got["rho"], got["s"], got["alpha"], got["k_t"] = _first_derivs(self.submodel, pt[0], pt[1])     # 2-39
         got["k_t"] = got["k_t"] * 1e6
         if not all(np.isfinite(v).all() for v in got.values()):
             raise LibraryOutOfRange(f"{self.submodel}: a state on the grid is not finite")

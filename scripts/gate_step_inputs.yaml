@@ -594,6 +594,8 @@
   globs: ["a.md", "b.md", "other.md", "rewrite/handoff/audit2-r2-reports/r2-dmm-rulings-36b527cf.md", "rulings.md"]
 "test_material_library.py":  # 2-20 PC reads e640bd08
   globs: []
+"test_sf_derivs.py":  # 2-39 (registration-2-39.frozen.md §4): the SeaFreeze spline files through the installed package, nothing in the repo beyond the module
+  globs: []
 "test_fix_a5_sid.py":  # 2-20 PC reads e640bd08
   globs: []
 "test_assemblage_view.py":  # 2-20 PC reads e640bd08

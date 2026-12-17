@@ -80,14 +80,19 @@ def _by_getprop(submodel, p, t):
     x = {n: float(np.ravel(getattr(o, n))[0]) for n in ("rho", "alpha", "Cp", "Kt", "G", "S", "Js")}
     if not all(np.isfinite(v) for v in x.values()):
         return None
-    out = {"rho": x["rho"], "alpha": x["alpha"], "c_p": x["Cp"], "k_t": x["Kt"] * 1e6,
-           "dtdp": x["alpha"] * t / (x["rho"] * x["Cp"]), "g": x["G"], "s": x["S"]}
-    assert abs(out["dtdp"] - x["Js"] * 1e-6) <= 1e-9 * abs(out["dtdp"]), (submodel, p, t)
-    return out
+    assert abs(x["alpha"] * t / (x["rho"] * x["Cp"]) - x["Js"] * 1e-6) <= 1e-9 * abs(x["Js"] * 1e-6), (submodel, p, t)
+    # 2-39 (registration-2-39.frozen.md §3): G and c_P are getProp's bits; ρ, S, α and K_T are the spline's first
+    # derivatives by BSpline (getProp's splev der=1 is off in some spans on one machine), checked against differences of
+    # G in test_sf_derivs
+    rho, s, alpha, kt = (float(np.ravel(v)[0]) for v in ml._first_derivs(submodel, p / 1e6, t))
+    if not all(np.isfinite(v) for v in (rho, s, alpha, kt)):
+        return None
+    return {"rho": rho, "alpha": alpha, "c_p": x["Cp"], "k_t": kt * 1e6, "dtdp": alpha * t / (rho * x["Cp"]),
+            "g": x["G"], "s": s}
 
 
 class SameBitsAsGetProp(unittest.TestCase):
-    """The adapter reads the spline without getProp; every submodel a record may name must give getProp's own bits: inside
+    """The adapter reads the spline without getProp; every submodel a record may name must give getProp's own bits (G and c_P; the first derivatives by 2-39's path): inside
     its knot box, on the box's edges and corners, and at the temperatures where the h2o record changes source."""
 
     @staticmethod

@@ -1458,6 +1458,7 @@ step "test_melt_window.py" bash -c 'exec python3 -m unittest solver/tests/test_m
 step "test_physics.py" bash -c 'exec python3 -m unittest solver/tests/test_physics.py'
 step "test_transition_check.py" bash -c 'exec python3 -m unittest solver/tests/test_transition_check.py'
 step "test_material_library.py" bash -c 'exec python3 -m unittest solver/tests/test_material_library.py'
+step "test_sf_derivs.py" bash -c 'exec python3 -m unittest solver/tests/test_sf_derivs.py'
 step "test_fix_a5_sid.py" bash -c 'exec python3 -m unittest solver/tests/test_fix_a5_sid.py'
 step "test_assemblage_view.py" bash -c 'exec python3 -m unittest solver/tests/test_assemblage_view.py'
 step "test_fix_a6_b3.py" bash -c 'exec python3 -m unittest solver/tests/test_fix_a6_b3.py'
