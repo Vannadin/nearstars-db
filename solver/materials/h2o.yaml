@@ -3986,9 +3986,11 @@ source_joins:
   s_zero:
     value: -0.019
     unit: J/kg/K
-    source: *id026
-    grade: declared
-    note: s(water1) − s(water2) at 0.1 MPa, 355 K; −0.017 to −0.023 from 300 to 500 K there
+    source:
+      formula: s(water1) − s(water2) of SeaFreeze 1.1.0 at 0.1 MPa, 355 K = −0.01921 J/kg/K, kept at the −0.019 frozen in
+        registration-seam (2-24)
+    grade: derived
+    note: −0.017 to −0.023 from 300 to 500 K at 0.1 MPa
   p_nodes:
   - - 3000000.0
     - 100000000.0
@@ -4005,7 +4007,8 @@ source_joins:
       value: 28.152193592179174
       unit: J/kg
       source: &id027
-        user_declared: 'phase-2 design note 9 item 3: fitted so g and s meet water2''s at 0.1 GPa, 509 K'
+        formula: 'a fit, design note 9 item 3: c0 + c1·T chosen so that g and s of water95 equal water2''s (SeaFreeze 1.1.0)
+          at 0.1 GPa, 509 K; computed by gen_iapws95.g_shift in rewrite/phase2-records'
       grade: derived
     g_shift_t:
       value: -0.07338706455811916
