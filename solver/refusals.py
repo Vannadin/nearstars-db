@@ -122,6 +122,11 @@ _INPUT = (
     Entry("input.jump_at_lithosphere", ("boundary", "why"),
           "경계 '{boundary}' 의 온도 도약은 받지 않는다 — {why} (R-LITHO-7)"),
     Entry("input.unknown_key", ("key", "nearest"), "모르는 키 '{key}' — 가장 가까운 키 '{nearest}'"),
+    # design note 10 (2-34): the surface of an ocean body
+    Entry("input.surface_water_boils", ("p_s", "t_s", "p_sigma"),
+          "선언한 표면 압력 {p_s} Pa 에서 물이 끓는다 — {t_s} K 의 끓는 압력은 {p_sigma} Pa (IAPWS-95); 증기는 다루지 않는다"),
+    Entry("input.surface_no_liquid", ("t_s", "t_c"),
+          "표면 {t_s} K 은 물의 임계 온도 {t_c} K 위라 액체 수면이 없다 — surface_pressure_pa 를 선언한다"),
     Entry("input.missing_key", ("key",), "필요한 키 '{key}' 가 없다"),
     Entry("input.null_value", ("key",), "키 '{key}' 의 값이 null 이다 — 없는 값은 키를 빼서 나타낸다"),
     Entry("input.not_number", ("key", "got"), "키 '{key}' 의 값 {got} 이(가) 수가 아니다"),

@@ -31,13 +31,18 @@ tiers:
     env: {NS_SLOW_TESTS: "1"}
     gated_by: NS_SLOW_TESTS
     landing: the solver suite (unittest discover -s solver/tests)
-    why: the fall sets' census drift sweep, about 4 min per sweep
+    why: the fall sets' census drift sweep, about 4 min per sweep; the wet-body passes of design note 10, about 2 min
     tests:
       - solver.tests.test_fall_sets.CensusDrift.test_closure_stopping_at_the_module_is_red
       - solver.tests.test_fall_sets.CensusDrift.test_census_matches_the_shipped_stamp
       - solver.tests.test_fall_sets.CensusDrift.test_d2_modules_are_imported_not_read
       - solver.tests.test_fall_sets.CensusDrift.test_extra_import_in_the_read_is_red
       - solver.tests.test_fall_sets.CensusDrift.test_extra_data_open_in_the_read_is_red
+      - solver.tests.test_surface_default.Surface.test_line_7_hot_surfaces_answer
+      - solver.tests.test_surface_default.Surface.test_line_9_the_default_and_its_note
+      - solver.tests.test_surface_default.Surface.test_line_9_declared_refused_and_ice
+      - solver.tests.test_surface_default.Surface.test_line_9_control_the_default_off_gives_todays_bits
+      - solver.tests.test_surface_default.Surface.test_line_9_control_an_invented_default_above_t_c
   paths:
     env: {NEARSTARS_ARTIFACTS: "<an artifacts checkout>", NEARSTARS_PAPERS: "<the machine's papers cache>"}
     landing: the solver suite and the heavy units (beside slow's env)

@@ -1422,6 +1422,7 @@ step "test_coexist.py" bash -c 'exec python3 -m unittest solver/tests/test_coexi
 step "test_melt_segment.py" bash -c 'exec python3 -m unittest solver/tests/test_melt_segment.py'
 step "test_liquid_join.py" bash -c 'exec python3 -m unittest solver/tests/test_liquid_join.py'
 step "test_iapws95.py" bash -c 'exec python3 -m unittest solver/tests/test_iapws95.py'
+step "test_surface_default.py" bash -c 'exec python3 -m unittest solver/tests/test_surface_default.py'
 step "test_assemblage_boundaries.py" bash -c 'exec python3 -m unittest solver/tests/test_assemblage_boundaries.py'
 step "test_p1fix_l2.py" bash -c 'exec python3 -m unittest solver/tests/test_p1fix_l2.py'
 step "test_p5_stages.py" bash -c 'exec python3 -m unittest solver/tests/test_p5_stages.py'

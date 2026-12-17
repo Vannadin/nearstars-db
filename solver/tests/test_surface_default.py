@@ -1,0 +1,105 @@
+# 바다 천체의 표면 압력(설계 노트 10)과 뜨거운 표면의 통과 시험: 기본값·선언값·거절·끈 대조군 (등록 2-34 합격선 7·9, 사후 노트 1)
+"""Solve-level lines of pc/ea-kernel/2-34/registration.frozen.md: line 7 (hot surfaces at their saturation pressure) and
+line 9 as filled by its post-freeze note 1 (the default surface pressure), with their controls. One pass of a 30 % water
+body (R 7600 km) is several seconds, so the class is in the slow tier (NS_SLOW_TESTS)."""
+import dataclasses
+import os
+import unittest
+
+from solver import body as b
+from solver import context
+from solver import material_registry as mr
+from solver import result
+from solver import solve as sv
+from solver.tests import test_solve as ts
+
+R = 7.6e6
+#: the ocean base at the base tip 62e16333 (today's start, 0 Pa), by repr: the default-off control must give these bits
+TODAY = {280.0: 896.3632622252213, 300.0: 969.7491467331031, 396.0: 1072.28025411398}
+#: registration item 1's table (scope-2-34 §5), K
+HOT = {510.0: 1211.66, 540.0: 1221.40, 560.0: 1237.69, 580.0: 1303.15}
+
+
+def wet(f, t_top, p_s=None):
+    e = ts.no_lid(ts.earth())
+    ls = []
+    for lay in e.layers:
+        if lay.extent is not None and lay.extent.kind == "mass_fraction":
+            lay = dataclasses.replace(lay, extent=b.Extent("mass_fraction", lay.extent.value * (1 - f)))
+        elif lay.role == "mantle":
+            lay = dataclasses.replace(lay, extent=b.Extent("mass_fraction", 0.675 * (1 - f)))
+        ls.append(lay)
+    ls = [lay for lay in ls if lay.role in ("core", "mantle")]
+    ls[-1] = dataclasses.replace(ls[-1], extent=None)
+    ls.append(b.Layer(id="ocean", role="ocean", material="h2o", extent=b.Extent("mass_fraction", f)))
+    surface = dataclasses.replace(e.surface, t_pot=t_top)
+    if p_s is not None:
+        surface = dataclasses.replace(surface, p_s=p_s, p_s_source="declared")
+    return dataclasses.replace(e, name=f"wet{f}", layers=tuple(ls), surface=surface,
+                               jumps={**(e.jumps or {}), "mantle/ocean": 1600.0 - t_top})
+
+
+@unittest.skipUnless(os.environ.get("NS_SLOW_TESTS") == "1", "slow tier: one pass of a wet body is seconds")
+class Surface(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.reg = mr.load()
+
+    def views(self, bd):
+        got = sv._views(bd, R, registry=self.reg)
+        return got[0] if isinstance(got, tuple) else got
+
+    def start(self, bd):
+        return sv.surface_start(bd, self.views(bd)["ocean"])
+
+    def base(self, bd):
+        o = sv.inward(bd, self.views(bd), R, context.Options())
+        return next(x for x in o.boundaries if x[0] == "mantle/ocean")[5]
+
+    def test_line_7_hot_surfaces_answer(self):
+        for t, want in HOT.items():
+            with self.subTest(t=t):
+                self.assertLess(abs(self.base(wet(0.3, t)) - want), 0.05)
+        self.assertGreater(self.base(wet(0.01, 645.0)), 645.0)
+
+    def test_line_9_the_default_and_its_note(self):
+        for t in (280.0, 300.0, 396.0, 480.0):
+            bd = wet(0.3, t)
+            p_s, note = self.start(bd)
+            ev = self.views(bd)["ocean"]._joined["water95"].join.hot[0]
+            self.assertEqual(p_s, ev.p_sigma(t))
+            self.assertEqual(note.kind, "surface_pressure_assumed")
+            self.assertIn(f"{p_s:.6g} Pa", note.text)
+            if t in TODAY:
+                self.assertLess(abs(self.base(bd) / TODAY[t] - 1.0), 2e-4)
+
+    def test_line_9_declared_refused_and_ice(self):
+        self.assertEqual(self.start(wet(0.3, 480.0, p_s=2.5e7)), (2.5e7, None))       # used as given
+        got = self.start(wet(0.3, 450.0, p_s=1.0e5))                                    # a declared 1 bar boils
+        self.assertEqual(got.id, "input.surface_water_boils")
+        got = self.start(wet(0.3, 660.0))                                                # no liquid surface above T_c
+        self.assertEqual(got.id, "input.surface_no_liquid")
+        self.assertEqual(self.start(wet(0.3, 660.0, p_s=2.5e7)), (2.5e7, None))
+        self.assertEqual(self.start(wet(0.3, 260.0)), (0.0, None))                        # an ice surface keeps its floor
+
+    def test_line_9_control_the_default_off_gives_todays_bits(self):
+        real = sv.surface_start
+        try:
+            sv.surface_start = lambda body, top: (sv.surface_floor(body, top), None)
+            for t, want in TODAY.items():
+                self.assertEqual(self.base(wet(0.3, t)), want)
+        finally:
+            sv.surface_start = real
+
+    def test_line_9_control_an_invented_default_above_t_c(self):
+        view = self.views(wet(0.3, 660.0))["ocean"]
+        real = type(view).water_surface
+        try:
+            type(view).water_surface = lambda v, t: ("liquid", 22.064e6)
+            self.assertNotIsInstance(self.start(wet(0.3, 660.0)), result.Refusal)
+        finally:
+            type(view).water_surface = real
+
+
+if __name__ == "__main__":
+    unittest.main()

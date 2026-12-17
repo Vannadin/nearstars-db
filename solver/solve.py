@@ -259,6 +259,28 @@ def _crust_lid_pair(body) -> bool:
     return _moho_lid(body) is not None
 
 
+def surface_start(body, top_view):
+    """Design note 10 (2-34, owner 2026-12-17): the start pressure of the column, and the Note that says so, or a
+    Refusal. A declared p_s is used as given, and refuses when liquid water boils at it. An undeclared liquid water
+    surface starts at the least pressure that keeps it liquid, p_σ(T_s); above T_c no liquid surface exists, and the
+    body must declare one. Everything else starts at the material floor, as before."""
+    sf = body.surface
+    ws = getattr(top_view, "water_surface", None)
+    got = ws(sf.t_pot or 0.0) if ws is not None and sf.t_pot else None
+    if sf.p_s is not None:
+        if got is not None and got[0] == "liquid" and sf.p_s < got[1]:
+            return refusals.make("input.surface_water_boils", f"{body.name}.surface", p_s=sf.p_s, t_s=sf.t_pot,
+                                 p_sigma=got[1])
+        return sf.p_s, None
+    if got is None or got[0] == "ice":
+        return surface_floor(body, top_view), None
+    if got[0] == "supercritical":
+        return refusals.make("input.surface_no_liquid", f"{body.name}.surface", t_s=sf.t_pot, t_c=got[1])
+    return got[1], result.Note("surface_pressure_assumed",
+                               f"표면 압력을 적지 않은 바다 천체: 수면이 액체로 남을 최소 압력, {sf.t_pot:g} K 의 끓는 압력 "
+                               f"{got[1]:.6g} Pa 에서 풀었다 (설계 노트 10)", {"p_s": got[1], "t_s": sf.t_pot})
+
+
 def surface_floor(body, top_view) -> float:
     """The surface pressure when the body declares none: the top view's p_floor; a record view has none of its own
     (an h2o top layer raised AttributeError, the N2 ocean probe 10-17), so the legacy material's, by the layer's
@@ -291,7 +313,7 @@ def _inward(body, views, x, opt: context.Options, want_graze: bool = True) -> Pa
         # P1R-G1-C-10: §A1.2's analytic shell (ρ(P_s) → 0) exists on rhs.inward_pass, the physics tests' pass only; no
         # phase-1 material has one. Reaching it here is a bug, not a refusal: ρ = 0 would divide by zero in the rhs
         raise NotImplementedError(f"{body.name}: a surface shell (ρ(P_s) = 0) is not implemented in solve.inward")
-    p_s = sf.p_s if sf.p_s is not None else surface_floor(body, top_view)
+    p_s = surface_start(body, top_view)[0]           # design note 10; _solve has refused a start that refuses
     t_pot = sf.t_pot or 0.0
     out = PassOut(None, M, (), float("nan"), None, R=R, r_scale=rs)
     layers = body.layers
@@ -1918,6 +1940,9 @@ def _solve(body, options, warm, views, registry, _first=None, _id_options=None, 
         if isinstance(out, result.Answer):
             out = dataclasses.replace(out, notes=tuple(out.notes) + (note,))
         return out, w
+    start = surface_start(body, views[body.layers[-1].id])     # design note 10: a declared p_s at which water boils,
+    if isinstance(start, result.Refusal):                        # or an undeclared surface above T_c, refuses
+        return start, warm
     for l in body.layers:                             # switch-over note 3: no ungraded declared value ships
         v = views.get(l.id)
         if hasattr(v, "record") and mr.has_user_declared(v.record):
@@ -2100,6 +2125,9 @@ def _solve(body, options, warm, views, registry, _first=None, _id_options=None, 
         if ext:
             qs = tuple(dataclasses.replace(q_, provenance=dataclasses.replace(q_.provenance, extrapolation=ext))
                        for q_ in qs)
+        s_note = surface_start(body, views[body.layers[-1].id])[1]     # design note 10: the answer says so
+        if s_note is not None:
+            notes = list(notes) + [s_note]
         ans = phase_zones.Answer(qs, lbs, profiles, (), tuple(notes), range=rng, zones=zones)
         return ans, x
     if out.kind == "two_roots":
