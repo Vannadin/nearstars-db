@@ -91,7 +91,7 @@
   "solver/material_library.py": "34b7086d4831b6bd",
   "solver/material_notes.py": "5228944b3c1e18b1",
   "solver/material_registry.py": "0fac26e8114e4b67",
-  "solver/material_view.py": "1674b1eac150751a",
+  "solver/material_view.py": "0963a2013f79651e",
   "solver/partition.py": "674e1e29ea65ad56",
   "solver/phase_zones.py": "6c056c2b44479368",
   "solver/range_sites.py": "296cc1ccab5dcd0f",
@@ -119,7 +119,7 @@
   "solver/data/roles.yaml": "d5166b1cd22562b3398e7d574de207223379da8d",
   "solver/data/schema.yaml": "a5c2eaad8fc9a6280a485d75d9f8745dc8953c87",
   "solver/data/silicate_routes.yaml": "314d7fdb6849b951bb6574adfb2be756428581cf",
-  "solver/materials/schema.yaml": "4b89d120c74d9d2d55b25256e48051f39c2f9ce2",
+  "solver/materials/schema.yaml": "5cc1f8c6a103cb2866ca4bf11795c49075b70121",
   "solver/materials/silicate_basal_const.yaml": "b36472669f2ff71a2e1b315267e85408252d1815",
   "solver/materials/silicate_crust_const.yaml": "559d576aea5147d672528ebd11b962f9f249fd50",
   "solver/materials/sources.yaml": "28fef98a81710e371f5cd78d2f183c6cb7b3e019"
@@ -129,7 +129,7 @@
   "engine/reference_adiabats.json": "511cd56e49beb39a02620f9a3f11f59c189fde39",
   "solver/materials/fe_prem.yaml": "fe90ef864f75289e6f72b3920c19dc3bcafa1cc2",
   "solver/materials/fe_prem_legacy.yaml": "0ea62c50c886ae104114936a14deca1be7e4a211",
-  "solver/materials/h2o.yaml": "5e1e78c86e94168dc71954a2f0992d16735f64fe",
+  "solver/materials/h2o.yaml": "8edca082a238771a7f595ecc78106833409414f5",
   "solver/materials/silicate_prem_zeng2016.yaml": "5616947dbb203b044f4ef67f8bef29bf4b50a50b",
   "solver/materials/silicate_slb_default_bse.yaml": "2dc3594756a5b5ac27a8977e117048674c30724c",
   "solver/materials/silicate_slb_earth_dmm_wh2005.yaml": "44f37c6eace12f2cd82be4e188d198dc19c1fe82",
@@ -138,14 +138,14 @@
  "entry": "11-crust-cards",
  "external": {},
  "files": {
-  "solver/cards/crust/earth.crust-card.yaml": "8b42cece8552223f5169d574218867bee789cdbf",
-  "solver/cards/crust/mars.crust-card.yaml": "aa4cae457fa14d6797f614137c42f1aef0ff44e7",
-  "solver/cards/crust/venus.crust-card.yaml": "dc24d3d2fcbf8c5675de545a41b646cf678e6b34"
+  "solver/cards/crust/earth.crust-card.yaml": "86390806e60df64d9fb2a11eb13a3a37a760fc3c",
+  "solver/cards/crust/mars.crust-card.yaml": "d6349cf5943fc4b04be1e60d4bd0b59c2eb74f7d",
+  "solver/cards/crust/venus.crust-card.yaml": "99ec93a4550784998e3820ba13f961199ef16368"
  },
  "out_of_tree": {},
  "packages": {},
  "python": "3.12.16",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "rebuild: crust cards rebuilt on the Mac at eb8db72f (FRESH x3, identity lines only; closure moved in coexist, events, fixed_grid, crust_x0_mid, iapws95), card commit 4c1a122a"
+ "why": "rebuild:crust cards rebuilt at 3079b58c in commit e9dc3ce3 (identity lines only)"
 }
