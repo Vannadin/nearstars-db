@@ -80,7 +80,7 @@
   "solver/material_kjoin.py": "92d837a2c676e00c",
   "solver/material_library.py": "34b7086d4831b6bd",
   "solver/material_registry.py": "0fac26e8114e4b67",
-  "solver/material_view.py": "1674b1eac150751a",
+  "solver/material_view.py": "0963a2013f79651e",
   "solver/partition.py": "674e1e29ea65ad56",
   "solver/refusals.py": "6f3c49ef3217f51d",
   "solver/result.py": "2c9e1315c55b1a92",
@@ -98,7 +98,7 @@
   "solver/data/presets.yaml": "c2c366ccb236941452fcf93a13fc14f17007f8ef",
   "solver/data/roles.yaml": "d5166b1cd22562b3398e7d574de207223379da8d",
   "solver/data/schema.yaml": "a5c2eaad8fc9a6280a485d75d9f8745dc8953c87",
-  "solver/materials/schema.yaml": "4b89d120c74d9d2d55b25256e48051f39c2f9ce2",
+  "solver/materials/schema.yaml": "5cc1f8c6a103cb2866ca4bf11795c49075b70121",
   "solver/materials/silicate_basal_const.yaml": "b36472669f2ff71a2e1b315267e85408252d1815",
   "solver/materials/silicate_crust_const.yaml": "559d576aea5147d672528ebd11b962f9f249fd50",
   "solver/materials/sources.yaml": "28fef98a81710e371f5cd78d2f183c6cb7b3e019"
@@ -110,7 +110,7 @@
   "solver/materials/fe_alloy_hp.yaml": "b14f10edb86053e7bfd1212f2148368466b81bda",
   "solver/materials/fe_prem.yaml": "fe90ef864f75289e6f72b3920c19dc3bcafa1cc2",
   "solver/materials/fe_prem_legacy.yaml": "0ea62c50c886ae104114936a14deca1be7e4a211",
-  "solver/materials/h2o.yaml": "5e1e78c86e94168dc71954a2f0992d16735f64fe",
+  "solver/materials/h2o.yaml": "8edca082a238771a7f595ecc78106833409414f5",
   "solver/materials/silicate_prem_zeng2016.yaml": "5616947dbb203b044f4ef67f8bef29bf4b50a50b",
   "solver/materials/silicate_slb_default_bse.yaml": "2dc3594756a5b5ac27a8977e117048674c30724c",
   "solver/materials/silicate_slb_earth_dmm_wh2005.yaml": "44f37c6eace12f2cd82be4e188d198dc19c1fe82",
@@ -123,9 +123,9 @@
  "entry": "7-fall-sets",
  "external": {},
  "files": {
-  "solver/materials/fall_sets/silicate_slb_default_bse.json.gz": "cb6389cabaa7002db5e507dcb316a72458e753f8",
-  "solver/materials/fall_sets/silicate_slb_earth_dmm_wh2005.json.gz": "823632096b2d8693043cbfe2acab4c7acad8807c",
-  "solver/materials/fall_sets/silicate_slb_mars_khan2022.json.gz": "5ea21384c8bd73f838824601825c95380609a941"
+  "solver/materials/fall_sets/silicate_slb_default_bse.json.gz": "bdbd5df2835ca5ca12589609149590c80cd7f877",
+  "solver/materials/fall_sets/silicate_slb_earth_dmm_wh2005.json.gz": "cc7fb1b3604e1bfab0d905c67a6aa7c7e9bd5ec6",
+  "solver/materials/fall_sets/silicate_slb_mars_khan2022.json.gz": "8127f80d5ed8dc6d19300c991592c5099f3663ca"
  },
  "out_of_tree": {},
  "packages": {},
@@ -196,7 +196,7 @@
   "solver/material_kjoin.py": "d20d3aa434f6cf1abb443881b6dee9457d32d05d",
   "solver/material_library.py": "c4d8a82a74846f1f7bab47a8c5100bd04fee1fc6",
   "solver/material_registry.py": "5893dd192e81f16d7410c3bb69f641ec55e244d5",
-  "solver/material_view.py": "508c3fc09997cfdb0cd876f7490916d0a37fae0c",
+  "solver/material_view.py": "28603c67da10d67630cf17bca3a8c54e30d8dd8a",
   "solver/result.py": "f53832d6c8635850991f609db5e83b19bc3970c6",
   "solver/rhs.py": "a74aedded58a47e2bdf397204bd82189a82913e6",
   "solver/seam_join.py": "1d3d07117611f54d9392e2a9ed4ef6c3c5dccfa8",
@@ -205,5 +205,5 @@
   "solver/yamlio.py": "b6bcd2f5a5eae8dad29c9cf238ffbf906b643f48"
  },
  "stamp_rule": "source-v1",
- "why": "rebuild:PC c39 sets at 6ea17825, return f2914ea33a7a2cd67ff661d413b98307b446673e, G7 PASS (tests' two reds fixed at b92acc34, test-only and outside the closure), check_stamp at 0b943b31 and compare_sets on the Mac"
+ "why": "rebuild:PC c44 sets at 4fba27d4, return 422f2e35dd75d69affc7975c868cde400f6e15d7, G7 PASS (compare rc 0, contents equal, 3 expected stamp entries, canon rc 0, tests 88 OK)"
 }
