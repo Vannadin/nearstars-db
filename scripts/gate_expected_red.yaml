@@ -226,7 +226,7 @@
   lines:
     - "[FAIL] Uranus — 전체 풀이 229 s (굳힐 때 338 s): 움직였다: nmoi, core_temperature, radius, core_pressure, silicate_thermal_pressure_gap_min"
     - "[FAIL] Neptune — 전체 풀이 223 s (굳힐 때 330 s): 움직였다: nmoi, core_temperature, radius, core_pressure, silicate_thermal_pressure_gap_min"
-    - "[FAIL] 코드 움직임 4 자리 · 값 대조가 위에서 실패"
+    - "[FAIL] 코드 움직임 5 자리 · 값 대조가 위에서 실패"
     - "실패 4건"
     - "· Uranus: 전체 풀이가 굳힌 값과 다르다 — nmoi 0.17408093063262553 → 0.1740809306326278, core_temperature 6163.160343216347 → 6163.1603432171905, radius 4.198857988637878 → 4.1988579886378785, core_pressure 1220.073564400124 → 1220.073564400111, silicate_thermal_pressure_gap_min -125831.1858051955 → -125831.18580521324. 의도한 변화면 `--refresh` 로 다시 굳혀 diff 에 남겨라"
     - "· Uranus: 단독 구조가 굳힌 값과 다르다 — mass_kg, moi, nmoi, radius_earth, t_surface"
