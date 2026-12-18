@@ -130,18 +130,24 @@ class Field(unittest.TestCase):
         return n, mock.patch.object(iapws95.Iapws95, "state", counted)
 
     def test_line_2_the_box_answers_from_the_formula(self):
-        bad = []
+        bad, gas = [], 0
         for t in np.arange(500.1, 1273.0, 5.0):
             lo = self.ev.p_sigma(t) if t < self.ev.t_c else 1e5
             for p in np.arange(lo, 99.9e6, 2.0e6):
                 got = self.view.state(float(p), float(t))
+                x = self.ev.state(float(p), float(t))
+                if x["rho"] < self.ev.rho_c:                     # 2-44 (2-34 note 4): the gas-density part refuses
+                    gas += 1
+                    if not (isinstance(got, st.Stop) and got.record.refusal == "input.water_gas_density"):
+                        bad.append((p, t, "served below ρc", got))
+                    continue
                 if isinstance(got, st.Stop):
                     bad.append((p, t, got.record.why))
                     continue
-                x = self.ev.state(float(p), float(t))
                 if not abs(got[0] / x["rho"] - 1) < 1e-3:     # the join's shift b moves ρ a little; the source is the formula
                     bad.append((p, t, got[0], x["rho"]))
         self.assertFalse(bad[:5])
+        self.assertEqual(gas, 5207)                              # 2-44 note 1 / 2-34 note 4: the count, pinned
 
     def test_line_2_control_the_package_spline_in_place(self):
         """SeaFreeze's water_IAPWS95 spline as the hot source: at 600 K, 15 MPa it is tens of per cent off (scope §0)."""
@@ -193,7 +199,7 @@ class Field(unittest.TestCase):
 
     def steps_at_0_1_gpa(self, j):
         worst, ds = 0.0, 0.0
-        for t in np.linspace(500.1, 1273.0, 40):
+        for t in np.linspace(500.1, 1273.0, 40)[:22]:           # 2-44 (2-34 note 4): the 18 from 936.09 K are gas-density
             a, b = j.at(math.nextafter(1e8, 0.0), float(t)), j.at(1e8, float(t))
             worst = max(worst, *(abs(a[k] / b[k] - 1) for k in ("rho", "c_p", "alpha")))
             ds = max(ds, abs(a["s"] - b["s"]))
@@ -247,13 +253,13 @@ class Field(unittest.TestCase):
         self.assertIn("critical box", inside.record.why)
         self.assertFalse(isinstance(self.view.state(30.0e6, 650.0), st.Stop))
         self.assertIn("1273 K", self.view.state(3.0e7, 1273.5).record.why)
-        self.assertFalse(isinstance(self.view.state(3.0e7, 1272.5), st.Stop))
+        self.assertEqual(self.view.state(3.0e7, 1272.5).record.refusal, "input.water_gas_density")   # 2-34 note 4
 
     def test_line_6_control_the_box_past_1273_k(self):
         rec = copy.deepcopy(REC)
         rec["refusals"] = [r for r in rec["refusals"] if "1273 K" not in r["reason"]]
         next(p for p in rec["phases"] if p["id"] == "water95")["window"]["t_max"] = 1400.0
-        with mock.patch.object(iapws95.Iapws95, "state", lambda ev, p, t: iapws95.Iapws95.at_rho(ev, 60.0, t)):
+        with mock.patch.object(iapws95.Iapws95, "state", lambda ev, p, t: iapws95.Iapws95.at_rho(ev, 600.0, t)):   # 2-44: above ρc, so only the box decides
             got = mv.RecordView(rec, 300.0).state(3.0e7, 1273.5)
         self.assertNotIsInstance(got, st.Stop)
 
