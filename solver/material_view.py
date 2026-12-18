@@ -1122,6 +1122,12 @@ class RecordView:
             got = ph.library.at(p, t)
         except ml.LibraryOutOfRange as e:           # 68 N28: a named Stop, never a crash
             return st.Stop("refused", RecordRefusal(self.material_id, p, t, "input.material_out_of_data", str(e)))
+        floor = self.record.get("refuse_below_density")
+        if floor is not None and "rho" in got and got["rho"] < _v(floor):     # 2-44: gas-density water is not served
+            return st.Stop("refused", RecordRefusal(self.material_id, p, t, floor["refuses_as"],
+                                                    f"{ph.id} at {p:.6g} Pa, {t:.3f} K: ρ {got['rho']:.6g} kg/m³ below "
+                                                    f"the critical density ρc {_v(floor):g} kg/m³; the gas-like state is "
+                                                    "not served"))
         if key not in got:                          # a table without the columns for this quantity (note 4 item 5)
             return st.Stop("refused", RecordRefusal(self.material_id, p, t, "input.material_out_of_data",
                                                     f"{ph.id}: the table has no columns for {key}"))

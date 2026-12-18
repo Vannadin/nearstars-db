@@ -31,6 +31,7 @@ record:
   refusals:        {shape: list, of: refusal_region}       # declared refusal regions (frozen P6: a region with no cached
                                                            # source is a named refusal); they win over every field
   joins:           {shape: list, of: join}                 # hand_over: required (D-P1, r2 N7)
+  refuse_below_density: {shape: record, of: density_floor}   # 2-44: a served state below this ρ is refused by id
   formula_checks:  {shape: list, of: formula_check, required: true, min: 1}
   note:            {shape: text}
   requires_switch: {shape: enum, values: [silicate_records]}   # the record is read only with this Option on
@@ -598,6 +599,14 @@ source:
   doi:     {shape: text}                                     # doi:…
   cites:   {shape: text}                                     # «A cites B»: B is never the source
   abstract_only: {shape: bool}                               # a value seen only in an abstract
+
+density_floor:
+  value:      {shape: number, required: true}                # kg/m3: a served state below it refuses (2-44)
+  unit:       {shape: text, required: true}
+  source:     {shape: source, required: true}
+  grade:      {shape: enum, values: [read, derived, declared, held], required: true}
+  refuses_as: {shape: enum, values: [input.water_gas_density], required: true}   # not «refusal»: RECORD_REFUSAL_IDS (fall-set pinned) stays
+  reason:     {shape: text, required: true}
 
 constant:
   value:      {shape: number, required: true}                # SI

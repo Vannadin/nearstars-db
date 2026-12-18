@@ -3896,6 +3896,14 @@ refusals:
     page: '1'
     where: 'abstract: «(130–500 K to 2,300 MPa)»'
     sha256: 32be1644a63fa452a5fcd273d893185a065243577d0084ac7b0df2197615deff
+refuse_below_density:
+  value: 322.0
+  unit: kg/m3
+  source: *id008
+  grade: read
+  refuses_as: input.water_gas_density
+  reason: '2-44 registration: ρ below water''s critical density (IAPWS-95 ρc) is gas-like, not served, on both sides of the
+    critical temperature'
 primary_family:
   name: SeaFreeze 1.1.0 (with IAPWS-06, the parent of its ice Ih)
   sources:
