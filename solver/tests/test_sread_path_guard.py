@@ -128,7 +128,6 @@ def path_cells(body_yaml):
 
 #: the classes a rise in is red (edge_cut and cells are printed only: more region edges on a path is not an artefact)
 JUDGED = ("beyond_end", "flat", "one_node", "gap", "no_s", "swap", "swap_with_ds", "max_abs_delta_s")
-SKIP_LINE = "SKIP: the s-read path guard binds the record route's declaring platform {decl}; this is {this}"
 
 
 def rises(got, want):
@@ -146,29 +145,44 @@ def declared(body_yaml):
 
 
 def guard(body, out=print):
-    """[(record id, rises)] for one body, or None when this machine is not the declaring platform: then one fixed SKIP line
-    for this body is printed (so one per body) and nothing is solved, as crust_x0's binding does (placement (i), directing
-    12-08; send-doc rule 1). A declaration whose source names no platform is red, never a SKIP (r2 H1 on 79aec466)."""
+    """[(record id, rises)] for one body. On the declaring platform a changed x0 or record set is red and each class rise is
+    returned (the pins hold bit for bit). Off it (2-43, registration pc/2-43 b9a003bb §2 item 5) the path is still solved:
+    x0's move is crust_x0.machine_verdict's DRIFT line, and a changed record set or a class rise is printed as DRIFT naming
+    what moved, with no rise returned, until a set B is passed (then red). A declaration whose source names no platform
+    is red (r2 H1 on 79aec466)."""
     from solver import crust_x0
     path = BODIES[body]
     dv, decl = declared(path)
-    if decl is None:                                      # r2 H1 on 79aec466: never «another platform»; refuse as crust_x0 does
+    if decl is None:                                      # r2 H1 on 79aec466: refuse as crust_x0 does
         raise AssertionError(f"{body}: crust_inversion_x0_records' source names no platform; the guard cannot bind it "
                              "(re-declare with solver/crust_x0.py)")
-    if decl != crust_x0.this_platform():
-        out(SKIP_LINE.format(decl=decl, this=crust_x0.this_platform()))
-        return None
+    here = crust_x0.this_platform()
     x0, seen, nonpos = path_cells(path)
-    if x0 != float(dv):                                   # r2 n2: a path change is its own red, not moved classes
-        raise AssertionError(f"{body}: solve (i) x0 {x0!r} is not the declared {dv!r}; the pins are for the declared path")
-    if sorted(seen) != sorted(PINNED[body]):
-        raise AssertionError(f"{body}: records read {sorted(seen)} ≠ pinned {sorted(PINNED[body])}")
+    if decl == here:
+        if x0 != float(dv):                               # r2 n2: a path change is its own red, not moved classes
+            raise AssertionError(f"{body}: solve (i) x0 {x0!r} is not the declared {dv!r}; the pins are for the declared path")
+        if sorted(seen) != sorted(PINNED[body]):
+            raise AssertionError(f"{body}: records read {sorted(seen)} ≠ pinned {sorted(PINNED[body])}")
+    else:
+        rc, line = crust_x0.machine_verdict(float(dv), x0, decl, here)
+        out(f"  {body}: {line}")
+        if rc:
+            raise AssertionError(f"{body}: {line}")
+        if sorted(seen) != sorted(PINNED[body]):
+            out(f"  {body}: DRIFT: records read {sorted(seen)} ≠ pinned {sorted(PINNED[body])}")
     found = []
     for rid, (v, pieces) in seen.items():
-        got, want = classify(v, pieces), PINNED[body][rid]
+        want = PINNED[body].get(rid)
+        if want is None:
+            continue                                      # off platform only: named in the DRIFT line above
+        got = classify(v, pieces)
         out(f"  {body} · {rid}: x0 {x0!r} · reads at P ≤ 0 {nonpos} · " +
             " · ".join(f"{c} {got[c]} (pin {want[c]})" for c in (*CLASSES, "max_abs_delta_s")))
-        found.append((rid, rises(got, want)))
+        up = rises(got, want)
+        if decl != here and up:
+            out(f"  {body} · {rid}: DRIFT: rose off the declaring platform: {up}")
+            up = []
+        found.append((rid, up))
     return found
 
 
@@ -181,7 +195,7 @@ class PathGuard(unittest.TestCase):
 
 
 class Controls(unittest.TestCase):
-    """The verdict and the class rules each go red on a planted artefact, and the binding skips by its fixed line; no solve
+    """The verdict and the class rules each go red on a planted artefact, and off the declaring platform a move is DRIFT; no solve
     (r2 H1 on 145c9ea3: a guard's control drives the guard's own verdict, not only its classifier)."""
 
     def test_verdict_identity_then_a_planted_rise(self):
@@ -194,20 +208,52 @@ class Controls(unittest.TestCase):
                 self.assertEqual(rises({**want, "edge_cut": want["edge_cut"] + 5, "cells": want["cells"] + 5}, want), [])
                 self.assertEqual(rises({**want, "no_s": want["no_s"] - 1}, want), [])         # a fall is not red
 
-    def test_binding_skips_off_platform_and_solves_on_it(self):
+    def test_off_platform_solves_and_reports_drift(self):
+        """2-43 A2 for C3: off the declaring platform the path is solved (counted), x0 equal gives a DRIFT line r = 0."""
         from unittest import mock
         from solver import crust_x0
-        lines = []
+        dv, _ = declared(BODIES["mars"])
+        calls, lines = [], []
+
+        def fake_path_cells(path):
+            calls.append(path)
+            return float(dv), {}, 0
         with mock.patch.object(crust_x0, "this_platform", return_value="Linux-x86_64"), \
-                mock.patch(f"{__name__}.path_cells", side_effect=AssertionError("solved off platform")):
-            self.assertIsNone(guard("mars", lines.append))
-        self.assertEqual(lines, [SKIP_LINE.format(decl="Darwin-arm64", this="Linux-x86_64")])
-        sentinel = AssertionError("reached the solve")
-        with mock.patch.object(crust_x0, "this_platform", return_value="Darwin-arm64"), \
-                mock.patch(f"{__name__}.path_cells", side_effect=sentinel):
-            with self.assertRaises(AssertionError) as cm:
-                guard("mars", lines.append)
-        self.assertIs(cm.exception, sentinel)
+                mock.patch(f"{__name__}.path_cells", side_effect=fake_path_cells):
+            found = guard("mars", lines.append)
+        self.assertEqual(len(calls), 1)
+        self.assertTrue(lines[0].strip().startswith("mars: DRIFT:") and "|Δ|/x0 = 0.000e+00" in lines[0], lines)
+        self.assertEqual(found, [])
+
+    def test_n6_a_moved_cell_off_platform_is_drift_not_red(self):
+        """2-43 N6: guard() driven with path_cells (double: the pinned records, one class risen) and
+        crust_x0.this_platform (double) — off platform the rise is a DRIFT line naming it, no rise returned; on the
+        declaring platform the same rise is returned (red in PathGuard)."""
+        from unittest import mock
+        from solver import crust_x0
+        dv, decl = declared(BODIES["mars"])
+        rid = next(iter(PINNED["mars"]))
+        seen = {r: (object(), {}) for r in PINNED["mars"]}
+
+        risen = {r: dict(w) for r, w in PINNED["mars"].items()}
+        risen[rid]["beyond_end"] += 1
+        order = list(PINNED["mars"])
+        it = {"i": 0}
+
+        def cls(v, pieces):
+            r = order[it["i"] % len(order)]
+            it["i"] += 1
+            return risen[r]
+        for plat, expect_up in (("Linux-x86_64", []), (decl, ["beyond_end"])):
+            it["i"] = 0
+            lines = []
+            with mock.patch.object(crust_x0, "this_platform", return_value=plat), \
+                    mock.patch(f"{__name__}.path_cells", return_value=(float(dv), dict(seen), 0)), \
+                    mock.patch(f"{__name__}.classify", side_effect=cls):
+                found = dict(guard("mars", lines.append))
+            self.assertEqual(found[rid], expect_up, (plat, lines))
+            if plat != decl:
+                self.assertTrue(any("DRIFT: rose off the declaring platform: ['beyond_end']" in x for x in lines), lines)
 
     def test_a_declaration_with_no_platform_is_red_not_a_skip(self):
         from unittest import mock
