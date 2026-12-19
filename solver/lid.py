@@ -40,6 +40,7 @@ class LidResult:
     upper_path: tuple = ()       # crust step 2: the upper piece's path (surface → Moho), when the block has two pieces
     moho: tuple | None = None    # crust step 2: (m, y) at the Moho, or None for a one-layer block
     upper_events: tuple = ()     # crust step 2 (68 F1): the upper piece's landed events, kept apart from the lid piece's
+    ended: dict | None = None    # 2-38 (option D): the lid ended above its declared base where its read left the solid
 
 
 def _lid_rhs(view, a: float | None, b: float | None):
@@ -117,6 +118,74 @@ def _early_end(res, layer_id, radius):
         return st.Stop("lid_meets_boundary", {"layer_id": layer_id, "m": res.x, "curve": name, "p": float(y[1]),
                                               "t": float(y[2]), "depth_m": float(radius - y[0])})
     return st.Stop("lid_base_not_reached", {"layer_id": layer_id, "m": res.x})
+
+
+SOLID = "solid"
+
+
+def _state_at(view, y, a, b):
+    """2-38 note 1: the declared state of what `view` serves at the density read's (P, T_loc) of node state y."""
+    fn = getattr(view, "served_state", None)
+    if fn is None:
+        return st.Stop("lid_view_has_no_state", {"view": type(view).__name__,
+                                                 "material_id": getattr(view, "material_id", None),
+                                                 "why": "the view has no served_state"})
+    return fn(y[1], a / y[0] + b)
+
+
+def _solid_end(view, res, a, b, radius, r_b, r_scale, sopt, t_pot, layer_id):
+    """2-38 (option D, registration §2 mechanism, notes 1–2): on the converged pass `res`, the lid ends at the first
+    accepted node whose density read's declared state is not solid. None: every node is solid (the result is today's).
+    A Stop: a state the view cannot give. Else (m, y, path, info): the crossing bisected in r between the last solid and
+    the first non-solid node, re-integrating from the last solid node, to |Δr| ≤ event_tol·r_scale; y carries T = T_ad
+    there, the layer below starts on its adiabat; info names T_melt (T_loc at the crossing), T_ad and ΔT."""
+    path = res.path
+    k = None
+    for i, (m_i, y_i, _f) in enumerate(path):
+        got = _state_at(view, y_i, a, b)
+        if isinstance(got, st.Stop):
+            return got
+        if got != SOLID:
+            k = i
+            break
+    if k is None:
+        return None
+    if k == 0:                                     # non-solid at the top (55 H 2): the lid is dropped
+        m0, y0, f0 = path[0]
+        r, p, t_ad = y0[0], y0[1], y0[2]
+        info = {"layer_id": layer_id, "declared_depth_m": float(radius - r_b), "solid_depth_m": 0.0, "p": float(p),
+                "t_melt": float(a / r + b), "t_pot": float(t_pot), "t_ad": float(t_ad),
+                "delta_t": float(t_ad - (a / r + b)), "state": _state_at(view, y0, a, b), "probes": 0}
+        return m0, (r, p, t_ad, t_ad, y0[4], y0[5]), (path[0],), info
+    m_s, y_s, _ = path[k - 1]
+    r_hi, r_lo = y_s[0], path[k][1][0]
+    f = _lid_rhs(view, a, b)
+    hi = (m_s, y_s, path[k - 1][2])
+    probes = 0
+    while r_hi - r_lo > sopt.event_tol * r_scale:
+        r_mid = 0.5 * (r_hi + r_lo)
+        if not r_lo < r_mid < r_hi:
+            break
+        got = st.run(f, m_s, y_s, 0.0, sopt, [st.Event("lid_solid_probe", (lambda rm: lambda m, y: y[0] - rm)(r_mid),
+                                                         scale=r_scale)])
+        probes += 1
+        if got.stop.kind != "event" or got.event != "lid_solid_probe":
+            rec = got.stop.record if isinstance(got.stop.record, dict) else {"record": got.stop.record}
+            return st.Stop(got.stop.kind, {**rec, "layer_id": layer_id}) if got.stop.kind != "refused" else got.stop
+        state = _state_at(view, got.y, a, b)
+        if isinstance(state, st.Stop):
+            return state
+        if state == SOLID:
+            r_hi, hi = got.y[0], (got.x, got.y, got.path[-1][2])
+        else:
+            r_lo = got.y[0]
+    m_c, y_c, f_c = hi
+    r, p, t_ad = y_c[0], y_c[1], y_c[2]
+    t_melt = a / r + b
+    info = {"layer_id": layer_id, "declared_depth_m": float(radius - r_b), "solid_depth_m": float(radius - r),
+            "p": float(p), "t_melt": float(t_melt), "t_pot": float(t_pot), "t_ad": float(t_ad),
+            "delta_t": float(t_ad - t_melt), "state": SOLID, "probes": probes}
+    return m_c, (r, p, t_ad, t_ad, y_c[4], y_c[5]), tuple(path[:k]) + ((m_c, y_c, f_c),), info
 
 
 def lid_pass(view, mass: float, radius: float, depth: float, p_s: float, t_s, t_pot: float,
@@ -252,6 +321,28 @@ def lid_pass(view, mass: float, radius: float, depth: float, p_s: float, t_s, t_
         t_new = res.y[2]
         trail.append(t_new)
         if abs(t_new - t_b) <= lid_t_tol * abs(t_new):
+            if upper is not None:                # 2-38: the crust piece's states (silicate records: solid)
+                for node in last["upper_path"]:
+                    got = _state_at(upper.view, node[1], a, b)
+                    if isinstance(got, st.Stop):
+                        return got
+                    if got != SOLID:
+                        return st.Stop("lid_upper_not_solid", {"layer_id": upper.layer_id, "state": got,
+                                                               "p": float(node[1][1]),
+                                                               "t": float(a / node[1][0] + b)})
+            end = _solid_end(view, res, a, b, radius, r_b, r_scale, sopt, t_pot, layer_id)
+            if isinstance(end, st.Stop):
+                return end
+            if end is not None:                  # 2-38 (option D): the lid ends where its read leaves the solid
+                m_c, y_c, path_c, info = end
+                out = LidResult(m_c, y_c, y_c[2], a, b, info["t_melt"], tuple(trail), path_c, last["counters"],
+                                tuple(e for e in res.events if e[0] != "lid_base" and e[1] >= m_c),
+                                last.get("graze"), discarded, tuple(getattr(res, "band_grazes", ())),
+                                last.get("monitor"), ended=info)
+                if upper is not None:
+                    out = dataclasses.replace(out, upper_path=last["upper_path"], moho=last["moho"],
+                                              upper_events=last["upper_events"])
+                return out
             r, p, t_ad, t_prof, i_moi, v_pore = res.y
             out = LidResult(res.x, (r, p, t_ad, t_new, i_moi, v_pore), t_new, a, b, t_prof, tuple(trail), res.path,
                             last["counters"], tuple(e for e in res.events if e[0] != "lid_base"), last.get("graze"),

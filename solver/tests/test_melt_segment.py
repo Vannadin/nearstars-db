@@ -68,6 +68,9 @@ class _View:
             return q["rho"], AL * t / (q["rho"] * CP_L), ()
         return 1.0 / v_s(p), 1.0e-4 * t * v_s(p) / 3500.0, ()
 
+    def served_state(self, p, t):           # 2-38 note 1 (8c): the same side of the line as state's read
+        return "liquid" if p < (p_line(t) if t >= T0 else math.inf) else "solid"
+
     density = lambda self, p, t, g=None: self.state(p, t)[0]                                        # noqa: E731
     dtdp = lambda self, p, t: self.state(p, t)[1]                                                   # noqa: E731
 

@@ -57,6 +57,7 @@ class PassOut:
     R: float = 0.0
     r_scale: float = 0.0
     read_counts: dict | None = None                     # read-view §1: read_retried, curve_end_steps; note 3: pinned_*
+    lid_ended: dict | None = None                       # 2-38 (option D): the lid ended above its declared base
 
 
 def _value(d):
@@ -395,8 +396,10 @@ def _inward(body, views, x, opt: context.Options, want_graze: bool = True) -> Pa
             out.counters[k] = out.counters.get(k, 0) + v
         out.counters["lid_discarded_accepted"] = (got.discarded or {}).get("accepted", 0)   # cost, not tol_F
         start = len(layers) - (3 if pair else 2)
-        if start >= 0:
-            out.boundaries.append((f"{layers[start].id}/{lt.id}", "layer", m, y[0], y[1], y[3], y[3]))
+        out.lid_ended = got.ended
+        if start >= 0:                               # 2-38: an early end carries T_melt above, T_ad below (ΔT named)
+            t_up = y[3] if got.ended is None else got.ended["t_melt"]
+            out.boundaries.append((f"{layers[start].id}/{lt.id}", "layer", m, y[0], y[1], t_up, y[3]))
         lid_mon = got.monitor
     else:
         lid_mon = None
@@ -1244,6 +1247,12 @@ def _to_refusal(stop: st.Stop, where: str, x, kind: str, pass_kind: str, scan=No
     if stop.kind == "lid_meets_boundary":              # registration-vi post-freeze note (directing (ii) 2026-12-17)
         return refusals.make("solve.lid_meets_boundary", where, layer_id=rec["layer_id"], curve=rec["curve"],
                              p=rec["p"], t=rec["t"], depth_m=rec["depth_m"], got_m=rec["m"], **common)
+    if stop.kind == "lid_view_has_no_state":          # 2-38 post-freeze note 1
+        return refusals.make("solve.lid_view_has_no_state", where, view=rec["view"], material_id=rec["material_id"],
+                             why=rec["why"], **common)
+    if stop.kind == "lid_upper_not_solid":            # 2-38: the crust piece of a two-piece block
+        return refusals.make("solve.lid_upper_not_solid", where, layer_id=rec["layer_id"], state=rec["state"],
+                             p=rec["p"], t=rec["t"], **common)
     if stop.kind == "lid_base_not_reached":
         return refusals.make("solve.layer_order", where, layer_id=rec["layer_id"], rule="depth_from_surface",
                              expected="the lid base reached before the centre end", got_m=rec["m"],
@@ -2083,6 +2092,13 @@ def _solve(body, options, warm, views, registry, _first=None, _id_options=None, 
             g = acc.graze
             notes.append(result.Note("graze", "an onset curve is grazed", {"curve": g.curve, "material": g.material,
                                                                          "p": g.p, "g": g.g}))
+        if acc.lid_ended is not None:                    # 2-38 (option D, §2 «the note»): named, no ΔT threshold
+            e = acc.lid_ended
+            notes.append(result.Note("lid_ended_early", "the conductive lid's read left its solid phases above the "
+                                     "declared base: the lid ends there at the melting temperature, the layer below "
+                                     "starts on its adiabat, and the jump ΔT = T_ad − T_melt is not resolved",
+                                     {k: e[k] for k in ("layer_id", "declared_depth_m", "solid_depth_m", "p", "t_melt",
+                                                        "t_pot", "t_ad", "delta_t")}))
         lbs = tuple(result.LocatedBoundary(n, k, m_b, r_b, p_b, t_up) for n, k, m_b, r_b, p_b, t_up, _t in
                     acc.boundaries)
         if body.surface.t_pot is None:

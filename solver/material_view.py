@@ -657,6 +657,15 @@ class RecordView:
         self._source_engines: dict = {}          # (phase index, source id) → its library adapter / evaluator
         self._kjoin_cache: dict = {}             # (phase index, join id, T) → the (c) join's θ solve (material_kjoin)
 
+    def _cache(self, name: str) -> dict:
+        """2-38 (acceptance 7, by note): one of the view's three caches (_band_errors, _source_engines, _kjoin_cache),
+        created empty on first use, so a subclass whose __init__ does not run this one (AssemblageView, BasalView, KView,
+        CrustView) still reads a cache of its own instead of an AttributeError."""
+        got = self.__dict__.get(name)
+        if got is None:
+            got = self.__dict__[name] = {}
+        return got
+
     # construction ─────────────────────────────────────────────────────────────────────────────────────────────────
     def _phase(self, ph):
         eos = ph["eos"]
@@ -797,12 +806,12 @@ class RecordView:
     def source_engine(self, phase_index, source_id):
         """The source's library adapter or evaluator, built once per view (68 N46: its cache then serves stencils)."""
         key = (phase_index, source_id)
-        if key not in self._source_engines:
+        if key not in self._cache("_source_engines"):
             src = next(s for s in self.record["phases"][phase_index]["sources"] if s["id"] == source_id)
             eos = src["eos"]
-            self._source_engines[key] = (ml.SeaFreezePhase(eos["library"]["submodel"]) if eos["form"] == "library" else
+            self._cache("_source_engines")[key] = (ml.SeaFreezePhase(eos["library"]["submodel"]) if eos["form"] == "library" else
                                          _EvaluatorPhase(EVALUATORS[eos["evaluator"]["name"]](mr.evaluator_args(eos["evaluator"]))))
-        return self._source_engines[key]
+        return self._cache("_source_engines")[key]
 
     def source_density(self, phase_index, source_id, p, t):
         """ρ(P, T) [kg/m³] from one declared source of a phase (impl note 3 A8): its own eos (a cold curve with its
@@ -1069,13 +1078,13 @@ class RecordView:
         if s.edge_band.get("error") is not None:
             return float(s.edge_band["error"])
         pi, si = self.phases.index(ph), ph.sets.index(s)
-        if (pi, si) not in self._band_errors:
+        if (pi, si) not in self._cache("_band_errors"):
             got = mc.evaluate(s.edge_band["method"], self.record["phases"][pi], {}, mc.view_spread(self, pi))
             if isinstance(got, mc.CheckStop):                # 68 N26: the grammar's own id, not the data-gap id
                 got = st.Stop("refused", RecordRefusal(self.material_id, s.p_max, 0.0, got.id,
                                                        f"{ph.id}: band method does not evaluate: {got.why}"))
-            self._band_errors[(pi, si)] = got
-        return self._band_errors[(pi, si)]
+            self._cache("_band_errors")[(pi, si)] = got
+        return self._cache("_band_errors")[(pi, si)]
 
     def _dpdt_v(self, ph, t, p):
         s = self._set_at(ph, p)
@@ -1246,10 +1255,10 @@ class RecordView:
     def _blend_residual(self, pi, join):
         """A blend's c_P Maxwell bound, computed once per view on the join's grid (material_joins.blend_cp_residual)."""
         key = (pi, id(join))
-        if key not in self._source_engines:
+        if key not in self._cache("_source_engines"):
             from solver import material_joins as mj
-            self._source_engines[key] = mj.blend_cp_residual(self, pi, join)
-        return self._source_engines[key]
+            self._cache("_source_engines")[key] = mj.blend_cp_residual(self, pi, join)
+        return self._cache("_source_engines")[key]
 
     def _k_join(self, ph):
         pi = self.phases.index(ph)
@@ -1280,7 +1289,7 @@ class RecordView:
             got = mj.source_state(self, pi, j["above_t_hi"], pe, t)
             return got if isinstance(got, st.Stop) else (got[0], got[1], tuple(self.notes))
         tj = self._taper_join(ph)
-        got = mk.state(self, pi, j, pe, t, self._kjoin_cache, taper=None if tj is None else tj[1])
+        got = mk.state(self, pi, j, pe, t, self._cache("_kjoin_cache"), taper=None if tj is None else tj[1])
         if isinstance(got, st.Stop):
             return got
         rho, dtdp, note = got
@@ -1308,6 +1317,25 @@ class RecordView:
         # as legacy reads ρ and as this view's dtdp already does; a read at P ≤ 0 no longer reaches log(0)
         pe = max(p, self.p_stop) if p > 0.0 else max(1.0e5, self.p_stop)
         return self._state_of(self._phase_at(pe, t), p, t, pe, guess_rho)
+
+    def served_state(self, p: float, t: float):
+        """2-38 note 1: the declared `state` of the phase this record's field chooses at (p, t), the phase the density
+        read uses; the chooser's Stop where it refuses. A subclass that does not override this is a named error
+        (`lid_view_has_no_state`): its record is not a phase field to choose from."""
+        from solver import served_state as ss
+        if type(self) is not RecordView:
+            # AssemblageView and BasalView (material_assemblage.py, whose blob the assemblage tables' build stamp pins, so
+            # it takes no edit here) are answered by exact type: their single-phase record's state. Any other subclass
+            # without its own override is the named error (note 1, 8b)
+            from solver import material_assemblage as ma
+            if type(self) in (ma.AssemblageView, ma.BasalView):
+                return ss.single(self, self.record)
+            return ss.no_state(self, f"{type(self).__name__} does not override served_state")
+        pe = max(p, self.p_stop) if p > 0.0 else max(1.0e5, self.p_stop)
+        ph = self._phase_at(pe, t)
+        if isinstance(ph, st.Stop):
+            return ph
+        return next(x["state"] for x in self.record["phases"] if x["id"] == ph.id)
 
     def solid_density(self, phase_id, p, t):
         """ρ of one named phase as this record reads it (its joins included), whatever the field says at (P, T): the solid

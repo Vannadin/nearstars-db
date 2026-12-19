@@ -68,6 +68,12 @@ _SOLVE = (
     Entry("solve.lid_meets_boundary", ("layer_id", "curve", "p", "t", "depth_m", "got_m"),
           "전도 뚜껑 '{layer_id}' 이(가) 바닥에 닿기 전에 물질의 경계 '{curve}' 를 만난다 — {p} Pa · {t} K, 깊이 {depth_m} m. "
           "뚜껑은 한 물질의 한 상으로 선언되어 경계를 건너지 않는다; 더 깊은 상은 따로 층으로 선언한다"),
+    # 2-38 post-freeze note 1: the lid rule reads served_state on every view; a view without it is a named error
+    Entry("solve.lid_view_has_no_state", ("view", "material_id", "why"),
+          "뚜껑 규칙이 뷰 '{view}' ({material_id}) 에서 선언된 상(state)을 읽지 못한다 — {why}"),
+    # 2-38: a two-piece conductive block whose crust piece reads a non-solid phase (silicate crust records: solid)
+    Entry("solve.lid_upper_not_solid", ("layer_id", "state", "p", "t"),
+          "전도 덮개 위 조각 '{layer_id}' 이(가) 고체가 아닌 상({state})을 읽는다 — {p} Pa · {t} K"),
     Entry("solve.layer_order", ("layer_id", "rule", "expected", "got_m", "got_r"),
           "층 '{layer_id}' 의 경계({rule})가 순서를 어긴다 — 기대 {expected}, 실제 m {got_m} · r {got_r}"),
     Entry("solve.closure_discontinuous", ("check", "F_root", "tol_F", "n_acc", "rtol", "bracket", "probes"),

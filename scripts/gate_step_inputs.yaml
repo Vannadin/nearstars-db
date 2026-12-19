@@ -408,6 +408,12 @@
 "test_lid.py":  # pool step (test_*); crust steps: lid unit tests on synthetic profiles, no tracked data file; by hand at wiring
   globs: []
   hand: true
+"test_lid_solid_end.py":  # pool step (test_*); 2-38: the lid's solid end on toy views, served_state on planted views and the legacy state file; by hand at wiring
+  globs: ["solver/data/legacy_states.yaml"]
+  hand: true
+"test_lid_served_state.py":  # pool step (test_*); 2-38 notes 1 and 4: served_state and the lazy caches on views built from real records through the registry (loads engine/bodies/earth.yaml, mars.yaml, the h2o fixture of test_surface_default, the material records and fall sets); by hand at wiring
+  globs: ["solver/*.py", "solver/data/*", "solver/materials/**", "engine/bodies/*.yaml"]
+  hand: true
 "test_validate.py":  # pool step (test_*); crust steps: validate on in-test documents and the production material table (solver/*.py); by hand at wiring
   globs: ["solver/*.py"]
   hand: true

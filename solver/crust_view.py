@@ -26,6 +26,11 @@ class CrustView(ma.BasalView):
     view; the attribute name is BasalView's), its own `state` note text, and no solid–solid transition of its own.
     BasalView itself is unchanged (material_assemblage.py stays untouched, directing's (ii), 12-05)."""
 
+    def served_state(self, p: float, t: float):
+        """2-38 note 1: this view's own single-phase record's declared state."""
+        from solver import served_state as ss
+        return ss.single(self, self.record)
+
     def state(self, p: float, t: float, guess_rho=None):
         """BasalView.state's logic under the crust's wording: ρ the declared density, g and the dT/dP band, BandTrap and
         band-read marks from the inward view at the same (P, T), attributed to this record."""

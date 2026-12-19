@@ -24,6 +24,9 @@ class Toy:
         self.reads.append((p, t))
         return (self.rho0 * (1.0 - self.alpha * (t - 1600.0)), self.k)
 
+    def served_state(self, p, t):           # 2-38 note 1: a duck view answers the lid rule (one solid phase)
+        return "solid"
+
 
 def _lid(view, **kw):
     return lid.lid_pass(view, M_E, R_E, D, 0.0, T_S, T_POT, RS, **kw)

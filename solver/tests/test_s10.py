@@ -61,6 +61,9 @@ class Uniform:
     def state(self, p, t, guess):
         return (self.rho, 0.0, ())
 
+    def served_state(self, p, t):           # 2-38 note 1: a duck view answers the lid rule (one solid phase)
+        return "solid"
+
 
 class XCore(Uniform):
     """A core whose density is a known function of the closure value: ρ(x) = 9000 (1 + x)."""
@@ -205,6 +208,9 @@ class OnsetMantle:
 
     def state(self, p, t, g):
         return (3000.0 * (0.9 if t > 1605.0 + p / 1e9 else 1.0), 0.0, ())
+
+    def served_state(self, p, t):           # 2-38 note 1: a duck view answers the lid rule (one solid phase)
+        return "solid"
 
 
 class SensitivityAcrossEvents(unittest.TestCase):

@@ -47,6 +47,11 @@ class KView(ma.AssemblageView):
         `_read_memo`), and its coexistence Segments will read its own k (r2 H9/H10)."""
         return type(self)(*self._inputs, density_factor=density_factor)
 
+    def served_state(self, p: float, t: float):
+        """2-38 note 1: this view's own single-phase record's declared state."""
+        from solver import served_state as ss
+        return ss.single(self, self.record)
+
     def state(self, p: float, t: float, guess_rho=None):
         got = super().state(p, t, guess_rho)
         if self.density_factor != 1.0 and not isinstance(got, st.Stop):   # sites 1 and 2: k on the final ρ

@@ -81,6 +81,9 @@ class Uniform:
     def state(self, p, t, guess):
         return (self.rho, 0.0, ())
 
+    def served_state(self, p, t):           # 2-38 note 1: a duck view answers the lid rule (one solid phase)
+        return "solid"
+
 
 R0 = 6.0e6
 OPT = context.Options()
@@ -264,7 +267,7 @@ class LidWiring(unittest.TestCase):
                             Curve("c_ad", 2.0e9, t_lo=1500.0, t_hi=1800.0)], drho=10.0, refuse=refuse)
 
     def run_lid(self, read, wiring=None):
-        view = rv.ReadView(read, 0.0, "fixture_read")
+        view = rv.ReadView(read, 0.0, "fixture_read", record={"phases": [{"id": "x", "state": "solid"}]})   # 2-38 note 1: one solid phase
         w = wiring if wiring is not None else sv._lid_wiring(view)
         return lid.lid_pass(view, M_E, R_E, D, 0.0, T_S, T_POT, RS, **w), view, w
 
@@ -284,7 +287,7 @@ class LidWiring(unittest.TestCase):
             self.assertLessEqual(abs(y[1] - pb), 1e-12 * pb * 10)
 
     def test_each_set_removed_misses_its_curve(self):
-        view = rv.ReadView(self.lid_read(), 0.0, "fixture_read")
+        view = rv.ReadView(self.lid_read(), 0.0, "fixture_read", record={"phases": [{"id": "x", "state": "solid"}]})   # 2-38 note 1: one solid phase
         full = sv._lid_wiring(view)
         only3 = dict(full, events=tuple(e for e in full["events"] if not e.name.endswith(":ad")))
         only2 = dict(full, events=tuple(e for e in full["events"] if e.name.endswith(":ad")))
