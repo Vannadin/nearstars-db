@@ -1538,12 +1538,12 @@ step "test_shape_checks.py" bash -c 'exec python3 -m unittest solver/tests/test_
 # closure split(설계 ac5e2e68, 동결 뒤 노트 1·2) — 기록 전용 모듈(OUTPUT_ONLY)과 그 수입자의 AST 가드 g1–g6 과 심은 변이. 맥 ~3 초
 step "test_output_only.py" bash -c 'exec python3 -m unittest solver/tests/test_output_only.py'
 step "test_existence_sites.py" bash -c 'exec python3 -m unittest solver/tests/test_existence_sites.py'
-# 지각 5단계 G6 — 역산 천체(화성·금성)가 선언한 지각 없는 닫힘 값 x₀ 를 이 트리의 solve (i) 로 비트까지 다시 냄. 선언한 플랫폼에서만
-#   판정(다르면 DIFFER rc 1), 다른 플랫폼은 SKIP 줄 rc 0. 맥 각 ~1 분
+# 지각 5단계 G6 — 역산 천체(화성·금성)가 선언한 지각 없는 닫힘 값 x₀ 를 이 트리의 solve (i) 로 다시 냄. 선언한 플랫폼에서는 비트
+#   대조(다르면 DIFFER rc 1), 다른 플랫폼에서도 풀어서 상대 이동 r 을 DRIFT 줄로 알림(2-43, B 가 정해지기 전에는 rc 0). 맥 각 ~1 분
 step "solver/crust_x0.py --check mars" bash -c 'exec python3 -m solver.crust_x0 --check engine/bodies/mars.yaml'
 step "solver/crust_x0.py --check venus" bash -c 'exec python3 -m solver.crust_x0 --check engine/bodies/venus.yaml'
 # 지각 기록 경로 D1-a — 기록 경로 x₀ 블록(crust_inversion_x0_records)을 이 트리의 기록 경로 solve (i) 로 비트까지 다시 내고, 블록의 뷰 도장을
-#   먼저 견줌(낡으면 풀이 없이 DIFFER). 선언 플랫폼에서만 판정, 다른 플랫폼은 SKIP. 맥 금성 ~3 분 · 화성 ~6 분
+#   먼저 견줌(낡으면 풀이 없이 DIFFER, 모든 플랫폼). 값은 선언 플랫폼에서 비트, 다른 플랫폼은 DRIFT(2-43). 맥 금성 ~3 분 · 화성 ~6 분
 step "solver/crust_x0.py --check --route records mars" bash -c 'exec python3 -m solver.crust_x0 --check --route records engine/bodies/mars.yaml'
 step "solver/crust_x0.py --check --route records venus" bash -c 'exec python3 -m solver.crust_x0 --check --route records engine/bodies/venus.yaml'
 # s 읽기 길 지킴(잡 1 사후 메모 5, 지휘석 12-08 (a)·(i)) — 기록 경로 x₀ 풀이 둘(화성·금성)이 읽는 칸 조각의 인공물 갈래가 오늘 값보다
