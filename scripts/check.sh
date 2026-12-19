@@ -1643,7 +1643,7 @@ if [ "${GATE_TIERS:-}" = "none" ]; then
 else
   python3 scripts/gate_tiers.py preflight | sed 's/^/── /; s/$/ ──/'
   while IFS=$'\t' read -r _tt _tid _tenv; do
-    step "test_tier $_tt $_tid" env $_tenv python3 scripts/gate_tiers.py unit "$_tid"
+    step "test_tier $_tt $_tid" env $_tenv OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 python3 scripts/gate_tiers.py unit "$_tid"   # J-3: one BLAS thread per tier step (pc/J3 registration)
   done < <(python3 scripts/gate_tiers.py steps)
 fi
 
