@@ -57,6 +57,27 @@ only. Everything that changes a frozen fact goes through one loop.
    test_compare.TNote15.test_solver_kinds_are_known`); a Note kind the comparator does not know
    waits for a comparator note. The same test runs beside the compile guard on artifacts pushes.
 
+## Landing order (J, owner 12-18 «j 합침»; registration pc/J/registration.frozen.md, note 1)
+
+One place for what runs between a landing tip and the push. Each step names its evidence in the landing note.
+
+1. **Fail-fast smoke** (≤ 10 min, before the gate). The cheapest tier unit that reaches each changed module and body
+   path, under its tier env (the Gotchas rule of 11-13). This is not a duplicate of the gate: its job is to stop a 3 h
+   gate that would die at minute 5.
+2. **Full gate** (`scripts/check.sh`). It now includes the slow and heavy tiers: one `test_tier slow <id>` / `test_tier heavy <id>`
+   step per env_tiers.yaml id, under gate env ∪ paths env ∪ that tier's env, in the pool.
+   - The preflight prints the tiers, «heavy: RUN — every landing», and any TIER_OUTSIDE ids. A TIER_OUTSIDE id is a
+     red at the base that has no owner-approved gate_expected_red row yet; it is run outside the gate and its result
+     is named in the note.
+   - There is no separate static, slow or heavy run before the gate any more. `GATE_TIERS=none` is for dev gates only;
+     a landing gate never sets it.
+3. **derived/check.py --all** at the landing tip.
+4. **Audit clear** of the landing note (its «Tiers and gate» section cites the gate's tier step lines).
+5. **Push** by directing, after re-reading the landing registration's own acceptance list (Gotchas).
+
+Unchanged: the per-commit rule «Any commit that touches solver/*.py or env_tiers.yaml runs the whole static tier and the
+slow tier on the Mac before it goes to audit» (2-24 landing note) is a pre-audit check on each commit, not a landing step.
+
 ## Question the line first (owner 2026-11-20)
 
 Order of work: question the requirement, delete, simplify, shorten the cycle, automate — in that order.
