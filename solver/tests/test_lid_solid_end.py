@@ -146,6 +146,18 @@ class PlantedSubclass(unittest.TestCase):
         self.assertIsInstance(got, st.Stop)
         self.assertEqual(got.kind, ss.NO_STATE)
 
+    def test_the_legacy_table_is_owned_by_the_view(self):
+        """Catches a module-level cache of legacy_states.yaml (phase1-design §A6; the c38 PC block's test_a6_state red):
+        each view loads its own table once; the module keeps none."""
+        class L:
+            material_id = "silicate"
+        a, b = L(), L()
+        self.assertEqual((ss.legacy(a), ss.legacy(b)), ("solid", "solid"))
+        self.assertIsNot(a.__dict__["_legacy_states"], b.__dict__["_legacy_states"])
+        a.__dict__["_legacy_states"] = {"silicate": {"state": "mixed"}}     # a second call reads the view's own table
+        self.assertEqual(ss.legacy(a), "mixed")
+        self.assertFalse([k for k, v in vars(ss).items() if not k.startswith("__") and isinstance(v, (dict, list, set))])
+
     def test_single_phase_records(self):
         class V:
             material_id = "v"

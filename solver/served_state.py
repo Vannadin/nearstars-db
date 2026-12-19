@@ -13,7 +13,6 @@ from solver import stepper as st
 
 NO_STATE = "lid_view_has_no_state"
 LEGACY_STATES = Path(__file__).resolve().parent / "data" / "legacy_states.yaml"
-_legacy: dict | None = None
 
 
 def no_state(view, why: str) -> st.Stop:
@@ -30,16 +29,18 @@ def single(view, record) -> str | st.Stop:
 
 
 def legacy_states() -> dict:
-    global _legacy
-    if _legacy is None:
-        from solver import yamlio
-        _legacy = dict(yamlio.load_data(LEGACY_STATES)["kinds"])
-    return _legacy
+    """solver/data/legacy_states.yaml's kinds, read afresh (no module state, phase1-design §A6)."""
+    from solver import yamlio
+    return dict(yamlio.load_data(LEGACY_STATES)["kinds"])
 
 
 def legacy(view) -> str | st.Stop:
     """A LegacyView's state from solver/data/legacy_states.yaml, keyed by its first argument (material_id)."""
-    got = legacy_states().get(view.material_id)
+    # the table is owned by the view that reads it: loaded once per view, kept in that view's own __dict__
+    tab = view.__dict__.get("_legacy_states")
+    if tab is None:
+        tab = view.__dict__["_legacy_states"] = legacy_states()
+    got = tab.get(view.material_id)
     if got is None:
         return no_state(view, "the legacy kind is not in solver/data/legacy_states.yaml")
     return got["state"]
