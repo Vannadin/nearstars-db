@@ -68,8 +68,32 @@ def test_a4_check_sh_emits_the_list_in_the_full_lane():
     j = src.index("\nfi   # lane", i)
     full = src[i:j]
     assert "python3 scripts/gate_tiers.py steps" in full
-    assert re.search(r'step "test_tier \$_tt \$_tid" env \$_tenv python3 scripts/gate_tiers\.py unit "\$_tid"', full)
+    assert re.search(r'step "test_tier \$_tt \$_tid" env \$_tenv (\w+=1 )+python3 scripts/gate_tiers\.py unit "\$_tid"', full)
     assert '"${GATE_TIERS:-}" = "none"' in full
+
+
+THREAD_VARS = ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "VECLIB_MAXIMUM_THREADS")
+
+
+def _tier_step_line(src):
+    return next(l for l in src.splitlines() if 'step "test_tier $_tt $_tid"' in l)
+
+
+def _caps(line):
+    head = line.split("python3 scripts/gate_tiers.py", 1)[0]
+    return {v for v in THREAD_VARS if re.search(rf"(^|\s){v}=1(\s|$)", head)}
+
+
+def test_j3_tier_step_runs_one_blas_thread():
+    """J-3 A4: each test_tier step sets the three thread variables to 1 before python starts."""
+    assert _caps(_tier_step_line(CHECK_SH.read_text(encoding="utf-8"))) == set(THREAD_VARS)
+
+
+def test_j3_n_a_line_dropping_one_variable_is_red():
+    """J-3 A4 mutant: the same line with any one variable dropped fails the check above."""
+    line = _tier_step_line(CHECK_SH.read_text(encoding="utf-8"))
+    for v in THREAD_VARS:
+        assert _caps(line.replace(f"{v}=1 ", "")) != set(THREAD_VARS), v
 
 
 def test_n5_a_builder_dropping_an_id_is_red():
