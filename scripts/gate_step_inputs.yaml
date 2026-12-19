@@ -25,8 +25,8 @@
   hand: true
 "scripts/test_gate_step_inputs.py":  # test_real_tree_has_no_shipped_import_of_gate_only_code (e1784f93, 2cceafc2) runs library_imports_gate_only on the real tree: it reads every shipped engine/, solver/, solver/materials/ .py and lists engine/*.py, engine/tools/*.py and derived/**/*.py by glob (s4r2 gate-0ba38e35.log, 116 lines; reproduced on the Mac under the full-lane exports)
   globs: ["engine/*.py", "engine/tools/*.py", "solver/*.py", "solver/materials/*.py", "derived/**.py"]
-"test_tier * *":  # J: one step per slow/heavy env_tiers id (scripts/gate_tiers.py unit). Measured at the first gate with tiers (2-43 landing gate at c03065a0, Mac, 12-19): its C136 drift check listed 70 undeclared reads, all engine/*.py and solver/*.py, no data file
-  globs: ["engine/*.py", "solver/*.py"]
+"test_tier * *":  # J: one step per slow/heavy env_tiers id (scripts/gate_tiers.py unit). Measured at the first gate with tiers (2-43 landing gate at c03065a0, Mac, 12-19): its C136 drift check listed 70 undeclared reads, all engine/*.py and solver/*.py, no data file; and test_crust_rmid's two heavy units list solver/materials/fall_sets/ (a listing, 2 lines)
+  globs: ["engine/*.py", "solver/*.py", "solver/materials/fall_sets/*"]
   hand: true
 "scripts/test_gate_tiers.py":  # J: reads env_tiers.yaml (its own yaml read and gate_tiers.steps) and check.sh as text; by hand at wiring
   globs: ["solver/tests/env_tiers.yaml", "scripts/check.sh"]
