@@ -136,7 +136,7 @@ def _state_at(view, y, a, b):
 def _solid_end(view, res, a, b, radius, r_b, r_scale, sopt, t_pot, layer_id):
     """2-38 (option D, registration §2 mechanism, notes 1–2): on the converged pass `res`, the lid ends at the first
     accepted node whose density read's declared state is not solid. None: every node is solid (the result is today's).
-    A Stop: a state the view cannot give. Else (m, y, path, info): the crossing bisected in r between the last solid and
+    A Stop: a state the view cannot give. Else (m, y, path, info): the crossing bisected (in m, to mass end points) between the last solid and
     the first non-solid node, re-integrating from the last solid node, to |Δr| ≤ event_tol·r_scale; y carries T = T_ad
     there, the layer below starts on its adiabat; info names T_melt (T_loc at the crossing), T_ad and ΔT."""
     path = res.path
@@ -158,27 +158,29 @@ def _solid_end(view, res, a, b, radius, r_b, r_scale, sopt, t_pot, layer_id):
                 "delta_t": float(t_ad - (a / r + b)), "state": _state_at(view, y0, a, b), "probes": 0}
         return m0, (r, p, t_ad, t_ad, y0[4], y0[5]), (path[0],), info
     m_s, y_s, _ = path[k - 1]
+    m_hi, m_lo = m_s, path[k][0]
     r_hi, r_lo = y_s[0], path[k][1][0]
     f = _lid_rhs(view, a, b)
     hi = (m_s, y_s, path[k - 1][2])
     probes = 0
+    # bisection in m to a mass end point, not with an event: the step that crosses a phase change has a discontinuous
+    # right-hand side, and an event located inside it chatters (EVENT_REWALKS, planted II/III → liquid at 70 km)
     while r_hi - r_lo > sopt.event_tol * r_scale:
-        r_mid = 0.5 * (r_hi + r_lo)
-        if not r_lo < r_mid < r_hi:
+        m_mid = 0.5 * (m_hi + m_lo)
+        if not min(m_hi, m_lo) < m_mid < max(m_hi, m_lo):
             break
-        got = st.run(f, m_s, y_s, 0.0, sopt, [st.Event("lid_solid_probe", (lambda rm: lambda m, y: y[0] - rm)(r_mid),
-                                                         scale=r_scale)])
+        got = st.run(f, m_s, y_s, m_mid, sopt)
         probes += 1
-        if got.stop.kind != "event" or got.event != "lid_solid_probe":
+        if got.stop.kind != "end":
             rec = got.stop.record if isinstance(got.stop.record, dict) else {"record": got.stop.record}
             return st.Stop(got.stop.kind, {**rec, "layer_id": layer_id}) if got.stop.kind != "refused" else got.stop
         state = _state_at(view, got.y, a, b)
         if isinstance(state, st.Stop):
             return state
         if state == SOLID:
-            r_hi, hi = got.y[0], (got.x, got.y, got.path[-1][2])
+            m_hi, r_hi, hi = got.x, got.y[0], (got.x, got.y, got.path[-1][2])
         else:
-            r_lo = got.y[0]
+            m_lo, r_lo = got.x, got.y[0]
     m_c, y_c, f_c = hi
     r, p, t_ad = y_c[0], y_c[1], y_c[2]
     t_melt = a / r + b
