@@ -43,8 +43,12 @@ def this_platform() -> str:
 # 2-43 (registration pc/2-43/registration.frozen.md b9a003bb, owner 12-14 «machine differences pass»): off the declaring
 # platform x₀ is solved and its relative move r reported. B is provisional until a post-freeze note sets it from the
 # value line (σ/2 of the tightest shipped quantity x₀ moves); while provisional, no r is red.
-B_X0 = 1e-6
-B_X0_SET = False
+# Set by the 2-43 B note (artifacts c8-joblist pc/2-43/b-note.md): Mars's nmoi, σ ±0.00006 (Stähler+ 2021), σ/2 = 3e-5,
+# over d nmoi / d ln x₀ = 0.01282 (records route, central difference h = 1e-5) gives 2.34e-3, rounded down. Venus's
+# tightest (core_radius_fraction, Margot+ 2021) gives 0.23. The legacy route ships nothing and takes the same B.
+# B bounds x₀'s move only, not the s-read guard's class pins (64 on 317c6c45).
+B_X0 = 2e-3
+B_X0_SET = True
 
 
 def machine_verdict(declared: float, got: float, decl_plat: str, here: str, bound: float = None, bound_set: bool = None):

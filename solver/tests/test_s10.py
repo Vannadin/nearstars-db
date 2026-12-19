@@ -875,11 +875,12 @@ class CrustX0Tool(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertNotIn("above", out)
         far = self.X0 * (1 + 10 * cx.B_X0)
-        rc, out, _ = self._run(doc, solved=far)
+        with mock.patch.object(cx, "B_X0_SET", False):
+            rc, out, _ = self._run(doc, solved=far)
         self.assertEqual(rc, 0)
         self.assertIn("above provisional B", out)
-        with mock.patch.object(cx, "B_X0_SET", True):
-            rc, out, _ = self._run(doc, solved=far)
+        self.assertTrue(cx.B_X0_SET)                 # the B note set B (2-43): the shipped state is «set»
+        rc, out, _ = self._run(doc, solved=far)
         self.assertEqual(rc, 1)
         self.assertIn("DIFFER:", out)
 
