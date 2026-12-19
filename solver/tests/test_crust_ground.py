@@ -435,16 +435,37 @@ class RegistryStopIsNamed(unittest.TestCase):
         self.assertNotIn("DIFFER", out)
         self.assertEqual(calls, 1)
 
-    def test_check_records_on_another_platform_skips_before_views(self):
-        """T2: declared on the other platform, --check is the platform SKIP (rc 0) and views_of is never called."""
+    def test_check_records_on_another_platform_reaches_views(self):
+        """T2, re-pinned by 2-43 (was the platform SKIP): declared on the other platform, the views are built on every
+        platform, so the planted registry stop is named (rc 1) there too."""
         from solver import crust_x0
         here = crust_x0.this_platform()
         other = "Darwin-arm64" if here == "Linux-x86_64" else "Linux-x86_64"
         with tempfile.TemporaryDirectory() as td:
             rc, out, calls = self._check_records(self._copy_declared_on(td, other))
-        self.assertEqual(rc, 0)
-        self.assertIn(f"SKIP: x0 was declared on {other}; this is {here}", out)
-        self.assertEqual(calls, 0)
+        self.assertEqual(rc, 1)
+        self.assertIn("STOP: the record-route views refused: input.material_registry", out)
+        self.assertNotIn("SKIP", out)
+        self.assertEqual(calls, 1)
+
+    def test_check_records_stale_stamp_off_platform_is_differ_without_solve(self):
+        """2-43 A3/N4: crust_x0.main driven with views_of (counted, returns a stamp unequal to the declared one),
+        solve_i (counted) and the declared platform set to the other one: DIFFER rc 1, views_of 1 call, solve_i 0."""
+        import contextlib
+        import io
+        from solver import crust_x0
+        here = crust_x0.this_platform()
+        other = "Darwin-arm64" if here == "Linux-x86_64" else "Linux-x86_64"
+        vcalls, scalls = [], []
+        with tempfile.TemporaryDirectory() as td:
+            f = self._copy_declared_on(td, other)
+            out = io.StringIO()
+            with mock.patch.object(crust_x0, "views_of", lambda *a, **k: vcalls.append(1) or {"stale": True}), \
+                    mock.patch.object(crust_x0, "solve_i", lambda *a, **k: scalls.append(1) or (None, None)), \
+                    contextlib.redirect_stdout(out):
+                rc = crust_x0.main(["--check", "--route", "records", str(f)])
+        self.assertEqual((rc, len(vcalls), len(scalls)), (1, 1, 0))
+        self.assertIn("DIFFER: declared views", out.getvalue())
 
 if __name__ == "__main__":
     unittest.main()

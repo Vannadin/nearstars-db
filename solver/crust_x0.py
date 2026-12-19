@@ -6,10 +6,11 @@
                                                            the block carries the view stamp of that solve (solve.views_stamp);
                                                            --check also compares the stamp (a stale one is DIFFER, rc 1)
 
-The check is bit-exact, so it binds the platform that declared x₀ (crust-s5-prereg.frozen.md G6, r2 H1): the block's source
-names it («platform Darwin-arm64», platform.system()-platform.machine(), the string derived/check.py prints). On that platform
---check gives rc 0 (equal) or rc 1 (DIFFER); on another it prints a SKIP line, rc 0, and checks nothing; a source without a
-platform is refused, rc 2. There is no tolerance: it would hide a stale x₀. The platform string does not capture numpy/BLAS
+On the platform that declared x₀ the check is bit-exact (crust-s5-prereg.frozen.md G6, r2 H1): the block's source names
+it («platform Darwin-arm64», platform.system()-platform.machine()), and --check gives rc 0 (OK) or rc 1 (DIFFER). On
+another platform (2-43, owner 12-14 «machine differences pass») it still solves and prints DRIFT with x₀'s relative move
+r, rc 0, until a set bound B is passed (machine_verdict). The records route's view stamp is compared on every platform
+before any solve. A source without a platform is refused, rc 2. The platform string does not capture numpy/BLAS
 versions, so another machine of the same platform with a different BLAS can give DIFFER (rc 1): a red, the safe direction.
 
 Crust step 3 Part B (rewrite/layers/crust-s3-prereg.frozen.md). Solve (i) is the body as declared without its crust layer
@@ -37,6 +38,38 @@ PLATFORM_RE = re.compile(r"· platform (\S+)")
 
 def this_platform() -> str:
     return f"{platform.system()}-{platform.machine()}"
+
+
+# 2-43 (registration pc/2-43/registration.frozen.md b9a003bb, owner 12-14 «machine differences pass»): off the declaring
+# platform x₀ is solved and its relative move r reported. B is provisional until a post-freeze note sets it from the
+# value line (σ/2 of the tightest shipped quantity x₀ moves); while provisional, no r is red.
+# Set by the 2-43 B note (artifacts c8-joblist pc/2-43/b-note.md): Mars's nmoi, σ ±0.00006 (Stähler+ 2021), σ/2 = 3e-5,
+# over d nmoi / d ln x₀ = 0.01282 (records route, central difference h = 1e-5) gives 2.34e-3, rounded down. Venus's
+# tightest (core_radius_fraction, Margot+ 2021) gives 0.23. The legacy route ships nothing and takes the same B.
+# B bounds x₀'s move only, not the s-read guard's class pins (64 on 317c6c45).
+B_X0 = 2e-3
+B_X0_SET = True
+
+
+def machine_verdict(declared: float, got: float, decl_plat: str, here: str, bound: float = None, bound_set: bool = None):
+    """(rc, line) for a declared x₀ against this tree's solve (i). On the declaring platform: bit-exact, OK rc 0 or DIFFER
+    rc 1 (G6, r2 H1: no tolerance there). Elsewhere: DRIFT with r = |Δ|/|declared|, rc 0, unless B is set and r > B
+    (DIFFER rc 1). A same-platform machine with another BLAS stays bit-exact (the safe direction)."""
+    bound = B_X0 if bound is None else bound
+    bound_set = B_X0_SET if bound_set is None else bound_set
+    if decl_plat == here:
+        if declared == got:
+            return 0, f"OK: declared x0 {declared!r} == solve (i) {got!r}"
+        return 1, f"DIFFER: declared x0 {declared!r} vs solve (i) {got!r} at this tree"
+    r = abs(got - declared) / abs(declared) if declared else (0.0 if got == declared else float("inf"))
+    state = "set" if bound_set else "provisional"
+    text = (f"declared x0 {declared!r} (platform {decl_plat}) vs solve (i) {got!r} here (platform {here}): "
+            f"|Δ|/x0 = {r:.3e} · B {bound:g} ({state})")
+    if r > bound:
+        if bound_set:
+            return 1, "DIFFER: " + text
+        text += " · above provisional B"
+    return 0, "DRIFT: " + text
 
 
 def load_without_crust(doc: dict, where: str = "crust_x0"):
@@ -138,10 +171,7 @@ def main(argv=None) -> int:
             print("STOP: crust_inversion_x0's source names no platform; the bit-exact check cannot be bound "
                   "(re-declare with this tool)")
             return 2
-        if m.group(1) != this_platform():
-            print(f"SKIP: x0 was declared on {m.group(1)}; this is {this_platform()}; the bit-exact check binds the "
-                  "declaring platform")
-            return 0
+        decl_plat = m.group(1)
     views = views_of(doc, str(path)) if route == "records" else None
     if isinstance(views, result.Refusal):      # P2: the cause by name, not a «stale» DIFFER or a block with no views
         print(f"STOP: the record-route views refused: {views.id} {dict(views.evidence)}"[:400])
@@ -158,11 +188,9 @@ def main(argv=None) -> int:
     if not check:
         print(block(x0, ans, route, views), end="")
         return 0
-    if float(dv) == x0:
-        print(f"OK: declared x0 {dv!r} == solve (i) {x0!r}" + (" · views equal" if route == "records" else ""))
-        return 0
-    print(f"DIFFER: declared x0 {dv!r} vs solve (i) {x0!r} at this tree")
-    return 1
+    rc, line = machine_verdict(float(dv), x0, decl_plat, this_platform())
+    print(line + (" · views equal" if route == "records" and rc == 0 else ""))
+    return rc
 
 if __name__ == "__main__":
     raise SystemExit(main())
