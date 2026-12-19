@@ -750,10 +750,6 @@ class PathConsumers(unittest.TestCase):
         self.assertEqual(len(m) - len(set(m)), 1)          # the jump's two nodes at one m, in the layer's profile
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 # ── read-view post-freeze note 3: directional reach and to-field, every forced-field read pinned and served ─────────
 REACH_KEY = '    reach = fold.get(f"walk_reach_pa_{d}")'
 DIR_CHECK = '    if to_f is None or to_f != got.get("to"):\n'
@@ -1147,3 +1143,7 @@ class CommittedRead(unittest.TestCase):
                     got = view.pinned_state(p, t, f[f"to_field_{d}"], (f["zone"], f["curve"], d))
                     self.assertEqual(got["field"], f[f"to_field_{d}"])
         self.assertEqual(view.pinned_reads, 2 * len(folds))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -196,10 +196,6 @@ class TEntryPoints(unittest.TestCase):
             self.assertEqual(ro.main([str(DANTE), str(p), tempfile.mkdtemp(), "--legacy-materials"]), 0)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class TSolveIdAtK(unittest.TestCase):
     """The record route's solve_id is formed from the views at the solved k; solve_id_now takes the card's k."""
 
@@ -216,3 +212,7 @@ class TSolveIdAtK(unittest.TestCase):
         self.assertEqual(seen["k"], 1.0123)
         self.assertEqual(cg._card_k({"crust_grounding_card": {"solve_dependent": {"consistency": {"inversion": {"k": 2.0}}}}}), 2.0)
         self.assertIsNone(cg._card_k({"crust_grounding_card": {}}))
+
+
+if __name__ == "__main__":
+    unittest.main()

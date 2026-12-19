@@ -29,8 +29,6 @@ def finds_root_beside_wall(solver) -> bool:
     return out.kind == "root" and abs(out.roots[0] - 2.0) <= closure.CLOSE_TOL * 2.0 * 10
 
 
-
-
 def _mars_shipped():
     """The shipped mars assemblage record with its table (the engine branch without records has none)."""
     from solver import material_registry as mr
@@ -90,7 +88,6 @@ class N4(unittest.TestCase):
     def test_control_without_wall_trials_misses(self):
         out = closure.solve_scalar(self.F, 1.0, 10.0, use_wall_trials=False)
         self.assertEqual(out.kind, "no_bracket")
-
 
 
 class BrentRefusal(unittest.TestCase):
@@ -191,9 +188,6 @@ class ZeroLowerEnd(unittest.TestCase):
         self.assertAlmostEqual(out.roots[0], 0.39, delta=1e-12)
         pts = closure.scan_points(0.0, 0.6)
         self.assertEqual((pts[0], pts[-1]), (0.0, 0.6))
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 class IsolatedRefusal(unittest.TestCase):
@@ -533,3 +527,7 @@ class GapOnMars(unittest.TestCase):
         self.assertGreater(margin, self.MARGIN_FLOOR_GPA,
                            f"FINDING: Mars's declared P_c {pc / eos.GPA:.3f} GPa leaves {margin:.3f} GPa under the core's "
                            f"ceiling, below the stated floor {self.MARGIN_FLOOR_GPA} GPa")
+
+
+if __name__ == "__main__":
+    unittest.main()

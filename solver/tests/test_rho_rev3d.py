@@ -276,10 +276,6 @@ class Mutants(_Cases):
         self.assertGreater(rx, max(g(a)[0], g(x)[0]) * (1.0 + tau) + 1e-8 * g(x)[0])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 #: rev3d amendment 2 (+ delta 1; 68 d8e82397 / 01e26b00, r2 cleared): khan's S_35 and S_36 intervals, from the rev3d PC
 #: round's sets (artifacts 673cd6e7 raw-ae300563/sets), installed directly (P8 and the floor test)
 KHAN_254 = {35: [[23.82767187441592, 23.876428525839785]], 36: [[23.82767187441592, 23.87543686958455]]}
@@ -561,3 +557,7 @@ class OneRowSwapHandOver(unittest.TestCase):
                 at = v._solid(x, H_T)[0]
                 lo, hi = v._solid(x, H_T - 1e-12)[0], v._solid(x, H_T + 1e-12)[0]
                 self.assertLessEqual(max(abs(at - lo), abs(at - hi)), 1e-9 * at, (dx, lo, at, hi))
+
+
+if __name__ == "__main__":
+    unittest.main()

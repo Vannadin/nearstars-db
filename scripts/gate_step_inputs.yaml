@@ -44,6 +44,12 @@
 "scripts/check_mass_formula.py":  # by hand: imports engine/mantle_composition (Mars bulk from bodies/mars.yaml), `git ls-files` scans engine/, solver/ and scripts/ .py by AST, reads the allow-list
   globs: ["engine/**.py", "solver/**.py", "scripts/**.py", "scripts/mass_allowlist.json", "engine/bodies/mars.yaml"]
   hand: true
+"scripts/check_main_last.py":  # by hand: `git ls-files *.py` lists every tracked .py and parses each
+  globs: ["**.py"]
+  hand: true
+"scripts/test_check_main_last.py":  # by hand: synthetic sources in memory and one temp file it writes and runs
+  globs: []
+  hand: true
 "scripts/test_check_py39.py":  # by hand: synthetic sources in memory, reads no tracked file as data
   globs: []
   hand: true

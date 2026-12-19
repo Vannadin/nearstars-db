@@ -125,10 +125,6 @@ class PlantedSegment(unittest.TestCase):
             self.assertRegex(name, r"^(coexist-(in|out|row|sharp|finding|restart):)?phase:planted\|swap$")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class _Crossing:
     """A second planted curve that the segment meets (an invariant point): P = P_X constant (a «phase:» event)."""
 
@@ -697,3 +693,7 @@ class ShortSegmentProbe(unittest.TestCase):
         self.assertEqual(res.stop.record["event"], "coexist-out:phase:planted|swap")
         self.assertNotIn("coexist-out:phase:planted|swap", [e[0] for e in res.events])
         self.assertEqual([c.get("exit") for c in res.coexist if c.get("kind") == "segment"], [None])
+
+
+if __name__ == "__main__":
+    unittest.main()

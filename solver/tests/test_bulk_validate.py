@@ -397,10 +397,6 @@ class CoreLightShape(unittest.TestCase):
                          ("input.bulk_core_light_shape", w, {"key": "params.core_light", "got": "str"}))
 
 
-if __name__ == "__main__":
-    unittest.main(verbosity=2)
-
-
 class CoreLightNotAlloy(unittest.TestCase):
     """core_light refuse (registration 71a1e719, owner 12-12 (나)): a declared core_light on a non-alloy core is
     refused by name; absent, None and {} still mean «not declared»; malformed values now reach the shape refusal on
@@ -466,3 +462,7 @@ class CoreLightNotAlloy(unittest.TestCase):
         r = cm.exception.refusal
         self.assertEqual(r.id, "input.material_registry")
         self.assertEqual(r.evidence["load_stop"], "material.kind_rule")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

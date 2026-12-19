@@ -201,10 +201,6 @@ class Surface(unittest.TestCase):
             type(view).water_surface = real
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class EveryViewClass(unittest.TestCase):
     """2-34 (01bdf2dd) set _hot_ids, and the 2-24 seam (65df35cf) _joined, only in RecordView.__init__, which
     AssemblageView and BasalView (and KView, CrustView under them) never run; the inherited lookups raised
@@ -299,3 +295,7 @@ class LidMeetsBoundary(unittest.TestCase):
         with mock.patch.object(lid, "_early_end", generic):
             o = self.column(160.0)
         self.assertEqual(getattr(o, "kind", None), "lid_base_not_reached", repr(o)[:300])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -32,7 +32,6 @@ def _dens(m, p, t):
     return got[:2]
 
 
-
 def _crustless(name):
     """crust step 5: engine/bodies/<name>.yaml without its crust keys — the fixture for tests whose subject is not the
     shipped crust (their subject and tolerances are unchanged)."""
@@ -271,7 +270,6 @@ class RulingsA3A7(unittest.TestCase):
         self.assertNotIn("bulk_porosity", {x.key for x in sv.solve(e, context.Options(sensitivity_dt=0.0))[0].quantities})
 
 
-
 class ShippedCrustRecordRoute(unittest.TestCase):
     """Crust step 5 note 3 pinned the shipped crusted bodies' refusal on the record route (crust_card_record_route for
     Earth, closure_axis for Mars and Venus). Re-pinned by the crust record-route step (registration 6508139b G2, note
@@ -390,9 +388,6 @@ class CrustMemberAndNumericK(unittest.TestCase):
 def _param_value(layer, name):
     v = (layer.params or {}).get(name)
     return getattr(v, "value", v)
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 class CrustCard(unittest.TestCase):
@@ -875,3 +870,7 @@ class CrustX0Tool(unittest.TestCase):
         rc, out, calls = self._run(self._doc("crust_x0 solve (i) · tree x"))
         self.assertEqual(rc, 2)
         self.assertEqual(calls, [])
+
+
+if __name__ == "__main__":
+    unittest.main()
