@@ -25,6 +25,12 @@
   hand: true
 "scripts/test_gate_step_inputs.py":  # test_real_tree_has_no_shipped_import_of_gate_only_code (e1784f93, 2cceafc2) runs library_imports_gate_only on the real tree: it reads every shipped engine/, solver/, solver/materials/ .py and lists engine/*.py, engine/tools/*.py and derived/**/*.py by glob (s4r2 gate-0ba38e35.log, 116 lines; reproduced on the Mac under the full-lane exports)
   globs: ["engine/*.py", "engine/tools/*.py", "solver/*.py", "solver/materials/*.py", "derived/**.py"]
+"test_tier * *":  # J: one step per slow/heavy env_tiers id (scripts/gate_tiers.py unit). By hand, empty: the units' data reads were never censused with their tier env on (heavy files were measured with the tier off); the first hooked gate with tiers measures them (J-2)
+  globs: []
+  hand: true
+"scripts/test_gate_tiers.py":  # J: reads env_tiers.yaml (its own yaml read and gate_tiers.steps) and check.sh as text; by hand at wiring
+  globs: ["solver/tests/env_tiers.yaml", "scripts/check.sh"]
+  hand: true
 "scripts/test_interface_side_labels.py":  # C153; declared by hand at landing, the next census confirms
   globs: ["engine/*.py", "engine/chain.yaml", "scripts/interface_side_labels.txt"]
   hand: true

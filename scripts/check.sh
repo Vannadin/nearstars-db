@@ -938,6 +938,8 @@ step "scripts/test_gate_serial_writes.py" bash -c 'python3 scripts/test_gate_ser
 step "scripts/test_lane_decide.py" bash -c 'python3 scripts/test_lane_decide.py'
 # 게이트 자신: 입력 선언 차선(C136)의 픽스처 — 후크의 import 거르기 셋 · 표류 · 빠진 단계 · also. ~1 s.
 step "scripts/test_gate_step_inputs.py" bash -c 'python3 scripts/test_gate_step_inputs.py'
+# J A4·N2·N5 — 계층 단계 목록이 env_tiers.yaml 과 같은지(도우미를 안 쓰는 독립 읽기), 단위 판정(ran=1·skipped=0). <2 s
+step "scripts/test_gate_tiers.py" bash -c 'python3 scripts/test_gate_tiers.py'
 # 게이트 자신: 경계 온도에 한쪽 이름을 단 키·문구가 관례 문장 없이 새로 생기지 않는가 (C153). ~1 s.
 step "scripts/test_interface_side_labels.py" bash -c 'python3 scripts/test_interface_side_labels.py'
 # 게이트 자신: 추적 test_*.py 가 전부 여기서 불리거나 이름 박힌 제외 목록(까닭)에 있는가 (C129). ~1 s.
@@ -1631,6 +1633,19 @@ step "test_tectonic_regime.py" bash -c 'cd engine && exec python3 test_tectonic_
 # 암석 다이나모 사다리 (Brief 47). 문서 표 재현·RM22 Table 8 차이·게이트 라벨·격자 미선출이 앵커다.
 step "test_dynamo_rocky.py" bash -c 'cd engine && exec python3 test_dynamo_rocky.py'
 step "dynamo_table" python3 engine/dynamo_table.py --check
+
+# ── 계층 단계 (J, 오너 12-18 «j 합침»; 등록 artifacts c8-joblist pc/J/registration.frozen.md fb60fcd9) ──
+# 착지 전 따로 돌던 느린·무거운 계층(env_tiers.yaml)을 게이트 안으로 옮긴다: id 하나에 단계 하나, 그 계층의 env 그대로
+#   (게이트 env·경로는 물려받음), 풀에서. 단계는 ran=1·skipped=0 일 때만 초록(A2). GATE_TIERS=none 은 개발 게이트 전용.
+#   이름은 `test_tier <계층> <id>` — `test_` 로 시작해 풀 규칙(_pool_eligible)을 고치지 않고 풀에 든다.
+if [ "${GATE_TIERS:-}" = "none" ]; then
+  echo "── tiers: none (opt-out; a landing gate never sets GATE_TIERS=none) ──"
+else
+  python3 scripts/gate_tiers.py preflight | sed 's/^/── /; s/$/ ──/'
+  while IFS=$'\t' read -r _tt _tid _tenv; do
+    step "test_tier $_tt $_tid" env $_tenv python3 scripts/gate_tiers.py unit "$_tid"
+  done < <(python3 scripts/gate_tiers.py steps)
+fi
 
 # ── 풀이 다 빈 뒤에만 트리에 쓰는 직렬 단계 (s4r 68 n5 → 지휘 11-08 판정 (b)) ──
 # ⚠ **규칙: 풀 워커가 살아 있는 동안 게이트 트리에 쓰는 단계는 돌지 않는다.** 직렬 단계는 풀을 기다리지 않으므로
