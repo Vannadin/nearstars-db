@@ -64,6 +64,12 @@ One place for what runs between a landing tip and the push. Each step names its 
 1. **Fail-fast smoke** (≤ 10 min, before the gate). The cheapest tier unit that reaches each changed module and body
    path, under its tier env (the Gotchas rule of 11-13). This is not a duplicate of the gate: its job is to stop a 3 h
    gate that would die at minute 5.
+   - **Before the gate, run `derived/check.py --all` at the landing tip, not at the base** (note 2, 2-43 landing 12-19:
+     stale crust cards cost a 310 min gate with a new red). A RED whose files.yaml recipe says «rebuild … in the same
+     landing» is rebuilt and restamped first, in the landing branch. The gate starts only when every RED left is on
+     the expected list.
+   - A new gate_step_inputs entry declares its plain closure (engine/*.py, solver/*.py) up front. One that defers its
+     globs to «the first hooked gate» is a known red at that gate; if you defer, name the red in the landing registration.
 2. **Full gate** (`scripts/check.sh`). It now includes the slow and heavy tiers: one `test_tier slow <id>` / `test_tier heavy <id>`
    step per env_tiers.yaml id, under gate env ∪ paths env ∪ that tier's env, in the pool.
    - The preflight prints the tiers, «heavy: RUN — every landing», and any TIER_OUTSIDE ids. A TIER_OUTSIDE id is a
