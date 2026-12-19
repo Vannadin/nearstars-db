@@ -857,19 +857,49 @@ class CrustX0Tool(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertIn("DIFFER", out)
 
-    def test_other_platform_skips_without_solving(self):
+    def test_other_platform_solves_and_reports_drift(self):
+        """2-43 (registration pc/2-43 b9a003bb; was the platform SKIP): off the declaring platform solve (i) runs (the
+        counted solve_i double) and x0's move is a DRIFT line. A2: equal x0, r = 0, rc 0. N3: r = B/10, DRIFT rc 0. N2:
+        r = 10*B, DRIFT «above provisional B» rc 0 while B is provisional, DIFFER rc 1 once B is set (the mechanism only;
+        B is a placeholder)."""
+        from unittest import mock
         from solver import crust_x0 as cx
         # PC block 1 (artifacts 1dc71ec5): «Linux-x86_64» was the other platform only off Linux; on the PC it is this one
         other = "Darwin-arm64" if cx.this_platform() == "Linux-x86_64" else "Linux-x86_64"
-        rc, out, calls = self._run(self._doc(f"crust_x0 solve (i) · platform {other}"), solved=0.5)
+        doc = self._doc(f"crust_x0 solve (i) · platform {other}")
+        rc, out, calls = self._run(doc)
+        self.assertEqual((rc, len(calls)), (0, 1))
+        self.assertIn("DRIFT:", out)
+        self.assertIn("|Δ|/x0 = 0.000e+00", out)
+        rc, out, _ = self._run(doc, solved=self.X0 * (1 + cx.B_X0 / 10))
         self.assertEqual(rc, 0)
-        self.assertIn(f"SKIP: x0 was declared on {other}", out)
-        self.assertEqual(calls, [])                                              # no solve on a skip
+        self.assertNotIn("above", out)
+        far = self.X0 * (1 + 10 * cx.B_X0)
+        rc, out, _ = self._run(doc, solved=far)
+        self.assertEqual(rc, 0)
+        self.assertIn("above provisional B", out)
+        with mock.patch.object(cx, "B_X0_SET", True):
+            rc, out, _ = self._run(doc, solved=far)
+        self.assertEqual(rc, 1)
+        self.assertIn("DIFFER:", out)
+
+    def test_machine_verdict_same_platform_one_ulp(self):
+        """2-43 N1: on the declaring platform one ulp is DIFFER rc 1, whatever B is."""
+        import math
+        from solver import crust_x0 as cx
+        rc, line = cx.machine_verdict(self.X0, math.nextafter(self.X0, 1.0), "P", "P", bound=1.0, bound_set=True)
+        self.assertEqual(rc, 1)
+        self.assertTrue(line.startswith("DIFFER"))
 
     def test_source_without_platform_is_refused(self):
-        rc, out, calls = self._run(self._doc("crust_x0 solve (i) · tree x"))
-        self.assertEqual(rc, 2)
-        self.assertEqual(calls, [])
+        """2-43 N5: rc 2 with no solve, whatever this platform is."""
+        from unittest import mock
+        from solver import crust_x0 as cx
+        for plat in ("Darwin-arm64", "Linux-x86_64"):
+            with mock.patch.object(cx, "this_platform", return_value=plat):
+                rc, out, calls = self._run(self._doc("crust_x0 solve (i) · tree x"))
+            self.assertEqual(rc, 2)
+            self.assertEqual(calls, [])
 
 
 if __name__ == "__main__":
