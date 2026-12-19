@@ -28,6 +28,15 @@ class Toy:
         return "solid" if self.t_m is None or t < self.t_m else self.kind
 
 
+class StepToy(Toy):
+    """Toy with ρ ×0.9 at and above T_m: a density step at the state change, the right-hand side jump that made an
+    event-located probe chatter (2b607e54; 55 H1)."""
+
+    def state(self, p, t, guess):
+        rho, k = Toy.state(self, p, t, guess)
+        return (rho * 0.9 if self.t_m is not None and t >= self.t_m else rho, k)
+
+
 class NoState(Toy):
     served_state = None
 
@@ -63,6 +72,17 @@ class SolidEnd(unittest.TestCase):
         v = Toy(t_m=900.0)                                                         # B1: nodes above the base solid
         for m_i, y_i, _f in got.path[:-1]:
             self.assertEqual(v.served_state(y_i[1], got.a / y_i[0] + got.b), "solid")
+
+    def test_a_density_step_at_the_crossing_is_located(self):
+        """Catches a probe that locates an event inside the step across the jump (71c23178's: Stop chatter,
+        EVENT_REWALKS); the bisection runs to mass end points and lands within event_tol·r_scale of T_m."""
+        got = _lid(StepToy(t_m=900.0))
+        self.assertIsInstance(got, lid.LidResult, repr(got)[:300])
+        self.assertIsNotNone(got.ended)
+        r = got.y[0]
+        self.assertTrue(R_E - D < r < R_E)
+        self.assertAlmostEqual(got.a / r + got.b, 900.0, delta=1e-6 * 900.0)
+        self.assertEqual(got.ended["state"], "solid")
 
     def test_mixed_and_fluid_end_the_lid(self):
         """Catches a rule that only stops on `liquid` (mixed is not solid: stated as the rule)."""
