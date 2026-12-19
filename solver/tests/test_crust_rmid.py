@@ -95,6 +95,60 @@ def _core_x0(body):
     return core.extent.value if body.name == "Venus" else core.composition.value["S"]
 
 
+def _x0_check(name, x0):
+    """crust-rmid (pc/crust-rmid/registration.frozen.md 256dca39): the record-route block's x₀ of `name` against x0 by
+    crust_x0's own machine verdict — bit-exact on the declaring platform, DRIFT within B_X0 elsewhere. A source with no
+    «· platform …» fails the test: no default platform. → (rc, line)"""
+    block = _doc(name)["inputs"][REC]
+    m = crust_x0.PLATFORM_RE.search(block["source"])
+    if m is None:
+        raise AssertionError(f"{name}'s record-route x₀ source names no platform: {block['source']!r}")
+    return crust_x0.machine_verdict(block["value"], x0, m.group(1), crust_x0.this_platform())
+
+
+class X0Check(unittest.TestCase):
+    """crust-rmid A2: the helper itself, no solve (this_platform patched)."""
+
+    def _block(self):
+        return _doc("mars")["inputs"][REC]
+
+    def _here(self, plat):
+        return mock.patch.object(crust_x0, "this_platform", return_value=plat)
+
+    def _decl(self):
+        return crust_x0.PLATFORM_RE.search(self._block()["source"]).group(1)
+
+    def test_a_drift_within_b_off_the_declaring_platform_passes(self):
+        v = self._block()["value"]
+        with self._here("Other-x0"):
+            rc, line = _x0_check("mars", v * (1.0 + crust_x0.B_X0 / 2))
+        self.assertEqual(rc, 0, line)
+        self.assertTrue(line.startswith("DRIFT: "), line)
+
+    def test_b_a_move_of_two_b_off_the_declaring_platform_is_red(self):
+        v = self._block()["value"]
+        with self._here("Other-x0"):
+            rc, line = _x0_check("mars", v * (1.0 + 2 * crust_x0.B_X0))
+        self.assertEqual(rc, 1, line)
+        self.assertIn(f"B {crust_x0.B_X0:g} (set)", line)
+
+    def test_c_one_ulp_on_the_declaring_platform_is_red(self):
+        import math
+        v = self._block()["value"]
+        with self._here(self._decl()):
+            self.assertEqual(_x0_check("mars", v)[0], 0)
+            rc, line = _x0_check("mars", math.nextafter(v, math.inf))
+        self.assertEqual(rc, 1, line)
+        self.assertNotIn("B ", line)
+
+    def test_d_a_source_without_a_platform_fails(self):
+        d = json.loads(json.dumps(_doc("mars")))
+        d["inputs"][REC]["source"] = d["inputs"][REC]["source"].split(" · platform ")[0]
+        with mock.patch(f"{__name__}._doc", return_value=d):
+            with self.assertRaises(AssertionError):
+                _x0_check("mars", d["inputs"][REC]["value"])
+
+
 class _Cache(unittest.TestCase):
     def setUp(self):
         self.td = tempfile.TemporaryDirectory()
@@ -741,26 +795,21 @@ class RMidSolves(_Cache):
         p = _ordinary()
         self.addCleanup(p.stop)
 
-    def _platform_ok(self, name):
-        src = _doc(name)["inputs"][REC]["source"]
-        if f"platform {crust_x0.this_platform()}" not in src:
-            self.skipTest(f"{name}'s record-route x₀ was declared on another platform: {src}")
-
     def test_g_r1_recomputed_x0_equals_the_block(self):
         for name in ("mars", "venus"):
-            self._platform_ok(name)
             body = _load(_missing_doc(name), name)
             with self.subTest(body=name), warnings.catch_warnings():
                 warnings.simplefilter("ignore", xm.CrustX0Recomputed)
                 x0, stamp, note = xm.recompute(body, _views_now(body), "missing")
-                self.assertEqual(x0, _doc(name)["inputs"][REC]["value"])          # bit for bit
+                rc, line = _x0_check(name, x0)          # bit for bit on the declaring platform, DRIFT ≤ B elsewhere
+                print(f"  G-R1 {name}: {line}")
+                self.assertEqual(rc, 0, line)
                 self.assertEqual(stamp, _doc(name)["inputs"][REC]["views"])
                 self.assertEqual(note.fields["cache"], "miss")
                 x1, _s, n1 = xm.recompute(body, _views_now(body), "missing")
                 self.assertEqual((x1, n1.fields["cache"]), (x0, "hit"))
 
     def test_g_r3_stale_venus_solves_in_ordinary_mode(self):
-        self._platform_ok("venus")
         body = _load(_stale_doc("venus"), "venus")
         x_block = _doc("venus")["inputs"][REC]["value"]
         opt = context.Options(silicate_records=True, sensitivity_dt=0.0)
@@ -769,7 +818,9 @@ class RMidSolves(_Cache):
             a1, _x = sv.solve(body, opt)                     # empty cache: solve (i), then the crusted solve
             self.assertIsInstance(a1, result.Answer)
             n1 = next(n for n in a1.notes if n.kind == "crust_x0_recomputed")
-            self.assertEqual((n1.fields["x0"], n1.fields["cache"]), (x_block, "miss"))
+            rc, line = _x0_check("venus", n1.fields["x0"])
+            print(f"  G-R3 venus: {line}")
+            self.assertEqual((rc, n1.fields["cache"]), (0, "miss"), line)
             self.prime(body, x_block * (1.0 + 1e-6))         # a different cache value: another body, another id
             a2, _x = sv.solve(body, opt)
         self.assertIsInstance(a2, result.Answer)
