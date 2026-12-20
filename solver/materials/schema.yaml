@@ -204,6 +204,7 @@ library:
   version:  {shape: text, required: true}
   sha256:   {shape: text, required: true}                    # the pinned distribution; checked at load (impl note 1 §6)
   submodel: {shape: text, required: true}
+  fixed:    {shape: mapping, of: constant}                   # 2-45: a value per spline axis beyond P and T (library_submodels.yaml names them)
 
 # Thermal sets: pressure windows over one phase, each with its own source (legacy `ThermalSet`; impl note 1 §2).
 # The density path's thermal pressure reads the phase's own `pressure` block; γ and (∂P/∂T)_V read the set whose

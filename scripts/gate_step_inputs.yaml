@@ -414,6 +414,9 @@
 "test_lid_served_state.py":  # pool step (test_*); 2-38 notes 1 and 4: served_state and the lazy caches on views built from real records through the registry (loads engine/bodies/earth.yaml, mars.yaml, the h2o fixture of test_surface_default, the material records and fall sets); by hand at wiring
   globs: ["solver/*.py", "solver/data/*", "solver/materials/**", "engine/bodies/*.yaml", "engine/*.py"]
   hand: true
+"test_library_decl.py":  # pool step (test_*); 2-45: the library reader and the join by declaration on planted records (imports test_material_library and test_material_registry for their record helpers; reads h2o.yaml, the schema and library_submodels.yaml, which need no entry); by hand at wiring
+  globs: ["solver/*.py", "solver/tests/test_material_library.py", "solver/tests/test_material_registry.py"]
+  hand: true
 "test_validate.py":  # pool step (test_*); crust steps: validate on in-test documents and the production material table (solver/*.py); by hand at wiring
   globs: ["solver/*.py"]
   hand: true

@@ -1499,6 +1499,7 @@ step "test_crust_rmid.py" bash -c 'exec python3 -m unittest solver/tests/test_cr
 step "test_lid.py" bash -c 'exec python3 -m unittest solver/tests/test_lid.py'
 step "test_lid_solid_end.py" bash -c 'exec python3 -m unittest solver/tests/test_lid_solid_end.py'
 step "test_lid_served_state.py" bash -c 'exec python3 -m unittest solver/tests/test_lid_served_state.py'
+step "test_library_decl.py" bash -c 'exec python3 -m unittest solver/tests/test_library_decl.py'
 step "test_validate.py" bash -c 'exec python3 -m unittest solver/tests/test_validate.py'
 step "test_solve.py" bash -c 'exec python3 -m unittest solver/tests/test_solve.py'
 step "test_from_v1.py" bash -c 'exec python3 -m unittest solver/tests/test_from_v1.py'
