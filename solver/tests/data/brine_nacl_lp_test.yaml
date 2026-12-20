@@ -1,0 +1,44 @@
+# 슬롯 시험 1 기록: NaCl LP 소금물 액체 한 상, 선언만으로 (시험용, 출하 아님)
+id: brine_nacl_lp_test
+label: NaCl(aq) brine, SeaFreeze NaCl_aq_LP_2026 at a fixed molality (slot test 1, test record)
+kind: single
+system: H2O-NaCl
+fit_composition: NaCl(aq)
+primary_family:
+  name: SeaFreeze 1.1.0
+  sources: ['SeaFreeze@1.1.0']
+  reason: the package's own NaCl(aq) low-pressure spline; a shipped record registers the fit's own paper
+phases:
+- id: brine_lp
+  label: NaCl(aq) brine (SeaFreeze NaCl_aq_LP_2026)
+  state: liquid
+  eos:
+    form: library
+    reference:
+      kind: state
+      p: {value: 0.0, unit: Pa, source: {library: SeaFreeze@1.1.0}, grade: declared, note: "library form: SeaFreeze's own Gibbs reference"}
+      t: {value: 273.16, unit: K, source: {library: SeaFreeze@1.1.0}, grade: declared, note: "library form: SeaFreeze's own Gibbs reference"}
+    library:
+      name: SeaFreeze
+      version: 1.1.0
+      sha256: 0fb040a8ed939416b19c8a1bdbd967e74e7059f5bec2015c0edf201dca1a71e1
+      submodel: NaCl_aq_LP_2026
+      fixed:
+        m: {value: 1.0, unit: mol/kg, source: {library: SeaFreeze@1.1.0}, grade: declared, note: slot test molality}
+  thermal: {source_state: liquid, source_composition: NaCl(aq)}
+  field: {kind: gibbs, source: {library: SeaFreeze@1.1.0}, grade: the window (one phase)}
+  window: {p_min: 100000.0, p_max: 1000000000.0, t_min: 250.0, t_max: 480.0}
+  edges:
+    p_min: {refusal: input.material_out_of_data}
+    p_max: {refusal: input.material_out_of_data}
+    t_min: {refusal: input.material_out_of_data}
+    t_max: {refusal: input.material_out_of_data}
+formula_checks:
+- quantity: brine density at 300 K / 0.1 MPa, the package's own getProp at the fixed molality
+  state: {}
+  expected: 0.0
+  unit: kg/m3
+  tolerance: 1.0e-9
+  tolerance_reason: the reader's own line (2-45 acceptance 3)
+  expression: rho(brine_lp @ P=100000.0, T=300.0)
+  source: {library: SeaFreeze@1.1.0}

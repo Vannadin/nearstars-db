@@ -420,6 +420,9 @@
 "test_library_decl.py":  # pool step (test_*); 2-45: the library reader and the join by declaration on planted records (imports test_material_library and test_material_registry for their record helpers; reads h2o.yaml, the schema and library_submodels.yaml, which need no entry); by hand at wiring
   globs: ["solver/*.py", "solver/tests/test_material_library.py", "solver/tests/test_material_registry.py"]
   hand: true
+"test_slot_brine.py":  # pool step (test_*); slot test 1: a brine record by declaration (solver/tests/data) loaded with a copy of solver/materials, ocean bodies solved through sv.solve (imports test_surface_default and test_solve for the body); by hand at wiring
+  globs: ["solver/*.py", "solver/data/*", "solver/materials/**", "solver/tests/data/*", "solver/tests/test_surface_default.py", "solver/tests/test_solve.py", "engine/*.py", "engine/bodies/*.yaml"]
+  hand: true
 "test_validate.py":  # pool step (test_*); crust steps: validate on in-test documents and the production material table (solver/*.py); by hand at wiring
   globs: ["solver/*.py"]
   hand: true
