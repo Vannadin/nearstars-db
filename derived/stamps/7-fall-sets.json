@@ -68,12 +68,12 @@
   "solver/alloy_hp.py": "298344bb4963cd99",
   "solver/alloy_mix.py": "8b6cdb73e98704fa",
   "solver/body.py": "107f8567bb36ca69",
-  "solver/coexist.py": "968d2da2f756312a",
+  "solver/coexist.py": "3ab45840ae3a3f1a",
   "solver/fall_sets.py": "e61d884fde69d350",
   "solver/from_v1.py": "3839d418d0c93cc4",
   "solver/iapws95.py": "7dd0fe698435a506",
   "solver/legacy_materials.py": "7521494ccf577d9c",
-  "solver/liquid_join.py": "565d3c050ed0e518",
+  "solver/liquid_join.py": "73931d982b4cb056",
   "solver/material_assemblage.py": "1a72767daa9cd040",
   "solver/material_checks.py": "8c4f2ae6e44e28b8",
   "solver/material_joins.py": "6431a48022e795dc",
@@ -124,9 +124,9 @@
  "entry": "7-fall-sets",
  "external": {},
  "files": {
-  "solver/materials/fall_sets/silicate_slb_default_bse.json.gz": "2b83ee8c3e1a49b11ea26cc75002316a7ebc2f86",
-  "solver/materials/fall_sets/silicate_slb_earth_dmm_wh2005.json.gz": "574618d8c6906d4426d0baed8503fcbcad045243",
-  "solver/materials/fall_sets/silicate_slb_mars_khan2022.json.gz": "04f1d4595fc49e41811a78cf269c69e90f269d2f"
+  "solver/materials/fall_sets/silicate_slb_default_bse.json.gz": "4ea3bdd7e7b239589a74440e22609eeb253b6eb7",
+  "solver/materials/fall_sets/silicate_slb_earth_dmm_wh2005.json.gz": "e94c23f0da1580e61f4bf01ab5f5cd49a80fb01a",
+  "solver/materials/fall_sets/silicate_slb_mars_khan2022.json.gz": "5680cfc3841fc6dc5d076f1c74628ff1bb722534"
  },
  "out_of_tree": {},
  "packages": {},
@@ -187,10 +187,10 @@
   "engine/water_table.py": "353048803414f44479b1dacfdd3619e91923a01e",
   "solver/alloy_hp.py": "990bc7065b765f47036d3c063716b591c61cfc19",
   "solver/alloy_mix.py": "f986c9f22a1dec7a2d676bf43a35d2354867193e",
-  "solver/coexist.py": "3906572fc24bfe82d42b0454d83af03fe91659b1",
+  "solver/coexist.py": "9e8c9199767b28ee2c19c0ced406b8251e960b7a",
   "solver/iapws95.py": "e8e0194e45b2341e8e796e53078d7b43d82b91ad",
   "solver/legacy_materials.py": "ea4996bcd4e3a778ab999295155e91cd0eacb129",
-  "solver/liquid_join.py": "28894666e7ff4b16a66840faf85b6a8a8e29ccaf",
+  "solver/liquid_join.py": "a7aa3e2e77016525f672ddc17a948908d0fc764b",
   "solver/material_assemblage.py": "a21205fa634a7d0910e257f051d2eb7108eb45fd",
   "solver/material_checks.py": "c1cbb75c0d9307629e4efcd4fdc9d50bb5daac3a",
   "solver/material_joins.py": "41c00f4581f11a6e5234a4e2e49438f1466936db",
@@ -207,5 +207,5 @@
   "solver/yamlio.py": "b6bcd2f5a5eae8dad29c9cf238ffbf906b643f48"
  },
  "stamp_rule": "source-v1",
- "why": "rebuild:PC c45 sets at e1c43529, return ffdb109d98886a43e40bb87165ebfb5fdfcfe85c, G7 PASS (compare rc 0, contents equal, 11 expected stamp entries, canon rc 0, tests 88 OK)"
+ "why": "rebuild:PC c41 sets at 0b158da1, return e1d612eaa2d5242b810cc0264e356567c40c4e2c, G7 PASS (compare rc 0, contents equal, 5 expected stamp entries, canon rc 0, tests 92 OK)"
 }
