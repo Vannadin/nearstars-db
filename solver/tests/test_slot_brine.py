@@ -112,8 +112,8 @@ class SlotBrine(unittest.TestCase):
             with self.subTest(name):
                 self.assertGreater(abs(gap), THICK_LINE)
 
-    def test_4i_reverted_reader_refuses_at_load(self):
-        """B1 (55): with the reader reverted (2-45's mock) the record does not load and names 'm'. Measured here first:
+    def test_4i_reverted_reader_fails_at_view_naming_m(self):
+        """B1 (55): with the reader reverted (2-45's mock) the record fails naming 'm'. Measured here first:
         the registry loads it (the reader is not called at load) and the view build inside sv.solve raises ValueError
         naming the axis, as 2-45's control does at RecordView; it is not a Refusal (results note, B1)."""
         with mock.patch.object(ml, "phase", lambda lib: ml.SeaFreezePhase(lib["submodel"])):
