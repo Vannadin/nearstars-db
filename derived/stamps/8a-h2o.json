@@ -69,7 +69,7 @@
   "solver/alloy_mix.py": "8b6cdb73e98704fa",
   "solver/coexist.py": "968d2da2f756312a",
   "solver/iapws95.py": "7dd0fe698435a506",
-  "solver/legacy_materials.py": "b393add8d7305e25",
+  "solver/legacy_materials.py": "7521494ccf577d9c",
   "solver/liquid_join.py": "b8da4818b3c51ad5",
   "solver/material_assemblage.py": "1a72767daa9cd040",
   "solver/material_checks.py": "8c4f2ae6e44e28b8",
@@ -77,10 +77,11 @@
   "solver/material_kjoin.py": "92d837a2c676e00c",
   "solver/material_library.py": "34b7086d4831b6bd",
   "solver/material_registry.py": "0fac26e8114e4b67",
-  "solver/material_view.py": "0963a2013f79651e",
+  "solver/material_view.py": "bae6c4e778fc96a4",
   "solver/result.py": "2c9e1315c55b1a92",
   "solver/rhs.py": "5f8a3521d39314a1",
   "solver/seam_join.py": "7b0872049761d97a",
+  "solver/served_state.py": "f794c5f2eb6db0f4",
   "solver/signs.py": "90724af70e9b8350",
   "solver/stepper.py": "511bfbfb0fb4949c",
   "solver/yamlio.py": "7aa0bff0e93c4f9e"
@@ -99,7 +100,7 @@
   "solver/materials/h2o.yaml": "8edca082a238771a7f595ecc78106833409414f5"
  },
  "out_of_tree": {
-  "_ref": "refs/remotes/origin/main 8d823f96c2dfa239184a75f09bd5cda88f0e7281",
+  "_ref": "refs/remotes/origin/main 81b123d86b3218ab7bcf39abb2b8b05755992cdb",
   "rewrite/phase2-records/gen_h2o.py": "5d4484778d55a92a8be69b5d17c6e23d0721677f"
  },
  "packages": {
@@ -108,5 +109,5 @@
  "python": "3.12.16",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "check:gen_h2o 5d448477 at artifacts main 8d823f96 regenerates h2o.yaml byte-equal (2-44 refuse_below_density)"
+ "why": "check:bbcd36d998c9f043440cc3d84b1a06968485daf9"
 }

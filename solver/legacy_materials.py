@@ -254,6 +254,11 @@ class LegacyView:
         self.p_floor = getattr(material, "p_floor", 0.0)
         self._dense = eos.MATERIALS["h2o_liquid_dense"]
 
+    def served_state(self, p: float, t: float):
+        """2-38 note 1: the state solver/data/legacy_states.yaml declares for this view's kind (material_id)."""
+        from solver import served_state as ss
+        return ss.legacy(self)
+
     def _at_floor(self, p: float) -> float:
         return self.lo if (self.lo and p < self.lo) else p
 

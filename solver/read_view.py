@@ -163,6 +163,11 @@ class ReadView:
         self.pins = {}                      # curve name → field label (§4.5; filled by the T-jump hook, C3)
         self.reset_pass()
 
+    def served_state(self, p, t):
+        """2-38 note 1: the read's record's single phase state (solid in the three slb records)."""
+        from solver import served_state as ss
+        return ss.single(self, self.record)
+
     # ── per pass (§1 solve.inward row; r2 B3, B6) ─────────────────────────────────────────────────────────────────
     def reset_pass(self):
         self.read_retried = {}              # kind → count of refusals returned for a stage (retried or surfaced)

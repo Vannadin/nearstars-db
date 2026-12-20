@@ -628,7 +628,7 @@ class LidTJump(unittest.TestCase):
     def case_lid_jump_shifts_t_ad_only(self):
         from solver import lid
         V, read = self.read()
-        view = rv.ReadView(read, 0.0, "lid_toy")
+        view = rv.ReadView(read, 0.0, "lid_toy", record={"phases": [{"id": "x", "state": "solid"}]})   # 2-38 note 1: one solid phase
         w = sv._lid_wiring(view)
         res = lid.lid_pass(view, V.M_E, V.R_E, V.D, 0.0, V.T_S, V.T_POT, V.RS, **w)
         self.assertNotIsInstance(res, st.Stop, res)
@@ -655,7 +655,7 @@ class LidTJump(unittest.TestCase):
         """68 n on 23b8c826: in the T_b⁰ pass y[3] is stepped as T_ad; after the «:ad» jump it still equals y[2]."""
         from solver import lid
         V, read = self.read()
-        view = rv.ReadView(read, 0.0, "lid_toy")
+        view = rv.ReadView(read, 0.0, "lid_toy", record={"phases": [{"id": "x", "state": "solid"}]})   # 2-38 note 1: one solid phase
         w = sv._lid_wiring(view)
         runs, real = [], st.run
 
@@ -693,7 +693,7 @@ class LidTJump(unittest.TestCase):
             self.case_lid_jump_shifts_t_ad_only()
         with mock.patch.object(lid, "lid_pass", variant(lid.lid_pass, old, "                   ]\n")):
             V, read = self.read()
-            view = rv.ReadView(read, 0.0, "lid_toy")
+            view = rv.ReadView(read, 0.0, "lid_toy", record={"phases": [{"id": "x", "state": "solid"}]})   # 2-38 note 1: one solid phase
             res = lid.lid_pass(view, V.M_E, V.R_E, V.D, 0.0, V.T_S, V.T_POT, V.RS, **sv._lid_wiring(view))
         self.assertIsInstance(res, st.Stop)
         inner = res.record if isinstance(res.record, st.Stop) else res

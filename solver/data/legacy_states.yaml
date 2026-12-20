@@ -1,0 +1,19 @@
+# 2-38 노트 1: 기존(legacy) 뷰 종류별 선언 상태 — LegacyView 의 첫 인자(material_id)로 찾음, 없으면 lid_view_has_no_state
+# Legacy materials carry no phase.state. Each kind the lid rule can read is declared here with the record it stands
+# for. Keys are LegacyView's first argument as solve.py and legacy_materials.py construct it; the kinds the engine bodies
+# reach (2-38 census, engine/bodies at fb8abec2): silicate, silicate_crust_const (legacy route), silicate_decl and
+# silicate_basal_const (registry route). fe_prem is reached as a core layer only and is left out on purpose: a
+# conductive fe layer gets the named error.
+kinds:
+  silicate:
+    state: solid
+    source: "legacy silicate mantle material (also its porosity and DensityFactor forms); stands for the silicate records, phase.state solid"
+  silicate_decl:
+    state: solid
+    source: "the declared-silicate legacy view (solve.py silicate_decl); stands for the silicate records, phase.state solid"
+  silicate_crust_const:
+    state: solid
+    source: "solver/materials/silicate_crust_const.yaml phase crust, state solid"
+  silicate_basal_const:
+    state: mixed
+    source: "solver/materials/silicate_basal_const.yaml phase basal, state mixed"

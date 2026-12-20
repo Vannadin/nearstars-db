@@ -1497,6 +1497,8 @@ step "test_crust_rr.py" bash -c 'exec python3 -m unittest solver/tests/test_crus
 #   G-R1·G-R3 은 무거운 층(env_tiers.yaml)이라 NEARSTARS_HEAVY 없이는 건너뜀. 맥 실측 167 초(29 시험·2 건너뜀, 게이트 옆 nice 10, b1055bdb; 7f78dc2b 에선 25 시험 120 초, ea 117.5 초)
 step "test_crust_rmid.py" bash -c 'exec python3 -m unittest solver/tests/test_crust_rmid.py'
 step "test_lid.py" bash -c 'exec python3 -m unittest solver/tests/test_lid.py'
+step "test_lid_solid_end.py" bash -c 'exec python3 -m unittest solver/tests/test_lid_solid_end.py'
+step "test_lid_served_state.py" bash -c 'exec python3 -m unittest solver/tests/test_lid_served_state.py'
 step "test_validate.py" bash -c 'exec python3 -m unittest solver/tests/test_validate.py'
 step "test_solve.py" bash -c 'exec python3 -m unittest solver/tests/test_solve.py'
 step "test_from_v1.py" bash -c 'exec python3 -m unittest solver/tests/test_from_v1.py'
