@@ -59,6 +59,9 @@
 "scripts/test_check_py39.py":  # by hand: synthetic sources in memory, reads no tracked file as data
   globs: []
   hand: true
+"scripts/test_package_pins.py":  # by hand: imports scripts/package_pins.py and solver.material_library (hashes the installed SeaFreeze/mlbspline/lbftd), reads h2o.yaml and check.sh's head as text
+  globs: ["scripts/check.sh", "scripts/package_pins.py", "solver/material_library.py", "solver/materials/h2o.yaml"]
+  hand: true
 "scripts/test_gate_python_version.py":  # by hand: reads scripts/check.sh's head as text and runs it with a planted stub interpreter
   globs: ["scripts/check.sh"]
   hand: true
