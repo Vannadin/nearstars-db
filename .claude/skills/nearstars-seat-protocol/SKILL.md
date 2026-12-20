@@ -70,6 +70,13 @@ One place for what runs between a landing tip and the push. Each step names its 
      the expected list.
    - A new gate_step_inputs entry declares its plain closure (engine/*.py, solver/*.py) up front. One that defers its
      globs to «the first hooked gate» is a known red at that gate; if you defer, name the red in the landing registration.
+   - **Pin-style static sweep** (note 3, 2-38 landing 12-20: three gates for one landing). Before the gate, run alone
+     every test that pins what the diff can move: by-name registries (a new refusal id → `test_node_additive`), AST or
+     hash pins of reviewed functions (`test_crust_rmid.X0Readers`: re-review, then re-pin), tree and blob pins. A new
+     module or test file also adds its reads to every gate_step_inputs entry that will import it.
+   - **The launcher is a copy of the last landed gate's `gate.sh`** with only the tree and output changed. Never build a
+     venv for a gate (an outside install needs the owner's word, and a venv inside the tree gets scanned by tests).
+     Launch the moment the pre-steps end.
 2. **Full gate** (`scripts/check.sh`). It now includes the slow and heavy tiers: one `test_tier slow <id>` / `test_tier heavy <id>`
    step per env_tiers.yaml id, under gate env ∪ paths env ∪ that tier's env, in the pool.
    - The preflight prints the tiers, «heavy: RUN — every landing», and any TIER_OUTSIDE ids. A TIER_OUTSIDE id is a
@@ -77,6 +84,9 @@ One place for what runs between a landing tip and the push. Each step names its 
      is named in the note.
    - There is no separate static, slow or heavy run before the gate any more. `GATE_TIERS=none` is for dev gates only;
      a landing gate never sets it.
+   - **Read the result line by line.** Compare the gate's `[FAIL]` lines (digits stripped, `[PASS]`-prefixed lines
+     dropped) with the last landed gate's, `gate_step_inputs — … not declared` drift lines included. A set-diff of
+     failing step names hides new lines inside a step that was already red (note 3: 75 drift lines).
 3. **derived/check.py --all** at the landing tip.
 4. **Audit clear** of the landing note (its «Tiers and gate» section cites the gate's tier step lines).
 5. **Push** by directing, after re-reading the landing registration's own acceptance list (Gotchas).
