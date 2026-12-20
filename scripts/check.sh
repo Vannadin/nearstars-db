@@ -55,6 +55,17 @@ elif [ "$_req_built" != "$_req_now" ]; then
 else
   echo "  [note] gate venv 선언 일치 — engine/requirements.txt blob $_req_now"
 fi
+# ⚠ **설치된 패키지 트리도 기록의 고정값이어야 한다** (pkgpin 등록, artifacts c8-joblist pc/pkgpin 999f5dc6). 위 검사는
+#   선언(requirements blob)만 본다. 같은 선언으로 새로 지은 venv 의 SeaFreeze·mlbspline·lbftd 트리가 고정값과 다르면
+#   물 기록이 로드에서 «쓸 수 없음» 이 되어 몇 시간 뒤 깊은 곳에서 이름 없이 떨어진다. 여기서 첫 초에 이름을 대고 멈춘다.
+_pp_out=$(env -i HOME="$HOME" PATH=/usr/bin:/bin "$GATE_PY" -I -B scripts/package_pins.py 2>&1)
+_pp_rc=$?
+printf '%s\n' "$_pp_out" | sed 's/^/  [note] /'
+if [ "$_pp_rc" -ne 0 ]; then
+  _pp_names=$(printf '%s\n' "$_pp_out" | awk '/^package tree / && $NF != "OK" {printf "%s%s", s, $3; s=" "}')
+  echo "  [FAIL] package trees not the pins: ${_pp_names:-(no package line; rc $_pp_rc)}"
+  exit 2
+fi
 fail=0
 # ⚠ **비0 종료는 이름을 남긴다** (169 E). gate212 가 rc=1 로 끝났는데 로그 어디에도 `[FAIL]` 이
 #   없었다 — 다섯 개의 `run.py` 중 하나가 조용히 1 을 돌려줬고, 어느 바디인지 스크래치를 다시
@@ -938,6 +949,8 @@ step "scripts/test_gate_serial_writes.py" bash -c 'python3 scripts/test_gate_ser
 step "scripts/test_lane_decide.py" bash -c 'python3 scripts/test_lane_decide.py'
 # 게이트 자신: 입력 선언 차선(C136)의 픽스처 — 후크의 import 거르기 셋 · 표류 · 빠진 단계 · also. ~1 s.
 step "scripts/test_gate_step_inputs.py" bash -c 'python3 scripts/test_gate_step_inputs.py'
+# 게이트 자신: 머리의 패키지 트리 고정값 검사(pkgpin A2–A5′) — 심은 틀린 고정값·없는 패키지·고정값 둘, check.sh 머리 rc 2·단계 0. ~1 s.
+step "scripts/test_package_pins.py" bash -c 'python3 scripts/test_package_pins.py'
 # J A4·N2·N5 — 계층 단계 목록이 env_tiers.yaml 과 같은지(도우미를 안 쓰는 독립 읽기), 단위 판정(ran=1·skipped=0). <2 s
 step "scripts/test_gate_tiers.py" bash -c 'python3 scripts/test_gate_tiers.py'
 # 게이트 자신: 경계 온도에 한쪽 이름을 단 키·문구가 관례 문장 없이 새로 생기지 않는가 (C153). ~1 s.
