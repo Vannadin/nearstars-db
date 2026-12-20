@@ -75,7 +75,7 @@
   "solver/crust_view.py": "c567179ca45b04c0",
   "solver/crust_x0.py": "7f13186f9d6a4d87",
   "solver/crust_x0_mid.py": "59e6a0d58f6bac1e",
-  "solver/events.py": "49f68cb445be0d71",
+  "solver/events.py": "2a6914950721712f",
   "solver/fall_sets.py": "e61d884fde69d350",
   "solver/fixed_grid.py": "d00424b471659e00",
   "solver/from_v1.py": "3839d418d0c93cc4",
@@ -83,15 +83,15 @@
   "solver/kview.py": "f485b50bb5b93d45",
   "solver/legacy_materials.py": "7521494ccf577d9c",
   "solver/lid.py": "421c0987e16756f8",
-  "solver/liquid_join.py": "b8da4818b3c51ad5",
+  "solver/liquid_join.py": "565d3c050ed0e518",
   "solver/material_assemblage.py": "1a72767daa9cd040",
   "solver/material_checks.py": "8c4f2ae6e44e28b8",
-  "solver/material_joins.py": "0a5b0da1769f9069",
+  "solver/material_joins.py": "6431a48022e795dc",
   "solver/material_kjoin.py": "92d837a2c676e00c",
-  "solver/material_library.py": "34b7086d4831b6bd",
+  "solver/material_library.py": "f0fd5ae544c972d9",
   "solver/material_notes.py": "5228944b3c1e18b1",
-  "solver/material_registry.py": "0fac26e8114e4b67",
-  "solver/material_view.py": "bae6c4e778fc96a4",
+  "solver/material_registry.py": "9bfea62b312a6250",
+  "solver/material_view.py": "7e7077ae4ea98114",
   "solver/partition.py": "674e1e29ea65ad56",
   "solver/phase_zones.py": "6c056c2b44479368",
   "solver/range_sites.py": "296cc1ccab5dcd0f",
@@ -103,7 +103,7 @@
   "solver/served_state.py": "f794c5f2eb6db0f4",
   "solver/signs.py": "90724af70e9b8350",
   "solver/silicate_source.py": "230a5c7af745ef9e",
-  "solver/solve.py": "4a0ff9ac8fa354c7",
+  "solver/solve.py": "0f8230d5a18ac876",
   "solver/stepper.py": "511bfbfb0fb4949c",
   "solver/validate.py": "74ea792d0f750668",
   "solver/yamlio.py": "7aa0bff0e93c4f9e"
@@ -120,7 +120,7 @@
   "solver/data/roles.yaml": "d5166b1cd22562b3398e7d574de207223379da8d",
   "solver/data/schema.yaml": "a5c2eaad8fc9a6280a485d75d9f8745dc8953c87",
   "solver/data/silicate_routes.yaml": "314d7fdb6849b951bb6574adfb2be756428581cf",
-  "solver/materials/schema.yaml": "5cc1f8c6a103cb2866ca4bf11795c49075b70121",
+  "solver/materials/schema.yaml": "685db1ede56156fd69cb9c24f4ab32ba26dd989a",
   "solver/materials/silicate_basal_const.yaml": "b36472669f2ff71a2e1b315267e85408252d1815",
   "solver/materials/silicate_crust_const.yaml": "559d576aea5147d672528ebd11b962f9f249fd50",
   "solver/materials/sources.yaml": "28fef98a81710e371f5cd78d2f183c6cb7b3e019"
@@ -139,14 +139,14 @@
  "entry": "11-crust-cards",
  "external": {},
  "files": {
-  "solver/cards/crust/earth.crust-card.yaml": "e247a2659d69fac0f8fb34a5364d86d814c74529",
-  "solver/cards/crust/mars.crust-card.yaml": "44e8986263ef90e89be42062bd7333dff2e270da",
-  "solver/cards/crust/venus.crust-card.yaml": "0444c18ad35dd8b6b86c41410087b6ba1571a73c"
+  "solver/cards/crust/earth.crust-card.yaml": "24cebbc03c3d3fa3a51a23e179d46f418a27d209",
+  "solver/cards/crust/mars.crust-card.yaml": "6e0aa91895e36a5d70ef8975e2dfc188065644e9",
+  "solver/cards/crust/venus.crust-card.yaml": "4cf23dd1fe21479e70a89f7c148d157383773f6b"
  },
  "out_of_tree": {},
  "packages": {},
  "python": "3.12.16",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "rebuild:e247a265,44e89862,0444c18a"
+ "why": "rebuild:24cebbc0,6e0aa918,4cf23dd1"
 }
