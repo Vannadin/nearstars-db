@@ -341,7 +341,8 @@ def _same_eos(a, b):
     if a["form"] != b["form"]:
         return False
     if a["form"] == "library":
-        return a["library"]["submodel"] == b.get("library", {}).get("submodel")
+        bl = b.get("library", {})                        # 2-45: the same spline is the same submodel at the same fixed axes
+        return a["library"]["submodel"] == bl.get("submodel") and a["library"].get("fixed") == bl.get("fixed")
     if a["form"] == "evaluator":
         return a["evaluator"]["name"] == b.get("evaluator", {}).get("name")
     return False

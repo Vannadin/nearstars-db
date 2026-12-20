@@ -1,4 +1,4 @@
-# 한 상의 두 자료(물: water1, water2)를 깁스 에너지에 더하는 곡선 하나로 이음 (설계 노트 8, 보드 2-24)
+# 한 상의 두 자료(물: water1, water2)를 깁스 에너지에 더하는 곡선 하나로 이음 (설계 노트 8, 보드 2-24; 2-45 부터 자료는 선언으로)
 """Two sources of one phase joined on one curve (design note 8; registration-seam, 2-24).
 
 `low` answers at P ≤ p and T ≤ t, `high` everywhere else. With D = G_high − G_low read on the two edges only:
@@ -13,7 +13,11 @@ The edges are read once per process, at the first state asked; after that a Join
 
 `hot` (design note 9): below `hot.p_max` and above `hot.t_min` the high side's source is IAPWS-95 (solver/iapws95.py)
 with c0 + c1·T added to its g (so −c1 to its s), and the same shift b on top. The edges are still read from `high`
-(water2), so nothing above 0.1 GPa or below 500 K moves. Below its boiling pressure the formula refuses by name."""
+(water2), so nothing above 0.1 GPa or below 500 K moves. Below its boiling pressure the formula refuses by name.
+
+2-45 §2 (B): each side is built from its phase's eos as the view builds it, a library (any package, `ml.phase`) or an
+evaluator; an evaluator side answers through `_EvalSource`, which needs g and s (a formula without them refuses at load,
+material_registry._source_joins). The hot source is the evaluator its phase declares, not an import."""
 from __future__ import annotations
 
 import bisect
@@ -64,12 +68,54 @@ def _terms(x, x0, n):
     return np.array(rows), (0.5 * (1.0 + z[0]), 0.5 * z[1], 0.5 * z[2])
 
 
+class _EvalSource:
+    """An evaluator as one side of a join (2-45): `at` gives ρ, α, c_P, K_T, g, s in the library's keys, `row` the same
+    on a grid, state by state. An evaluator with a `state` (IAPWS-95) is read through it; a failure is out of range."""
+
+    def __init__(self, ev):
+        self.ev = ev
+
+    def at(self, p, t):
+        try:
+            x = self.ev.state(p, t) if hasattr(self.ev, "state") else self.ev.at(p, t)
+        except (ValueError, ZeroDivisionError, OverflowError) as e:
+            raise ml.LibraryOutOfRange(str(e)) from e
+        return {"rho": x["rho"] if "rho" in x else x["density"], "alpha": x["alpha"], "c_p": x["c_p"], "k_t": x["k_t"],
+                "g": x["g"], "s": x["s"]}
+
+    def row(self, ps, ts):
+        import numpy as np
+        got = [[self.at(p, t) for t in ts] for p in ps]
+        return {k: np.array([[x[k] for x in r] for r in got]) for k in ("rho", "alpha", "c_p", "k_t", "g", "s")}
+
+
+def source(desc):
+    """A join side from its hashable description: ("library", name, submodel, fixed) or ("evaluator", name, frozen
+    args)."""
+    if desc[0] == "library":
+        _, name, sub, fixed = desc
+        return ml.ADAPTERS[name](sub, fixed=None if fixed is None else {a: {"value": v, "unit": u} for a, v, u in fixed})
+    from solver import material_view as mv
+    _, name, args = desc
+    return _EvalSource(mv.EVALUATORS[name]({k: ({"value": v} if isinstance(v, float) else list(v)) for k, v in args}))
+
+
+def describe(eos) -> tuple:
+    """A phase eos → the hashable description `source` builds from."""
+    if eos["form"] == "library":
+        lib, fx = eos["library"], eos["library"].get("fixed")
+        return ("library", lib["name"], lib["submodel"],
+                None if fx is None else tuple((a, float(x["value"]), x["unit"]) for a, x in fx.items()))
+    return ("evaluator", eos["evaluator"]["name"], _frozen(mr.evaluator_args(eos["evaluator"])))
+
+
 class Join:
-    """The curve between two SeaFreeze liquids. Parameters are the record's `source_joins` entry."""
+    """The curve between two sources of one phase. Parameters are the record's `source_joins` entry; `low` and `high`
+    are the sides' descriptions (`describe`), or a submodel name for a SeaFreeze side (the tests' short form)."""
 
     def __init__(self, low, high, p, t, n_p, n_t, t_cold, s0, p_nodes, t_nodes, hot=None):
-        self.low, self.high = ml.SeaFreezePhase(low), ml.SeaFreezePhase(high)
-        self.hot = hot                                   # (Iapws95, p_max, t_min, c0, c1) or None
+        self.low, self.high = (ml.SeaFreezePhase(x) if isinstance(x, str) else source(x) for x in (low, high))
+        self.hot = hot                                   # (the hot phase's evaluator, p_max, t_min, c0, c1) or None
         self.p, self.t, self.n_p, self.n_t, self.t_cold, self.s0 = p, t, n_p, n_t, t_cold, s0
         self.p_nodes, self.t_nodes = p_nodes, t_nodes
 
@@ -139,21 +185,29 @@ class Join:
 
     def _hot(self, p, t):
         ev, _p_max, _t_min, c0, c1 = self.hot
-        try:
-            x = ev.state(p, t)
-        except ValueError as e:
-            raise ml.LibraryOutOfRange(str(e)) from e
+        x = _EvalSource(ev).at(p, t)
         return {"rho": x["rho"], "alpha": x["alpha"], "c_p": x["c_p"], "k_t": x["k_t"], "g": x["g"] + c0 + c1 * t,
                 "s": x["s"] - c1}
 
 
-class JoinedPhase(ml.SeaFreezePhase):
+class JoinedPhase(ml.LibraryPhase):
     """One phase id of the joined liquid: the same surface whichever id asks. It belongs to one view, and keeps the last
-    state it gave: the field's choice and the read that follows ask for the same one."""
+    state it gave: the field's choice and the read that follows ask for the same one. Its knot box, grid row and
+    derivative note are its own source's (`own`), as when it was that source's subclass (before 2-45)."""
 
-    def __init__(self, submodel, join):
-        super().__init__(submodel)
+    def __init__(self, own, join):
+        self.own = ml.SeaFreezePhase(own) if isinstance(own, str) else own
+        self.submodel = getattr(self.own, "submodel", None)
         self.join, self._last = join, (None, None)
+
+    def box(self):
+        return self.own.box()
+
+    def row(self, ps, ts):
+        return self.own.row(ps, ts)
+
+    def derivative_note(self):
+        return self.own.derivative_note() if isinstance(self.own, ml.LibraryPhase) else None
 
     def at(self, p, t):
         if self._last[0] != (p, t):
@@ -170,28 +224,24 @@ def _frozen(args) -> tuple:
 @functools.lru_cache(maxsize=None)
 def _join(*args):
     """One Join per process and set of parameters, the hot source's included (`hot`: phase id, p_max, t_min, c0, c1,
-    and its evaluator's frozen args)."""
+    and its evaluator side's description)."""
     *key, hot = args
-    ev = None
-    if hot is not None:
-        from solver import iapws95
-        ev = (iapws95.Iapws95(dict(hot[5])), *hot[1:5])
-    return Join(*key, ev)
+    return Join(*key, None if hot is None else (source(hot[5]).ev, *hot[1:5]))
 
 
 def from_record(rec) -> dict:
     """{phase id: its JoinedPhase} of a record's `source_joins`; one Join per process and set of parameters."""
     out, by_id = {}, {ph["id"]: ph for ph in rec["phases"]}
     for j in rec.get("source_joins", ()):
-        sub = [by_id[i]["eos"]["library"]["submodel"] for i in j["between"]]
+        sub = [describe(by_id[i]["eos"]) for i in j["between"]]
         num = {k: float(j[k]["value"]) for k in ("p", "t", "power_p", "power_t", "t_cold", "s_zero")}
         hs = j.get("hot_source")
         hot = None if hs is None else (hs["phase"], float(hs["p_max"]), float(hs["t_min"]), float(hs["g_shift"]["value"]),
                                        float(hs["g_shift_t"]["value"]))
         join = _join(sub[0], sub[1], num["p"], num["t"], num["power_p"], num["power_t"], num["t_cold"], num["s_zero"],
                      tuple((float(a), float(b), int(n)) for a, b, n in j["p_nodes"]), int(j["t_nodes"]),
-                     None if hot is None else (*hot, _frozen(mr.evaluator_args(by_id[hot[0]]["eos"]["evaluator"]))))
-        out.update((i, JoinedPhase(s, join)) for i, s in zip(j["between"], sub))
+                     None if hot is None else (*hot, describe(by_id[hot[0]]["eos"])))
+        out.update((i, JoinedPhase(source(s), join)) for i, s in zip(j["between"], sub))
         if hot is not None:
-            out[hot[0]] = JoinedPhase(sub[1], join)       # the formula's phase id reads the same joined surface
+            out[hot[0]] = JoinedPhase(source(sub[1]), join)       # the formula's phase id reads the same joined surface
     return out

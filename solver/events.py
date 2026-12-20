@@ -190,11 +190,10 @@ def curve_p_scale(view, curve) -> float:
 
 
 def _knot_box(lib_a, lib_b):
-    """The two SeaFreeze splines' common knot box (Pa, K), 0.02 K inside in T for the ±0.01 K difference."""
-    from seafreeze.phaselines import phase_range
-    ra, rb = phase_range(lib_a.submodel), phase_range(lib_b.submodel)
-    return (max(ra.P[0], rb.P[0], 0.1) * 1e6, min(ra.P[1], rb.P[1]) * 1e6, max(ra.T[0], rb.T[0]) + 0.02,
-            min(ra.T[1], rb.T[1]) - 0.02)
+    """The two library splines' common knot box (Pa, K), 0.02 K inside in T for the ±0.01 K difference (2-45: each
+    phase's own `box()`, whatever its package)."""
+    (pa, ta), (pb, tb) = lib_a.box(), lib_b.box()
+    return (max(pa[0], pb[0], 0.1) * 1e6, min(pa[1], pb[1]) * 1e6, max(ta[0], tb[0]) + 0.02, min(ta[1], tb[1]) - 0.02)
 
 
 def gibbs_scale(lib_a, lib_b, box=None) -> float:
@@ -207,7 +206,7 @@ def gibbs_scale(lib_a, lib_b, box=None) -> float:
     Pa and K in place of the splines' knot boxes."""
     from solver import material_library as ml
     if box is None:
-        if not (hasattr(lib_a, "submodel") and hasattr(lib_b, "submodel")):
+        if not (isinstance(lib_a, ml.LibraryPhase) and isinstance(lib_b, ml.LibraryPhase)):
             return 1.0e9                                  # no knot box to search (a planted library)
         box = _knot_box(lib_a, lib_b)
     p_lo, p_hi, t_lo, t_hi = box

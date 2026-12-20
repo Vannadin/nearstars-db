@@ -33,21 +33,35 @@ from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
 
-#: Submodels a record may name (impl P6: liquid and Ih/II/III/V/VI; water2, Brown 2018, since 2-24). VII_X_French is
-#: not a record submodel (directing, 2026-10-11); a test reaches it through `SeaFreezePhase(…, test_only=True)`.
-RECORD_SUBMODELS = ("water1", "water2", "Ih", "II", "III", "V", "VI")
-TEST_ONLY_SUBMODELS = ("VII_X_French",)
-PACKAGES = MappingProxyType({"SeaFreeze": "seafreeze"})       # distribution name → import package
+#: 2-45 §2 (A): which submodels a record may name, per package, is data (solver/data/library_submodels.yaml), not code.
+#: Directing's rule of 2026-10-11 stays there: VII_X_French is test-only, reached through `SeaFreezePhase(…,
+#: test_only=True)`. RECORD_SUBMODELS are the record submodels on P and T alone; AXIS_SUBMODELS those whose spline has
+#: further axes, each fixed by the record (`library.fixed`).
+CATALOG_FILE = Path(__file__).resolve().parent / "data" / "library_submodels.yaml"
+
+
+def _catalog() -> dict:
+    from solver import yamlio
+    return yamlio.load_data(CATALOG_FILE)["packages"]
+
+
+_SF = _catalog()["SeaFreeze"]
+RECORD_SUBMODELS = tuple(k for k, v in _SF["record"].items() if not v.get("axes"))
+AXIS_SUBMODELS = tuple(k for k, v in _SF["record"].items() if v.get("axes"))
+TEST_ONLY_SUBMODELS = tuple(_SF["test_only"])
+PACKAGES = MappingProxyType({n: v["import"] for n, v in _catalog().items()})       # distribution name → import package
 #: the packages of the same distribution that load and evaluate the splines, and their tree sha256 (SeaFreeze 1.1.0)
 EVALUATOR_TREES = MappingProxyType({
     "mlbspline": "10ab7742874f5a94484f0d49c281f2463520f0a9ec18e24dae31aca79832e670",
     "lbftd": "8253fef1d7bf1f9456168307f5a38699242a27d19b88f0fe03b399db1a47b7c2"})
-#: each submodel's coefficient file under the package's splines/ directory
-SPLINE_FILES = MappingProxyType({
-    "water1": ("water_Bollengier", "water_Bollengier.mat"), "water2": ("water_Brown", "water_Brown.mat"),
-    "Ih": ("ice_Ih", "ice_Ih.mat"), "II": ("ice_II", "ice_II.mat"), "III": ("ice_III", "ice_III.mat"),
-    "V": ("ice_V", "ice_V.mat"), "VI": ("ice_VI", "ice_VI.mat"),
-    "VII_X_French": ("ice_VII_X_French", "ice_VII_X_French.mat")})
+#: each submodel's coefficient file under the package's splines/ directory, and the further axes of the ones that have
+SPLINE_FILES = MappingProxyType({k: tuple(v["file"]) for part in ("record", "test_only") for k, v in _SF[part].items()})
+SPLINE_AXES = MappingProxyType({k: tuple((a["name"], a["unit"]) for a in v.get("axes", ()))
+                                for part in ("record", "test_only") for k, v in _SF[part].items()})
+#: the package's own name for each submodel (seafreeze.phases, its _SPLINE_MAP key); the id itself where none is given
+PACKAGE_NAMES = MappingProxyType({k: v.get("package_name", k) for part in ("record", "test_only")
+                                  for k, v in _SF[part].items()})
+del _SF
 
 
 @dataclass(frozen=True)
@@ -82,8 +96,9 @@ def check_pin(library, tree_sha: str | PinStop | None = None) -> PinStop | None:
     name = library["name"]
     if name not in PACKAGES:
         return PinStop(f"library {name!r} has no adapter ({sorted(PACKAGES)})")
-    if library["submodel"] not in RECORD_SUBMODELS:
-        return PinStop(f"submodel {library['submodel']!r} is not one a record may name {list(RECORD_SUBMODELS)}")
+    if library["submodel"] not in RECORD_SUBMODELS + AXIS_SUBMODELS:
+        return PinStop(f"submodel {library['submodel']!r} is not one a record may name "
+                       f"{list(RECORD_SUBMODELS + AXIS_SUBMODELS)}")
     try:
         got = importlib.metadata.version(name)
     except importlib.metadata.PackageNotFoundError:
@@ -103,12 +118,84 @@ def check_pin(library, tree_sha: str | PinStop | None = None) -> PinStop | None:
     return None
 
 
-@functools.lru_cache(maxsize=None)
-def _spline(submodel: str) -> dict:
-    """The submodel's spline, loaded once per process. The evaluation only reads it."""
+def check_fixed(library) -> str | None:
+    """2-45 §2 (A): None when `library.fixed` fixes exactly the submodel's further axes, each in its declared unit and
+    inside its knot range (ends included); else why not, naming the axis (material.library_fixed)."""
+    sub, fixed = library["submodel"], library.get("fixed")
+    axes = SPLINE_AXES.get(sub)
+    if axes is None:
+        return None                                   # an unknown submodel is check_pin's to name
+    if fixed is not None and not axes:
+        return f"submodel {sub!r} is a P–T spline: `fixed` {sorted(fixed)} names no axis of it"
+    fixed = dict(fixed or {})
+    for name, unit in axes:
+        if name not in fixed:
+            return f"submodel {sub!r} has a further axis {name!r} ({unit}): fix it in library.fixed"
+        got = fixed.pop(name)
+        if got.get("unit") != unit:
+            return f"axis {name!r} of {sub!r}: unit {got.get('unit')!r}, the spline's is {unit!r} (no conversion)"
+    if fixed:
+        return f"`fixed` {sorted(fixed)} names no axis of {sub!r} (axes {[a for a, _ in axes]})"
+    for i, (name, _unit) in enumerate(axes):
+        lo, hi = _raw_knot_ends(sub, 2 + i)
+        v = float(library["fixed"][name]["value"])
+        if not lo <= v <= hi:
+            return f"axis {name!r} of {sub!r}: {v:g} lies outside the knots [{lo:g}, {hi:g}]"
+    return None
+
+
+def key(submodel: str, fixed=None):
+    """The cache key of one evaluable spline: the submodel, with its fixed further axes in axis order."""
+    axes = SPLINE_AXES.get(submodel, ())
+    if not axes:
+        return submodel
+    return (submodel, tuple(float(fixed[a]["value"]) if isinstance(fixed[a], dict) or hasattr(fixed[a], "get")
+                            else float(fixed[a]) for a, _u in axes))
+
+
+def _raw(submodel: str) -> dict:
+    """The submodel's file as loaded, read when asked (the caller caches: `_spline` per key)."""
     from mlbspline import load
     from seafreeze.seafreeze import defpath
     return load.loadSpline(str(Path(defpath, *SPLINE_FILES[submodel])), "sp")
+
+
+def _raw_knot_ends(submodel: str, axis: int) -> tuple:
+    import numpy as np
+    k = np.asarray(_raw(submodel)["knots"][axis], dtype=float)
+    return float(k[0]), float(k[-1])
+
+
+@functools.lru_cache(maxsize=None)
+def _spline(k) -> dict:
+    """The spline of a key, loaded once per process; the evaluation only reads it. A P–T submodel is the file's spline
+    as loaded. A submodel with further axes is reduced to P and T at the fixed values: its coefficients contracted
+    with each further axis's B-spline basis there (2-45 §2 (A); at (100 MPa, 300 K, 1 mol/kg) NaCl_aq_LP_2026's
+    reduced G, c_P and ρ equal getProp's to 5e-15)."""
+    if isinstance(k, str):
+        return _raw(k)
+    import numpy as np
+    from scipy.interpolate import BSpline
+    sub, vals = k
+    sp = _raw(sub)
+    c = np.asarray(sp["coefs"], dtype=float)
+    for i in reversed(range(len(vals))):              # last axis first, so the earlier axes keep their place
+        ax = 2 + i
+        t = np.asarray(sp["knots"][ax], dtype=float)
+        b = BSpline(t, np.eye(c.shape[ax]), int(np.asarray(sp["order"])[ax]) - 1, extrapolate=False)(vals[i])
+        c = np.tensordot(c, b, axes=([ax], [0]))
+    out = {k2: v for k2, v in sp.items() if k2 not in ("MW", "nu")}
+    out.update(knots=[np.asarray(sp["knots"][0], dtype=float), np.asarray(sp["knots"][1], dtype=float)], coefs=c,
+               order=np.asarray(sp["order"])[:2], number=np.asarray(sp["number"])[:2])
+    return out
+
+
+def box(k) -> tuple:
+    """((P lo, P hi) MPa, (T lo, T hi) K): the key's spline's knot box (seafreeze.phaselines.phase_range's, for the
+    P–T submodels)."""
+    import numpy as np
+    sp = _spline(k)
+    return tuple((float(np.asarray(sp["knots"][i])[0]), float(np.asarray(sp["knots"][i])[-1])) for i in (0, 1))
 
 
 #: the keys of mlbspline's loaded spline dict the first-derivative path relies on (2-39 §3); a test fails by name if
@@ -203,29 +290,59 @@ class LibraryOutOfRange(Exception):
     """The library could not answer at (P, T): it raised, or returned a non-finite value (68 N28)."""
 
 
-class SeaFreezePhase:
-    """One SeaFreeze phase at (P [Pa], T [K]), in SI."""
+class LibraryPhase:
+    """2-45 §2 (A): what every library-form phase gives, whatever its package. `at(p, t)` → ρ, α, c_P, K_T, dtdp, g, s
+    in SI; `row(ps, ts)` the same on a grid; `box()` its (P MPa, T K) knot box; `derivative_note()` this machine's
+    named note on the first-derivative path, or None. The view, the join, the events and solve ask this interface, never
+    a package's class."""
+    submodel: str
+
+    def at(self, p: float, t: float) -> dict:
+        raise NotImplementedError
+
+    def row(self, ps, ts) -> dict:
+        raise NotImplementedError
+
+    def box(self) -> tuple:
+        raise NotImplementedError
+
+    def derivative_note(self) -> str | None:
+        return None
+
+
+class SeaFreezePhase(LibraryPhase):
+    """One SeaFreeze phase at (P [Pa], T [K]), in SI. A submodel with further axes (2-45) answers at its fixed values."""
 
     PROPS = ("Cp", "G")       # what lbftd is asked for: der 0 and 2 only; the first derivatives are BSpline's (2-39)
 
-    def __init__(self, submodel: str, test_only: bool = False):
-        allowed = RECORD_SUBMODELS + (TEST_ONLY_SUBMODELS if test_only else ())
+    def __init__(self, submodel: str, test_only: bool = False, fixed=None):
+        allowed = RECORD_SUBMODELS + AXIS_SUBMODELS + (TEST_ONLY_SUBMODELS if test_only else ())
         if submodel not in allowed:
             raise ValueError(f"submodel {submodel!r} not in {list(allowed)}")
+        if SPLINE_AXES[submodel] or fixed is not None:
+            why = check_fixed({"submodel": submodel, "fixed": fixed})
+            if why is not None:
+                raise ValueError(why)
         self.submodel = submodel
+        self.key = key(submodel, fixed)
+
+    def box(self) -> tuple:
+        return box(self.key)
+
+    def derivative_note(self) -> str | None:
+        return derivative_note(self.key)
 
     def at(self, p: float, t: float) -> dict:
         import numpy as np
         from lbftd import evalGibbs                   # 68 N33: an ImportError is its own error, never «out of data»
-        from seafreeze.phaselines import phase_range  # 68 N34: the spline's knot box, checked before evaluation
-        rng = phase_range(self.submodel)
-        if not (rng.P[0] <= p / 1e6 <= rng.P[1] and rng.T[0] <= t <= rng.T[1]):
+        rp, rt = self.box()                           # 68 N34: the spline's knot box, checked before evaluation
+        if not (rp[0] <= p / 1e6 <= rp[1] and rt[0] <= t <= rt[1]):
             raise LibraryOutOfRange(f"{self.submodel} at ({p:g} Pa, {t:g} K): outside the spline's knot box "
-                                    f"P {rng.P} MPa × T {rng.T} K")
+                                    f"P {rp} MPa × T {rt} K")
         pt = np.empty((1,), dtype=object)
         pt[0] = (p / 1e6, t)
         try:
-            o = evalGibbs.evalSolutionGibbsScatter(_spline(self.submodel), pt, *self.PROPS, allowExtrapolations=False)
+            o = evalGibbs.evalSolutionGibbsScatter(_spline(self.key), pt, *self.PROPS, allowExtrapolations=False)
 
             def one(name):
                 x = float(np.ravel(getattr(o, name))[0])
@@ -233,7 +350,7 @@ class SeaFreezePhase:
                     raise ValueError(f"{name} is not finite")
                 return x
             cp, gibbs = one("Cp"), one("G")
-            rho, s, alpha, kt = (float(np.ravel(x)[0]) for x in _first_derivs(self.submodel, p / 1e6, t))   # 2-39
+            rho, s, alpha, kt = (float(np.ravel(x)[0]) for x in _first_derivs(self.key, p / 1e6, t))   # 2-39
             if not all(np.isfinite(x) for x in (rho, s, alpha, kt)):
                 raise ValueError("a first derivative is not finite")
             dtdp = alpha * t / (rho * cp)           # ρ or c_P of 0 on the box's edge: no state there, out of range
@@ -248,16 +365,25 @@ class SeaFreezePhase:
         each state (tests/test_liquid_join.py), in a hundredth of the time."""
         import numpy as np
         from lbftd import evalGibbs
-        from seafreeze.phaselines import phase_range
-        rng, pt = phase_range(self.submodel), np.empty((2,), dtype=object)
+        (rp, rt), pt = self.box(), np.empty((2,), dtype=object)
         pt[0], pt[1] = np.array([p / 1e6 for p in ps]), np.array(ts, dtype=float)
-        if not (rng.P[0] <= pt[0].min() and pt[0].max() <= rng.P[1] and rng.T[0] <= pt[1].min() and pt[1].max() <= rng.T[1]):
-            raise LibraryOutOfRange(f"{self.submodel}: a grid outside the spline's knot box P {rng.P} MPa × T {rng.T} K")
-        o = evalGibbs.evalSolutionGibbsGrid(_spline(self.submodel), pt, *self.PROPS, allowExtrapolations=False)
+        if not (rp[0] <= pt[0].min() and pt[0].max() <= rp[1] and rt[0] <= pt[1].min() and pt[1].max() <= rt[1]):
+            raise LibraryOutOfRange(f"{self.submodel}: a grid outside the spline's knot box P {rp} MPa × T {rt} K")
+        o = evalGibbs.evalSolutionGibbsGrid(_spline(self.key), pt, *self.PROPS, allowExtrapolations=False)
         got = {k: np.asarray(getattr(o, n), dtype=float).reshape(len(ps), len(ts))
                for k, n in (("c_p", "Cp"), ("g", "G"))}
-        got["rho"], got["s"], got["alpha"], got["k_t"] = _first_derivs(self.submodel, pt[0], pt[1])     # 2-39
+        got["rho"], got["s"], got["alpha"], got["k_t"] = _first_derivs(self.key, pt[0], pt[1])     # 2-39
         got["k_t"] = got["k_t"] * 1e6
         if not all(np.isfinite(v).all() for v in got.values()):
             raise LibraryOutOfRange(f"{self.submodel}: a state on the grid is not finite")
         return got
+
+
+#: 2-45 §2 (A): one adapter per library package; the view builds a library-form phase through `phase`, never by class
+ADAPTERS = MappingProxyType({"SeaFreeze": SeaFreezePhase})
+
+
+def phase(library) -> LibraryPhase:
+    """A record's `eos.library` block → its package's phase, at the block's fixed axes."""
+    return ADAPTERS[library["name"]](library["submodel"], fixed=library.get("fixed"))
+

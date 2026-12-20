@@ -131,9 +131,9 @@ class SameBitsAsGetProp(unittest.TestCase):
 
     def test_our_file_names_are_seafreezes(self):
         from seafreeze import seafreeze as sf
-        self.assertEqual(set(ml.SPLINE_FILES), set(ml.RECORD_SUBMODELS + ml.TEST_ONLY_SUBMODELS))
-        for sub, f in ml.SPLINE_FILES.items():
-            self.assertEqual(tuple(sf._SPLINE_MAP[sub]), f, sub)
+        self.assertEqual(set(ml.SPLINE_FILES), set(ml.RECORD_SUBMODELS + ml.AXIS_SUBMODELS + ml.TEST_ONLY_SUBMODELS))
+        for sub, f in ml.SPLINE_FILES.items():          # 2-45: the NaCl(aq) ids are file names; the package's own name maps
+            self.assertEqual(tuple(sf._SPLINE_MAP[ml.PACKAGE_NAMES[sub]]), f, sub)
 
     def test_a_wrong_file_is_seen(self):
         ml._spline.cache_clear()

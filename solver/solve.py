@@ -307,7 +307,7 @@ def library_derivative_notes(body, views) -> list:
     for lay in body.layers:
         for ph in getattr(views.get(lay.id), "phases", ()) or ():
             lib = getattr(ph, "library", None)
-            if isinstance(lib, ml.SeaFreezePhase) and ml.derivative_note(lib.submodel):
+            if isinstance(lib, ml.LibraryPhase) and lib.derivative_note():      # 2-45: any package's adapter answers
                 subs.add(lib.submodel)
     if not subs:
         return []

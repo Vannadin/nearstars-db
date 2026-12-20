@@ -527,8 +527,21 @@ class Iapws06Ih:
         kt = -gp / gpp
         dpdt = alpha * kt
         cv = cp - t * alpha * alpha * kt / rho
+        g, s = self.gibbs(p, t)
         return {"density": rho, "alpha": alpha, "c_p": cp, "k_t": kt, "dpdt_v": dpdt, "c_v": cv,
-                "gruneisen": 0.0 if cv <= 0.0 else dpdt / (rho * cv)}
+                "gruneisen": 0.0 if cv <= 0.0 else dpdt / (rho * cv), "g": g, "s": s}
+
+    def gibbs(self, p, t):
+        """(g, s) of eq. (1) (2-45: a join side needs the potential itself): g = g0(p) − s0·T_t·τ + T_t·Re Σ r_k h_k,
+        s = −g_T = s0 − Re Σ r_k h_k′, with r_2 at p. At τ = 0 the h terms vanish."""
+        tau, x = t / self.t_t, p / self.p_t - self.p0 / self.p_t
+        g0 = sum(self.g0[k] * x ** k for k in range(5))
+        if tau == 0.0:
+            return g0, self.s0
+        r2v = self.r2[0] + self.r2[1] * x + self.r2[2] * x * x
+        g = g0 - self.s0 * self.t_t * tau + self.t_t * (self.r1 * self._h(self.t1, tau) + r2v * self._h(self.t2, tau)).real
+        s = self.s0 - (self.r1 * self._h1(self.t1, tau) + r2v * self._h1(self.t2, tau)).real
+        return g, s
 
 
 EVALUATORS = MappingProxyType({"dorogokupets2017_liquid_fe": Dorogokupets2017Liquid,
@@ -673,7 +686,7 @@ class RecordView:
         form = eos["form"]
         lib = None
         if form == "library":                       # note 1 §6: the pinned installed library, evaluated at runtime
-            lib, cold = self._joined.get(ph["id"]) or ml.SeaFreezePhase(eos["library"]["submodel"]), None
+            lib, cold = self._joined.get(ph["id"]) or ml.phase(eos["library"]), None       # 2-45: by package, not class
         elif form == "evaluator" and ph["id"] in self._joined:     # design note 9: the joined liquid's hot source
             lib, cold = self._joined[ph["id"]], None
         elif form == "evaluator":                   # a potential gives ρ and its derivatives (c8: French & Redmer)
@@ -809,7 +822,7 @@ class RecordView:
         if key not in self._cache("_source_engines"):
             src = next(s for s in self.record["phases"][phase_index]["sources"] if s["id"] == source_id)
             eos = src["eos"]
-            self._cache("_source_engines")[key] = (ml.SeaFreezePhase(eos["library"]["submodel"]) if eos["form"] == "library" else
+            self._cache("_source_engines")[key] = (ml.phase(eos["library"]) if eos["form"] == "library" else
                                          _EvaluatorPhase(EVALUATORS[eos["evaluator"]["name"]](mr.evaluator_args(eos["evaluator"]))))
         return self._cache("_source_engines")[key]
 
@@ -1449,7 +1462,7 @@ class RecordView:
         ph = next((x for x in self.phases if x.id == phase_id), None)
         lib = None if ph is None else ph.library
         try:
-            if isinstance(lib, ml.SeaFreezePhase):
+            if isinstance(lib, ml.LibraryPhase):
                 x = lib.at(p, t)
                 return {"rho": x["rho"], "alpha": x["alpha"], "c_p": x["c_p"]}
             if isinstance(lib, _EvaluatorPhase):

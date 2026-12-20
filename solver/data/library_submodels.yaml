@@ -1,0 +1,31 @@
+# 2-45: 라이브러리 형식 기록이 이름 댈 수 있는 서브모델 목록(패키지별) — 시험 전용 금지(지휘석 2026-10-11)도 여기, 고정 축 이름·단위 포함
+# Per library package: the submodels a record may name (`record`) and those only a test may reach (`test_only`,
+# directing's rule of 2026-10-11: VII_X_French is not a record submodel). A submodel in neither list refuses at load.
+# Each entry gives the coefficient file under the package's splines/ directory. A spline with more than the P and T
+# axes lists its further axes in order (`axes`: name and unit); a record fixes each one in `library.fixed`, in that unit.
+# The NaCl(aq) ids are the file names; `package_name` is the package's own name for the same spline (seafreeze.phases).
+packages:
+  SeaFreeze:
+    import: seafreeze
+    record:
+      water1: {file: [water_Bollengier, water_Bollengier.mat]}
+      water2: {file: [water_Brown, water_Brown.mat]}
+      Ih: {file: [ice_Ih, ice_Ih.mat]}
+      II: {file: [ice_II, ice_II.mat]}
+      III: {file: [ice_III, ice_III.mat]}
+      V: {file: [ice_V, ice_V.mat]}
+      VI: {file: [ice_VI, ice_VI.mat]}
+      NaCl_aq_LP_2026:
+        file: [NaCl_aq_LP_2026, NaCl_aq_LP_2026.mat]
+        package_name: NaClaq_LP
+        axes: [{name: m, unit: mol/kg}]
+      NaCl_aq_HP_2026:
+        file: [NaCl_aq_HP_2026, NaCl_aq_HP_2026.mat]
+        package_name: NaClaq_HP
+        axes: [{name: m, unit: mol/kg}]
+      NaCl_aq_Brown2024:
+        file: [NaCl_aq_Brown2024, NaCl_aq_Brown2024.mat]
+        package_name: NaClaq_5GPa_2024
+        axes: [{name: m, unit: mol/kg}]
+    test_only:
+      VII_X_French: {file: [ice_VII_X_French, ice_VII_X_French.mat]}

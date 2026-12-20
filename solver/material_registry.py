@@ -106,6 +106,10 @@ STOPS = MappingProxyType({
                              "Install the pinned library version (pip install --require-hashes from the repo's pin "
                              "file), or update the record's library.version and library.sha256 after a reviewed "
                              "upgrade; the sha256 is material_library.tree_sha256(<name>)."),
+    "material.library_fixed": (("file", "phase", "why"),
+                               "A library spline with axes beyond P and T is read at the values the record fixes "
+                               "(2-45): fix each further axis once in library.fixed, in the unit library_submodels.yaml "
+                               "gives it, inside the axis's knots; fix nothing on a P–T spline."),
     "material.triple_point_miss": (("file", "phases", "why"),
                                    "At a declared mixed triple point the declared curves and the min-G boundary must "
                                    "pass within the tolerance set before measuring; correct the curve or the printed "
@@ -767,40 +771,59 @@ def _source_seams(rec: Mapping, file):
 
 
 def _source_joins(rec: Mapping, file):
-    """Phase-2 design note 8: a liquid answered by two library sources is joined on one curve. The entry names every such
-    phase, low source first; the windows meet at its p and t, and nothing of the high source lies inside the low box."""
+    """Phase-2 design note 8: one phase answered by two sources is joined on one curve. 2-45 §2 (B): a side is any
+    library or evaluator phase, of any state; a record may hold several entries, each over its own phase ids, low source
+    first; the windows meet at its p and t (the L), and nothing of the high source lies inside the low box. A library
+    liquid with more than one source and no join or seam still refuses, as before."""
     def no(why):
         return _Stop("material.source_join", file=file, why=why)
+    by_id = {ph["id"]: ph for ph in rec["phases"]}
     liquids = {ph["id"]: ph for ph in rec["phases"] if ph["state"] == "liquid" and ph["eos"]["form"] == "library"}
     subs = {i: ph["eos"]["library"]["submodel"] for i, ph in liquids.items()}
     joins = rec.get("source_joins", ())
-    if not joins:
-        seamed = {x for sm in rec.get("source_seams", ()) for x in sm["between"]}      # note 5's own way to join two sources
-        if len(set(subs.values())) > 1 and not set(liquids) <= seamed:
-            raise no(f"the liquid has sources {sorted(set(subs.values()))} and neither a source_joins entry nor a source seam (note 5)")
-        return
-    if len(joins) != 1 or set(joins[0]["between"]) != set(liquids) or len(joins[0]["between"]) != len(liquids):
-        raise no(f"one entry names the library liquids {sorted(liquids)}, each once")
-    j = joins[0]
-    low, *high = j["between"]
-    if len({subs[i] for i in high}) != 1 or subs[low] in {subs[i] for i in high}:
-        raise no("the first id has the low source, the others all the high one")
-    p, t, cold = (float(j[k]["value"]) for k in ("p", "t", "t_cold"))
-    w = liquids[low]["window"]
-    if float(w["p_max"]) != p or float(w["t_max"]) != t:
-        raise no(f"{low}'s window must end at p = {p:g} Pa and t = {t:g} K")
-    for i in high:
-        w = liquids[i]["window"]
-        if not (float(w["p_min"]) == math.nextafter(p, math.inf) or float(w["t_min"]) == math.nextafter(t, math.inf)):
-            raise no(f"{i}'s window must open at the next float above p or above t")
-    if not (w_lo := float(liquids[low]["window"]["t_min"])) < cold < t:
-        raise no(f"t_cold {cold:g} K lies between {w_lo:g} and {t:g} K")
-    if not (float(j["power_p"]["value"]) > 2.0 and float(j["power_t"]["value"]) > 2.0):
-        raise no("a power of 2 or less moves the compressibility or c_P where the curve starts")
-    ends = [x for a, b, _n in j["p_nodes"] for x in (float(a), float(b))]
-    if ends[-1] != p or ends != sorted(ends) or any(a != b for a, b in zip(ends[1:-1:2], ends[2::2])) \
-            or any(not (n == int(n) and n >= 1) for *_x, n in j["p_nodes"]) or not j["t_nodes"] >= 3:
-        raise no("p_nodes are adjoining [from, to, intervals] up to p, t_nodes at least 3")
+    seamed = {x for sm in rec.get("source_seams", ()) for x in sm["between"]}      # note 5's own way to join two sources
+    joined = [i for j in joins for i in j["between"]]
+    if len(set(subs.values())) > 1 and not set(liquids) <= seamed | set(joined):
+        raise no(f"the liquid has sources {sorted(set(subs.values()))} and neither a source_joins entry nor a source seam (note 5)")
+    if len(joined) != len(set(joined)):
+        twice = sorted({i for i in joined if joined.count(i) > 1})
+        raise no(f"phase {twice} in two source_joins entries: each entry joins its own phases")
+    from solver import liquid_join as lj
+
+    def side(i):
+        ph = by_id.get(i)
+        if ph is None or ph["eos"]["form"] not in ("library", "evaluator"):
+            raise no(f"{i!r} is no library or evaluator phase of this record: a join side gives a full G")
+        return lj.describe(ph["eos"])
+    for j in joins:
+        low, *high = j["between"]
+        if not high:
+            raise no("an entry names the low phase and at least one high one")
+        lo_src, hi_src = side(low), {side(i) for i in high}
+        if len(hi_src) != 1 or lo_src in hi_src:
+            raise no("the first id has the low source, the others all the high one")
+        for i, d in ((low, lo_src), (high[0], next(iter(hi_src)))):
+            if d[0] == "evaluator":
+                from solver import material_view as mv
+                ev = mv.EVALUATORS[d[1]]({k: ({"value": v} if isinstance(v, float) else list(v)) for k, v in d[2]})
+                if not (hasattr(ev, "state") or hasattr(ev, "gibbs")):
+                    raise no(f"{i}'s evaluator {d[1]!r} gives no g: a join side needs G and s")
+        p, t, cold = (float(j[k]["value"]) for k in ("p", "t", "t_cold"))
+        w = by_id[low]["window"]
+        if float(w["p_max"]) != p or float(w["t_max"]) != t:
+            raise no(f"{low}'s window must end at p = {p:g} Pa and t = {t:g} K")
+        for i in high:
+            w = by_id[i]["window"]
+            if not (float(w["p_min"]) == math.nextafter(p, math.inf) or float(w["t_min"]) == math.nextafter(t, math.inf)):
+                raise no(f"{i}'s window must open at the next float above p or above t")
+        if not (w_lo := float(by_id[low]["window"]["t_min"])) < cold < t:
+            raise no(f"t_cold {cold:g} K lies between {w_lo:g} and {t:g} K")
+        if not (float(j["power_p"]["value"]) > 2.0 and float(j["power_t"]["value"]) > 2.0):
+            raise no("a power of 2 or less moves the compressibility or c_P where the curve starts")
+        ends = [x for a, b, _n in j["p_nodes"] for x in (float(a), float(b))]
+        if ends[-1] != p or ends != sorted(ends) or any(a != b for a, b in zip(ends[1:-1:2], ends[2::2])) \
+                or any(not (n == int(n) and n >= 1) for *_x, n in j["p_nodes"]) or not j["t_nodes"] >= 3:
+            raise no("p_nodes are adjoining [from, to, intervals] up to p, t_nodes at least 3")
 
 
 def _increasing(xs) -> bool:
@@ -1573,4 +1596,7 @@ def _library_pin(rec: Mapping, file: str, shas: dict) -> LoadStop | None:
             got = ml.check_pin(lib, shas[lib["name"]])
             if got is not None:
                 return LoadStop("material.library_pin", MappingProxyType({"file": file, "why": got.why}))
+            why = ml.check_fixed(lib)                     # 2-45 §2 (A): after the pin, so the file read is the pinned one
+            if why is not None:
+                return LoadStop("material.library_fixed", MappingProxyType({"file": file, "phase": ph["id"], "why": why}))
     return None
