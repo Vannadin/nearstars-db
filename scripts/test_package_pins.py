@@ -44,7 +44,7 @@ class Script(unittest.TestCase):
             self.assertEqual(rc, 1)
             hit = [x for x in lines if x.split()[2] == name][0]
             self.assertIn("NOT THE PIN " + "0" * 64, hit)
-            self.assertEqual(sum(x.endswith(" OK") for x in lines), 2, lines)
+            self.assertEqual(len([x for x in lines if x.endswith(" OK")]), 2, lines)
 
     def test_a3_missing_package_is_named(self):
         real = importlib.util.find_spec
