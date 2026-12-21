@@ -60,8 +60,6 @@ async function j(u,o){const r=await fetch(u,o);return r.json()}
 const REF_KO={
  'input.surface_water_boils':['선언한 표면 압력에서 이 표면 온도면 물이 끓음. 액체 바다가 설 수 없어 풀이를 거절함.',['t_top','p_s']],
  'input.surface_no_liquid':['표면 온도가 물의 임계점보다 높아 액체 바다가 없음. 풀이를 거절함.',['t_top']],
- 'input.material_out_of_data':['어느 층의 압력·온도가 물질 자료가 덮는 범위를 벗어남.',['mass_earth','t_pot','t_top','core_mf','f_ocean']],
- 'input.material_above_solid_window':['어느 층이 물질의 고체 구간보다 뜨거움.',['t_pot','t_top']],
  'input.extent_invalid':['층 크기(질량 비) 선언이 맞지 않음.',['core_mf','f_ocean']],
  'input.zero_extent':['크기가 0 인 층이 있음.',['core_mf','f_ocean']],
 };
