@@ -239,6 +239,9 @@ class ReadView:
         self._fb_pending = []               # item 3 B4: (P, kind) of fallback reads since the last accepted step
         self.fallback_intervals = []        # [P_from, P_to, {kind: fallback reads}] runs of accepted steps
         self._fb_open = None
+        self._lg_pending = []               # item 3 note 4 §3: (P, "lower") of served grid reads with a K-graded corner
+        self.lower_grade_intervals = []     # [P_from, P_to, {"lower": reads}] runs of accepted steps (the fallback rule)
+        self._lg_open = None
         self._la_pending = []               # item 3 B4 §7: (P, "low_accuracy") of served reads inside a declared zone
         self.low_accuracy_intervals = []
         self._la_open = None
@@ -248,7 +251,8 @@ class ReadView:
                 "pinned_reads": self.pinned_reads, "pinned_continued": self.pinned_continued,
                 "side_events_landed": self.side_events_landed, "grades": dict(self.grades),
                 "fallback_intervals": [list(r[:2]) + [dict(r[2])] for r in self.fallback_intervals],
-                "low_accuracy_intervals": [list(r[:2]) + [dict(r[2])] for r in self.low_accuracy_intervals]}
+                "low_accuracy_intervals": [list(r[:2]) + [dict(r[2])] for r in self.low_accuracy_intervals],
+                "lower_grade_intervals": [list(r[:2]) + [dict(r[2])] for r in self.lower_grade_intervals]}
 
     # ── the read, as the engine's view ──────────────────────────────────────────────────────────────────────────
     def _refusal(self, p, t, e, kind):
@@ -261,7 +265,7 @@ class ReadView:
         is the jump's old field is re-read on the new field, pinned (note 3: served T only, else pin_unserved)."""
         for curve, (frm, to, pm, band, up, zone) in self.pins.items():
             if (0.0 <= p - pm <= 2.0 * band) if up else (0.0 <= pm - p <= 2.0 * band):
-                if d.get("field") == frm:
+                if d.get("field_base", d.get("field")) == frm:     # note 4 §3: a «lower» read keeps its field here
                     return self.pinned_state(p, t, to, (zone, curve, _dir(up)))
         return d
 
@@ -308,7 +312,8 @@ class ReadView:
         served read is counted under its grade, by the engine, not from the read's own log."""
         g = d.get("grade") if isinstance(d, dict) else None
         dec = self._declared_grades()
-        if dec is not None and g not in dec:
+        gd = d.get("grade_base") if g == "lower" else g     # item 3 note 4 §3: K's «lower» is the waiver's grade, not the
+        if dec is not None and gd not in dec:                # record's; the read's own grade (field, band) is what it declares
             raise ReadRefusal("grade_undeclared", f"grade {g!r} is not among the record's declared {sorted(dec)}")
         key = g if isinstance(g, str) else "ungraded"     # a read with no grade, under no declaration: counted apart
         self.grades[key] = self.grades.get(key, 0) + 1
@@ -348,6 +353,8 @@ class ReadView:
             return self._refusal(p, t, e, kind)
         if self.low_accuracy and not isinstance(d, st.Stop):
             self._low_accuracy(p, t)
+        if isinstance(d, dict) and d.get("lower_grade"):        # note 4 §3: marked whatever its key (fallback never gets here)
+            self._lg_pending.append((p, "lower"))
         if self.handover is not None and p > self.p_dataset and not isinstance(d, st.Stop):
             self.grades["fade"] = self.grades.get("fade", 0) + 1
             return self._fade(p, t, d)
@@ -385,6 +392,7 @@ class ReadView:
         the open run, or open one [min P, max P]. with_counts calls it once per pass, before it reads the intervals."""
         self._fb_pending, self._fb_open = _flush(self._fb_pending, self._fb_open, self.fallback_intervals)
         self._la_pending, self._la_open = _flush(self._la_pending, self._la_open, self.low_accuracy_intervals)
+        self._lg_pending, self._lg_open = _flush(self._lg_pending, self._lg_open, self.lower_grade_intervals)
 
     def _note_low_accuracy(self, y0, y1):
         self._la_pending, self._la_open = _mark_step(self._la_pending, self._la_open, self.low_accuracy_intervals,
@@ -489,6 +497,8 @@ class ReadView:
             self._note_fallback(y0, y1)
         if self._la_pending or self._la_open is not None:
             self._note_low_accuracy(y0, y1)
+        if self._lg_pending or self._lg_open is not None:        # item 3 note 4 §3: K-graded reads, the same rule
+            self._lg_pending, self._lg_open = _mark_step(self._lg_pending, self._lg_open, self.lower_grade_intervals, y0, y1)
         for ev in live:
             if (ev.tag or {}).get("side"):
                 continue
@@ -571,7 +581,7 @@ def with_counts(out_or_stop, views):
     if not rvs:
         return out_or_stop
     tot = {"read_retried": {}, "curve_end_steps": [], "pinned_reads": 0, "pinned_continued": 0, "side_events_landed": 0,
-           "grades": {}, "fallback_intervals": {}, "low_accuracy_intervals": {}}
+           "grades": {}, "fallback_intervals": {}, "low_accuracy_intervals": {}, "lower_grade_intervals": {}}
     for v in rvs:
         v.end_pass()                            # item 3 B4: reads after the last accepted step (F's end density)
         for k, n in v.grades.items():           # light-grid formal step 3 §2: the Answer's read_counts note (r2 H1)
@@ -588,6 +598,9 @@ def with_counts(out_or_stop, views):
         if v.low_accuracy_intervals:            # note 2 §7: per record, P runs of accepted reads in a declared zone
             tot["low_accuracy_intervals"].setdefault(v.material_id, []).extend(
                 [list(r[:2]) + [dict(r[2])] for r in v.low_accuracy_intervals])
+        if v.lower_grade_intervals:             # item 3 note 4 §3: per record, P runs of accepted reads on K-graded cells
+            tot["lower_grade_intervals"].setdefault(v.material_id, []).extend(
+                [list(r[:2]) + [dict(r[2])] for r in v.lower_grade_intervals])
     if isinstance(out_or_stop, st.Stop):
         return dataclasses.replace(out_or_stop, state={**(out_or_stop.state or {}), **tot})
     out_or_stop.read_counts = tot

@@ -2175,7 +2175,12 @@ def _solve(body, options, warm, views, registry, _first=None, _id_options=None, 
                                                        # declared low-accuracy zone (the hot strip)
                                                        "low_accuracy_intervals": {
                                                            k: [list(r) for r in v] for k, v in
-                                                           acc.read_counts.get("low_accuracy_intervals", {}).items()}}))
+                                                           acc.read_counts.get("low_accuracy_intervals", {}).items()},
+                                                       # item 3 note 4 §3: per record, where the accepted path read
+                                                       # a cell with a K-graded corner (K's lower grade, f450dc53)
+                                                       "lower_grade_intervals": {
+                                                           k: [list(r) for r in v] for k, v in
+                                                           acc.read_counts.get("lower_grade_intervals", {}).items()}}))
         for lid_, v_ in views.items():                   # light-grid formal step 2 (c), (f): a basal layer or crust card
             src = getattr(v_, "over_table_view", None)    # reading a read-served layer's table view (recorded limit)
             if src is not None:

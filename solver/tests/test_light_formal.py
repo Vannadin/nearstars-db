@@ -1302,3 +1302,198 @@ class B4LowAccuracy(B4Fallback):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# ── item 3 post-freeze note 4 §2–§3: K's lower grade on the read (contract lg-grid-2) ─────────────────────────────
+def _held_grid(lower=None, cell=(3, 4)):
+    """The toy grid with the cell's (T+1, ·) corners held (status 5, ea's arrays) and the rest ok, under frozen_fill
+    «held»: the cell reads «frozen»"""
+    x, T, key, status, s, V = _grid_arrays()
+    status = status.copy()
+    i, j = cell
+    status[i + 1, j] = status[i + 1, j + 1] = L.HELD
+    one = np.ones_like(s)
+    return L.GridRead(x, T, key, status, s, V, band_mode="bilin-sall", labels={0: "lo", 1: "hi"}, field_check=9,
+                      frozen_fill="held", node_dtdp=1.0e-8 * one,
+                      node_props={"c_p": 1000.0 * one, "alpha": 3.0e-5 * one, "K_T": 1.0e11 * one},
+                      node_eq={"eq_dtdp": 1.0e-8 * one, "eq_c_p": 1000.0 * one, "eq_alpha": 3.0e-5 * one,
+                               "eq_K_T": 1.0e11 * one}, lower_grade=lower)
+
+
+class N4LowerGrid(unittest.TestCase):
+    """Note 4 §3 on GridRead: precedence frozen > lower > band > field; the mark is independent of the count key"""
+    CELL = (3, 1)                                           # a field cell of the toy (key 0 on both P columns)
+
+    def at(self, g, cell):
+        i, j = cell
+        return math.exp(0.5 * (float(g.x[j]) + float(g.x[j + 1]))), 0.5 * (float(g.T[i]) + float(g.T[i + 1]))
+
+    def lower(self, at=None, code=1):
+        x, T, key, status, s, V = _grid_arrays()
+        lg = np.zeros_like(status, dtype=np.int8)
+        if at is not None:
+            lg[at] = code
+        return lg
+
+    def test_marked_corner_reads_lower_with_unchanged_values(self):
+        g0, g1 = _grid(field_check=9, frozen_fill="held"), _grid(field_check=9, frozen_fill="held", lower_grade=self.lower((3, 2)))
+        p, t = self.at(g0, self.CELL)
+        d0, d1 = g0.state(p, t), g1.state(p, t)
+        self.assertEqual(d0["grade"], "field")
+        self.assertEqual((d1["grade"], d1["field"], d1["grade_base"], d1["field_base"], d1["lower_grade"]),
+                         ("lower", L.LOWER_FIELD, "field", d0["field"], True))
+        self.assertEqual({k: d1[k] for k in d0 if k not in ("grade", "field")}, {k: d0[k] for k in d0 if k not in ("grade", "field")})
+        self.assertEqual((g1.counts["field"], g1.counts["lower"]), (0, 1))
+
+    def test_code_2_corner_marks_as_1(self):
+        g = _grid(field_check=9, frozen_fill="held", lower_grade=self.lower((4, 1), code=2))
+        p, t = self.at(g, self.CELL)
+        self.assertEqual((g.state(p, t)["grade"], g.state(p, t)["lower_grade"]), ("lower", True))
+
+    def test_band_cell_reads_lower(self):
+        g0 = _grid(field_check=9, frozen_fill="held")
+        cell = next((i, j) for i in range(7) for j in range(8)
+                    if g0.state(*self.at(g0, (i, j)))["grade"] == "band")
+        g = _grid(field_check=9, frozen_fill="held", lower_grade=self.lower(cell))
+        d = g.state(*self.at(g, cell))
+        self.assertEqual((d["grade"], d["grade_base"], g.counts["band"], g.counts["lower"]), ("lower", "band", 0, 1))
+
+    def test_zeroed_mark_reads_field_unmarked(self):
+        g = _grid(field_check=9, frozen_fill="held", lower_grade=self.lower())
+        d = g.state(*self.at(g, self.CELL))
+        self.assertEqual((d["grade"], "lower_grade" in d, g.counts.get("lower", 0)), ("field", False, 0))
+
+    def test_mark_off_the_cell_reads_field(self):
+        g = _grid(field_check=9, frozen_fill="held", lower_grade=self.lower((6, 7)))
+        self.assertEqual(g.state(*self.at(g, self.CELL))["grade"], "field")
+
+    def test_mixed_cell_counts_frozen_and_is_marked(self):
+        cell = (3, 4)
+        g0, g1 = _held_grid(cell=cell), _held_grid(lower=self.lower((3, 4)), cell=cell)
+        p, t = self.at(g0, cell)
+        d0, d1 = g0.state(p, t), g1.state(p, t)
+        self.assertEqual((d0["grade"], "lower_grade" in d0), ("frozen", False))
+        self.assertEqual((d1["grade"], d1["lower_grade"], d1["field"]), ("frozen", True, d0["field"]))
+        self.assertEqual((g1.counts["frozen"], g1.counts.get("lower", 0)), (1, 0))
+
+    def test_mutant_dropping_the_mark_is_red(self):
+        g = _grid(field_check=9, frozen_fill="held", lower_grade=self.lower((3, 2)))
+        with mock.patch.object(L.GridRead, "state", lambda self_, p, t, *a, **k: self_._state(p, t, *a, **k)):
+            d = g.state(*self.at(g, self.CELL))
+        self.assertEqual(d["grade"], "field")                # the mutant serves «field», which the first test refutes
+
+
+class N4LowerRoute(B4Fallback):
+    """Note 4 §2–§3 through the real record route (copied shipped default_bse, solve._assemblage_view): a K-graded corner
+    reads «lower», counted under that key, checked against the record's declared grades by its own grade, and marked in
+    lower_grade_intervals by the fallback rule; an lg-grid-1 grid is refused by type"""
+
+    def plant_lower(self, at, code=1):
+        z = dict(np.load(self.gd / "grid.npz"))
+        lg = np.zeros_like(z["status"], dtype=np.int8)
+        lg[at] = code
+        z["lower_grade"] = lg
+        np.savez(self.gd / "grid.npz", **z)
+
+    @staticmethod
+    def y(p, t):
+        return (0.0, p, t, t, 0.0, 0.0)
+
+    def test_marked_read_counted_lower_and_marked(self):
+        v0, _ = self.view()
+        p, t = self.centre(v0)
+        d0 = v0.props(p, t)
+        self.plant_lower(self.CELL)
+        v, _ = self.view()
+        d = v.props(p, t)
+        self.assertEqual((d["grade"], d["rho"], d["dtdp"]), ("lower", d0["rho"], d0["dtdp"]))
+        v.note_step((), 0.0, self.y(p * 0.999, t), 1.0, self.y(p * 1.001, t))
+        self.assertEqual(v.counts()["lower_grade_intervals"], [[p * 0.999, p * 1.001, {"lower": 1}]])
+        self.assertEqual((v.grades.get("lower"), v.grades.get(d0["grade"], 0)), (1, 0))
+        out = rv.with_counts(st.Stop("x", {}), {"mantle": v})
+        self.assertEqual(out.state["lower_grade_intervals"], {GRADE_REC: [[p * 0.999, p * 1.001, {"lower": 1}]]})
+
+    def test_pass_end_flush_marks_a_pending_read(self):
+        self.plant_lower(self.CELL)
+        v, _ = self.view()
+        p, t = self.centre(v)
+        v.props(p, t)
+        v.end_pass()
+        self.assertEqual(v.counts()["lower_grade_intervals"], [[p, p, {"lower": 1}]])
+
+    def test_undeclared_base_grade_still_refuses(self):
+        self.plant_lower(self.CELL)
+        v, _ = self.view()
+        p, t = self.centre(v)
+        v.record["assemblage"]["read"]["grades"] = ["band", "frozen"]     # the read's own grade (field) undeclared
+        d = v.props(p, t)
+        self.assertIsInstance(d, st.Stop)
+        self.assertEqual((d.kind, d.record["kind"]), ("read_refusal", "grade_undeclared"))
+
+    def test_unmarked_grid_marks_nothing(self):
+        v, _ = self.view()
+        p, t = self.centre(v)
+        self.assertNotEqual(v.props(p, t)["grade"], "lower")
+        v.note_step((), 0.0, self.y(p * 0.999, t), 1.0, self.y(p * 1.001, t))
+        v.end_pass()
+        self.assertEqual(v.counts()["lower_grade_intervals"], [])
+
+    def test_mutant_read_dropping_the_mark_is_red(self):
+        self.plant_lower(self.CELL)
+        v, _ = self.view()
+        p, t = self.centre(v)
+        gr = type(v.read._read)                              # the record's loader module (a copy under the test root)
+        with mock.patch.object(gr, "state", lambda self_, p_, t_, *a, **k: self_._state(p_, t_, *a, **k)):
+            self.assertNotEqual(v.props(p, t)["grade"], "lower")
+        v.note_step((), 0.0, self.y(p * 0.999, t), 1.0, self.y(p * 1.001, t))
+        self.assertEqual(v.counts()["lower_grade_intervals"], [])   # the mutant misses what the first test asserts
+
+    def test_lg_grid_1_is_refused_by_type(self):
+        (self.gd / "grid.json").write_text(json.dumps({"contract": "lg-grid-1", "keys": [{"label": "lo"}, {"label": "hi"}]}))
+        with self.assertRaises(rv.ReadUnavailable) as c:
+            self.load()
+        self.assertEqual((c.exception.reason, c.exception.detail), ("grid_contract", "contract lg-grid-1: K grade not carried"))
+        (self.gd / "grid.json").write_text(json.dumps({"contract": "lg-grid-2", "keys": [{"label": "lo"}, {"label": "hi"}]}))
+        self.assertIsNotNone(self.load())
+
+
+class N4ContractL1(unittest.TestCase):
+    """Note 4 §2 on the engine copy (light_contract.lower_rule; the artifacts copy is lg_contract 8ef34f92): planted
+    breaks each name L1; the identity passes"""
+
+    def base(self):
+        x, T, key, status, s, V = _grid_arrays()
+        status = status.copy()
+        status[0:2, 2] = 5
+        src = np.full(status.shape, -1, dtype=np.int16)
+        src[0:2, 2] = 3
+        lg = np.zeros(status.shape, dtype=np.int8)
+        lg[3, 2] = 1
+        lg[0:2, 2] = 2
+        A = {"lnP": x, "T": T, "status": status, "held_src_iT": src, "lower_grade": lg}
+        cells = sorted([float(math.exp(x[ip])), float(T[it])] for it, ip in zip(*np.nonzero(lg)))
+        return A, {"contract": "lg-grid-2", "lower_grade": {"count": len(cells), "cells": cells}}
+
+    def rules(self, A, j):
+        bad = []
+        light_contract.lower_rule(A, j, lambda r, m: bad.append((r, m)))
+        return bad
+
+    def test_contract_names(self):
+        self.assertEqual((light_contract.CONTRACT, light_contract.CONTRACTS), ("lg-grid-2", ("lg-grid-1", "lg-grid-2")))
+
+    def test_identity_passes(self):
+        self.assertEqual(self.rules(*self.base()), [])
+
+    def test_plants(self):
+        def plant(f):
+            A, j = self.base()
+            A = {k: (v.copy() if hasattr(v, "copy") else v) for k, v in A.items()}
+            f(A, j)
+            return [r for r, _ in self.rules(A, j)]
+        self.assertEqual(plant(lambda A, j: A.pop("lower_grade")), ["L1"])
+        self.assertIn("L1", plant(lambda A, j: A["lower_grade"].__setitem__((5, 5), 1) or A["status"].__setitem__((5, 5), 3)))
+        self.assertIn("L1", plant(lambda A, j: A["held_src_iT"].__setitem__((0, 2), 6)))          # source not a 1
+        self.assertIn("L1", plant(lambda A, j: A["lower_grade"].__setitem__((6, 6), 3)))          # code outside {0, 1, 2}
+        self.assertIn("L1", plant(lambda A, j: j["lower_grade"]["cells"].pop()))
+        self.assertIn("L1", plant(lambda A, j: j["lower_grade"].__setitem__("count", 9)))
