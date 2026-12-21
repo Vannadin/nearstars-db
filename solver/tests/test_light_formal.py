@@ -1456,6 +1456,32 @@ class N4LowerRoute(B4Fallback):
         (self.gd / "grid.json").write_text(json.dumps({"contract": "lg-grid-2", "keys": [{"label": "lo"}, {"label": "hi"}]}))
         self.assertIsNotNone(self.load())
 
+    def test_lower_read_is_declared_by_its_base_grade(self):
+        """64 H1 on 4187812ee: a «lower» read is checked by grade_base, so a band-based lower read under a declaration
+        without band refuses, and a field-based one under [field, frozen] is served and counted «lower» (the real
+        view's _grade on hand-made read dicts; the toy grid has no band cell on this route)"""
+        v, _ = self.view()
+        v.record["assemblage"]["read"]["grades"] = ["field", "frozen"]
+        with self.assertRaises(rv.ReadRefusal) as c:
+            v._grade({"grade": "lower", "grade_base": "band", "field": L.LOWER_FIELD})
+        self.assertEqual(c.exception.kind, "grade_undeclared")
+        n = v.grades.get("lower", 0)
+        v._grade({"grade": "lower", "grade_base": "field", "field": L.LOWER_FIELD})
+        self.assertEqual(v.grades.get("lower", 0), n + 1)
+
+    def test_lower_read_is_pinned_by_its_base_field(self):
+        """64 H2 on 4187812ee: inside a pin window a marked read whose base field is the jump's old field is re-read
+        pinned, although its own field reads «lower:…»; a read on another field is left alone (the real view's _pinned
+        with a hand-set pin and pinned_state stubbed: the toy route sets no T-jump pin)"""
+        v, _ = self.view()
+        v.pins = {"c": ("F_old", "F_new", 1.0e9, 0.1e9, True, "z")}
+        marked = {"grade": "lower", "grade_base": "field", "field": L.LOWER_FIELD, "field_base": "F_old"}
+        other = {"grade": "lower", "grade_base": "field", "field": L.LOWER_FIELD, "field_base": "F_other"}
+        with mock.patch.object(v, "pinned_state", return_value="PINNED") as ps:
+            self.assertEqual(v._pinned(1.1e9, 1500.0, marked), "PINNED")
+            self.assertIs(v._pinned(1.1e9, 1500.0, other), other)
+        self.assertEqual(ps.call_args.args[2], "F_new")
+
 
 class N4ContractL1(unittest.TestCase):
     """Note 4 §2 on the engine copy (light_contract.lower_rule; the artifacts copy is lg_contract 8ef34f92): planted
