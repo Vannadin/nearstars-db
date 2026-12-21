@@ -929,7 +929,7 @@ class RecordView:
             best = None
             for ph in gibbs:
                 try:
-                    g = ph.library.at(p, t)["g"]
+                    g = ml.choice_g(ph.library.at(p, t))     # slot 2-b: a solution by its solvent's g_w
                 except ml.LibraryOutOfRange as e:
                     if ph.id in self._hot_ids:              # design note 9: the formula names its refusal (boiling, 1273 K, critical box)
                         named = str(e)

@@ -423,6 +423,9 @@
 "test_slot_brine.py":  # pool step (test_*); slot test 1: a brine record by declaration (solver/tests/fixtures) loaded with a copy of solver/materials, ocean bodies solved through sv.solve (imports test_surface_default and test_solve for the body); by hand at wiring
   globs: ["solver/*.py", "solver/data/*", "solver/materials/**", "solver/tests/fixtures/brine_nacl_lp_test.yaml", "solver/tests/test_surface_default.py", "solver/tests/test_solve.py", "engine/*.py", "engine/bodies/*.yaml"]
   hand: true
+"test_slot_brine_2b.py":  # pool step (test_*); slot gap 2-b: slot test 1's brine record plus solvent and h2o's Ih (read from solver/materials/h2o.yaml), loaded with a copy of solver/materials; SeaFreeze getProp and phase_lines references; one Ih-over-brine body solved through sv.solve; git grep over solver/*.py (imports test_slot_brine); by hand at wiring
+  globs: ["solver/*.py", "solver/data/*", "solver/materials/**", "solver/tests/data/*", "solver/tests/test_slot_brine.py", "solver/tests/test_surface_default.py", "solver/tests/test_solve.py", "engine/*.py", "engine/bodies/*.yaml"]
+  hand: true
 "test_validate.py":  # pool step (test_*); crust steps: validate on in-test documents and the production material table (solver/*.py); by hand at wiring
   globs: ["solver/*.py"]
   hand: true

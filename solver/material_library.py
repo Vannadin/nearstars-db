@@ -160,6 +160,18 @@ def _raw(submodel: str) -> dict:
     return load.loadSpline(str(Path(defpath, *SPLINE_FILES[submodel])), "sp")
 
 
+@functools.lru_cache(maxsize=None)
+def _solution(submodel: str, solvent_molar_mass: float) -> dict:
+    """Slot 2-b: the file's full spline with MW = [solvent, solute] (kg/mol), as lbftd's solution derivatives ask."""
+    import numpy as np
+    sp = dict(_raw(submodel))
+    mw = sp.get("MW")
+    if mw is None or not np.isscalar(mw):
+        raise ValueError(f"{submodel}: the file gives no scalar solute molar mass (MW {mw!r})")
+    sp["MW"] = np.array([float(solvent_molar_mass), float(mw)])
+    return sp
+
+
 def _raw_knot_ends(submodel: str, axis: int) -> tuple:
     import numpy as np
     k = np.asarray(_raw(submodel)["knots"][axis], dtype=float)
@@ -360,6 +372,32 @@ class SeaFreezePhase(LibraryPhase):
             raise LibraryOutOfRange(f"{self.submodel} at ({p:g} Pa, {t:g} K): {type(e).__name__}: {e}") from e
         return {"rho": rho, "alpha": alpha, "c_p": cp, "k_t": kt * 1e6, "dtdp": dtdp, "g": gibbs, "s": s}
 
+    def chemical_potential(self, p: float, t: float, name: str, solvent_molar_mass: float) -> float:
+        """Slot 2-b: one chemical potential of the solution (J/mol, by the library's own key) at (P [Pa], T [K]) and the record's fixed
+        further axes, from the submodel's full spline (the reduced P–T spline has lost the composition derivative).
+        lbftd takes the molar masses as [solvent, solute]; the file holds the solute's only, so the record's declared
+        solvent molar mass goes first (as SeaFreeze's own loader does with its water constant)."""
+        import numpy as np
+        from lbftd import evalGibbs
+        if isinstance(self.key, str):
+            raise ValueError(f"{self.submodel}: a P–T spline has no composition axis, so no chemical potential {name!r}")
+        rp, rt = self.box()
+        if not (rp[0] <= p / 1e6 <= rp[1] and rt[0] <= t <= rt[1]):
+            raise LibraryOutOfRange(f"{self.submodel} at ({p:g} Pa, {t:g} K): outside the spline's knot box "
+                                    f"P {rp} MPa × T {rt} K")
+        pt = np.empty((1,), dtype=object)
+        pt[0] = (p / 1e6, t, *self.key[1])
+        try:
+            x = float(np.ravel(getattr(evalGibbs.evalSolutionGibbsScatter(_solution(self.submodel, solvent_molar_mass), pt, name,
+                                                                           allowExtrapolations=False), name))[0])
+        except AttributeError:
+            raise
+        except Exception as e:                      # as `at`: whatever SeaFreeze raises becomes one named outcome
+            raise LibraryOutOfRange(f"{self.submodel} {name} at ({p:g} Pa, {t:g} K): {type(e).__name__}: {e}") from e
+        if not np.isfinite(x):
+            raise LibraryOutOfRange(f"{self.submodel} {name} at ({p:g} Pa, {t:g} K): not finite")
+        return x
+
     def row(self, ps, ts) -> dict:
         """`at`'s properties but dtdp on the grid ps × ts in one evaluation, as arrays [i][j]: the same bits as reading
         each state (tests/test_liquid_join.py), in a hundredth of the time."""
@@ -379,11 +417,85 @@ class SeaFreezePhase(LibraryPhase):
         return got
 
 
+class SolventPhase(LibraryPhase):
+    """Slot 2-b (registration-2b): a solution whose record declares `library.solvent`. Its states also carry the
+    solvent's (water's) own surface per kilogram of solvent: g_w = μ_w/M_w, s_w = −∂μ_w/∂T / M_w, v_w = ∂μ_w/∂P / M_w.
+    A solid of pure solvent meets the solution where its G equals g_w (`choice_g`, `solvent_gvs`), at the fixed composition."""
+    DP_MPA, DT = 0.1, 0.01         # SeaFreeze's own Vw step (0.1 MPa); 0.01 K in T
+
+    def __init__(self, inner, name: str, molar_mass: float):
+        self.inner, self.name, self.molar_mass = inner, name, float(molar_mass)
+        self.submodel, self.key = inner.submodel, getattr(inner, "key", None)
+
+    def box(self) -> tuple:
+        return self.inner.box()
+
+    def derivative_note(self) -> str | None:
+        return self.inner.derivative_note()
+
+    def row(self, ps, ts) -> dict:
+        return self.inner.row(ps, ts)
+
+    def solvent(self, p: float, t: float) -> dict:
+        n, m = self.name, self.molar_mass
+
+        def mu(p_, t_):
+            return self.inner.chemical_potential(p_, t_, n, m)
+        d = self.DP_MPA * 1e6
+        dmu_dp = (mu(p + d, t) - mu(p - d, t)) / (2.0 * self.DP_MPA)     # J/(mol·MPa) = cm³/mol
+        dmu_dt = (mu(p, t + self.DT) - mu(p, t - self.DT)) / (2.0 * self.DT)
+        return {"g_w": mu(p, t) / m, "s_w": -dmu_dt / m, "v_w": dmu_dp * 1e-6 / m}
+
+    def at(self, p: float, t: float) -> dict:
+        o = dict(self.inner.at(p, t))
+        o.update(self.solvent(p, t))
+        return o
+
+
+def check_solvent(library, joined: bool = False) -> str | None:
+    """Slot 2-b: None when `library.solvent` names a chemical potential the library returns at its box's middle, with a
+    molar mass in kg/mol, on a phase that is not also joined; else why not (material.library_solvent)."""
+    sv = library["solvent"]
+    if joined:
+        return "a solution that is also a joined phase: the solvent surface and the join's shift are not combined"
+    mm = sv["molar_mass"]
+    if mm.get("unit") != "kg/mol" or not float(mm["value"]) > 0.0:
+        return f"solvent.molar_mass must be a positive value in kg/mol, got {mm.get('value')!r} {mm.get('unit')!r}"
+    got = phase({k: v for k, v in library.items() if k != "solvent"})
+    (p0, p1), (t0, t1) = got.box()
+    name = sv["chemical_potential"]
+    try:
+        got.chemical_potential(0.5 * (p0 + p1) * 1e6, 0.5 * (t0 + t1), name, float(mm["value"]))
+    except (AttributeError, ValueError, LibraryOutOfRange) as e:
+        return f"solvent.chemical_potential {name!r}: the library does not return it ({type(e).__name__}: {e})"
+    return None
+
+
+def choice_g(state) -> float:
+    """The G a phase is compared by against another (per kilogram of what freezes): a solution's solvent g_w, else g."""
+    return state["g_w"] if "g_w" in state else state["g"]
+
+
+def solvent_gvs(state) -> tuple:
+    """(G, v, s) on the surface `choice_g` compares: the solvent's when the state carries it (all three or none)."""
+    if "g_w" in state:
+        if "v_w" not in state or "s_w" not in state:
+            raise ValueError("a solution state carries g_w without v_w and s_w")
+        return state["g_w"], state["v_w"], state["s_w"]
+    return state["g"], 1.0 / state["rho"], state["s"]
+
+
 #: 2-45 §2 (A): one adapter per library package; the view builds a library-form phase through `phase`, never by class
 ADAPTERS = MappingProxyType({"SeaFreeze": SeaFreezePhase})
 
 
 def phase(library) -> LibraryPhase:
-    """A record's `eos.library` block → its package's phase, at the block's fixed axes."""
-    return ADAPTERS[library["name"]](library["submodel"], fixed=library.get("fixed"))
+    """A record's `eos.library` block → its package's phase, at the block's fixed axes; a declared `solvent` (slot 2-b)
+    wraps it so its states carry the solvent's own surface."""
+    got = ADAPTERS[library["name"]](library["submodel"], fixed=library.get("fixed"))
+    sv = library.get("solvent")
+    if sv is None:
+        return got
+    mm = sv["molar_mass"]
+    return SolventPhase(got, sv["chemical_potential"], mm["value"] if hasattr(mm, "get") else mm)
 

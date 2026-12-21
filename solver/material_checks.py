@@ -292,6 +292,7 @@ def view_spread(view, phase_index: int = 0):
 def view_record_fns(view):
     """curve(boundaries[i] @ T=…) = P_b(T) of a declared curve; melt_p(a, b @ T=…) = the P where gibbs phases a and b
     have equal G at T, bracketed inside both windows (c8: R14-08 verification values as formula checks)."""
+    from solver import material_library as ml     # slot 2-b: choice_g
     def curve(i, t):
         b = view.record["boundaries"][i]
         pb = view.boundary_pressure(b["curve"], t)
@@ -306,7 +307,7 @@ def view_record_fns(view):
             raise _Stop("material.check_grammar", f"melt_p needs two library phases of the record, got {a}, {b}")
         lo, hi = max(pa.p_min, pb.p_min, 1.0e5), min(pa.p_max, pb.p_max)
         try:
-            f = lambda p: pa.library.at(p, t)["g"] - pb.library.at(p, t)["g"]     # noqa: E731
+            f = lambda p: ml.choice_g(pa.library.at(p, t)) - ml.choice_g(pb.library.at(p, t))     # noqa: E731  (slot 2-b)
             flo, fhi = f(lo), f(hi)
             if not sg.nan_free(flo, fhi, site="material_checks.melt_p.bracket") or flo * fhi > 0.0:
                 raise _Stop("material.check_grammar", f"melt_p: G of {a} and {b} do not cross at {t:g} K in the windows")
