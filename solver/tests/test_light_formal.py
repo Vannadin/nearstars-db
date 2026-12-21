@@ -277,10 +277,10 @@ class R5FloorAndFade(unittest.TestCase):
     def test_no_handover_refuses_above_the_dataset_top(self):
         """r2 H1 on 4c973aab: a record declaring p_dataset with no usable hand-over is never served unblended above it
         (that would be option (b)); it refuses by the table's name and text."""
-        self.check_no_handover(rv.ReadView.props)
+        self.check_no_handover(rv.ReadView._props)
 
     def check_no_handover(self, props):
-        with mock.patch.object(rv.ReadView, "props", props):
+        with mock.patch.object(rv.ReadView, "_props", props):
             v = rv.ReadView(FakeRead(), 0.0, "r_x", "s", p_dataset=PD)
             self.assertNotIsInstance(v.props(PD, 1500.0), st.Stop)
             for p in (137e9, 170e9, 204e9):
@@ -290,8 +290,8 @@ class R5FloorAndFade(unittest.TestCase):
                 self.assertIn("the taper to the hand-over is not built yet", got.record.why)
 
     def test_no_handover_mutant_serves_unblended_and_is_red(self):
-        self.check_no_handover(variant(rv.ReadView.props))
-        mut = variant(rv.ReadView.props, "    if self.handover is None and self.p_dataset is not None and p > self.p_dataset:\n",
+        self.check_no_handover(variant(rv.ReadView._props))
+        mut = variant(rv.ReadView._props, "    if self.handover is None and self.p_dataset is not None and p > self.p_dataset:\n",
                       "    if False:\n")
         with self.assertRaises(AssertionError):
             self.check_no_handover(mut)
@@ -304,15 +304,15 @@ class R5FloorAndFade(unittest.TestCase):
                       "    rho = (1.0 - w) * d[\"rho\"] + w * rho_h\n")
         with mock.patch.object(rv.ReadView, "_fade", lin), self.assertRaises(AssertionError):
             self.check_fade(_rview())
-        props_id = variant(rv.ReadView.props)
-        with mock.patch.object(rv.ReadView, "props", props_id):
+        props_id = variant(rv.ReadView._props)
+        with mock.patch.object(rv.ReadView, "_props", props_id):
             self.check_fade(_rview())
-        unbl = variant(rv.ReadView.props, "    if self.handover is not None and p > self.p_dataset and not isinstance(d, st.Stop):\n",
+        unbl = variant(rv.ReadView._props, "    if self.handover is not None and p > self.p_dataset and not isinstance(d, st.Stop):\n",
                        "    if False:\n")
-        with mock.patch.object(rv.ReadView, "props", unbl), self.assertRaises(AssertionError):
+        with mock.patch.object(rv.ReadView, "_props", unbl), self.assertRaises(AssertionError):
             self.check_fade(_rview())
-        norise = variant(rv.ReadView.props, "        why = self._rise_check(t)\n", "        why = None\n")
-        with mock.patch.object(rv.ReadView, "props", norise):
+        norise = variant(rv.ReadView._props, "        why = self._rise_check(t)\n", "        why = None\n")
+        with mock.patch.object(rv.ReadView, "_props", norise):
             self.assertNotIsInstance(_rview(FakeRead(flat_row=2)).props(160e9, float(FakeRead().T[2]) + 1.0), st.Stop)
 
 
@@ -469,7 +469,7 @@ class R6GitReadOnly(unittest.TestCase):
         self.assertNotEqual((d / ".git" / "index").read_bytes(), idx)
 
 
-# ── R7: a read takes no density factor before step 6 ──────────────────────────────────────────────────────────
+# ── R7: a read takes the density factor k (item 3 B4k; was «no k before step 6») ──────────────────────────────────────────────────────────
 class R7DensityFactor(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
@@ -487,19 +487,15 @@ class R7DensityFactor(unittest.TestCase):
         with mock.patch.object(sv, "REPO_ROOT", self.tmp):
             return fn(_body(), _body().layers[1], "r_x", 0.0, self.reg, **kw)
 
-    def test_k_refuses_and_k1_serves(self):
-        self.assertEqual(self.call(density_factor=1.02)[1][0], "read_density_factor")
-        self.assertEqual(self.call(k_axis=True)[1][0], "read_density_factor")
-        v, fail = self.call()
+    def test_k_serves_a_read_view_at_k(self):
+        """Item 3 B4k (plan note 3 §1): R7's refusal is gone; k ≠ 1.0, or k as the closure axis, builds a ReadView."""
+        v, fail = self.call(density_factor=1.02)
         self.assertIsNone(fail)
-        self.assertIsInstance(v, rv.ReadView)
-
-    def test_mutant_without_the_guard_serves_where_it_must_refuse(self):
-        self.assertEqual(self.call(variant(sv._assemblage_view), k_axis=True)[1][0], "read_density_factor")
-        mut = variant(sv._assemblage_view, "        if density_factor != 1.0 or k_axis:", "        if False:")
-        v, fail = self.call(mut, k_axis=True)
-        self.assertIsNone(fail)                                                  # it answers: the guard is the line
-        self.assertIsInstance(v, rv.ReadView)
+        self.assertEqual((type(v), v.density_factor), (rv.ReadView, 1.02))
+        v, fail = self.call(k_axis=True)
+        self.assertIsNone(fail)
+        self.assertEqual((type(v), v.density_factor), (rv.ReadView, 1.0))
+        self.assertEqual(self.call()[0].density_factor, 1.0)
 
 
 # ── R8: phase_zones reads a ReadView ────────────────────────────────────────────────────────────────────────────
@@ -1133,6 +1129,100 @@ class B4Fallback(_R3Base):
         v.note_step((), 0.0, (0.0, 1.0e8, 500.0, 500.0, 0.0, 0.0), 1.0, (0.0, p, t, t, 0.0, 0.0))
         out = rv.with_counts(st.Stop("x", {}), {"mantle": v})
         self.assertEqual(out.state["fallback_intervals"], {GRADE_REC: [[1.0e8, p, {"unserved": 1}]]})
+
+class _OkRead:
+    """A read serving one fixed state everywhere (B4k's ρ sites)."""
+    folds = []
+    T = (1000.0, 3000.0)
+    x = (math.log(1.0e9), math.log(1.0e13))
+
+    def state(self, p, t, field=None, pin=None):
+        return {"rho": 4100.0 + 1.0e-9 * p, "dtdp": 1.5e-8, "c_p": 1200.0, "alpha": 2e-5, "K_T": 2e11,
+                "field": "f", "grade": "field"}
+
+    def events(self, t_index=2):
+        return ()
+
+
+class _StubHandOver:
+    material_id = "stub_handover"
+
+    def rho(self, p):
+        return 5200.0 + 1.0e-9 * p
+
+    def thermal(self, p, t):
+        return (2.0e-8, 1250.0, None), None
+
+
+class B4kDensityFactor(unittest.TestCase):
+    """Item 3 B4k (light-grid plan note 3 §1): ReadView's `density_factor`. The site list (grep at the code commit): ρ
+    leaves the view only through `props` (state, density and served_state read it; every branch returns through it:
+    plain, fallback, hand-over alone, fade). A ReadView appends no note with an absolute ρ scale, and no module reads its
+    ρ past props (coexist.side_rho reads an AssemblageView only). `_rise_check` compares the k = 1 fade's ρ along P, a
+    sign test k does not change: left unscaled. One site, so one mutant; plus the fresh-view cache line and its mutant."""
+
+    PD = 1.0e11
+
+    def views(self, read, k, fallback=None):
+        mk = lambda k_: rv.ReadView(read, 0.0, "r_x", handover=_StubHandOver(), p_dataset=self.PD, fallback=fallback,
+                                    density_factor=k_)
+        return mk(1.0), mk(k)
+
+    def branches(self, k=1.03):
+        out = {}
+        v1, vk = self.views(_OkRead(), k)
+        for name, p in (("plain", 2.0e10), ("fade", 1.2e11), ("handover", 1.6e11)):
+            out[name] = (v1.props(p, 2000.0), vk.props(p, 2000.0))
+        v1, vk = self.views(_StubRead("unserved"), k, fallback=_StubTable)
+        out["fallback"] = (v1.props(2.0e10, 2000.0), vk.props(2.0e10, 2000.0))
+        return out
+
+    def test_every_branch_scales_rho_by_k_and_not_dtdp(self):
+        for name, (a, b) in self.branches().items():
+            with self.subTest(branch=name):
+                self.assertEqual(b["rho"], 1.03 * a["rho"])
+                self.assertEqual({k: v for k, v in b.items() if k != "rho"}, {k: v for k, v in a.items() if k != "rho"})
+        v1, vk = self.views(_OkRead(), 1.03)
+        self.assertEqual(vk.state(2.0e10, 2000.0)[0], 1.03 * v1.state(2.0e10, 2000.0)[0])
+        self.assertEqual(vk.density(2.0e10, 2000.0), 1.03 * v1.density(2.0e10, 2000.0))
+        self.assertEqual(vk.state(2.0e10, 2000.0)[1], v1.state(2.0e10, 2000.0)[1])
+
+    def test_k1_is_identical_to_no_field(self):
+        v0 = rv.ReadView(_OkRead(), 0.0, "r_x", handover=_StubHandOver(), p_dataset=self.PD)
+        v1, _ = self.views(_OkRead(), 1.0)
+        for p in (2.0e10, 1.2e11, 1.6e11):
+            self.assertEqual(v0.props(p, 2000.0), v1.props(p, 2000.0))
+
+    def test_mutant_unscaled_props_is_red(self):
+        with mock.patch.object(rv.ReadView, "props", rv.ReadView._props):
+            got = self.branches()
+        self.assertTrue(all(b["rho"] == a["rho"] for a, b in got.values()))   # the mutant hands out k = 1 ρ: the
+                                                                              # first test's equality fails under it
+
+    def test_fresh_carries_no_cache_and_its_own_k(self):
+        _, v = self.views(_OkRead(), 1.0)
+        v._s1_plan = ("cached",)
+        v.props(2.0e10, 2000.0)
+        v.pins["c"] = "f"
+        f = v.fresh(1.05)
+        self.assertEqual((f.density_factor, getattr(f, "_s1_plan", None), f.pins, f.grades), (1.05, None, {}, {}))
+        v.pins.clear()
+        self.assertEqual(f.props(2.0e10, 2000.0)["rho"], 1.05 * v.props(2.0e10, 2000.0)["rho"])
+        import copy
+
+        def shallow(self_, density_factor=1.0):                  # the mutant: a shallow copy keeps the parent's cache
+            c = copy.copy(self_)
+            c.density_factor = density_factor
+            return c
+        with mock.patch.object(rv.ReadView, "fresh", shallow):
+            self.assertEqual(getattr(v.fresh(1.05), "_s1_plan", None), ("cached",))
+
+    def test_solve_id_moves_with_k_only_off_1(self):
+        v0 = rv.ReadView(_OkRead(), 0.0, "r_x")
+        ids = [sv._material_bytes({"mantle": rv.ReadView(_OkRead(), 0.0, "r_x", density_factor=k)}) for k in (1.0, 1.02)]
+        self.assertEqual(ids[0], sv._material_bytes({"mantle": v0}))
+        self.assertNotEqual(ids[0], ids[1])
+
 
 class B4LowAccuracy(B4Fallback):
     """Item 3 B4, note 2 §7 (directing 12-21): a served read inside a zone the record's read block declares is marked in

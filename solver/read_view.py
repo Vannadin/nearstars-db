@@ -180,7 +180,12 @@ class ReadView:
     """A record's read as the engine's view (registration §1). Built per solve; its counters and pins are per pass."""
 
     def __init__(self, read, p_stop: float, record_id: str, stamp: str | None = None, handover=None, p_dataset=None,
-                 record=None, fallback=None, low_accuracy=()):
+                 record=None, fallback=None, low_accuracy=(), density_factor=1.0):
+        # item 3 B4k (light-grid plan note 3 §1): the constructor's inputs, for `fresh(k)`; the read, record, hand-over
+        # and fallback callable are shared, never the per-view state (pins, counters, the solve's _s1_plan)
+        self._inputs = dict(read=read, p_stop=p_stop, record_id=record_id, stamp=stamp, handover=handover,
+                            p_dataset=p_dataset, record=record, fallback=fallback, low_accuracy=low_accuracy)
+        self.density_factor = float(density_factor)   # B4k: k on every ρ props hands out; dT/dP never scaled
         self.fallback = fallback
         # item 3 B4 (directing 12-21, note 2 §7): (P_lo, P_hi, T_lo, T_hi) boxes the record's read block declares as
         # low-accuracy; a served read inside one is marked in low_accuracy_intervals, its value unchanged
@@ -197,6 +202,11 @@ class ReadView:
         self._rise_rows = {}
         self.pins = {}                      # curve name → field label (§4.5; filled by the T-jump hook, C3)
         self.reset_pass()
+
+    def fresh(self, density_factor: float = 1.0) -> "ReadView":
+        """B4k (plan note 3 §1, r2 N1): a pristine view at density factor `density_factor`: __init__ again on the stored
+        inputs, so it carries no solve-side cache (`_s1_plan`), pin or counter from its parent."""
+        return type(self)(**self._inputs, density_factor=density_factor)
 
     def served_state(self, p, t):
         """2-38 note 1: the read's record's single phase state (solid in the three slb records)."""
@@ -290,6 +300,14 @@ class ReadView:
         self.grades[key] = self.grades.get(key, 0) + 1
 
     def props(self, p, t):
+        """B4k: the one place ρ leaves the view (state, density and served_state read it; every branch below returns
+        through here: plain, pinned, fallback, hand-over alone, fade), so k is applied once, only when ≠ 1.0."""
+        d = self._props(p, t)
+        if self.density_factor != 1.0 and not isinstance(d, st.Stop):
+            return {**d, "rho": self.density_factor * d["rho"]}
+        return d
+
+    def _props(self, p, t):
         if self.handover is None and self.p_dataset is not None and p > self.p_dataset:
             return self._out_of_data(p, t, f"above the SLB dataset top {self.p_dataset / 1e9:g} GPa (declaration §4); "
                                            "the taper to the hand-over is not built yet (registration §3.4, note 2)")

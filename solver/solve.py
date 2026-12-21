@@ -565,8 +565,8 @@ def _assemblage_view(body, layer, rid, p_stop, registry, density_factor=1.0, k_a
     factor `density_factor` (crust record-route §1 (a2); the default 1.0 takes no branch).
 
     Light-grid formal step 2: a record naming its read gives a ReadView carrying the record's hand-over (option (a):
-    the read is the SLB side of the 136 → 1.5·p_dataset fade); a ReadView has no density factor until formal step 6,
-    so k ≠ 1.0, or k as this layer's closure axis (`k_axis`), refuses `read_density_factor`. `table_only` builds the
+    the read is the SLB side of the 136 → 1.5·p_dataset fade). Item 3 B4k (plan note 3 §1): the ReadView takes k as
+    its `density_factor` (k on its ρ only); k as the closure axis is rebuilt per trial by `fresh`. `table_only` builds the
     record's table view even when it names a read: the source a basal layer or a crust card reads (§1.3 (c), (f))."""
     from solver import material_assemblage as ma
     got = registry.get(rid)
@@ -585,10 +585,6 @@ def _assemblage_view(body, layer, rid, p_stop, registry, density_factor=1.0, k_a
         ho = ma.HandOver(thaw(hrec), registry.tables[hid], rid, 1.5 * float(got["assemblage"]["p_dataset"]))
     rd_decl = None if table_only else got["assemblage"].get("read")
     if rd_decl is not None:                             # read-view registration §1: the record names its smooth read
-        if density_factor != 1.0 or k_axis:             # light-grid formal step 2: k on a ReadView is step 6's
-            return None, ("read_density_factor", f"the record {rid!r} is served by its read, which takes no mantle "
-                                                 f"density factor before light-grid formal step 6 (k = "
-                                                 f"{'the closure axis' if k_axis else density_factor})")
         try:                                            # (after the pending guard, 68 B3 on C1)
             read = rv.load(rd_decl["files"], rd_decl["stamp"], REPO_ROOT, registry=registry)   # the solve's own (11-21)
         except rv.ReadUnavailable as e:                 # never a silent fallback to the table (A7)
@@ -600,6 +596,7 @@ def _assemblage_view(body, layer, rid, p_stop, registry, density_factor=1.0, k_a
                            # [T_lo, T_hi] in K; served there as read, marked in read_counts' low_accuracy_intervals
                            low_accuracy=[(z["p"][0], z["p"][1], z["t"][0], z["t"][1])
                                          for z in rd_decl.get("low_accuracy_zones", ())],
+                           density_factor=density_factor,    # item 3 B4k (plan note 3 §1): k on the view's ρ
                            # item 3 B4 (owner 11-26 «나»): a zone the read does not serve reads this record's table
                            # view at k = 1.0 (as _table_view_of), named in read_counts' fallback_intervals
                            fallback=lambda: _assemblage_view(body, layer, rid, p_stop, registry,
@@ -627,7 +624,7 @@ def _silicate_route(body, layer, on_me, p_stop, registry, x=None):
         return None, ("closure_axis", f"no fit axis {body.closure.name!r} on material {layer.material!r}")
     k = _density_factor(body, layer, on_me, body.closure.lo if (on_me and x is None) else x)   # crust record-route (a2)
     k = 1.0 if k is None else k
-    k_axis = on_me and body.closure.name == DENSITY_FACTOR        # light-grid formal step 2: a read refuses it
+    k_axis = on_me and body.closure.name == DENSITY_FACTOR        # B4k: unused by a read view (fresh rebuilds it)
     if layer.material == "silicate":
         return _assemblage_view(body, layer, SILICATE_ROUTES["silicate"], p_stop, registry, k, k_axis)
     from solver import silicate_source as ss       # layers S2 (106041ab): the match and the build request moved there
@@ -1146,6 +1143,11 @@ def _views_at(body, views, x):
             raise RuntimeError(f"closure layer {layer.id!r}: an assemblage view fits only density_factor, on a KView "
                                f"(got axis {body.closure.name!r} on {type(old).__name__}); _silicate_route builds KView")
         v = old.fresh(density_factor=float(x))
+    elif rv.is_read_view(old):                       # item 3 B4k: a ReadView's one fit axis is k, rebuilt pristine
+        if body.closure.name != DENSITY_FACTOR:
+            raise RuntimeError(f"closure layer {layer.id!r}: a read view fits only density_factor (got axis "
+                               f"{body.closure.name!r})")
+        v = old.fresh(density_factor=float(x))
     elif isinstance(old, _alloy_mix().AlloyMixView):
         v, why = _alloy_view(body, layer, True, old.p_stop, old.record["id"], old.record, x)
         if v is None:
@@ -1458,6 +1460,9 @@ def _material_bytes(views) -> bytes:
             if getattr(v, "handover", None) is not None:
                 h.update(b"handover")
                 h.update(json.dumps(result.plain(v.handover.record), sort_keys=True, separators=(",", ":")).encode())
+            k = getattr(v, "density_factor", 1.0)
+            if k != 1.0:                                # item 3 B4k: as the record view's, only ≠ 1.0
+                h.update(b"density_factor" + repr(float(k)).encode())
         elif getattr(v, "record", None) is not None:    # a record view: its record, canonical (never a repr: addresses)
             h.update(json.dumps(result.plain(v.record), sort_keys=True, separators=(",", ":")).encode())
             ho = getattr(v, "handover", None)
