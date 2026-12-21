@@ -283,7 +283,7 @@ function mantleBands(z,prof){const cr=(z.crossings||[]).filter(c=>/^phase:/.test
 const asmKo=a=>a.split('+').map(x=>MIN_KO[x]||x).join('·');
 function zoneRings(zones,sc,C){if(!zones||!zones.length)return'';let g='';
   for(const z of zones){const r=z.top[1];g+=`<circle cx="${C}" cy="${C}" r="${r*sc}" fill="none" stroke="#fff" stroke-dasharray="3 3" stroke-width="1"/>`}return g}
-function section(profiles,meta,R,title,zones){const W=330,C=W/2,ids=Object.keys(profiles);if(!ids.length)return'';const HH=Math.max(W,40+ids.length*34+((zones||[]).length)*15);
+function section(profiles,meta,R,title,zones){const W=330,C=W/2,ids=Object.keys(profiles);if(!ids.length)return'';const HH=Math.max(W,40+ids.length*34+((zones||[]).length)*15)+16;
   const span=id=>{const r=profiles[id].r;return [Math.min(...r),Math.max(...r)]};
   const Rmax=R||Math.max(...ids.map(id=>span(id)[1]));const sc=(C-8)/Rmax;
   const rows=ids.map(id=>({id,lo:span(id)[0],hi:span(id)[1],m:(meta||[]).find(l=>l.id===id)||{}})).sort((a,b)=>b.hi-a.hi);
