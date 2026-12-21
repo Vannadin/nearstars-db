@@ -382,7 +382,9 @@ _PRE_LOCK = None
 def precheck(spec):
     """{"ok": True} when solve's pre-pass steps accept the body, else {"id", "text", "stage"} as the solver words it.
     Steps, in _solve's order: Body checks (ValueError), _not_yet, registry_for, _views, surface_start. The lid's x₀
-    guard and anything inside the passes are not run, so «ok» means «not refused before the first pass»."""
+    guard and anything inside the passes are not run, so «ok» means «not refused before the first pass». Also skipped:
+    _solve's INERT_OPTIONS NotImplementedError and input.declared_grade_not_wired; neither is reachable from the page
+    (OPTIONS offers no inert key, and no shipped record is user-declared)."""
     import threading
     global _PRE_LOCK
     if _PRE_LOCK is None:

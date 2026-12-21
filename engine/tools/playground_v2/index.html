@@ -153,7 +153,7 @@ function elSent(){const el=elRaw();const t=Object.values(el).reduce((a,b)=>a+b,0
   return [Object.fromEntries(Object.entries(el).map(([k,v])=>[k,v/t])),t,true]}
 function elSum(){const [sent,t,norm]=elSent();$('b_sum').innerHTML=`합계 <b>${t.toPrecision(8)}</b> · ${norm?`<span style="color:#b45309">보낼 때 합으로 나눔 (×${(1/t).toPrecision(6)})</span>`:'합이 1 → 입력 값 그대로 보냄'}`;
   $('b_bar').style.width=Math.min(100,t/1.2*100)+'%';$('b_bar').style.background=norm?'#e3a23b':'#3aa76d';
-  document.querySelectorAll('[data-en]').forEach(x=>{const v=sent[x.dataset.en];x.textContent=v==null?'—':Number(v).toPrecision(5)})}
+  document.querySelectorAll('[data-en]').forEach(x=>{const v=sent[x.dataset.en];x.textContent=v==null?'—':Number(v).toPrecision(5);x.title=v==null?'':'보내는 값 전체: '+String(v)})}
 function bulkSpec(){const el=elSent()[0];
   const v=id=>$(id).value.trim();const params={};if(v('b_fmf')!=='')params.fe_metal_fraction=Number(v('b_fmf'));
   const core=document.querySelector('input[name=b_core]:checked').value;
