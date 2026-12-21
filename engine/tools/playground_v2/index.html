@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<!-- 놀이터 v2 페이지 — 천체를 골라 입력을 바꾸고 solver 로 풀어, 답·거절·등급·노트·프로필을 한눈에, 최근 풀이끼리 비교한다 -->
+<html lang="ko"><head><meta charset="utf-8"><title>NearStars 놀이터</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--line:#e2e5ea;--ink:#1d2330;--mut:#6b7280;--acc:#2f6fdf;--red:#c0392b}
+*{box-sizing:border-box}
+body{font:14px/1.5 -apple-system,"Apple SD Gothic Neo",system-ui,sans-serif;margin:0;background:var(--bg);color:var(--ink)}
+header{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid var(--line);padding:10px 22px;display:flex;align-items:center;gap:14px}
+header h1{font-size:17px;margin:0;flex:1}
+main{display:grid;grid-template-columns:330px 1fr;gap:18px;padding:18px 22px;max-width:1400px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:14px}
+.card h2{font-size:15px;margin:0 0 10px}
+.bodies button{display:block;width:100%;text-align:left;border:1px solid var(--line);background:#fff;border-radius:8px;padding:9px 11px;margin-bottom:7px;cursor:pointer;font-size:14px}
+.bodies button.on{border-color:var(--acc);background:#eef3fd}
+.bodies small,.mut{color:var(--mut);font-size:12px}
+.f{margin:12px 0}.f .top{display:flex;justify-content:space-between;align-items:baseline}
+.f input[type=range]{width:100%}.f input[type=number],.f input[type=text]{width:120px;padding:3px 6px;border:1px solid var(--line);border-radius:5px;font:13px ui-monospace,Menlo,monospace}
+.btn{font-size:14px;border:0;border-radius:7px;padding:8px 18px;cursor:pointer}
+.go{background:var(--acc);color:#fff}.go:disabled{background:#9db5e8;cursor:default}
+.stop{background:var(--red);color:#fff}.stop:disabled{background:#e3b3ae;cursor:default}
+.sec{font-size:12px;border:1px solid var(--line);background:#fff;border-radius:6px;padding:4px 10px;cursor:pointer}
+#st{font-variant-numeric:tabular-nums;color:var(--mut)}
+.run{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--acc);margin-right:6px;animation:p 1s infinite}
+@keyframes p{50%{opacity:.25}}
+.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
+.kpi{border:1px solid var(--line);border-radius:8px;padding:9px 11px}
+.kpi .l{font-size:12px;color:var(--mut)}.kpi .v{font-size:20px;font-weight:600}.kpi .raw{font:11px ui-monospace,Menlo,monospace;color:var(--mut);word-break:break-all}
+.grade{display:inline-block;padding:1px 8px;border-radius:10px;background:#eef1f5;font-size:12px}
+.refuse{border-left:4px solid var(--red);background:#fff5f4;padding:12px 14px;border-radius:6px}
+.refuse .ko{font-size:15px;font-weight:600;margin-bottom:6px}
+.verb{font:12px ui-monospace,Menlo,monospace;white-space:pre-wrap;background:#fff;border:1px solid #f0d0cc;border-radius:5px;padding:8px;margin-top:6px}
+table{border-collapse:collapse;font-size:12.5px;width:100%}td,th{border-bottom:1px solid var(--line);padding:4px 6px;text-align:left;vertical-align:top}th{color:var(--mut);font-weight:500}
+.num{font-family:ui-monospace,Menlo,monospace;font-size:12px}
+details{margin-top:10px}summary{cursor:pointer;font-weight:600;font-size:14px;padding:4px 0}
+pre{white-space:pre-wrap;font-size:11.5px;margin:2px 0}
+.plots{display:flex;gap:12px;flex-wrap:wrap}svg{background:#fff}
+.err{background:#fff8e0;border:1px solid #e0c060;padding:10px;white-space:pre-wrap;font:12px ui-monospace,Menlo,monospace;border-radius:6px}
+.up{color:#b03a2e}.dn{color:#1f6fb2}
+</style></head><body>
+<header><h1>NearStars 놀이터 <span class="mut">· 새 엔진(solver/)</span></h1>
+<span id="st"></span>
+<button class="btn go" id="go">풀기</button><button class="btn stop" id="stop" disabled>멈춤</button></header>
+<main>
+<div>
+  <div class="card bodies"><h2>천체</h2><div id="bodies"></div><div class="mut" id="notoffered"></div></div>
+  <div class="card"><h2>입력 <button class="sec" id="reset" style="float:right">기본값으로</button></h2><div id="fields"></div>
+    <div class="mut">슬라이더 범위는 화면 편의일 뿐임. 숫자 칸에는 범위 밖 값도 넣을 수 있고, 받을지 말지는 solver 가 정함.</div></div>
+  <div class="card"><h2>최근 풀이</h2><div id="hist" class="mut">아직 없음</div>
+    <div class="mut" style="margin-top:6px">두 개를 체크하면 비교가 나옴.</div></div>
+</div>
+<div id="out"><div class="card mut">왼쪽에서 천체를 고르고 <b>풀기</b>. 기본값 그대로 한 번에 풀림.</div></div>
+</main>
+<script>
+let CAT={},BODY=null,HIST=[],PICK=new Set(),shown=0,timer=null;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function j(u,o){const r=await fetch(u,o);return r.json()}
+
+// 거절 id → 한국어 한 문장과, 그 거절을 부른 것으로 보이는 입력 칸(추정). 원문 kind·text 는 항상 그 아래 그대로 보임.
+const REF_KO={
+ 'input.surface_water_boils':['선언한 표면 압력에서 이 표면 온도면 물이 끓음. 액체 바다가 설 수 없어 풀이를 거절함.',['t_top','p_s']],
+ 'input.surface_no_liquid':['표면 온도가 물의 임계점보다 높아 액체 바다가 없음. 풀이를 거절함.',['t_top']],
+ 'input.material_out_of_data':['어느 층의 압력·온도가 물질 자료가 덮는 범위를 벗어남.',['mass_earth','t_pot','t_top','core_mf','f_ocean']],
+ 'input.material_above_solid_window':['어느 층이 물질의 고체 구간보다 뜨거움.',['t_pot','t_top']],
+ 'input.extent_invalid':['층 크기(질량 비) 선언이 맞지 않음.',['core_mf','f_ocean']],
+ 'input.zero_extent':['크기가 0 인 층이 있음.',['core_mf','f_ocean']],
+};
+const PREFIX_KO={'input':'입력값 때문에 거절됨.','material':'물질 기록 문제로 거절됨.','solver':'풀이 단계에서 거절됨.','closure':'닫힘(반지름 찾기)이 해를 못 찾아 거절됨.'};
+function refuseKo(o,spec){
+  const hit=REF_KO[o.id]; const pre=PREFIX_KO[(o.id||'').split('.')[0]]||'거절됨.';
+  let s=hit?hit[0]:pre, f='';
+  if(hit&&spec){const c=CAT[spec.body];const lab=hit[1].map(k=>c.fields.find(x=>x.key===k)).filter(Boolean)
+     .map(x=>`${x.label} = ${spec.inputs[x.key]??'기본값'}${x.unit?' '+x.unit:''}`);
+     if(lab.length)f=`관련 입력(추정): ${lab.join(', ')}`}
+  return {s,f}}
+
+const KEYS=[['radius','반지름',v=>(v/1e3).toFixed(1)+' km'],['core_radius','핵 반지름',v=>(v/1e3).toFixed(1)+' km'],
+ ['nmoi','관성 모멘트 계수',v=>v.toFixed(4)],['cmb_pressure','핵-맨틀 경계 압력',v=>(v/1e9).toFixed(2)+' GPa'],
+ ['cmb_temperature','핵-맨틀 경계 온도',v=>v.toFixed(0)+' K'],['core_pressure','중심 압력',v=>(v/1e9).toFixed(1)+' GPa'],
+ ['core_temperature','중심 온도',v=>v.toFixed(0)+' K'],['core_mass_fraction','핵 질량 비',v=>v.toFixed(4)],['core_radius_fraction','핵 반지름 비',v=>v.toFixed(4)]];
+const qv=(o,k)=>{const q=(o.quantities||[]).find(q=>q.key===k);return q?q.point:null};
+
+async function init(){const d=await j('/api/bodies');CAT=d.catalog;
+  $('bodies').innerHTML=Object.entries(CAT).map(([k,c])=>`<button data-k="${k}">${esc(c.label)}<br><small>${esc(c.slow)}</small></button>`).join('');
+  document.querySelectorAll('.bodies button').forEach(b=>b.onclick=()=>pick(b.dataset.k));
+  $('notoffered').innerHTML='아직 없는 천체 — '+Object.values(d.not_offered).map(esc).join(' · ');
+  pick(Object.keys(CAT)[0]);poll()}
+function pick(k){BODY=k;document.querySelectorAll('.bodies button').forEach(b=>b.classList.toggle('on',b.dataset.k===k));fields()}
+function fields(){const c=CAT[BODY];$('fields').innerHTML=c.fields.map(f=>{
+  const v=f.default??'';const u=f.unit?` <span class="mut">${esc(f.unit)}</span>`:'';
+  if(f.choices)return `<div class="f"><div class="top"><span>${esc(f.label)}</span></div>${f.choices.map(([cv,cl])=>`<label><input type="radio" name="f_${f.key}" value="${cv}" ${cv==v?'checked':''}> ${esc(cl)}</label> `).join('')}</div>`;
+  if(f.min==null)return `<div class="f"><div class="top"><span>${esc(f.label)}</span></div><input type="text" id="f_${f.key}" value="${v}" placeholder="비우면 기본값">${u}</div>`;
+  return `<div class="f"><div class="top"><span>${esc(f.label)}</span><span><input type="number" id="f_${f.key}" value="${v}" step="${f.step}">${u}</span></div>
+   <input type="range" id="r_${f.key}" min="${f.min}" max="${f.max}" step="${f.step}" value="${v}"><div class="mut" style="display:flex;justify-content:space-between"><span>${f.min}</span><span>${f.max}</span></div></div>`}).join('');
+  c.fields.forEach(f=>{const r=$('r_'+f.key),n=$('f_'+f.key);if(r){r.oninput=()=>n.value=r.value;n.oninput=()=>r.value=n.value}})}
+function inputs(){const c=CAT[BODY],o={};for(const f of c.fields){let v;
+  if(f.choices)v=document.querySelector(`input[name=f_${f.key}]:checked`).value;else v=$('f_'+f.key).value.trim();
+  o[f.key]=v===''?null:Number(v)}return o}
+$('reset').onclick=fields;
+$('go').onclick=async()=>{const r=await j('/api/solve',{method:'POST',body:JSON.stringify({body:BODY,inputs:inputs()})});
+  if(r.error){$('out').innerHTML=`<div class="card err">${esc(r.error)}</div>`;return}poll()};
+$('stop').onclick=async()=>{await j('/api/stop',{method:'POST'});poll()};
+
+async function poll(){clearTimeout(timer);const s=await j('/api/status');const run=s.state==='running';
+  $('go').disabled=run;$('stop').disabled=!run;
+  const el=s.elapsed_s!=null?fmtT(s.elapsed_s):'';
+  $('st').innerHTML=run?`<span class="run"></span>풀이 중 · ${el} · ${esc(CAT[s.spec.body].label)}`:s.state==='stopped'?`멈춤 (${el})`:s.state==='done'?`끝 (${el})`:'';
+  if(run){if(shown!=='run'){shown='run';$('out').innerHTML=`<div class="card"><span class="run"></span>풀이 중. ${esc(CAT[s.spec.body].slow)}. 언제든 <b>멈춤</b> 가능.</div>`}timer=setTimeout(poll,1000);return}
+  if(s.state==='stopped'&&shown!=='stop'+s.n){shown='stop'+s.n;$('out').innerHTML='<div class="card">멈춤 — 풀이 프로세스를 끝냈음. 결과 없음.</div>'}
+  if(s.state==='done'&&shown!==s.n){shown=s.n;$('out').innerHTML=render(s.result,s.spec);await hist()}}
+const fmtT=t=>t<60?t.toFixed(0)+' 초':Math.floor(t/60)+' 분 '+Math.round(t%60)+' 초';
+const num=x=>`<span class="num">${esc(x)}</span>`;
+const where=w=>w?[w.kind,w.id,w.side].filter(x=>x!=null).join(' '):'';
+
+function render(r,spec){
+  const head=`<div class="card"><h2>${esc(CAT[spec.body].label)} · <span class="mut">${specText(spec)}</span></h2>`;
+  if(r.type==='error')return head+`<div class="err">어댑터/파이썬 오류 (solver 의 거절이 아님)\n\n${esc(r.text)}</div></div>`;
+  const o=r.outcome;
+  if(r.type==='Refusal'){const k=refuseKo(o,spec);
+    return head+`<div class="refuse"><div class="ko">${esc(k.s)}</div>${k.f?`<div>${esc(k.f)}</div>`:''}
+      <div class="verb">kind: Refusal\nid: ${esc(o.id)}\nwhere: ${esc(o.where)}\ntext: ${esc(o.text)}</div>
+      <details><summary>evidence</summary><pre>${esc(JSON.stringify(o.evidence,null,1))}</pre></details></div>
+      <div class="mut" style="margin-top:6px">${fmtT(r.wall_s)}</div></div>`}
+  if(r.type==='NoAnswer')return head+`<div class="refuse"><div class="ko">답 없음: ${esc(o.reason)}</div><div class="verb">${esc(JSON.stringify(o,null,1))}</div></div></div>`;
+  let h=head+`<div style="margin-bottom:10px">등급 <span class="grade">${esc(r.grade)}</span> <span class="mut">· ${fmtT(r.wall_s)} · 노트 ${o.notes.length}개${o.missing.length?' · 못 낸 값 '+o.missing.length+'개':''}</span></div><div class="kpis">`;
+  for(const[k,l,f]of KEYS){const q=o.quantities.find(q=>q.key===k);if(!q)continue;
+    h+=`<div class="kpi"><div class="l">${l}</div><div class="v">${f(q.point)}</div><div class="raw">${esc(q.point)} ${esc(q.unit)}</div></div>`}
+  h+='</div></div>';
+  h+=`<div class="card"><h2>프로필</h2><div class="plots">${plot(o.profiles,'P','압력 (GPa)',1e-9)}${plot(o.profiles,'T','온도 (K)',1)}</div></div>`;
+  h+='<div class="card">';
+  if(o.missing.length)h+=`<details open><summary>못 낸 값 (${o.missing.length})</summary>${o.missing.map(([k,w])=>`<div class="verb">${esc(k)}: ${esc(JSON.stringify(w,null,1))}</div>`).join('')}</details>`;
+  h+=`<details><summary>모든 값 · 등급 (${o.quantities.length})</summary><table><tr><th>key</th><th>위치</th><th>값(원값)</th><th>단위</th><th>등급</th><th>띠</th><th>민감도</th></tr>`+
+    o.quantities.map(q=>`<tr><td>${esc(q.key)}</td><td>${esc(where(q.where))}</td><td>${num(q.point)}</td><td>${esc(q.unit)}</td><td>${esc(q.provenance.grade)}</td><td>${q.band?num(JSON.stringify([q.band.lo,q.band.hi])):esc(q.band_reason)}</td><td>${q.sensitivity==null?'':num(q.sensitivity)}</td></tr>`).join('')+'</table></details>';
+  h+=`<details><summary>층 경계 (${o.boundaries.length})</summary><table><tr><th>이름</th><th>종류</th><th>m (kg)</th><th>r (m)</th><th>P (Pa)</th><th>T (K)</th></tr>`+
+    o.boundaries.map(b=>`<tr><td>${esc(b.name)}</td><td>${esc(b.kind)}</td><td>${num(b.m)}</td><td>${num(b.r)}</td><td>${num(b.p)}</td><td>${num(b.t)}</td></tr>`).join('')+'</table></details>';
+  if(o.zones&&o.zones.length)h+=`<details><summary>상 구역 (${o.zones.length})</summary><table><tr><th>층</th><th>물질</th><th>상</th><th>위 끝</th><th>아래 끝</th></tr>`+o.zones.map(z=>`<tr><td>${esc(z.layer)}</td><td>${esc(z.material)}</td><td>${esc(z.label)}</td><td>${esc(z.top_by)}</td><td>${esc(z.base_by)}</td></tr>`).join('')+'</table></details>';
+  h+=`<details><summary>노트 (${o.notes.length})</summary><table><tr><th>kind</th><th>text</th><th>fields</th></tr>`+o.notes.map(n=>`<tr><td>${esc(n.kind)}</td><td>${esc(n.text)}</td><td><pre>${esc(JSON.stringify(n.fields))}</pre></td></tr>`).join('')+'</table></details>';
+  h+=`<details><summary>범위 표시</summary><pre>${esc(JSON.stringify(o.range,null,1))}</pre></details>`;
+  h+=`<details><summary>원문 JSON</summary><pre>${esc(JSON.stringify(o,null,1))}</pre></details></div>`;
+  return h}
+function specText(spec){const c=CAT[spec.body];return c.fields.map(f=>{const v=spec.inputs[f.key];
+  const t=f.choices?(f.choices.find(x=>x[0]==v)||[0,v])[1]:(v??'기본값');return `${f.label} ${t}${f.unit&&v!=null?' '+f.unit:''}`}).join(' · ')}
+
+async function hist(){HIST=await j('/api/history');
+  $('hist').innerHTML=HIST.slice().reverse().map(x=>{const r=x.result,o=r.outcome||{};
+    const tag=r.type==='Answer'?`R ${(qv(o,'radius')/1e3).toFixed(0)} km`:r.type==='Refusal'?'거절 '+o.id:r.type;
+    return `<label style="display:block;margin:4px 0"><input type="checkbox" data-n="${x.n}" ${PICK.has(x.n)?'checked':''}> #${x.n} ${esc(CAT[x.spec.body].label.split(' (')[0])} — ${esc(tag)}<br><span class="mut">${esc(specText(x.spec))}</span></label>`}).join('')||'아직 없음';
+  document.querySelectorAll('#hist input').forEach(c=>c.onchange=()=>{const n=+c.dataset.n;c.checked?PICK.add(n):PICK.delete(n);
+    while(PICK.size>2)PICK.delete([...PICK][0]);hist();compare()})}
+function compare(){$('cmp')?.remove();if(PICK.size!==2)return;const [a,b]=[...PICK].sort().map(n=>HIST.find(x=>x.n===n));if(!a||!b)return;
+  const A=a.result.outcome||{},B=b.result.outcome||{};
+  let h=`<div class="card" id="cmp"><h2>비교 #${a.n} ↔ #${b.n}</h2><table><tr><th></th><th>#${a.n}</th><th>#${b.n}</th><th>차이</th></tr>`;
+  const ins=new Set([...Object.keys(a.spec.inputs),...Object.keys(b.spec.inputs)]);
+  h+=`<tr><td>천체</td><td>${esc(a.spec.body)}</td><td>${esc(b.spec.body)}</td><td></td></tr>`;
+  for(const k of ins)h+=`<tr><td class="mut">입력 ${esc(k)}</td><td>${esc(a.spec.inputs[k]??'기본값')}</td><td>${esc(b.spec.inputs[k]??'기본값')}</td><td></td></tr>`;
+  h+=`<tr><td>결과</td><td>${esc(a.result.type)} ${esc(a.result.grade||A.id||'')}</td><td>${esc(b.result.type)} ${esc(b.result.grade||B.id||'')}</td><td></td></tr>`;
+  for(const[k,l,f]of KEYS){const x=qv(A,k),y=qv(B,k);if(x==null&&y==null)continue;
+    let d='';if(x!=null&&y!=null&&x!==0){const p=(y/x-1)*100;d=`<span class="${p>0?'up':'dn'}">${p>=0?'+':''}${p.toFixed(3)} %</span>`}
+    h+=`<tr><td>${l}</td><td>${x==null?'—':f(x)}</td><td>${y==null?'—':f(y)}</td><td>${d}</td></tr>`}
+  $('out').insertAdjacentHTML('afterbegin',h+'</table></div>')}
+const COL=['#c0392b','#2c7fb8','#27ae60','#8e44ad','#d68910'];
+function plot(P,c,lab,s){const W=470,H=290,L=58,B=36;const pts=[];const ids=Object.keys(P);
+  for(const id of ids){const p=P[id];pts.push(...p.r.map((r,i)=>[r/1e3,p[c][i]*s]))}
+  if(!pts.length)return'';const x1=Math.max(...pts.map(p=>p[0])),y0=Math.min(0,...pts.map(p=>p[1])),y1=Math.max(...pts.map(p=>p[1]))||1;
+  const X=x=>L+x/x1*(W-L-10),Y=y=>H-B-(y-y0)/(y1-y0)*(H-B-10);
+  let g=`<svg width="${W}" height="${H}"><text x="${W/2}" y="${H-5}" font-size="11" text-anchor="middle">반지름 (km)</text><text x="13" y="${H/2}" font-size="11" transform="rotate(-90 13 ${H/2})" text-anchor="middle">${lab}</text>`;
+  for(let k=0;k<=4;k++){const xv=x1*k/4,yv=y0+(y1-y0)*k/4;g+=`<line x1="${L}" x2="${W-10}" y1="${Y(yv)}" y2="${Y(yv)}" stroke="#eee"/><text x="${X(xv)}" y="${H-B+14}" font-size="10" text-anchor="middle">${xv.toFixed(0)}</text><text x="${L-4}" y="${Y(yv)+3}" font-size="10" text-anchor="end">${yv.toPrecision(3)}</text>`}
+  ids.forEach((id,i)=>{const p=P[id];g+=`<polyline fill="none" stroke="${COL[i%5]}" stroke-width="1.8" points="${p.r.map((r,k)=>X(r/1e3)+','+Y(p[c][k]*s)).join(' ')}"/><text x="${W-14}" y="${16+i*13}" font-size="11" text-anchor="end" fill="${COL[i%5]}">${esc(id)}</text>`});
+  return g+'</svg>'}
+init();hist();
+</script></body></html>

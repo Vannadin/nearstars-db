@@ -1,0 +1,153 @@
+# 놀이터 v2 서버 — 페이지를 내주고, 풀이를 자식 프로세스(자기 세션·pgid)로 하나씩 돌리며, 멈춤은 그 pgid 만 죽인다
+"""python3 server.py [--port 8766] [--open]. Endpoints: GET / (page), GET /api/bodies, GET /api/status,
+POST /api/solve {"body": kind, "inputs": {...}}, POST /api/stop. One solve at a time; the worker is run_one.py in its
+own session, so stop = killpg of that child's own group (TERM, then KILL after 3 s)."""
+import argparse
+import json
+import os
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent.parent.parent          # worktree root (solver/, engine/)
+sys.path.insert(0, str(HERE))
+import bodies  # noqa: E402
+
+LOCK = threading.Lock()
+JOB = {"state": "idle"}                    # idle | running | done | stopped
+HISTORY = []                               # 최근 풀이 6개 (비교용): {n, spec, result}
+SCRATCH = Path(tempfile.mkdtemp(prefix="pg2-"))
+
+
+def _env():
+    env = dict(os.environ)
+    env.update(PYTHONPATH=f"{ROOT}:{ROOT / 'engine'}", PYTHONDONTWRITEBYTECODE="1", OMP_NUM_THREADS="1")
+    env.setdefault("NEARSTARS_ARTIFACTS", str(Path.home() / "Desktop/NearStars-artifacts"))
+    env.setdefault("NEARSTARS_EXTERNAL", str(Path.home() / "Desktop/NearStars-external"))
+    return env
+
+
+def _watch(proc, out, n):
+    proc.wait()
+    with LOCK:
+        if JOB.get("n") != n or JOB["state"] == "stopped":
+            return
+        try:
+            JOB["result"] = json.loads(out.read_text())
+        except Exception as e:
+            JOB["result"] = {"type": "error", "text": f"worker exited {proc.returncode} without a result ({e})"}
+        JOB["state"] = "done"
+        JOB["ended"] = time.time()
+        HISTORY.append({"n": n, "spec": JOB["spec"], "result": JOB["result"]})
+        del HISTORY[:-6]
+
+
+def submit(spec):
+    with LOCK:
+        if JOB["state"] == "running":
+            return 409, {"error": "a solve is already running; stop it first"}
+        n = JOB.get("n", 0) + 1
+        sp, out = SCRATCH / f"spec{n}.json", SCRATCH / f"out{n}.json"
+        sp.write_text(json.dumps(spec))
+        proc = subprocess.Popen([sys.executable, str(HERE / "run_one.py"), str(sp), str(out)], cwd=ROOT, env=_env(),
+                                start_new_session=True)
+        JOB.clear()
+        JOB.update(state="running", n=n, spec=spec, started=time.time(), pid=proc.pid, proc=proc)
+    threading.Thread(target=_watch, args=(proc, out, n), daemon=True).start()
+    return 200, {"ok": True, "n": n}
+
+
+def stop():
+    with LOCK:
+        if JOB["state"] != "running":
+            return 200, {"ok": False, "why": "nothing running"}
+        proc = JOB["proc"]
+        JOB["state"] = "stopped"
+        JOB["ended"] = time.time()
+    pgid = proc.pid                       # start_new_session: the child leads its own group
+    try:
+        os.killpg(pgid, signal.SIGTERM)
+        try:
+            proc.wait(3)
+        except subprocess.TimeoutExpired:
+            os.killpg(pgid, signal.SIGKILL)
+            proc.wait()
+    except ProcessLookupError:
+        pass
+    return 200, {"ok": True, "killed_pgid": pgid}
+
+
+def status():
+    with LOCK:
+        d = {k: v for k, v in JOB.items() if k != "proc"}
+    if "started" in d:
+        d["elapsed_s"] = (d.get("ended") or time.time()) - d["started"]
+    return d
+
+
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def _send(self, code, obj, ctype="application/json"):
+        b = obj if isinstance(obj, bytes) else json.dumps(obj, ensure_ascii=False).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(b)))
+        self.end_headers()
+        self.wfile.write(b)
+
+    def do_GET(self):
+        if self.path in ("/", "/index.html"):
+            return self._send(200, (HERE / "index.html").read_bytes(), "text/html; charset=utf-8")
+        if self.path == "/api/bodies":
+            return self._send(200, {"catalog": bodies.CATALOG, "not_offered": bodies.NOT_OFFERED})
+        if self.path == "/api/history":
+            with LOCK:
+                return self._send(200, list(HISTORY))
+        if self.path == "/api/status":
+            return self._send(200, status())
+        self._send(404, {"error": "not found"})
+
+    def do_POST(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        data = json.loads(self.rfile.read(n) or b"{}")
+        if self.path == "/api/solve":
+            if data.get("body") not in bodies.CATALOG:
+                return self._send(400, {"error": f"body not offered: {data.get('body')}"})
+            return self._send(*submit({"body": data["body"], "inputs": data.get("inputs", {})}))
+        if self.path == "/api/stop":
+            return self._send(*stop())
+        self._send(404, {"error": "not found"})
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--port", type=int, default=8766)
+    ap.add_argument("--open", action="store_true")
+    a = ap.parse_args()
+    srv = ThreadingHTTPServer(("127.0.0.1", a.port), H)
+    url = f"http://127.0.0.1:{a.port}/"
+    print(f"playground v2 at {url}", flush=True)
+    def _bye(*_):                          # 서버가 끝나면 돌던 풀이(자기 pgid)도 함께 끝낸다
+        stop()
+        os._exit(0)
+    signal.signal(signal.SIGTERM, _bye)
+    signal.signal(signal.SIGHUP, _bye)
+    if a.open:
+        webbrowser.open(url)
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        stop()
+
+
+if __name__ == "__main__":
+    main()
