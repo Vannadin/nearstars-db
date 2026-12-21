@@ -293,9 +293,10 @@ function section(profiles,meta,R,title,zones){const W=330,C=W/2,ids=Object.keys(
   const BANDS={};for(const z of (zones||[])){const b=mantleBands(z,profiles[z.layer]);if(b&&b.length>1){BANDS[z.layer]=b;for(const x of b.slice(1))if(x.top)g+=`<circle cx="${C}" cy="${C}" r="${x.top*sc}" fill="none" stroke="#fff" stroke-dasharray="4 3" stroke-width="1.2"/>`}}
   const zs=zones||[];let zi=0;
   rows.forEach((L,i)=>{const y=18+i*34+zi*15;const mine=zs.filter(z=>z.layer===L.id);g+=`<rect x="${W+8}" y="${y-10}" width="12" height="12" fill="${ROLE_COL[L.m.role]||'#9a9a9a'}"/><text x="${W+26}" y="${y}" font-size="12">${esc(ROLE_KO[L.m.role]||L.m.role||L.id)} · ${esc(L.m.material||'')}</text><text x="${W+26}" y="${y+14}" font-size="11" fill="#6b7280">${(L.lo/1e3).toFixed(0)}–${(L.hi/1e3).toFixed(0)} km</text>`;
-    if(BANDS[L.id]){BANDS[L.id].forEach((b,k)=>{zi++;g+=`<text x="${W+34}" y="${y+14+15*(k+1)}" font-size="11" fill="#444"><title>${esc(asmKo(b.asm))}</title>└ ${esc(b.name)} ${b.base?(b.base/1e3).toFixed(0):'?'}–${b.top?(b.top/1e3).toFixed(0):'?'} km</text>`})}
+    if(BANDS[L.id]){BANDS[L.id].forEach((b,k)=>{zi++;g+=`<text x="${W+34}" y="${y+14+15*(k+1)}" font-size="11" fill="#444"><title>${esc(asmKo(b.asm))} — 이름은 놀이터 규칙, 경계 반지름은 놀이터 보간</title>└ ${esc(b.name)} ${b.base?(b.base/1e3).toFixed(0):'?'}–${b.top?(b.top/1e3).toFixed(0):'?'} km</text>`})}
     else if(mine.length>1)mine.forEach(z=>{zi++;g+=`<text x="${W+34}" y="${y+14+15*(mine.indexOf(z)+1)}" font-size="11" fill="#444">└ ${esc(zko(z.label))} ${(z.base[1]/1e3).toFixed(0)}–${(z.top[1]/1e3).toFixed(0)} km</text>`})});
   if(Object.keys(BANDS).length||zs.some(z=>zs.filter(y=>y.layer===z.layer).length>1))g+=`<text x="${W+8}" y="${W-6}" font-size="10" fill="#6b7280">└ 층 안의 상 구역 = 계산 결과 (입력 아님), 점선</text>`;
+  if(Object.keys(BANDS).length)g+=`<text x="${W+8}" y="${W+8}" font-size="10" fill="#b45309"><title>띠 이름은 놀이터 규칙, 경계 반지름은 놀이터 보간 (아래 설명)</title>└ 맨틀 띠 이름·반지름: 놀이터 (아래 설명)</text>`;
   return g+'</svg>'}
 function trailPlot(tr){const pts=tr.filter(t=>t.R!=null);if(pts.length<2)return'';const W=330,H=120,L=50;
   const xs=pts.map(t=>t.pass),ys=pts.map(t=>t.R/1e3),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys)||1;
@@ -340,7 +341,7 @@ function render(r,spec){
   for(const[k,l,f]of KEYS){const q=o.quantities.find(q=>q.key===k);if(!q)continue;
     h+=`<div class="kpi"><div class="l">${l}</div><div class="v">${f(q.point)}</div><div class="raw">${esc(q.point)} ${esc(q.unit)}</div></div>`}
   h+='</div></div>';
-  h+=`<div class="card"><h2>단면 · 프로필</h2><div class="plots">${section(o.profiles,spec.meta||(spec.layers||[]).map(l=>({id:l.id,role:l.role,material:l.material})),qv(o,'radius'),'최종 단면',o.zones)}${plot(o.profiles,'P','압력 (GPa)',1e-9)}${Object.values(o.profiles).some(p=>p.T)?plot(o.profiles,'T','온도 (K)',1):''}</div></div>`;
+  h+=`<div class="card"><h2>단면 · 프로필</h2><div class="plots">${section(o.profiles,spec.meta||(spec.layers||[]).map(l=>({id:l.id,role:l.role,material:l.material})),qv(o,'radius'),'최종 단면',o.zones)}${(o.zones||[]).some(z=>(z.crossings||[]).some(c=>/^phase:/.test(c[0])))?`<div class="mut" style="flex-basis:100%;color:#b45309">맨틀 띠(상부 맨틀/전이대/하부 맨틀/D″)는 엔진 출력이 아니라 놀이터가 붙인 이름임. 엔진이 준 것은 광물 조합과 그 전이 지점(crossings)뿐. 이름 규칙: 전이 뒤 조합에 ppv 가 있으면 D″, bg 가 있으면 하부 맨틀, wa·ri 가 있으면 전이대, ol 이 있으면 상부 맨틀. 띠 경계는 엔진의 전이 지점이고, 그 반지름은 놀이터가 전이 질량을 프로필에 선형 보간해 구함.</div>`:''}${plot(o.profiles,'P','압력 (GPa)',1e-9)}${Object.values(o.profiles).some(p=>p.T)?plot(o.profiles,'T','온도 (K)',1):''}</div></div>`;
   h+='<div class="card">';
   if(o.missing.length)h+=`<details open><summary>못 낸 값 (${o.missing.length})</summary>${o.missing.map(([k,w])=>`<div class="verb">${esc(k)}: ${esc(JSON.stringify(w,null,1))}</div>`).join('')}</details>`;
   h+=`<details><summary>모든 값 · 등급 (${o.quantities.length})</summary><table><tr><th>key</th><th>위치</th><th>값(원값)</th><th>단위</th><th>등급</th><th>띠</th><th>민감도</th></tr>`+
