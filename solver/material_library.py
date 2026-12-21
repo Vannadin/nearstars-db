@@ -482,7 +482,7 @@ def solvent_gvs(state) -> tuple:
         if "v_w" not in state or "s_w" not in state:
             raise ValueError("a solution state carries g_w without v_w and s_w")
         return state["g_w"], state["v_w"], state["s_w"]
-    return state["g"], 1.0 / state["rho"], state["s"]
+    return state["g"], 1.0 / state["rho"], state.get("s")      # the plain path never needed s (planted states omit it)
 
 
 #: 2-45 §2 (A): one adapter per library package; the view builds a library-form phase through `phase`, never by class
