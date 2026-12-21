@@ -1,0 +1,29 @@
+[ref map] 7 id keys, 3 prefixes against 99 registry ids: all real
+[bulk body: Earth (Wang)] direct Body closure R, layers ['core:fe_prem', 'mantle:silicate_decl'] | page spec gives identical canonical bytes: True | page Options.silicate_records True
+[bulk body: Earth + measured radius → boundary_mass] direct Body closure boundary_mass, layers ['core:fe_prem', 'mantle:silicate_decl'] | page spec gives identical canonical bytes: True | page Options.silicate_records True
+[bulk body: Mars-like (Khan) alloy core] direct Body closure R, layers ['core:fe_alloy_2a', 'mantle:silicate_decl'] | page spec gives identical canonical bytes: True | page Options.silicate_records True
+[bulk body: H2O refuses (validate)] direct Refusal input.bulk_volatile_layer | page spec gives identical canonical bytes: True | page Options.silicate_records True
+[water f0.3 T300] direct Answer (221 s) | adapter Answer (224 s, live hook on, 109 passes logged) | canonical bytes identical: True | R 7309520.333120512
+  [earth.yaml as declared] hook off vs on: canonical bytes identical: True
+[earth.yaml as declared] direct Answer (4 s) | adapter Answer (4 s, live hook on, 93 passes logged) | canonical bytes identical: True | R 6393968.825201168
+  [water boils (refuses)] hook off vs on: canonical bytes identical: True
+[water boils (refuses)] direct Refusal (1 s) | adapter Refusal (1 s, live hook on, 0 passes logged) | canonical bytes identical: True | refusal 'input.surface_water_boils', text verbatim: True
+[alloy core composition] direct Answer (9 s) | adapter Answer (10 s, live hook on, 99 passes logged) | canonical bytes identical: True | R 5616016.351471516
+[oxide mantle composition] direct Answer (42 s) | adapter Answer (43 s, live hook on, 76 passes logged) | canonical bytes identical: True | R 5600295.448135552
+  [closure boundary_mass] hook off vs on: canonical bytes identical: True
+[closure boundary_mass] direct Answer (3 s) | adapter Answer (4 s, live hook on, 62 passes logged) | canonical bytes identical: True | R 6371000.0 | declared R 6371000.0, |R/R0-1| 0.0e+00, found core x = 0.33882401294202524, page x_root identical: True
+[lid thickness] direct Answer (4 s) | adapter Answer (4 s, live hook on, 84 passes logged) | canonical bytes identical: True | R 6393968.824776611
+[surface T_s and jump] direct Answer (5 s) | adapter Answer (5 s, live hook on, 102 passes logged) | canonical bytes identical: True | R 6398509.365046979
+[options sensitivity_dt 0] direct Answer (3 s) | adapter Answer (3 s, live hook on, 72 passes logged) | canonical bytes identical: True | R 6393968.825201168
+[options materials legacy] direct Answer (4 s) | adapter Answer (4 s, live hook on, 94 passes logged) | canonical bytes identical: True | R 6393882.570109141
+[new layer: envelope] direct Refusal (1 s) | adapter Refusal (1 s, live hook on, 45 passes logged) | canonical bytes identical: True | refusal 'solve.no_bracket', text verbatim: True
+[new layer: ice + T_pot] direct Answer (167 s) | adapter Answer (168 s, live hook on, 81 passes logged) | canonical bytes identical: True | R 5782640.402200039
+[dante porosity cap] direct Answer (0 s) | adapter Answer (1 s, live hook on, 27 passes logged) | canonical bytes identical: True | R 521020.38000000006 | declared R 521020.38000000006, |R/R0-1| 0.0e+00, found initial_porosity x = 0.4829440313417319, page x_root identical: True
+[radius given: boundary_mass core (earth no lid)] direct Answer (3 s) | adapter Answer (3 s, live hook on, 65 passes logged) | canonical bytes identical: True | R 6371000.0 | declared R 6371000.0, |R/R0-1| 0.0e+00, found core x = 0.33882401293656406, page x_root identical: True
+[radius given: boundary_mass core (pandora)] direct Answer (3 s) | adapter Answer (3 s, live hook on, 55 passes logged) | canonical bytes identical: True | R 5700000.0 | declared R 5700000.0, |R/R0-1| 0.0e+00, found core x = 0.27514874756389585, page x_root identical: True
+[radius given: density_factor (pandora)] direct Answer (3 s) | adapter Answer (3 s, live hook on, 60 passes logged) | canonical bytes identical: True | R 5700000.0 | declared R 5700000.0, |R/R0-1| 0.0e+00, found density_factor x = 0.9699783399041214, page x_root identical: True
+[radius given: S on fe_alloy_hp core (pandora)] direct Answer (9 s) | adapter Answer (9 s, live hook on, 78 passes logged) | canonical bytes identical: True | R 5650000.0 | declared R 5650000.0, |R/R0-1| 0.0e+00, found S x = 0.15901105408137267, page x_root identical: True
+[radius given: initial_porosity (pandora)] direct Answer (3 s) | adapter Answer (3 s, live hook on, 59 passes logged) | canonical bytes identical: True | R 5700000.0 | declared R 5700000.0, |R/R0-1| 0.0e+00, found initial_porosity x = 0.08958343967073468, page x_root identical: True
+[radius given with lid: refuses (earth)] direct Refusal (0 s) | adapter Refusal (0 s, live hook on, 0 passes logged) | canonical bytes identical: True | refusal 'input.cross_field', text verbatim: True
+[bulk: Earth (Wang) has no table (refuses)] direct Refusal (4 s) | adapter Refusal (5 s, live hook on, 0 passes logged) | canonical bytes identical: True | refusal 'input.no_table_for_composition', text verbatim: True
+SELFCHECK PASS (20 cases)

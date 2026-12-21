@@ -18,10 +18,15 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent.parent          # worktree root (solver/, engine/)
 sys.path.insert(0, str(HERE))
+sys.path[1:1] = [str(ROOT), str(ROOT / "engine")]   # 편집기용 solver 표·천체 읽기 (풀이는 자식 프로세스)
+os.chdir(ROOT)
 import bodies  # noqa: E402
+
+VOCAB = None                               # solver 의 선택지 표 (main 에서 한 번 읽음)
 
 LOCK = threading.Lock()
 JOB = {"state": "idle"}                    # idle | running | done | stopped
+LIVE = {}                                  # 실시간 보기: 일꾼의 .live 파일을 이어 읽은 상태 (머리·마지막 패스·패스별 x/R/F)
 HISTORY = []                               # 최근 풀이 6개 (비교용): {n, spec, result}
 SCRATCH = Path(tempfile.mkdtemp(prefix="pg2-"))
 
@@ -60,6 +65,8 @@ def submit(spec):
                                 start_new_session=True)
         JOB.clear()
         JOB.update(state="running", n=n, spec=spec, started=time.time(), pid=proc.pid, proc=proc)
+        LIVE.clear()
+        LIVE.update(path=Path(str(out) + ".live"), off=0, layers=None, last=None, trail=[], n=n)
     threading.Thread(target=_watch, args=(proc, out, n), daemon=True).start()
     return 200, {"ok": True, "n": n}
 
@@ -84,9 +91,38 @@ def stop():
     return 200, {"ok": True, "killed_pgid": pgid}
 
 
+def _read_live():
+    p = LIVE.get("path")
+    if not p or not p.exists():
+        return
+    with open(p, "rb") as fh:
+        fh.seek(LIVE["off"])
+        raw = fh.read()
+    cut = raw.rfind(b"\n") + 1
+    LIVE["off"] += cut
+    for line in raw[:cut].decode("utf-8").splitlines():
+        try:
+            rec = json.loads(line)
+        except ValueError:
+            continue
+        if "layers" in rec and "pass" not in rec:
+            LIVE["layers"] = rec["layers"]
+        elif "pass" in rec:
+            LIVE["trail"].append({k: rec.get(k) for k in ("pass", "x", "R", "F", "stop")})
+            if "profiles" in rec:
+                LIVE["last"] = rec
+
+
 def status():
     with LOCK:
         d = {k: v for k, v in JOB.items() if k != "proc"}
+        if LIVE:
+            try:
+                _read_live()
+            except OSError:
+                pass
+            d["live"] = {"layers": LIVE.get("layers"), "last": LIVE.get("last"), "trail": LIVE.get("trail", [])[-400:],
+                         "passes": len(LIVE.get("trail", []))}
     if "started" in d:
         d["elapsed_s"] = (d.get("ended") or time.time()) - d["started"]
     return d
@@ -108,7 +144,9 @@ class H(BaseHTTPRequestHandler):
         if self.path in ("/", "/index.html"):
             return self._send(200, (HERE / "index.html").read_bytes(), "text/html; charset=utf-8")
         if self.path == "/api/bodies":
-            return self._send(200, {"catalog": bodies.CATALOG, "not_offered": bodies.NOT_OFFERED})
+            return self._send(200, {"bulk_starts": bodies.BULK_STARTS, "bulk_missing": bodies.BULK_MISSING,
+                                    "presets": bodies.PRESETS, "quick": bodies.QUICK, "options": bodies.OPTIONS,
+                                    "not_offered": bodies.NOT_OFFERED, "vocab": VOCAB})
         if self.path == "/api/history":
             with LOCK:
                 return self._send(200, list(HISTORY))
@@ -119,10 +157,28 @@ class H(BaseHTTPRequestHandler):
     def do_POST(self):
         n = int(self.headers.get("Content-Length") or 0)
         data = json.loads(self.rfile.read(n) or b"{}")
+        if self.path == "/api/describe":          # 편집기 채우기: 미리 정한 천체 + 빠른 칸을 solver 가 읽는 값으로
+            try:
+                return self._send(200, bodies.describe(bodies.preset(data["preset"], data.get("quick", {}))))
+            except Exception as e:
+                return self._send(400, {"error": f"{type(e).__name__}: {e}"})
+        if self.path == "/api/bulk_start":         # 전체 조성 시작값 (solver 시험 픽스처)
+            try:
+                return self._send(200, bodies.bulk_start(data["start"]))
+            except Exception as e:
+                return self._send(400, {"error": f"{type(e).__name__}: {e}"})
+        if self.path == "/api/bulk_preview":       # solver 의 partition 계획 + validate 결과 (풀이 없음)
+            try:
+                return self._send(200, bodies.bulk_preview(data))
+            except Exception as e:
+                return self._send(400, {"error": f"{type(e).__name__}: {e}"})
         if self.path == "/api/solve":
-            if data.get("body") not in bodies.CATALOG:
-                return self._send(400, {"error": f"body not offered: {data.get('body')}"})
-            return self._send(*submit({"body": data["body"], "inputs": data.get("inputs", {})}))
+            if data.get("mode") == "bulk":
+                return self._send(*submit({"mode": "bulk", "bulk": data.get("bulk"), "options": data.get("options"),
+                                              "meta": data.get("meta")}))
+            if data.get("preset") not in bodies.PRESETS:
+                return self._send(400, {"error": f"preset not offered: {data.get('preset')}"})
+            return self._send(*submit({k: data.get(k) for k in ("preset", "quick", "layers", "body", "options", "meta")}))
         if self.path == "/api/stop":
             return self._send(*stop())
         self._send(404, {"error": "not found"})
@@ -133,6 +189,8 @@ def main():
     ap.add_argument("--port", type=int, default=8766)
     ap.add_argument("--open", action="store_true")
     a = ap.parse_args()
+    global VOCAB
+    VOCAB = bodies.vocab()
     srv = ThreadingHTTPServer(("127.0.0.1", a.port), H)
     url = f"http://127.0.0.1:{a.port}/"
     print(f"playground v2 at {url}", flush=True)

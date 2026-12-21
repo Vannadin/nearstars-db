@@ -1,8 +1,15 @@
-# 놀이터 v2 자체 점검 — 같은 천체를 solver 직접 호출과 놀이터 일꾼(run_one.py)으로 풀어 정규 바이트가 같은지 본다
+# 놀이터 v2 자체 점검 — 같은 천체를 solver 직접 호출과 놀이터 일꾼(run_one.py)으로 풀어 정규 바이트가 같은지 본다 (입력 묶음마다 한 건)
 """Run from the worktree root with the gate 3.12 python and PYTHONPATH=.:engine.
-Direct side builds bodies with the solver's own test helpers (solver/tests/test_solve.earth,
-solver/tests/test_surface_default.wet), not with this tool's bodies.py, so a wrong copy in bodies.py would show.
-Each case solves one at a time: direct in this process, then the adapter worker as a child process."""
+    selfcheck.py              every case except the slow ones
+    selfcheck.py --slow       also the slow cases (silicate_records: can take 10+ min)
+    selfcheck.py --map-only   only the refusal-map check
+    selfcheck.py NAME…        only the named cases (substring match)
+
+The direct side builds each Body by hand from the solver's own loaders and test helpers (from_v1, test_solve.earth,
+test_surface_default.wet) with dataclasses.replace, NOT through this tool's bodies.py. The adapter side is what the
+page sends: the editor rows from /api/describe, edited, posted as a spec to run_one.py in a child process. The two
+must give identical canonical bytes (result.canonical); a refusal's id and text must match verbatim."""
+import dataclasses
 import json
 import subprocess
 import sys
@@ -11,13 +18,303 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+PLAY = "playground v2 (owner edit)"         # bodies.PLAY_SOURCE, spelled out so a change there shows here
 
+
+# ── direct side (no bodies.py) ────────────────────────────────────────────
+def _v1(name):
+    from solver import from_v1
+    return from_v1.load_v1(f"engine/bodies/{name}.yaml")[0]
+
+
+def _d(value):
+    from solver import body as b
+    return b.Declared(value=value, grade="declared", source=PLAY)
+
+
+def _lay(body, lid, **ch):
+    return dataclasses.replace(body, layers=tuple(dataclasses.replace(l, **ch) if l.id == lid else l for l in body.layers))
+
+
+def _new(**kw):
+    from solver import body as b
+    ext = kw.pop("extent")
+    return b.Layer(extent=b.Extent(*ext), **kw)
+
+
+def d_alloy(tsd, ts):
+    return _lay(_v1("pandora"), "core", material="fe_alloy_hp", system="iron_alloy", composition=_d({"S": 0.05, "O": 0.02}))
+
+
+OXIDE = {"SiO2": 46.66, "Al2O3": 3.49, "MgO": 32.81, "CaO": 2.66, "FeO": 13.68, "Na2O": 0.69}
+
+
+def d_oxide(tsd, ts):
+    return _lay(_v1("pandora"), "mantle", material="silicate_decl", system="silicate", composition=_d(OXIDE))
+
+
+def d_bmass(tsd, ts):
+    from solver import body as b
+    e = ts.no_lid(ts.earth())
+    e = _lay(_lay(e, "mantle", extent=b.Extent("mass_fraction", 0.675)), "core", extent=None)   # mantle first: one rest
+    return dataclasses.replace(e, closure=b.Closure("boundary_mass", 0.1, 0.6, "core", None))
+
+
+def d_lid(tsd, ts):
+    from solver import body as b
+    return _lay(ts.earth(), "lithosphere", extent=b.Extent("depth_from_surface", 100000.0))
+
+
+def d_surface(tsd, ts):
+    e = ts.earth()
+    return dataclasses.replace(e, surface=dataclasses.replace(e.surface, t_s=250.0), jumps={"core/mantle": 500.0})
+
+
+def d_envelope(tsd, ts):
+    p = _v1("pandora")
+    return dataclasses.replace(p, layers=p.layers + (_new(id="env", role="envelope", material="h_he",
+                                                          extent=("mass_fraction", 0.01)),))
+
+
+def d_ice(tsd, ts):
+    p = _v1("pandora")
+    p = dataclasses.replace(p, surface=dataclasses.replace(p.surface, t_pot=280.0),
+                            layers=p.layers + (_new(id="ice", role="ice", material="h2o", extent=("mass_fraction", 0.1)),))
+    return dataclasses.replace(p, jumps={"mantle/ice": 1320.0})     # after the layer: the boundary must exist
+
+
+def d_dante(tsd, ts):
+    d = _v1("dante_fixture")
+    rock = d.layers[0]
+    params = dict(rock.params)
+    params["porosity_p_cap"] = dataclasses.replace(params["porosity_p_cap"], value=1.0e8, grade="declared", source=PLAY)
+    return _lay(d, "rock", params=params)
+
+
+# ── adapter side (what the page sends) ────────────────────────────────────
+def page_spec(preset, quick=None, edit=None, options=None):
+    import bodies
+    q = dict(bodies.PRESETS[preset]["quick"], **(quick or {}))
+    d = json.loads(json.dumps(bodies.describe(bodies.preset(preset, q))))
+    if edit:
+        edit(d)
+    return {"preset": preset, "quick": q, "layers": d["layers"], "body": d["body"], "options": options or {}}
+
+
+def _row(d, lid):
+    return next(r for r in d["layers"] if r["id"] == lid)
+
+
+def e_alloy(d):
+    _row(d, "core").update(material="fe_alloy_hp", system="iron_alloy", composition={"S": 0.05, "O": 0.02})
+
+
+def e_oxide(d):
+    _row(d, "mantle").update(material="silicate_decl", system="silicate", composition=dict(OXIDE))
+
+
+def e_bmass(d):
+    _row(d, "core").update(extent_kind="rest", extent_value=None)
+    _row(d, "mantle").update(extent_kind="mass_fraction", extent_value=0.675)
+    d["body"].update(closure_kind="boundary_mass", closure_layer="core", closure_lo=0.1, closure_hi=0.6)
+
+
+def e_lid(d):
+    _row(d, "lithosphere")["extent_value"] = 100000.0
+
+
+def e_surface(d):
+    d["body"].update(t_s=250.0, jumps={"core/mantle": 500.0})
+
+
+def _add(d, **row):
+    d["layers"].append({"from": None, "thermal": "adiabatic", "t_declared": None, "system": None, "composition": None,
+                        "params": {}, **row})
+
+
+def e_envelope(d):
+    _add(d, id="env", role="envelope", material="h_he", extent_kind="mass_fraction", extent_value=0.01)
+
+
+def e_ice(d):
+    _add(d, id="ice", role="ice", material="h2o", extent_kind="mass_fraction", extent_value=0.1)
+    d["body"]["jumps"] = {"mantle/ice": 1320.0}
+
+
+def e_dante(d):
+    _row(d, "rock")["params"]["porosity_p_cap"] = 1.0e8
+
+
+def _rad(body, r):
+    if body.radius is not None and float(body.radius.value) == r:      # the file's own radius: kept as declared
+        return body
+    return dataclasses.replace(body, radius=dataclasses.replace(body.radius, value=r, grade="declared", source=PLAY))
+
+
+def d_close(preset, kind, layer, name, lo, hi, r, edit=None):
+    """Direct side of a radius-given closure: the preset, its layer edit, the new radius and the Closure."""
+    def f(tsd, ts):
+        from solver import body as b
+        body = ts.no_lid(ts.earth()) if preset == "earth" else ts.earth() if preset == "earth_lid" else _v1(preset)
+        if edit:
+            body = edit(body)
+        return dataclasses.replace(_rad(body, r), closure=b.Closure(kind, lo, hi, layer, name))
+    return f
+
+
+def e_close(kind, layer, name, lo, hi, r, edit=None):
+    def f(d):
+        if edit:
+            edit(d)
+        d["body"].update(closure_kind=kind, closure_layer=layer, closure_name=name, closure_lo=lo, closure_hi=hi, radius=r)
+    return f
+
+
+def _fit(lid, key):
+    return lambda body: _lay(body, lid, params={**dict(next(l for l in body.layers if l.id == lid).params), key: _d("fit")})
+
+
+def _efit(lid, key):
+    return lambda d: _row(d, lid)["params"].update({key: "fit"})
+
+
+def _alloy_s(body):
+    return _lay(body, "core", material="fe_alloy_hp", system="iron_alloy", composition=_d({"S": "fit", "O": 0.02}))
+
+
+def _ealloy_s(d):
+    _row(d, "core").update(material="fe_alloy_hp", system="iron_alloy", composition={"S": "fit", "O": 0.02})
+
+
+# ── 전체 조성 경로: direct = solver.validate(시험의 문서) · adapter = 페이지가 보내는 bulk spec ──
+BULK_NAME = "playground_bulk"          # the page's document name; the tests' docs differ only by name (bulk_earth/bulk_mars)
+RADIUS_BLOCK = {"value": 6371.0 / 6371.0, "grade": "measured",
+                "source": "playground v2 (owner input): radius in km / 6371 km",
+                "counter_evidence_searched": "none: owner play input"}
+
+
+def d_bulk_earth(**inputs):
+    def f(tsd, ts):
+        from solver import validate as vd
+        from solver.tests import test_bulk_validate as tb
+        return vd.validate({**tb.earth_doc(potential_temperature=1600.0, **inputs), "name": BULK_NAME})
+    return f
+
+
+def d_bulk_mars(tsd, ts):
+    from solver import validate as vd
+    from solver.tests import test_bulk_validate as tb
+    d = tb.mars_doc()
+    d["inputs"] = {"mass_earth": 0.107, "potential_temperature": 1600.0}     # the page sends no radius unless typed
+    d["name"] = BULK_NAME
+    return vd.validate(d)
+
+
+def d_bulk_water(tsd, ts):
+    from solver import validate as vd
+    from solver.tests import test_bulk_validate as tb
+    d = {**tb.earth_doc(potential_temperature=1600.0), "name": BULK_NAME}
+    el = {k: 0.99 * (v["value"] if isinstance(v, dict) else v) for k, v in d["bulk"]["elements"].items()}
+    el["H2O"] = 0.01
+    d["bulk"] = {"elements": el, "source_kind": "measured", "grade": "authored",
+                 "source": "playground v2 (owner input)", "counter_evidence_searched": "none: owner play input"}
+    return vd.validate(d)
+
+
+def bulk_spec(start, **kw):
+    return {"mode": "bulk", "bulk": {"start": start, "potential_temperature": 1600.0, **kw}, "options": {}}
+
+
+def _bulk_water_spec():
+    import bodies
+    el = {k: 0.99 * v for k, v in bodies.bulk_start("earth_wang")["elements"].items()}
+    el["H2O"] = 0.01
+    return bulk_spec("earth_wang", elements=el, params={})
+
+
+def _opts(**kw):
+    from solver import context
+    return dataclasses.replace(context.Options(), **kw)
+
+
+# (name, direct body builder, direct Options or None, page spec builder, slow)
 CASES = [
-    ("water f0.3 T300", lambda tsd, ts: tsd.wet(0.3, 300.0), {"body": "water", "inputs": {"f_ocean": 0.3, "t_top": 300.0}}),
-    ("earth.yaml as declared", lambda tsd, ts: ts.earth(), {"body": "earth", "inputs": {}}),
-    ("water boils (refuses)", lambda tsd, ts: tsd.wet(0.3, 450.0, p_s=1.0e5),
-     {"body": "water", "inputs": {"f_ocean": 0.3, "t_top": 450.0, "p_s": 1.0e5}}),
+    ("water f0.3 T300", lambda tsd, ts: tsd.wet(0.3, 300.0), None,
+     lambda: page_spec("water", {"f_ocean": 0.3, "t_top": 300.0}), False),
+    ("earth.yaml as declared", lambda tsd, ts: ts.earth(), None, lambda: page_spec("earth"), False),
+    ("water boils (refuses)", lambda tsd, ts: tsd.wet(0.3, 450.0, p_s=1.0e5), None,
+     lambda: page_spec("water", {"f_ocean": 0.3, "t_top": 450.0}, lambda d: d["body"].update(p_s=1.0e5)), False),
+    ("alloy core composition", d_alloy, None, lambda: page_spec("pandora", edit=e_alloy), False),
+    ("oxide mantle composition", d_oxide, None, lambda: page_spec("pandora", edit=e_oxide), False),
+    ("closure boundary_mass", d_bmass, None, lambda: page_spec("earth", {"lid": 0}, e_bmass), False),
+    ("lid thickness", d_lid, None, lambda: page_spec("earth", edit=e_lid), False),
+    ("surface T_s and jump", d_surface, None, lambda: page_spec("earth", edit=e_surface), False),
+    ("options sensitivity_dt 0", lambda tsd, ts: ts.earth(), {"sensitivity_dt": 0.0},
+     lambda: page_spec("earth", options={"sensitivity_dt": 0}), False),
+    ("options materials legacy", lambda tsd, ts: ts.earth(), {"materials": "legacy"},
+     lambda: page_spec("earth", options={"materials": "legacy"}), False),
+    ("new layer: envelope", d_envelope, None, lambda: page_spec("pandora", edit=e_envelope), False),
+    ("new layer: ice + T_pot", d_ice, None, lambda: page_spec("pandora", {"t_pot": 280.0}, e_ice), False),
+    ("dante porosity cap", d_dante, None, lambda: page_spec("dante", edit=e_dante), False),
+    ("radius given: boundary_mass core (earth no lid)",
+     d_close("earth", "boundary_mass", "core", None, 0.05, 0.7, 6371000.0), None,
+     lambda: page_spec("earth", {"lid": 0}, e_close("boundary_mass", "core", None, 0.05, 0.7, 6371000.0)), False),
+    ("radius given: boundary_mass core (pandora)",
+     d_close("pandora", "boundary_mass", "core", None, 0.05, 0.7, 5700000.0), None,
+     lambda: page_spec("pandora", edit=e_close("boundary_mass", "core", None, 0.05, 0.7, 5700000.0)), False),
+    ("radius given: density_factor (pandora)",
+     d_close("pandora", "composition", "mantle", "density_factor", 0.9, 1.1, 5700000.0, _fit("mantle", "density_factor")),
+     None, lambda: page_spec("pandora", edit=e_close("composition", "mantle", "density_factor", 0.9, 1.1, 5700000.0,
+                                                       _efit("mantle", "density_factor"))), False),
+    ("radius given: S on fe_alloy_hp core (pandora)",
+     d_close("pandora", "composition", "core", "S", 0.0, 0.3, 5650000.0, _alloy_s), None,
+     lambda: page_spec("pandora", edit=e_close("composition", "core", "S", 0.0, 0.3, 5650000.0, _ealloy_s)), False),
+    ("radius given: initial_porosity (pandora)",
+     d_close("pandora", "composition", "mantle", "initial_porosity", 0.0, 0.6, 5700000.0, _fit("mantle", "initial_porosity")),
+     None, lambda: page_spec("pandora", edit=e_close("composition", "mantle", "initial_porosity", 0.0, 0.6, 5700000.0,
+                                                       _efit("mantle", "initial_porosity"))), False),
+    ("radius given with lid: refuses (earth)",
+     d_close("earth_lid", "boundary_mass", "core", None, 0.05, 0.7, 6371000.0), None,
+     lambda: page_spec("earth", edit=e_close("boundary_mass", "core", None, 0.05, 0.7, 6371000.0)), False),
+    ("bulk full solve: Mars-like (Khan), silicate_records (slow)", d_bulk_mars, {"silicate_records": True},
+     lambda: bulk_spec("mars_khan"), True),
+    ("bulk: Earth (Wang) has no table (refuses)", d_bulk_earth(), {"silicate_records": True},
+     lambda: bulk_spec("earth_wang"), False),
+    ("options silicate_records (slow)", lambda tsd, ts: ts.earth(), {"silicate_records": True},
+     lambda: page_spec("earth", options={"silicate_records": True}), True),
 ]
+
+
+#: cases also run through the adapter with the live hook off (PG2_LIVE=0), compared byte for byte with the hook on
+HOOK_OFF_TOO = ("earth.yaml as declared", "water boils (refuses)", "closure boundary_mass")
+
+
+#: bulk cases checked at the validate stage: the page's spec and the test's own document must give the same Body bytes
+BULK_BODY = [
+    ("bulk body: Earth (Wang)", d_bulk_earth(), lambda: bulk_spec("earth_wang")),
+    ("bulk body: Earth + measured radius → boundary_mass", d_bulk_earth(radius_earth=RADIUS_BLOCK),
+     lambda: bulk_spec("earth_wang", radius_km=6371.0)),
+    ("bulk body: Mars-like (Khan) alloy core", d_bulk_mars, lambda: bulk_spec("mars_khan")),
+    ("bulk body: H2O refuses (validate)", d_bulk_water, _bulk_water_spec),
+]
+
+
+def check_bulk_bodies():
+    import bodies
+    from solver import result
+    from solver.tests import test_solve as ts, test_surface_default as tsd
+    ok = True
+    for name, direct, spec in BULK_BODY:
+        d = direct(tsd, ts)
+        got, opts = bodies.build(spec())
+        same = result.canonical(d) == result.canonical(got)
+        tag = (f"Refusal {d.id}" if isinstance(d, result.Refusal) else
+               f"Body closure {d.closure.kind}, layers {[l.id + ':' + l.material for l in d.layers]}")
+        print(f"[{name}] direct {tag} | page spec gives identical canonical bytes: {same} | "
+              f"page Options.silicate_records {opts.silicate_records}", flush=True)
+        ok = ok and same and opts.silicate_records
+    return ok
 
 
 def check_ref_map():
@@ -39,35 +336,67 @@ def main():
     if not check_ref_map():
         print("SELFCHECK FAIL")
         sys.exit(1)
+    if not check_bulk_bodies():
+        print("SELFCHECK FAIL")
+        sys.exit(1)
     if "--map-only" in sys.argv:
         print("SELFCHECK PASS (map only)")
         return
-    from solver import result, solve as sv
+    names = [a for a in sys.argv[1:] if not a.startswith("--")]
+    slow = "--slow" in sys.argv
+    from solver import context, result, solve as sv
     from solver.tests import test_solve as ts, test_surface_default as tsd
     tmp = Path(tempfile.mkdtemp(prefix="pg2check-"))
-    ok_all = True
-    for i, (name, direct_body, spec) in enumerate(CASES):
+    ok_all, ran = True, 0
+    for i, (name, direct_body, direct_opts, spec_of, is_slow) in enumerate(CASES):
+        if (names and not any(n in name for n in names)) or (is_slow and not slow and not names):
+            continue
+        ran += 1
+        opts = _opts(**direct_opts) if direct_opts else context.Options()
         t0 = time.monotonic()
-        direct, _w = sv.solve(direct_body(tsd, ts))
+        dbody = direct_body(tsd, ts)
+        if isinstance(dbody, result.Refusal):        # the validate stage refused: that refusal is the outcome
+            direct, _w = dbody, None
+        else:
+            direct, _w = sv.solve(dbody, opts)
         t1 = time.monotonic()
         sp, out = tmp / f"s{i}.json", tmp / f"o{i}.json"
-        sp.write_text(json.dumps(spec))
-        subprocess.run([sys.executable, str(HERE / "run_one.py"), str(sp), str(out)], check=True)
+        sp.write_text(json.dumps(spec_of()))
+        subprocess.run([sys.executable, str(HERE / "run_one.py"), str(sp), str(out)], check=True)   # live hook on
         got = json.loads(out.read_text())
         same = got.get("canonical") == result.canonical(direct)
+        live = Path(str(out) + ".live")
+        passes = sum(1 for ln in live.read_text().splitlines() if '"pass"' in ln) if live.exists() else 0
+        if name in HOOK_OFF_TOO:                     # the same spec with the hook off: the adapter alone
+            off = tmp / f"o{i}off.json"
+            import os
+            subprocess.run([sys.executable, str(HERE / "run_one.py"), str(sp), str(off)], check=True,
+                           env={**os.environ, "PG2_LIVE": "0"})
+            got_off = json.loads(off.read_text())
+            hook_same = got_off.get("canonical") == got.get("canonical")
+            same = same and hook_same and not Path(str(off) + ".live").exists()
+            print(f"  [{name}] hook off vs on: canonical bytes identical: {hook_same}", flush=True)
         line = f"[{name}] direct {type(direct).__name__} ({t1 - t0:.0f} s) | adapter {got['type']} " \
-               f"({got['wall_s']:.0f} s) | canonical bytes identical: {same}"
+               f"({got['wall_s']:.0f} s, live hook on, {passes} passes logged) | canonical bytes identical: {same}"
         if isinstance(direct, result.Refusal):
-            verb = got["outcome"]["text"] == direct.text and got["outcome"]["id"] == direct.id
-            line += f" | refusal id {direct.id!r}, text verbatim: {verb}"
+            verb = got.get("outcome", {}).get("text") == direct.text and got["outcome"].get("id") == direct.id
+            line += f" | refusal {direct.id!r}, text verbatim: {verb}"
             same = same and verb
         elif isinstance(direct, result.Answer):
-            qs = {(q.key, str(q.where)): q.point for q in direct.quantities}
-            line += f" | {len(qs)} quantities, solve_id {direct.quantities[0].provenance.solver.solve_id[:12]}"
+            R = next(q.point for q in direct.quantities if q.key == "radius")
+            line += f" | R {R!r}"
+            if dbody.closure.kind != "R" and dbody.radius is not None:            # radius given: R must be the declared one; the root is shown on the page
+                r0 = float(dbody.radius.value)
+                root_same = got.get("x_root") == _w
+                line += f" | declared R {r0!r}, |R/R0-1| {abs(R / r0 - 1):.1e}, found {dbody.closure.name or dbody.closure.layer} " \
+                        f"x = {_w!r}, page x_root identical: {root_same}"
+                same = same and root_same and abs(R / r0 - 1) <= 1e-9
+        if got["type"] in ("error", "BodyRejected"):
+            line += f" | {got['text'][-300:]}"
         print(line, flush=True)
         ok_all = ok_all and same
-    print("SELFCHECK", "PASS" if ok_all else "FAIL")
-    sys.exit(0 if ok_all else 1)
+    print(f"SELFCHECK {'PASS' if ok_all and ran else 'FAIL'} ({ran} cases)")
+    sys.exit(0 if ok_all and ran else 1)
 
 
 if __name__ == "__main__":

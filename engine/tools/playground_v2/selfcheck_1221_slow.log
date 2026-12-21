@@ -1,0 +1,7 @@
+[ref map] 7 id keys, 3 prefixes against 99 registry ids: all real
+[bulk body: Earth (Wang)] direct Body closure R, layers ['core:fe_prem', 'mantle:silicate_decl'] | page spec gives identical canonical bytes: True | page Options.silicate_records True
+[bulk body: Earth + measured radius → boundary_mass] direct Body closure boundary_mass, layers ['core:fe_prem', 'mantle:silicate_decl'] | page spec gives identical canonical bytes: True | page Options.silicate_records True
+[bulk body: Mars-like (Khan) alloy core] direct Body closure R, layers ['core:fe_alloy_2a', 'mantle:silicate_decl'] | page spec gives identical canonical bytes: True | page Options.silicate_records True
+[bulk body: H2O refuses (validate)] direct Refusal input.bulk_volatile_layer | page spec gives identical canonical bytes: True | page Options.silicate_records True
+[bulk full solve: Mars-like (Khan), silicate_records (slow)] direct Answer (229 s) | adapter Answer (237 s, live hook on, 92 passes logged) | canonical bytes identical: True | R 3358987.2257450977
+SELFCHECK PASS (1 cases)

@@ -14,25 +14,48 @@ engine/tools/playground_v2/start.sh            # opens http://127.0.0.1:8766/
 
 It uses the gate's Python 3.12 read-only (`PG2_PYTHON` overrides). The old playground keeps port 8765.
 
-## What works (v1)
+## What works
 
-- **Earth-type** (`engine/bodies/earth.yaml` via `from_v1`): mass, mantle potential T, core mass fraction,
-  conductive lid on/off.
-- **Water body** (Earth core + mantle, no lid, h2o ocean by mass fraction; the same construction as
-  `solver/tests/test_surface_default.wet`): mass, ocean fraction, surface T, optional declared surface P.
-  Hot or boiling surfaces show the solver's typed refusal.
-- The page is in Korean: body list, sliders with units (slider range is display only; the solver decides),
-  key numbers first with the raw solver value under each, collapsible tables, the last 6 runs with a two-run
-  compare. A refusal shows a Korean sentence and the inputs it likely came from (marked «추정»), then the
-  solver's id, where and text verbatim.
+- **Presets** (bodies as the solver's own loaders give them): Earth-type (`earth.yaml`), water body (the construction of
+  `solver/tests/test_surface_default.wet`), Pandora (`pandora.yaml`), Dante (`dante_fixture.yaml`).
+- **Quick fields** up front: mass, mantle potential T or ocean surface T, core mass fraction, ocean fraction, lid on/off.
+- **«고급» fold**, filled from `/api/describe` with the values the solver reads:
+  - a layer editor: add, remove and reorder layers; role, material (registry records and legacy materials), extent
+    kind and value, thermal kind, isothermal T, composition (alloy light elements, silicate_decl oxide wt%), params
+    (density, density_factor, initial_porosity, porosity_p_cap, …);
+  - closure kind, fit name, layer and range, and radius; surface P source, P and T_s; a T jump per boundary;
+  - Options: silicate_records, materials (registry / legacy), sensitivity_dt, fixed_dr. The tolerance constants are
+    registered and not offered.
+  An untouched row keeps the preset's layer object (its declared provenance included); a changed field becomes a
+  declaration with grade «declared» and source «playground v2 (owner edit)». Combinations the solver does not accept
+  show as its refusal, or as «천체 형식 거절» when the Body type checks reject them before a solve.
+- **Radius given**: buttons set the closure. The solver then finds one free quantity: a layer's mass fraction
+  (boundary_mass), or a composition value (mantle density factor, core S on an alloy record, initial porosity). The
+  found value is shown first. It is the root `solve()` returns as its second value, because density_factor and S are
+  not Answer quantities. Today a body with a conductive lid or crust refuses both closures (`crust_on_inversion`,
+  `lid_on_inversion`).
+- **Live view**: `run_one.py` wraps `solve.inward` (one trial pass) in its own child process only. It calls the
+  original, logs x, F, R, boundaries and thinned profiles per pass to `<out>.live`, and returns the same object. The
+  page redraws the cross-section (layers by role and material, radii to scale), P/T profiles and the trial-R trail
+  each second. The granularity is per pass, not per step. `PG2_LIVE=0` turns the hook off; selfcheck shows identical
+  bytes with it on and off.
+- **Phase zones** (`Answer.zones`) are drawn as dashed sub-bands inside a layer and listed with Korean names, marked
+  as computed results, not inputs. Two stacked silicate layers are accepted by the solver and can be built in the
+  editor.
+- The page is in Korean: sliders with units (slider range is display only; the solver decides), key numbers first
+  with the raw solver value under each, collapsible tables, the last 6 runs with a two-run compare. A refusal shows
+  a Korean sentence and the inputs it likely came from (marked «추정»), then the solver's id, where and text verbatim.
 - **Stop** kills the running solve: each solve is a child process in its own session, stop is `killpg` of that
   group only (TERM, KILL after 3 s). Stopping the server stops its running solve too.
-- `selfcheck.py`: three cases (water, Earth, a refusal) solved directly and through the adapter; the canonical
-  bytes (`result.canonical`) must be identical and the refusal text verbatim.
+- `selfcheck.py`: one case per input group, each solved directly (bodies built by hand from the solver's loaders and
+  test helpers, not through `bodies.py`) and through the adapter with the page's own spec; canonical bytes
+  (`result.canonical`) must be identical and refusal text verbatim. `--slow` adds silicate_records; `--map-only`
+  checks the Korean refusal map against `solver.refusals.REGISTRY`.
 
 ## What does not
 
 - Mars and Venus: their new read waits for board item 3 (step B4k).
-- Old-page fields with no Body input behind them are dropped, not faked.
+- Old-page fields with no Body input behind them are dropped, not faked (see `INPUTS_TABLE.ko.md`).
+- Europa / Jupiter / Uranus anchors: no body files in the new engine; a similar stack can be built in the editor.
 - No live trial curves (the old `hooks.py`); the page shows elapsed time only.
 - One solve at a time.
