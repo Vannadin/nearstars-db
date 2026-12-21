@@ -1121,6 +1121,25 @@ class B4Fallback(_R3Base):
             v.note_step((), 0.0, y(p * 0.999, t - 0.1), 1.0, y(p * 1.001, t + 0.1))
         self.assertEqual(v.counts()["fallback_intervals"], [])     # the mutant misses it: the test sees the gap
 
+    def test_read_after_the_last_accepted_step_is_marked(self):
+        """64 HOLD on 59c54fc0: a fallback read after the pass's last accepted step (solve._inward's F end density,
+        `views[layers[0].id].state(y[1], y[2], None)`) enters the answer; with_counts marks it at its own P. Mutant: no
+        pass-end flush (59c54fc0) leaves no interval."""
+        self.plant_status(3)
+        v, _ = self.view()
+        p, t = self.centre(v)
+        far = (0.0, 1.0e8, 500.0, 500.0, 0.0, 0.0)
+        v.note_step((), 0.0, far, 1.0, (0.0, 1.1e8, 500.0, 500.0, 0.0, 0.0))   # the last accepted step, far away
+        self.assertIsInstance(v.state(p, t, None), tuple)                       # the end read: served by the fallback
+        out = rv.with_counts(st.Stop("x", {}), {"mantle": v})
+        self.assertEqual(out.state["fallback_intervals"], {GRADE_REC: [[p, p, {"unserved": 1}]]})
+        v.reset_pass()
+        with mock.patch.object(rv.ReadView, "end_pass", lambda self_: None):
+            v.note_step((), 0.0, far, 1.0, (0.0, 1.1e8, 500.0, 500.0, 0.0, 0.0))
+            v.state(p, t, None)
+            out = rv.with_counts(st.Stop("x", {}), {"mantle": v})
+        self.assertEqual(out.state["fallback_intervals"], {})                    # the mutant misses it
+
     def test_with_counts_names_the_record(self):
         self.plant_status(3)
         v, _ = self.view()

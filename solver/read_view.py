@@ -176,6 +176,20 @@ def _mark_step(pending, open_, intervals, y0, y1):
     return [], open_
 
 
+def _flush(pending, open_, intervals):
+    """The pass-end mark (ReadView.end_pass): every read still pending, at its own P range. Returns (pending, open)."""
+    if not pending:
+        return pending, open_
+    ps = [p for p, _ in pending]
+    if open_ is None:
+        open_ = [min(ps), max(ps), {}]
+        intervals.append(open_)
+    open_[0], open_[1] = min(open_[0], *ps), max(open_[1], *ps)
+    for _, k in pending:
+        open_[2][k] = open_[2].get(k, 0) + 1
+    return [], open_
+
+
 class ReadView:
     """A record's read as the engine's view (registration §1). Built per solve; its counters and pins are per pass."""
 
@@ -365,6 +379,13 @@ class ReadView:
     def _note_fallback(self, y0, y1):
         self._fb_pending, self._fb_open = _mark_step(self._fb_pending, self._fb_open, self.fallback_intervals, y0, y1)
 
+    def end_pass(self):
+        """Item 3 B4 (64 HOLD on 59c54fc0): reads left pending after the pass's last accepted step, such as F's end
+        density (solve._inward reads the bottom layer's view at the end state), are marked at their own P: they extend
+        the open run, or open one [min P, max P]. with_counts calls it once per pass, before it reads the intervals."""
+        self._fb_pending, self._fb_open = _flush(self._fb_pending, self._fb_open, self.fallback_intervals)
+        self._la_pending, self._la_open = _flush(self._la_pending, self._la_open, self.low_accuracy_intervals)
+
     def _note_low_accuracy(self, y0, y1):
         self._la_pending, self._la_open = _mark_step(self._la_pending, self._la_open, self.low_accuracy_intervals,
                                                      y0, y1)
@@ -552,6 +573,7 @@ def with_counts(out_or_stop, views):
     tot = {"read_retried": {}, "curve_end_steps": [], "pinned_reads": 0, "pinned_continued": 0, "side_events_landed": 0,
            "grades": {}, "fallback_intervals": {}, "low_accuracy_intervals": {}}
     for v in rvs:
+        v.end_pass()                            # item 3 B4: reads after the last accepted step (F's end density)
         for k, n in v.grades.items():           # light-grid formal step 3 §2: the Answer's read_counts note (r2 H1)
             tot["grades"][k] = tot["grades"].get(k, 0) + n
         tot["side_events_landed"] += v.side_events_landed
