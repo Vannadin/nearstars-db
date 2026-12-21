@@ -128,6 +128,15 @@ def status():
     return d
 
 
+#: the chart sample's static files: a fixed list, no path from the request reaches the disk
+SAMPLE_FILES = {
+    "/vendor/uplot/uPlot.iife.min.js": ("vendor/uplot/uPlot.iife.min.js", "text/javascript; charset=utf-8"),
+    "/vendor/uplot/uPlot.min.css": ("vendor/uplot/uPlot.min.css", "text/css; charset=utf-8"),
+    "/samples/earth.json": ("samples/earth.json", "application/json"),
+    "/samples/water.json": ("samples/water.json", "application/json"),
+}
+
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -143,6 +152,11 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path in ("/", "/index.html"):
             return self._send(200, (HERE / "index.html").read_bytes(), "text/html; charset=utf-8")
+        if self.path == "/sample":                 # 도표 견본 (채택 전, 따로 지울 수 있음)
+            return self._send(200, (HERE / "chart_sample.html").read_bytes(), "text/html; charset=utf-8")
+        if self.path in SAMPLE_FILES:
+            f, ctype = SAMPLE_FILES[self.path]
+            return self._send(200, (HERE / f).read_bytes(), ctype)
         if self.path == "/api/bodies":
             return self._send(200, {"bulk_starts": bodies.BULK_STARTS, "bulk_missing": bodies.BULK_MISSING,
                                     "presets": bodies.PRESETS, "quick": bodies.QUICK, "options": bodies.OPTIONS,

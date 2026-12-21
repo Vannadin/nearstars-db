@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<!-- 도표 견본 — 같은 저장 결과(지구·물)를 오늘의 손그림 SVG 와 uPlot 으로 나란히 그려 비교하게 함 (채택 전 견본, 따로 지울 수 있음) -->
+<html lang="ko"><head><meta charset="utf-8"><title>NearStars 놀이터 · 도표 견본</title>
+<link rel="stylesheet" href="/vendor/uplot/uPlot.min.css">
+<style>
+body{font:14px/1.5 -apple-system,"Apple SD Gothic Neo",system-ui,sans-serif;margin:0;background:#f6f7f9;color:#1d2330}
+header{background:#fff;border-bottom:1px solid #e2e5ea;padding:10px 22px}header h1{font-size:17px;margin:0}
+.mut{color:#6b7280;font-size:12px}main{display:grid;grid-template-columns:1fr 1fr;gap:18px;padding:18px 22px}
+.card{background:#fff;border:1px solid #e2e5ea;border-radius:10px;padding:14px 16px;margin-bottom:14px}.card h2{font-size:15px;margin:0 0 8px}
+.plots{display:flex;gap:12px;flex-wrap:wrap}svg{background:#fff}.ctl label{margin-right:14px;font-size:13px}
+</style></head><body>
+<header><h1>도표 견본 <span class="mut">· 같은 저장 결과를 두 방식으로 · 채택 전 (오너가 고를 때까지)</span></h1>
+<div class="mut">결과: 지구 (earth.yaml 그대로) · 물 천체 (바다 30 %, 표면 300 K). 둘 다 selfcheck 가 저장한 놀이터 출력이고, 직접 solve() 와 바이트가 같음. 왼쪽은 지금 놀이터의 그림 코드 그대로(index.html 에서 복사), 오른쪽은 uPlot 1.6.32.</div></header>
+<main>
+<div><div class="card"><h2>지금 (손그림 SVG)</h2><div class="mut">한 번에 한 풀이씩. 마우스 읽기·확대·로그 축 없음.</div><div id="today"></div></div></div>
+<div><div class="card"><h2>uPlot</h2>
+<div class="ctl"><label><input type="checkbox" id="c_earth" checked> 지구</label><label><input type="checkbox" id="c_water" checked> 물 천체</label>
+<label><input type="checkbox" id="c_log" checked> 압력 로그 축</label>
+<label>띠 표시 <select id="c_band"><option value="earth">지구</option><option value="water">물 천체</option><option value="">없음</option></select></label></div>
+<div class="mut">마우스를 올리면 아래 범례에 그 반지름의 값이 나옴(각 층 자기 점 사이 선형 보간, 층 밖이면 —). 가로로 끌면 확대, 두 번 누르면 원래대로. 띠 = 층 경계와 층 안의 상 구역(계산 결과, solver 의 zones). 실선 = 지구, 점선 = 물 천체.</div>
+<div id="u_P"></div><div id="u_T"></div></div></div>
+</main>
+<script src="/vendor/uplot/uPlot.iife.min.js"></script>
+<script>
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+// ── 아래 블록은 index.html 의 그림 코드 그대로 (견본을 만든 때의 복사본) ──
+const ROLE_COL={core:'#b5523b','core.inner':'#8e3a2a','core.outer':'#c96a4c',basal_layer:'#8a6d3b',mantle:'#d9955a',lid:'#8c6a4f',crust:'#a88f72',ice:'#cfe8f5',ocean:'#2f7fc1',envelope:'#e6d3a3'};
+const ROLE_KO={core:'핵','core.inner':'내핵','core.outer':'외핵',basal_layer:'기저층',mantle:'맨틀',lid:'암석권',crust:'지각',ice:'얼음',ocean:'바다',envelope:'외피'};
+// 상 구역 이름(계산 결과): solver 가 돌려준 label → 한국어. 모르는 label 은 원문 그대로
+const ZONE_KO={mgsio3_en:'상부 맨틀 (휘석 계열)',mgsio3_prem:'하부 맨틀 (PREM 맞춤)',mgsio3_pv:'하부 맨틀 (브리지마나이트)',water1:'액체 물',Ih:'얼음 Ih',II:'얼음 II',III:'얼음 III',V:'얼음 V',VI:'얼음 VI',VII:'얼음 VII',fe_prem:'철 핵 (PREM)',slb_assemblage:'규산염 광물 조합 (표 기록)'};
+const zko=l=>ZONE_KO[l]||l;
+// 광물 조합 표 기록(slb_assemblage) 한 구역 안의 전이(crossings)를 광물 이름으로 묶어 띠로 나눔.
+// 규칙(이름 붙이기만, 물리 아님): 전이 뒤 조합에 ppv → «D″·포스트페로브스카이트», bg → «하부 맨틀», wa·ri → «전이대», ol → «상부 맨틀»
+const MIN_KO={ol:'감람석',opx:'사방휘석',cpx:'단사휘석',c2c:'고압 휘석',gt:'석류석',wa:'와즐리아이트',ri:'링우다이트',il:'일메나이트형',bg:'브리지마나이트',fp:'페리클레이스',capv:'Ca-페로브스카이트',ppv:'포스트페로브스카이트'};
+function mclass(asm){const a=asm.split('+');return a.includes('ppv')?'D″ (포스트페로브스카이트)':a.includes('bg')?'하부 맨틀':(a.includes('wa')||a.includes('ri'))?'전이대':a.includes('ol')?'상부 맨틀':'기타'}
+function mantleBands(z,prof){const cr=(z.crossings||[]).filter(c=>/^phase:/.test(c[0]));if(!cr.length||!prof||!prof.m)return null;
+  const rOf=m=>{const M=prof.m,R=prof.r;for(let i=1;i<M.length;i++){if((M[i-1]-m)*(M[i]-m)<=0){const f=(m-M[i-1])/((M[i]-M[i-1])||1);return R[i-1]+f*(R[i]-R[i-1])}}return null};
+  const first=cr[0][0].split(':').pop().split('|')[0];let cur=mclass(first),top=z.top[1],out=[],asm=first;
+  for(const c of cr){const to=c[0].split(':').pop().split('|')[1];const k=mclass(to);if(k!==cur){const r=rOf(c[1]);out.push({name:cur,asm,top,base:r,p:c[2]});cur=k;top=r;asm=to}}
+  out.push({name:cur,asm,top,base:z.base[1]});return out}
+const asmKo=a=>a.split('+').map(x=>MIN_KO[x]||x).join('·');
+function zoneRings(zones,sc,C){if(!zones||!zones.length)return'';let g='';
+  for(const z of zones){const r=z.top[1];g+=`<circle cx="${C}" cy="${C}" r="${r*sc}" fill="none" stroke="#fff" stroke-dasharray="3 3" stroke-width="1"/>`}return g}
+function section(profiles,meta,R,title,zones){const W=330,C=W/2,ids=Object.keys(profiles);if(!ids.length)return'';const HH=Math.max(W,40+ids.length*34+((zones||[]).length)*15)+16;
+  const span=id=>{const r=profiles[id].r;return [Math.min(...r),Math.max(...r)]};
+  const Rmax=R||Math.max(...ids.map(id=>span(id)[1]));const sc=(C-8)/Rmax;
+  const rows=ids.map(id=>({id,lo:span(id)[0],hi:span(id)[1],m:(meta||[]).find(l=>l.id===id)||{}})).sort((a,b)=>b.hi-a.hi);
+  let g=`<svg width="${W+230}" height="${HH}"><title>${esc(title||'')}</title>`;
+  for(const L of rows)g+=`<circle cx="${C}" cy="${C}" r="${L.hi*sc}" fill="${ROLE_COL[L.m.role]||'#9a9a9a'}" stroke="#fff" stroke-width="1"/>`;
+  g+=zoneRings((zones||[]).filter(z=>(zones||[]).filter(y=>y.layer===z.layer).length>1),sc,C);
+  const BANDS={};for(const z of (zones||[])){const b=mantleBands(z,profiles[z.layer]);if(b&&b.length>1){BANDS[z.layer]=b;for(const x of b.slice(1))if(x.top)g+=`<circle cx="${C}" cy="${C}" r="${x.top*sc}" fill="none" stroke="#fff" stroke-dasharray="4 3" stroke-width="1.2"/>`}}
+  const zs=zones||[];let zi=0;
+  rows.forEach((L,i)=>{const y=18+i*34+zi*15;const mine=zs.filter(z=>z.layer===L.id);g+=`<rect x="${W+8}" y="${y-10}" width="12" height="12" fill="${ROLE_COL[L.m.role]||'#9a9a9a'}"/><text x="${W+26}" y="${y}" font-size="12">${esc(ROLE_KO[L.m.role]||L.m.role||L.id)} · ${esc(L.m.material||'')}</text><text x="${W+26}" y="${y+14}" font-size="11" fill="#6b7280">${(L.lo/1e3).toFixed(0)}–${(L.hi/1e3).toFixed(0)} km</text>`;
+    if(BANDS[L.id]){BANDS[L.id].forEach((b,k)=>{zi++;g+=`<text x="${W+34}" y="${y+14+15*(k+1)}" font-size="11" fill="#444"><title>${esc(asmKo(b.asm))} — 이름은 놀이터 규칙, 경계 반지름은 놀이터 보간</title>└ ${esc(b.name)} ${b.base?(b.base/1e3).toFixed(0):'?'}–${b.top?(b.top/1e3).toFixed(0):'?'} km</text>`})}
+    else if(mine.length>1)mine.forEach(z=>{zi++;g+=`<text x="${W+34}" y="${y+14+15*(mine.indexOf(z)+1)}" font-size="11" fill="#444">└ ${esc(zko(z.label))} ${(z.base[1]/1e3).toFixed(0)}–${(z.top[1]/1e3).toFixed(0)} km</text>`})});
+  if(Object.keys(BANDS).length||zs.some(z=>zs.filter(y=>y.layer===z.layer).length>1))g+=`<text x="${W+8}" y="${W-6}" font-size="10" fill="#6b7280">└ 층 안의 상 구역 = 계산 결과 (입력 아님), 점선</text>`;
+  if(Object.keys(BANDS).length)g+=`<text x="${W+8}" y="${W+8}" font-size="10" fill="#b45309"><title>띠 이름은 놀이터 규칙, 경계 반지름은 놀이터 보간 (아래 설명)</title>└ 맨틀 띠 이름·반지름: 놀이터 (아래 설명)</text>`;
+  return g+'</svg>'}
+const COL=['#c0392b','#2c7fb8','#27ae60','#8e44ad','#d68910'];
+function plot(P,c,lab,s){const W=470,H=290,L=58,B=36;const pts=[];const ids=Object.keys(P).filter(id=>P[id][c]&&P[id][c].length);
+  for(const id of ids){const p=P[id];pts.push(...p.r.map((r,i)=>[r/1e3,p[c][i]*s]))}
+  if(!pts.length)return'';const x1=Math.max(...pts.map(p=>p[0])),y0=Math.min(0,...pts.map(p=>p[1])),y1=Math.max(...pts.map(p=>p[1]))||1;
+  const X=x=>L+x/x1*(W-L-10),Y=y=>H-B-(y-y0)/(y1-y0)*(H-B-10);
+  let g=`<svg width="${W}" height="${H}"><text x="${W/2}" y="${H-5}" font-size="11" text-anchor="middle">반지름 (km)</text><text x="13" y="${H/2}" font-size="11" transform="rotate(-90 13 ${H/2})" text-anchor="middle">${lab}</text>`;
+  for(let k=0;k<=4;k++){const xv=x1*k/4,yv=y0+(y1-y0)*k/4;g+=`<line x1="${L}" x2="${W-10}" y1="${Y(yv)}" y2="${Y(yv)}" stroke="#eee"/><text x="${X(xv)}" y="${H-B+14}" font-size="10" text-anchor="middle">${xv.toFixed(0)}</text><text x="${L-4}" y="${Y(yv)+3}" font-size="10" text-anchor="end">${yv.toPrecision(3)}</text>`}
+  ids.forEach((id,i)=>{const p=P[id];g+=`<polyline fill="none" stroke="${COL[i%5]}" stroke-width="1.8" points="${p.r.map((r,k)=>X(r/1e3)+','+Y(p[c][k]*s)).join(' ')}"/><text x="${W-14}" y="${16+i*13}" font-size="11" text-anchor="end" fill="${COL[i%5]}">${esc(id)}</text>`});
+  return g+'</svg>'}
+
+// ── uPlot ──
+const RUNS={};const NAME={earth:'지구',water:'물 천체'};
+const LCOL={core:'#b5523b',mantle:'#d9955a',lid:'#8c6a4f',crust:'#a88f72',ocean:'#2f7fc1',ice:'#7fb8da',lithosphere:'#8c6a4f'};
+function series(col,sc,log){const tabs=[],ser=[{label:'반지름 (km)',value:(u,v)=>v==null?'—':v.toFixed(1)}];
+  for(const k of ['earth','water']){if(!document.getElementById('c_'+k).checked)continue;const o=RUNS[k].outcome,meta=RUNS[k].spec.meta;
+    for(const [id,p] of Object.entries(o.profiles)){if(!p[col]||!p[col].length)continue;const pr=p.r.map((r,i)=>[r/1e3,p[col][i]*sc]).filter(q=>!log||q[1]>0).sort((a,b)=>a[0]-b[0]);
+      const xs=[],ys=[];for(const q of pr){if(xs.length&&q[0]===xs[xs.length-1])continue;xs.push(q[0]);ys.push(q[1])}tabs.push([xs,ys]);
+      const role=(meta.find(l=>l.id===id)||{}).role||id;
+      // 마우스 읽기: 이 층 자기 점들 사이를 선형 보간한 값, 층 범위 밖이면 «—» (가까운 다른 점의 값을 끌어오지 않음)
+      const itp=x=>{if(x==null||x<xs[0]||x>xs[xs.length-1])return null;let i=1;while(i<xs.length&&xs[i]<x)i++;if(i>=xs.length)return ys[ys.length-1];const f=(x-xs[i-1])/((xs[i]-xs[i-1])||1);return ys[i-1]+f*(ys[i]-ys[i-1])};
+      ser.push({label:`${NAME[k]} · ${ROLE_KO[role]||id}`,stroke:LCOL[role]||LCOL[id]||'#555',width:1.8,dash:k==='water'?[6,4]:undefined,spanGaps:true,
+        value:(u,v,si,idx)=>{const y=itp(idx==null?null:u.posToVal(u.cursor.left,'x'));return y==null?'—':y.toPrecision(4)}})}}
+  return [uPlot.join(tabs),ser]}
+function bands(){const k=document.getElementById('c_band').value;if(!k||!RUNS[k])return[];const o=RUNS[k].outcome,out=[];
+  for(const z of o.zones||[])out.push({lo:z.base[1]/1e3,hi:z.top[1]/1e3,lab:(ZONE_KO[z.label]||z.label),layer:z.layer});return out}
+const bandPlugin={hooks:{drawClear:[u=>{const c=u.ctx,b=bands();c.save();b.forEach((z,i)=>{const x0=u.valToPos(z.lo,'x',true),x1=u.valToPos(z.hi,'x',true);
+  c.fillStyle=i%2?'rgba(120,130,150,0.06)':'rgba(120,130,150,0.13)';c.fillRect(x0,u.bbox.top,x1-x0,u.bbox.height);
+  c.strokeStyle='rgba(80,90,110,0.35)';c.setLineDash([4,3]);c.beginPath();c.moveTo(x1,u.bbox.top);c.lineTo(x1,u.bbox.top+u.bbox.height);c.stroke();
+  if(x1-x0>40*devicePixelRatio){c.setLineDash([]);c.fillStyle='#555';c.font=`${10*devicePixelRatio}px sans-serif`;c.save();c.translate(x0+4*devicePixelRatio,u.bbox.top+12*devicePixelRatio);c.fillText(z.lab,0,0);c.restore()}});c.restore()}]}};
+let PL=[];
+function draw(){PL.forEach(p=>p.destroy());PL=[];const log=document.getElementById('c_log').checked;const W=Math.min(640,document.getElementById('u_P').clientWidth||600);
+  for(const [col,sc,lab,el,lg] of [['P',1e-9,'압력 (GPa)','u_P',log],['T',1,'온도 (K)','u_T',false]]){const [data,ser]=series(col,sc,lg);if(ser.length<2)continue;
+    PL.push(new uPlot({width:W,height:300,title:lab,series:ser,plugins:[bandPlugin],cursor:{drag:{x:true,y:false},points:{show:false}},
+      scales:{x:{time:false},y:{distr:lg?3:1,log:10}},axes:[{label:'반지름 (km)'},{label:lab+(lg?' · 로그':''),size:70,grid:{stroke:'rgba(0,0,0,0.08)',width:1},
+        splits:lg?(u,ai,mn,mx)=>{const o=[];for(let e=Math.floor(Math.log10(mn));e<=Math.ceil(Math.log10(mx));e++)o.push(10**e);return o}:undefined}]},data,document.getElementById(el)))}}
+(async()=>{for(const k of ['earth','water'])RUNS[k]=await (await fetch('/samples/'+k+'.json')).json();
+  let h='';for(const k of ['earth','water']){const o=RUNS[k].outcome;const R=(o.quantities||[]).find(q=>q.key==='radius');
+    h+=`<h3 style="font-size:14px;margin:12px 0 4px">${NAME[k]}</h3><div class="plots">${section(o.profiles,RUNS[k].spec.meta,R&&R.point,NAME[k],o.zones)}${plot(o.profiles,'P','압력 (GPa)',1e-9)}${Object.values(o.profiles).some(p=>p.T)?plot(o.profiles,'T','온도 (K)',1):''}</div>`}
+  document.getElementById('today').innerHTML=h;draw();
+  for(const id of ['c_earth','c_water','c_log','c_band'])document.getElementById(id).onchange=draw})();
+</script></body></html>
