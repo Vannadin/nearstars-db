@@ -596,6 +596,10 @@ def _assemblage_view(body, layer, rid, p_stop, registry, density_factor=1.0, k_a
         pd_ = got["assemblage"].get("p_dataset")          # no usable hand-over: the read refuses above it (r2 H1)
         return rv.ReadView(read, p_stop, rid, rd_decl["stamp"], handover=ho,
                            p_dataset=None if pd_ is None else float(pd_), record=thaw(got),
+                           # item 3 B4 (note 2 §7): the read block's declared low-accuracy zones, [P_lo, P_hi] in Pa and
+                           # [T_lo, T_hi] in K; served there as read, marked in read_counts' low_accuracy_intervals
+                           low_accuracy=[(z["p"][0], z["p"][1], z["t"][0], z["t"][1])
+                                         for z in rd_decl.get("low_accuracy_zones", ())],
                            # item 3 B4 (owner 11-26 «나»): a zone the read does not serve reads this record's table
                            # view at k = 1.0 (as _table_view_of), named in read_counts' fallback_intervals
                            fallback=lambda: _assemblage_view(body, layer, rid, p_stop, registry,
@@ -2161,7 +2165,12 @@ def _solve(body, options, warm, views, registry, _first=None, _id_options=None, 
                                                        # nodes}] where the accepted path read the table view
                                                        "fallback_intervals": {
                                                            k: [list(r) for r in v] for k, v in
-                                                           acc.read_counts.get("fallback_intervals", {}).items()}}))
+                                                           acc.read_counts.get("fallback_intervals", {}).items()},
+                                                       # note 2 §7: per record, where the accepted path read a
+                                                       # declared low-accuracy zone (the hot strip)
+                                                       "low_accuracy_intervals": {
+                                                           k: [list(r) for r in v] for k, v in
+                                                           acc.read_counts.get("low_accuracy_intervals", {}).items()}}))
         for lid_, v_ in views.items():                   # light-grid formal step 2 (c), (f): a basal layer or crust card
             src = getattr(v_, "over_table_view", None)    # reading a read-served layer's table view (recorded limit)
             if src is not None:

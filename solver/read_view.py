@@ -150,12 +150,41 @@ def _kind(e) -> str | None:
     return k if k in KINDS else None
 
 
+def _mark_step(pending, open_, intervals, y0, y1):
+    """Item 3 B4 (ed. 2): an accepted step y0 → y1. A marked read since the previous accepted step whose P lies in
+    the step's span [P(y0), P(y1)], widened by one step length each side, is one its value may rest on (a stage or node
+    read; a rejected trial outside it is dropped), so the step is marked: it extends the open run, or opens one. A step
+    with none closes the run. Matching by P span, not by (P, T) keys: stage reads sit off the nodes, and a node's own read
+    can differ from the accepted y in the last bits (64 HOLD on c2283ca9, the 6548-reads-one-mark gap). Over-marks rather
+    than misses. Shared by fallback_intervals and low_accuracy_intervals (note 2 §7). Returns (pending, open run)."""
+    lo, hi = sorted((y0[1], y1[1]))
+    d = hi - lo                                     # a stage point may sit past the step's end node in P: the span
+    lo, hi = lo - d - 1e-12 * lo, hi + d + 1e-12 * hi   # is widened by one step length each side (over-marks)
+    hits = {}
+    for p, kind in pending:
+        if lo <= p <= hi:
+            hits[kind] = hits.get(kind, 0) + 1
+    if not hits:
+        return [], None
+    if open_ is None:
+        open_ = [min(y0[1], y1[1]), max(y0[1], y1[1]), {}]
+        intervals.append(open_)
+    open_[0] = min(open_[0], y0[1], y1[1])
+    open_[1] = max(open_[1], y0[1], y1[1])
+    for k, n in hits.items():
+        open_[2][k] = open_[2].get(k, 0) + n
+    return [], open_
+
+
 class ReadView:
     """A record's read as the engine's view (registration §1). Built per solve; its counters and pins are per pass."""
 
     def __init__(self, read, p_stop: float, record_id: str, stamp: str | None = None, handover=None, p_dataset=None,
-                 record=None, fallback=None):
-        self.fallback = fallback                # item 3 B4: a zero-argument callable → the record's table view or None
+                 record=None, fallback=None, low_accuracy=()):
+        self.fallback = fallback
+        # item 3 B4 (directing 12-21, note 2 §7): (P_lo, P_hi, T_lo, T_hi) boxes the record's read block declares as
+        # low-accuracy; a served read inside one is marked in low_accuracy_intervals, its value unchanged
+        self.low_accuracy = tuple(tuple(float(x) for x in z) for z in low_accuracy)                # item 3 B4: a zero-argument callable → the record's table view or None
         self._fallback_view = None
         self.read, self.p_stop, self.material_id, self.stamp = PinGuard(read), p_stop, record_id, stamp
         self.record = record                    # light-grid formal step 2 (r2 H1 on bdae5bcd): solve_id hashes it
@@ -186,12 +215,16 @@ class ReadView:
         self._fb_pending = []               # item 3 B4: (P, kind) of fallback reads since the last accepted step
         self.fallback_intervals = []        # [P_from, P_to, {kind: fallback reads}] runs of accepted steps
         self._fb_open = None
+        self._la_pending = []               # item 3 B4 §7: (P, "low_accuracy") of served reads inside a declared zone
+        self.low_accuracy_intervals = []
+        self._la_open = None
 
     def counts(self) -> dict:
         return {"read_retried": dict(self.read_retried), "curve_end_steps": list(self.curve_end_steps),
                 "pinned_reads": self.pinned_reads, "pinned_continued": self.pinned_continued,
                 "side_events_landed": self.side_events_landed, "grades": dict(self.grades),
-                "fallback_intervals": [list(r[:2]) + [dict(r[2])] for r in self.fallback_intervals]}
+                "fallback_intervals": [list(r[:2]) + [dict(r[2])] for r in self.fallback_intervals],
+                "low_accuracy_intervals": [list(r[:2]) + [dict(r[2])] for r in self.low_accuracy_intervals]}
 
     # ── the read, as the engine's view ──────────────────────────────────────────────────────────────────────────
     def _refusal(self, p, t, e, kind):
@@ -281,10 +314,18 @@ class ReadView:
             if kind in FALLBACK and self.fallback is not None:
                 return self._fallback(p, t, e, kind)
             return self._refusal(p, t, e, kind)
+        if self.low_accuracy and not isinstance(d, st.Stop):
+            self._low_accuracy(p, t)
         if self.handover is not None and p > self.p_dataset and not isinstance(d, st.Stop):
             self.grades["fade"] = self.grades.get("fade", 0) + 1
             return self._fade(p, t, d)
         return d
+
+    def _low_accuracy(self, p, t):
+        for p0, p1, t0, t1 in self.low_accuracy:
+            if p0 <= p <= p1 and t0 <= t <= t1:
+                self._la_pending.append((p, "low_accuracy"))
+                return
 
     def _fallback(self, p, t, e, kind):
         """Item 3 B4: the record's table view at (p, t), graded «fallback», counted under that key and not checked
@@ -304,29 +345,11 @@ class ReadView:
                 "field": f"fallback:{fv.material_id}", "grade": "fallback", "fallback_kind": kind, "why": str(e)}
 
     def _note_fallback(self, y0, y1):
-        """Item 3 B4 (ed. 2): an accepted step y0 → y1. A fallback read since the previous accepted step whose P lies in
-        the step's span [P(y0), P(y1)], widened by one step length each side, is one its value may rest on (a stage or node
-        read; a rejected trial outside it is dropped), so the step is marked: it extends the open run, or opens one. A step with none closes the run.
-        Matching by P span, not by (P, T) keys: stage reads sit off the nodes, and a node's own read can differ from the
-        accepted y in the last bits (64 HOLD on c2283ca9, the 6548-reads-one-mark gap). Over-marks rather than misses."""
-        lo, hi = sorted((y0[1], y1[1]))
-        d = hi - lo                                     # a stage point may sit past the step's end node in P: the span
-        lo, hi = lo - d - 1e-12 * lo, hi + d + 1e-12 * hi   # is widened by one step length each side (over-marks)
-        hits = {}
-        for p, kind in self._fb_pending:
-            if lo <= p <= hi:
-                hits[kind] = hits.get(kind, 0) + 1
-        self._fb_pending = []
-        if not hits:
-            self._fb_open = None
-            return
-        if self._fb_open is None:
-            self._fb_open = [min(y0[1], y1[1]), max(y0[1], y1[1]), {}]
-            self.fallback_intervals.append(self._fb_open)
-        self._fb_open[0] = min(self._fb_open[0], y0[1], y1[1])
-        self._fb_open[1] = max(self._fb_open[1], y0[1], y1[1])
-        for k, n in hits.items():
-            self._fb_open[2][k] = self._fb_open[2].get(k, 0) + n
+        self._fb_pending, self._fb_open = _mark_step(self._fb_pending, self._fb_open, self.fallback_intervals, y0, y1)
+
+    def _note_low_accuracy(self, y0, y1):
+        self._la_pending, self._la_open = _mark_step(self._la_pending, self._la_open, self.low_accuracy_intervals,
+                                                     y0, y1)
 
     # ── light-grid formal step 2, input item 2, option (a): the hand-over above the declared dataset top ──────────
     def _out_of_data(self, p, t, why):
@@ -425,6 +448,8 @@ class ReadView:
         Item 3 B4: the accepted step marks or ends a fallback run."""
         if self._fb_pending or self._fb_open is not None:
             self._note_fallback(y0, y1)
+        if self._la_pending or self._la_open is not None:
+            self._note_low_accuracy(y0, y1)
         for ev in live:
             if (ev.tag or {}).get("side"):
                 continue
@@ -507,7 +532,7 @@ def with_counts(out_or_stop, views):
     if not rvs:
         return out_or_stop
     tot = {"read_retried": {}, "curve_end_steps": [], "pinned_reads": 0, "pinned_continued": 0, "side_events_landed": 0,
-           "grades": {}, "fallback_intervals": {}}
+           "grades": {}, "fallback_intervals": {}, "low_accuracy_intervals": {}}
     for v in rvs:
         for k, n in v.grades.items():           # light-grid formal step 3 §2: the Answer's read_counts note (r2 H1)
             tot["grades"][k] = tot["grades"].get(k, 0) + n
@@ -520,6 +545,9 @@ def with_counts(out_or_stop, views):
         if v.fallback_intervals:                # item 3 B4: per record, P runs of accepted fallback nodes
             tot["fallback_intervals"].setdefault(v.material_id, []).extend(
                 [list(r[:2]) + [dict(r[2])] for r in v.fallback_intervals])
+        if v.low_accuracy_intervals:            # note 2 §7: per record, P runs of accepted reads in a declared zone
+            tot["low_accuracy_intervals"].setdefault(v.material_id, []).extend(
+                [list(r[:2]) + [dict(r[2])] for r in v.low_accuracy_intervals])
     if isinstance(out_or_stop, st.Stop):
         return dataclasses.replace(out_or_stop, state={**(out_or_stop.state or {}), **tot})
     out_or_stop.read_counts = tot

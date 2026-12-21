@@ -985,10 +985,10 @@ class B4Fallback(_R3Base):
         z["status"][self.CELL] = code
         np.savez(self.gd / "grid.npz", **z)
 
-    def view(self):
+    def view(self, zones=""):
         stamp = rv.stamp_of(self.files, self.root)
         block = (f"\nassemblage:\n  read: {{files: [{', '.join(self.files)}], stamp: {stamp}, "
-                 f"grades: [field, band, frozen]}}\n")
+                 f"grades: [field, band, frozen]{zones}}}\n")
         (self.mdir / f"{GRADE_REC}.yaml").write_text(self.src.replace("\nassemblage:\n", block, 1), encoding="utf-8")
         reg = self.mr.load(self.mdir, allow_development=True, only=[GRADE_REC])
         self.assertIsInstance(reg, self.mr.Registry, reg)
@@ -1133,6 +1133,63 @@ class B4Fallback(_R3Base):
         v.note_step((), 0.0, (0.0, 1.0e8, 500.0, 500.0, 0.0, 0.0), 1.0, (0.0, p, t, t, 0.0, 0.0))
         out = rv.with_counts(st.Stop("x", {}), {"mantle": v})
         self.assertEqual(out.state["fallback_intervals"], {GRADE_REC: [[1.0e8, p, {"unserved": 1}]]})
+
+class B4LowAccuracy(B4Fallback):
+    """Item 3 B4, note 2 §7 (directing 12-21): a served read inside a zone the record's read block declares is marked in
+    low_accuracy_intervals by the same accepted-step span rule, and its value is unchanged. Through the real record
+    route (schema, solve._assemblage_view); no zone list leaves nothing."""
+
+    def zoned(self, lo=1.0, hi=1.0, why="block 6 rows"):
+        v0, _ = self.view()
+        p, t = self.centre(v0)
+        z = f", low_accuracy_zones: [{{p: [{p * lo / 1.01!r}, {p * hi * 1.01!r}], t: [{t - 1!r}, {t + 1!r}], why: {why}}}]"
+        v, _ = self.view(z)
+        return v0, v, p, t
+
+    @staticmethod
+    def y(p, t):
+        return (0.0, p, t, t, 0.0, 0.0)
+
+    def test_zone_read_is_marked_and_value_unchanged(self):
+        v0, v, p, t = self.zoned()
+        self.assertEqual(v.props(p, t), v0.props(p, t))
+        v.note_step((), 0.0, self.y(p * 0.999, t), 1.0, self.y(p * 1.001, t))
+        self.assertEqual(v.counts()["low_accuracy_intervals"], [[p * 0.999, p * 1.001, {"low_accuracy": 1}]])
+        self.assertEqual(v.counts()["fallback_intervals"], [])
+
+    def test_read_outside_the_zone_is_not_marked(self):
+        _, v, p, t = self.zoned()
+        v.props(p, t + 50.0)                                    # outside the zone's T box
+        v.note_step((), 0.0, self.y(p * 0.999, t + 50.0), 1.0, self.y(p * 1.001, t + 50.0))
+        self.assertEqual(v.counts()["low_accuracy_intervals"], [])
+
+    def test_no_zone_list_marks_nothing(self):
+        v, _ = self.view()
+        p, t = self.centre(v)
+        v.props(p, t)
+        v.note_step((), 0.0, self.y(p * 0.999, t), 1.0, self.y(p * 1.001, t))
+        self.assertEqual((v.low_accuracy, v.counts()["low_accuracy_intervals"]), ((), []))
+
+    def test_mutant_ignoring_the_zone_list_is_red(self):
+        _, v, p, t = self.zoned()
+        with mock.patch.object(rv.ReadView, "_low_accuracy", lambda self_, p_, t_: None):
+            v.props(p, t)
+            v.note_step((), 0.0, self.y(p * 0.999, t), 1.0, self.y(p * 1.001, t))
+        self.assertEqual(v.counts()["low_accuracy_intervals"], [])   # the mutant misses the mark this test asserts above
+
+    def test_with_counts_and_schema_need_why(self):
+        _, v, p, t = self.zoned()
+        v.props(p, t)
+        v.note_step((), 0.0, self.y(1.0e8, t), 1.0, self.y(p, t))
+        out = rv.with_counts(st.Stop("x", {}), {"mantle": v})
+        self.assertEqual(out.state["low_accuracy_intervals"], {GRADE_REC: [[1.0e8, p, {"low_accuracy": 1}]]})
+        stamp = rv.stamp_of(self.files, self.root)
+        block = (f"\nassemblage:\n  read: {{files: [{', '.join(self.files)}], stamp: {stamp}, "
+                 f"grades: [field, band, frozen], low_accuracy_zones: [{{p: [0, 1.0e8], t: [2090, 3000]}}]}}\n")
+        (self.mdir / f"{GRADE_REC}.yaml").write_text(self.src.replace("\nassemblage:\n", block, 1), encoding="utf-8")
+        reg = self.mr.load(self.mdir, allow_development=True, only=[GRADE_REC])
+        self.assertNotIsInstance(reg, self.mr.Registry)          # a zone with no `why` refuses at load
+
 
 if __name__ == "__main__":
     unittest.main()
