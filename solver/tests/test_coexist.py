@@ -695,10 +695,6 @@ class ShortSegmentProbe(unittest.TestCase):
         self.assertEqual([c.get("exit") for c in res.coexist if c.get("kind") == "segment"], [None])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class JoinedLeadGap(unittest.TestCase):
     """2-41 (iii): the lead line reads the joined liquid's own G, v, s; a joined state without g_j is refused."""
 
@@ -727,3 +723,7 @@ class JoinedLeadGap(unittest.TestCase):
         sol = dict(self.SOL, v_g=8e-4, g_j=11.0)
         with self.assertRaisesRegex(ValueError, "sol: joined liquid state without g_j on side 1"):
             self._line({"g": 4.0, "rho": 1000.0, "s": 5.0}, sol)._gap(1e9, 300.0)
+
+
+if __name__ == "__main__":
+    unittest.main()
