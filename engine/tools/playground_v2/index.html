@@ -41,6 +41,11 @@ pre{white-space:pre-wrap;font-size:11.5px;margin:2px 0}
 .adv h3{font-size:13.5px;margin:12px 0 4px}.adv .g{display:flex;flex-wrap:wrap;gap:10px 18px}.adv label{font-size:13px}
 .adv input[type=text]{width:110px;font:12px ui-monospace,Menlo,monospace;padding:2px 4px;border:1px solid var(--line);border-radius:4px}
 .edited{background:#fff7d6}
+input.rng{width:90px;vertical-align:middle;margin:0 4px}.f input.rng{width:100%;margin:2px 0}
+.radbox{border:1px solid #cfdcf5;background:#f7faff;border-radius:8px;padding:8px 10px;margin:6px 0 12px}
+.ch{display:block;margin:3px 0}.ch.off{color:#9aa1ad}.ch .why{display:block;font-size:11.5px;color:#9a6b1b;margin-left:20px}
+.elrow{display:grid;grid-template-columns:34px 1fr 98px 78px;gap:6px;align-items:center;font-size:12.5px;margin:2px 0}
+.sumbar{height:8px;border-radius:4px;background:#e8ebf0;overflow:hidden;margin:4px 0}.sumbar div{height:100%}
 </style></head><body>
 <header><h1>NearStars 놀이터 <span class="mut">· 새 엔진(solver/)</span></h1>
 <span id="st"></span>
@@ -50,15 +55,16 @@ pre{white-space:pre-wrap;font-size:11.5px;margin:2px 0}
   <div class="card" style="display:flex;gap:6px"><button class="sec" id="m_stack">천체 고르기 · 직접 쌓기</button><button class="sec" id="m_bulk">전체 조성 → 층</button></div>
   <div id="bulkpane">
   <div class="card"><h2>전체 조성</h2>
-    <div class="f"><div class="top"><span>시작값</span></div><select id="b_start"></select></div>
+    <div class="f"><div class="top"><span>시작값</span></div><select id="b_start" style="width:100%"></select></div>
     <div class="f"><div class="top"><span>질량</span><span><input type="number" id="b_mass" step="0.01"> <span class="mut">M⊕</span></span></div></div>
     <div class="f"><div class="top"><span>맨틀 포텐셜 온도</span><span><input type="number" id="b_tpot" value="1600" step="10"> <span class="mut">K</span></span></div></div>
     <div class="f"><div class="top"><span>반지름 (측정값, 선택)</span><span><input type="number" id="b_rad" placeholder="비우면 엔진이 찾음"> <span class="mut">km</span></span></div>
       <div class="mut" style="background:#f4f7fd;padding:6px 8px;border-radius:6px">질량과 반지름을 둘 다 주면 천체가 너무 많이 정해짐. 그래서 반지름을 측정값으로 주면, 엔진이 조성에서 나온 핵 질량 대신 «핵 질량 비»를 반지름에 맞춰 찾음(boundary_mass). 비우면 핵은 조성에서 나온 값 그대로이고, 반지름이 답이 됨.</div></div>
-    <div class="f"><div class="top"><span>원소 질량 비 (합 1)</span><span id="b_sum" class="mut"></span></div><div id="b_el" style="display:grid;grid-template-columns:repeat(3,1fr);gap:3px 8px"></div></div>
+    <div class="f"><div class="top"><span>원소 질량 비 (합 1)</span><span id="b_sum" class="mut"></span></div><div class="sumbar"><div id="b_bar"></div></div><div class="elrow mut"><span></span><span>슬라이더</span><span>입력 값</span><span>보낼 값</span></div><div id="b_el"></div><details><summary style="font-size:12.5px;font-weight:500">미량 원소 (<span id="b_ntr"></span>)</summary><div id="b_tr"></div></details></div>
     <div class="f"><div class="top"><span>핵으로 가는 금속 철 비율</span><span><input type="number" id="b_fmf" step="0.005" placeholder="기본 0.8625"></span></div></div>
     <div class="f"><div class="top"><span>핵 물질</span></div><label><input type="radio" name="b_core" value="" checked> fe_prem (PREM 철 핵)</label> <label><input type="radio" name="b_core" value="fe_alloy_2a"> fe_alloy_2a (가벼운 원소 합금)</label>
-      <div id="b_light" class="mut">가벼운 원소(핵 질량 비): S <input type="number" id="b_S" step="0.005" style="width:70px"> O <input type="number" id="b_O" step="0.005" style="width:70px"> C <input type="number" id="b_C" step="0.001" style="width:70px"> H <input type="number" id="b_H" step="0.001" style="width:60px"> Ni <input type="number" id="b_Ni" step="0.005" style="width:60px"></div></div>
+      <div id="b_light" class="mut">가벼운 원소 (핵 안의 질량 비, fe_alloy_2a 일 때)</div>
+      <div id="b_lightrows"><div class="elrow"><b>S</b><input type="range" class="rng" min="0" max="0.2" step="0.0005" data-lr="S" value="0"><input type="number" class="num" id="b_S" step="0.001" style="width:96px"><span class="mut"></span></div><div class="elrow"><b>O</b><input type="range" class="rng" min="0" max="0.2" step="0.0005" data-lr="O" value="0"><input type="number" class="num" id="b_O" step="0.001" style="width:96px"><span class="mut"></span></div><div class="elrow"><b>C</b><input type="range" class="rng" min="0" max="0.05" step="0.0005" data-lr="C" value="0"><input type="number" class="num" id="b_C" step="0.001" style="width:96px"><span class="mut"></span></div><div class="elrow"><b>H</b><input type="range" class="rng" min="0" max="0.05" step="0.0005" data-lr="H" value="0"><input type="number" class="num" id="b_H" step="0.001" style="width:96px"><span class="mut"></span></div><div class="elrow"><b>Ni</b><input type="range" class="rng" min="0" max="0.2" step="0.0005" data-lr="Ni" value="0"><input type="number" class="num" id="b_Ni" step="0.001" style="width:96px"><span class="mut"></span></div></div></div>
     <div class="f"><div class="top"><span>암석권(전도 뚜껑) 두께</span><span><input type="number" id="b_lid" placeholder="없음"> <span class="mut">km</span></span></div>
       <div class="mut">뚜껑을 넣으면 지표 온도가 필요함 → <input type="number" id="b_ts" placeholder="K" style="width:70px"> K</div></div>
     <button class="sec" id="b_preview">층 나누기 미리 보기 (solver partition)</button>
@@ -87,6 +93,8 @@ pre{white-space:pre-wrap;font-size:11.5px;margin:2px 0}
 </div>
 </main>
 <script>
+const MAJ=['Fe','O','Si','Mg','Al','Ca','Na','S','Ni'];
+let RAD={mine:false,choice:'bm',km:null,pre:{}};
 let MODE='bulk',BSTART=null,BMETA=null,D={},PRESET=null,HIST=[],PICK=new Set(),shown=0,timer=null,BASE=null;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -130,14 +138,23 @@ $('m_bulk').onclick=()=>setMode('bulk');$('m_stack').onclick=()=>setMode('stack'
 // ── 전체 조성: 시작값은 solver 시험 픽스처. 나누기는 solver(validate→partition)가 함 ──
 async function bulkStart(){BSTART=await j('/api/bulk_start',{method:'POST',body:JSON.stringify({start:$('b_start').value})});
   $('b_mass').value=BSTART.mass_earth;
-  $('b_el').innerHTML=Object.entries(BSTART.elements).map(([k,v])=>`<label class="num" style="font-size:12px">${esc(k)} <input type="number" data-el="${esc(k)}" value="${v}" step="any" style="width:95px"></label>`).join('')+
-    ('H2O' in BSTART.elements?'':`<label class="num" style="font-size:12px" title="물: 지금 엔진은 0 보다 크면 거절함">H2O <input type="number" data-el="H2O" value="" placeholder="물" step="any" style="width:95px"></label>`);
+  const E={...BSTART.elements};if(!('H2O' in E))E.H2O='';const maj=MAJ.filter(k=>k in E),tr=Object.keys(E).filter(k=>!MAJ.includes(k));
+  const row=k=>{const v=E[k],mx=MAJ.includes(k)?0.6:Math.max(1e-3,4*(Number(v)||0));return `<div class="elrow"${k==='H2O'?' title="물: 지금 엔진은 0 보다 크면 거절함"':''}><b>${esc(k)}</b><input type="range" class="rng" min="0" max="${mx}" step="${mx/1000}" value="${v||0}" data-er="${esc(k)}"><input type="number" class="num" data-el="${esc(k)}" value="${v}" step="any" placeholder="${k==='H2O'?'물':''}" style="width:96px"><span class="num" data-en="${esc(k)}"></span></div>`};
+  $('b_el').innerHTML=maj.map(row).join('');$('b_tr').innerHTML=tr.map(row).join('');$('b_ntr').textContent=tr.join(', ');
+  document.querySelectorAll('[data-er]').forEach(r=>{const n=document.querySelector(`[data-el="${r.dataset.er}"]`);r.oninput=()=>{n.value=Number(r.value);elSum()};n.addEventListener('input',()=>{r.value=Number(n.value)||0})});
   const P=BSTART.params||{};$('b_fmf').value=P.fe_metal_fraction??'';
   document.querySelector(`input[name=b_core][value="${P.core_material||''}"]`).checked=true;
   for(const e of ['S','O','C','H','Ni'])$('b_'+e).value=(P.core_light||{})[e]??'';
-  document.querySelectorAll('#b_el input').forEach(x=>x.oninput=elSum);elSum()}
-function elSum(){let t=0;document.querySelectorAll('#b_el input').forEach(x=>t+=Number(x.value)||0);$('b_sum').textContent='합 '+t.toPrecision(6)}
-function bulkSpec(){const el={};document.querySelectorAll('#b_el input').forEach(x=>{if(x.value.trim()!=='')el[x.dataset.el]=Number(x.value)});
+  bulkSliders();
+  document.querySelectorAll('[data-el]').forEach(x=>x.addEventListener('input',elSum));elSum()}
+// 원소: 입력 값의 합이 1 에서 1e-12 넘게 벗어나면 보낼 때 합으로 나눔(화면에 보낼 값을 그대로 보임). 합이 1 이면 손대지 않고 그대로 보냄
+function elRaw(){const el={};document.querySelectorAll('[data-el]').forEach(x=>{if(x.value.trim()!=='')el[x.dataset.el]=Number(x.value)});return el}
+function elSent(){const el=elRaw();const t=Object.values(el).reduce((a,b)=>a+b,0);if(Math.abs(t-1)<=1e-12||!t)return [el,t,false];
+  return [Object.fromEntries(Object.entries(el).map(([k,v])=>[k,v/t])),t,true]}
+function elSum(){const [sent,t,norm]=elSent();$('b_sum').innerHTML=`합계 <b>${t.toPrecision(8)}</b> · ${norm?`<span style="color:#b45309">보낼 때 합으로 나눔 (×${(1/t).toPrecision(6)})</span>`:'합이 1 → 입력 값 그대로 보냄'}`;
+  $('b_bar').style.width=Math.min(100,t/1.2*100)+'%';$('b_bar').style.background=norm?'#e3a23b':'#3aa76d';
+  document.querySelectorAll('[data-en]').forEach(x=>{const v=sent[x.dataset.en];x.textContent=v==null?'—':Number(v).toPrecision(5)})}
+function bulkSpec(){const el=elSent()[0];
   const v=id=>$(id).value.trim();const params={};if(v('b_fmf')!=='')params.fe_metal_fraction=Number(v('b_fmf'));
   const core=document.querySelector('input[name=b_core]:checked').value;
   if(core){params.core_material=core;const cl={};for(const e of ['S','O','C','H','Ni'])if(v('b_'+e)!=='')cl[e]=Number(v('b_'+e));params.core_light=cl}
@@ -172,7 +189,7 @@ function fields(){const q=D.presets[PRESET].quick;$('fields').innerHTML=Object.k
   const v=q[key]??'';const u=f.unit?` <span class="mut">${esc(f.unit)}</span>`:'';
   if(f.choices)return `<div class="f"><div class="top"><span>${esc(f.label)}</span></div>${f.choices.map(([cv,cl])=>`<label><input type="radio" name="f_${key}" value="${cv}" ${cv==v?'checked':''}> ${esc(cl)}</label> `).join('')}</div>`;
   return `<div class="f"><div class="top"><span>${esc(f.label)}</span><span><input type="number" id="f_${key}" value="${v}" step="${f.step}" placeholder="파일 값">${u}</span></div>
-   <input type="range" id="r_${key}" min="${f.min}" max="${f.max}" step="${f.step}" value="${v===''?f.min:v}"><div class="mut" style="display:flex;justify-content:space-between"><span>${f.min}</span><span>${f.max}</span></div></div>`}).join('');
+   <input type="range" id="r_${key}" min="${f.min}" max="${f.max}" step="${f.step}" value="${v===''?f.min:v}"><div class="mut" style="display:flex;justify-content:space-between"><span>${f.min}</span><span>${f.max}</span></div></div>`+(key==='mass_earth'?'<div id="radbox" class="radbox"></div>':'')}).join('')+(('mass_earth' in q)?'':'<div id="radbox" class="radbox"></div>');
   for(const key of Object.keys(q)){const r=$('r_'+key),n=$('f_'+key);
     if(r){r.oninput=()=>{n.value=r.value};r.onchange=describe;n.onchange=()=>{r.value=n.value;describe()}}
     else document.querySelectorAll(`input[name=f_${key}]`).forEach(x=>x.onchange=describe)}}
@@ -187,7 +204,7 @@ function parseKv(s){s=s.trim();if(!s)return null;const o={};for(const p of s.spl
   if(!k.trim())continue;o[k.trim()]=v!==''&&!isNaN(Number(v))?Number(v):v}return o}
 async function describe(){const d=await j('/api/describe',{method:'POST',body:JSON.stringify({preset:PRESET,quick:quick()})});
   if(d.error){$('out').innerHTML=`<div class="card err">${esc(d.error)}</div>`;return}
-  BASE=JSON.parse(JSON.stringify(d));drawAdv(d)}
+  BASE=JSON.parse(JSON.stringify(d));drawAdv(d);RAD.km=null;radBox();if(RAD.mine)radPre()}
 function drawAdv(d){const V=D.vocab,mats=[...Object.keys(V.records),...V.legacy];
   $('layers').innerHTML=d.layers.map((l,i)=>`<tr data-i="${i}" data-from="${esc(l.from??'')}">
    <td><input class="w" data-k="id" value="${esc(l.id)}"></td><td>${sel('role',V.roles,l.role)}</td>
@@ -223,9 +240,10 @@ function drawAdv(d){const V=D.vocab,mats=[...Object.keys(V.records),...V.legacy]
     :`<label>${esc(o.label)} <input type="text" data-k="opt_${k}" value="${d.options?.[k]??''}" placeholder="기본"></label>`).join('')+
     `<div class="mut" style="width:100%">${Object.values(D.options).filter(o=>o.note).map(o=>esc(o.note)).join(' · ')}. 허용오차·반복 횟수는 엔진의 등록 상수라 여기 없음.</div>`;
   document.querySelectorAll('#closure button[data-c]').forEach(bt=>bt.onclick=()=>setClosure(bt.dataset.c));
-  document.querySelectorAll('#adv input,#adv select').forEach(x=>x.oninput=x.onchange=mark);mark()}
+  document.querySelectorAll('#adv input,#adv select').forEach(x=>x.oninput=x.onchange=mark);advSliders();mark()}
 // 닫힘 버튼: 화면 칸만 채움 (판단은 solver). 반지름이 비었으면 파일의 반지름을 넣음
-function setClosure(c){const a=readAll(),B=a.body,L=a.layers;const core=L.find(l=>l.role.startsWith('core')),man=L.find(l=>l.role==='mantle');
+function setClosure(c){drawAdv(closureSpec(readAll(),c));$('adv').open=true}
+function closureSpec(a,c){const B=a.body,L=a.layers;const core=L.find(l=>l.role.startsWith('core')),man=L.find(l=>l.role==='mantle');
   for(const l of L)for(const k of ['density_factor','initial_porosity'])if(l.params&&l.params[k]==='fit'&&l.from&&!(BASE.layers.find(x=>x.from===l.from)?.params||{})[k])delete l.params[k];
   B.radius=B.radius||BASE.body.radius;
   if(c==='R'){Object.assign(B,{closure_kind:'R',closure_name:null,closure_layer:null,closure_lo:318550,closure_hi:191130000})}
@@ -235,7 +253,7 @@ function setClosure(c){const a=readAll(),B=a.body,L=a.layers;const core=L.find(l
     Object.assign(B,{closure_kind:'composition',closure_name:'S',closure_layer:core?.id,closure_lo:0,closure_hi:0.3})}
   else{if(man){man.params={...(man.params||{}),[c]:'fit'}}
     Object.assign(B,c==='density_factor'?{closure_lo:0.9,closure_hi:1.1}:{closure_lo:0,closure_hi:0.6});Object.assign(B,{closure_kind:'composition',closure_name:c,closure_layer:man?.id})}
-  drawAdv({layers:L,body:{...B,boundaries:[]},options:a.options});$('adv').open=true}
+  return {layers:L,body:{...B,boundaries:[]},options:a.options}}
 function readLayers(){return [...document.querySelectorAll('#layers tr')].map(tr=>{const g=k=>tr.querySelector(`[data-k=${k}]`).value.trim();
   return {from:tr.dataset.from||null,id:g('id'),role:g('role'),material:g('material'),extent_kind:g('extent_kind'),
     extent_value:g('extent_value')===''?null:Number(g('extent_value')),thermal:g('thermal'),t_declared:g('t_declared')===''?null:Number(g('t_declared')),
@@ -358,6 +376,7 @@ function specText(spec){if(spec.mode==='bulk'){const b=spec.bulk||{};return `${b
   const c=f.choices?(f.choices.find(x=>x[0]==v)||[0,v])[1]:(v??'파일 값');return `${f.label} ${c}${f.unit&&v!=null?' '+f.unit:''}`});
   const o=Object.entries(spec.options||{}).filter(([k,v])=>!(k==='silicate_records'&&v===false)&&!(k==='materials'&&v==='registry')).map(([k,v])=>`${k}=${v}`);
   const L=(spec.layers||[]).map(l=>`${l.id}:${l.material}`).join(' / ');
+  const B=spec.body||{};if(B.closure_kind&&B.closure_kind!=='R'){const nm=B.closure_kind==='boundary_mass'?`«${B.closure_layer}» 질량 비 (빠른 칸의 값 대신)`:(D.vocab.closure_names[B.closure_name]||B.closure_name);t.unshift(`반지름 ${(Number(B.radius)/1e3).toFixed(0)} km 정함 → 엔진이 찾음: ${nm}`)}
   return [...t,...o].join(' · ')+(L?` · 층 ${L}`:'')}
 
 async function hist(){HIST=await j('/api/history');
@@ -388,4 +407,52 @@ function plot(P,c,lab,s){const W=470,H=290,L=58,B=36;const pts=[];const ids=Obje
   ids.forEach((id,i)=>{const p=P[id];g+=`<polyline fill="none" stroke="${COL[i%5]}" stroke-width="1.8" points="${p.r.map((r,k)=>X(r/1e3)+','+Y(p[c][k]*s)).join(' ')}"/><text x="${W-14}" y="${16+i*13}" font-size="11" text-anchor="end" fill="${COL[i%5]}">${esc(id)}</text>`});
   return g+'</svg>'}
 init();hist();
+
+// ── 앞줄 반지름: 엔진이 계산 / 내가 정함 (+ 엔진이 대신 찾을 값) ──
+const CH=[['bm','핵 질량 비','핵의 질량 비를 반지름에 맞춰 찾음 (boundary_mass)'],['density_factor','암석 밀도 보정','맨틀 밀도에 곱할 배율을 찾음'],
+ ['S','핵의 황','핵을 합금(fe_alloy_hp)으로 바꾸고 황 비율을 찾음'],['initial_porosity','빈틈 비율','암석의 초기 다공도를 찾음']];
+const deep=o=>JSON.parse(JSON.stringify(o));
+const RULE_KO={crust_on_inversion:'지각 층이 있어서 엔진이 거절',lid_on_inversion:'전도 뚜껑이 있어서 엔진이 거절',body_rejected:'층 선언이 맞지 않음'};
+function r0km(){const R=BASE&&BASE.body.radius;if(R)return R/1e3;const m=Number(($('f_mass_earth')||{}).value)||1;return 6371*Math.pow(m,0.27)}
+function radBox(){const box=$('radbox');if(!box||!BASE)return;const R0=r0km();if(RAD.km==null)RAD.km=Math.round(R0);
+  const mn=Math.round(R0*0.5),mx=Math.round(R0*1.5);const lidQ='lid' in D.presets[PRESET].quick;
+  let h=`<div class="top" style="display:flex;justify-content:space-between"><b>반지름</b><span><label><input type="radio" name="radm" value="0" ${RAD.mine?'':'checked'}> 엔진이 계산</label> <label><input type="radio" name="radm" value="1" ${RAD.mine?'checked':''}> 내가 정함</label></span></div>`;
+  h+=`<div style="display:flex;align-items:center;gap:6px;${RAD.mine?'':'opacity:.45'}"><input type="range" class="rng" style="flex:1" id="rad_r" min="${mn}" max="${mx}" step="1" value="${RAD.km}" ${RAD.mine?'':'disabled'}><input type="number" id="rad_n" value="${RAD.km}" step="1" style="width:80px" ${RAD.mine?'':'disabled'}> <span class="mut">km</span></div>
+   <div class="mut" style="display:flex;justify-content:space-between"><span>${mn}</span><span>파일 값 ${BASE.body.radius?(BASE.body.radius/1e3).toFixed(0)+' km':'없음'}</span><span>${mx}</span></div>`;
+  if(!RAD.mine)h+=`<div class="mut">지금은 반지름이 엔진이 찾는 답임.</div>`;
+  else{const lidRef=Object.values(RAD.pre).some(p=>p&&/(crust|lid)_on_inversion/.test(p.rule||''));
+    if(lidRef)h+=`<div class="refuse" style="margin:6px 0;padding:8px 10px"><div style="font-weight:600">이 천체는 전도 뚜껑·지각이 있어서 엔진이 «반지름 정하기»를 받지 않음.</div>${lidQ?'<button class="sec" id="rad_nolid" style="margin-top:4px">뚜껑·지각 끄고 풀기</button>':'<span class="mut">이 천체는 빠른 칸에 뚜껑 스위치가 없음. 고급에서 층을 지워야 함.</span>'}</div>`;
+    h+=`<div class="mut" style="margin:4px 0">질량과 반지름을 둘 다 정하면 천체가 너무 많이 정해짐. 그래서 엔진이 대신 하나를 찾아야 함. 고르기 →</div>`;
+    for(const [c,lab,what] of CH){const p=RAD.pre[c];const ok=p&&p.ok;const wait=!p;
+      h+=`<label class="ch ${ok||wait?'':'off'}"><input type="radio" name="radc" value="${c}" ${RAD.choice===c?'checked':''} ${ok?'':'disabled'}> <b>${lab}</b> <span class="mut">— ${what}</span>${wait?'<span class="why">검사 중…</span>':ok?'':`<span class="why" title="엔진 원문: ${esc(p.text)}">안 됨 — ${esc(RULE_KO[p.rule]||RULE_KO[p.id]||(p.text||'').slice(0,90))} <span class="mut">(${esc(p.rule||p.id)}, 원문은 마우스를 올리면 보임)</span></span>`}</label>`}
+    h+=`<div class="mut" style="margin-top:4px">회색 항목의 이유는 엔진이 적분 전에 하는 검사(같은 함수, 같은 순서)의 거절 문구임. «가능»은 적분 전 검사를 통과했다는 뜻이고, 풀이 끝까지 된다는 보장은 아님. 앞줄 반지름을 바꾸면 고급 편집은 이 천체의 기본값으로 다시 채워짐.</div>`}
+  box.innerHTML=h;
+  document.querySelectorAll('input[name=radm]').forEach(x=>x.onchange=()=>{RAD.mine=x.value==='1';radBox();RAD.mine?radPre():applyRad()});
+  const r=$('rad_r'),n=$('rad_n');if(r){r.oninput=()=>{n.value=r.value};r.onchange=()=>{RAD.km=Number(r.value);applyRad()};n.onchange=()=>{RAD.km=Number(n.value);r.value=n.value;applyRad()}}
+  document.querySelectorAll('input[name=radc]').forEach(x=>x.onchange=()=>{RAD.choice=x.value;applyRad()});
+  const nl=$('rad_nolid');if(nl)nl.onclick=async()=>{const z=document.querySelector('input[name=f_lid][value="0"]');if(z)z.checked=true;await describe();if(RAD.pre[RAD.choice]&&RAD.pre[RAD.choice].ok)$('go').click()}}
+async function radPre(){const a=deep(BASE);const specs={};
+  for(const [c] of CH){const b=closureSpec(deep(a),c);b.body.radius=RAD.km*1e3;specs[c]={preset:PRESET,quick:quick(),layers:b.layers,body:b.body,options:b.options||{}}}
+  RAD.pre={};radBox();const r=await j('/api/precheck',{method:'POST',body:JSON.stringify({specs})});if(r.error){$('out').innerHTML=`<div class="card err">${esc(r.error)}</div>`;return}
+  RAD.pre=r;if(!(r[RAD.choice]||{}).ok){const f=CH.find(([c])=>(r[c]||{}).ok);if(f)RAD.choice=f[0]}radBox();applyRad()}
+function applyRad(){if(!BASE)return;if(!RAD.mine){drawAdv(deep(BASE));return}
+  const b=closureSpec(deep(BASE),RAD.choice);b.body.radius=RAD.km*1e3;drawAdv(b)}
+// ── 슬라이더: 숫자 칸마다. 범위는 화면 범위(엔진이 정한 범위가 아님). 칸에는 범위 밖 값도 넣을 수 있고 그대로 보냄 ──
+function addRange(inp,mn,mx,st,unit){if(!inp||inp.dataset.rg)return;inp.dataset.rg=1;const r=document.createElement('input');r.type='range';r.className='rng';
+  r.min=mn;r.max=mx;r.step=st;r.value=inp.value===''?mn:inp.value;r.title=`화면 범위 ${mn} – ${mx}${unit?' '+unit:''} (칸에는 범위 밖 값도 됨)`;
+  r.oninput=()=>{inp.value=r.value;inp.dispatchEvent(new Event('input'))};inp.addEventListener('input',()=>{if(inp.value!=='')r.value=inp.value});inp.after(r);
+  if(unit){const u=document.createElement('span');u.className='mut';u.textContent=unit;r.after(u)}}
+function advSliders(){const R=(BASE&&BASE.body.radius)||6.4e6;
+  document.querySelectorAll('#layers tr').forEach(tr=>{const k=tr.querySelector('[data-k=extent_kind]').value,v=tr.querySelector('[data-k=extent_value]');
+    const g={mass_fraction:[0,1,0.005,''],radius_from_centre:[0,R,1000,'m'],depth_from_surface:[0,Math.min(R,1e6),1000,'m']}[k];if(g)addRange(v,...g);
+    addRange(tr.querySelector('[data-k=t_declared]'),0,6000,10,'K')});
+  const q=k=>document.querySelector(`#adv [data-k=${k}]`);const ck=(q('closure_kind')||{}).value;
+  const cr=ck==='R'?[1e5,2e8,1e5,'m']:ck==='boundary_mass'?[0,1,0.005,'']:[0,2,0.005,''];
+  addRange(q('closure_lo'),...cr);addRange(q('closure_hi'),...cr);addRange(q('radius'),Math.round(R*0.5),Math.round(R*1.5),1000,'m');
+  addRange(q('p_s'),0,1e8,1e4,'Pa');addRange(q('t_s'),0,1500,1,'K');document.querySelectorAll('#adv [data-j]').forEach(x=>addRange(x,0,3000,10,'K'));
+  for(const [k,o] of Object.entries(D.options))if(!o.choices)addRange(q('opt_'+k),o.min,o.max,o.step,o.unit||'')}
+function bulkSliders(){const one=(id,mn,mx,st,u)=>{const x=$(id);if(x&&!x.dataset.rg){x.dataset.rg=1;const r=document.createElement('input');r.type='range';r.className='rng';r.min=mn;r.max=mx;r.step=st;r.value=x.value===''?mn:x.value;
+    r.title=`화면 범위 ${mn} – ${mx} ${u} (칸에는 범위 밖 값도 됨)`;r.oninput=()=>{x.value=r.value};x.addEventListener('input',()=>{if(x.value!=='')r.value=x.value});x.closest('.f').appendChild(r)}};
+  one('b_mass',0.01,5,0.001,'M⊕');one('b_tpot',1300,2200,10,'K');one('b_rad',1000,15000,1,'km');one('b_fmf',0,1,0.0025,'');one('b_lid',0,300,1,'km');addRange($('b_ts'),0,1000,1,'');
+  document.querySelectorAll('[data-lr]').forEach(r=>{const n=$('b_'+r.dataset.lr);r.value=Number(n.value)||0;if(r.dataset.w)return;r.dataset.w=1;r.oninput=()=>{n.value=Number(r.value)};n.addEventListener('input',()=>{r.value=Number(n.value)||0})})}
 </script></body></html>

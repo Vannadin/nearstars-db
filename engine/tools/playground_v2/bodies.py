@@ -373,3 +373,40 @@ def bulk_preview(spec):
 def vd_validate(doc):
     from solver import validate as vd
     return vd.validate(doc)
+
+
+# ── 풀기 전 검사: solver 의 _solve 가 적분 전에 하는 단계를 같은 순서로 부름 (적분·닫힘 없음) ──
+_PRE_LOCK = None
+
+
+def precheck(spec):
+    """{"ok": True} when solve's pre-pass steps accept the body, else {"id", "text", "stage"} as the solver words it.
+    Steps, in _solve's order: Body checks (ValueError), _not_yet, registry_for, _views, surface_start. The lid's x₀
+    guard and anything inside the passes are not run, so «ok» means «not refused before the first pass»."""
+    import threading
+    global _PRE_LOCK
+    if _PRE_LOCK is None:
+        _PRE_LOCK = threading.Lock()
+    from solver import solve as sv, result, refusals, legacy_materials as lm
+    try:
+        body, opts = build(spec)
+    except ValueError as e:
+        return {"stage": "body", "id": "body_rejected", "text": str(e)}
+    if isinstance(body, result.Refusal):
+        return {"stage": "validate", "id": body.id, "text": body.text}
+    nyi = sv._not_yet(body)
+    if nyi is not None:
+        r = refusals.make("input.cross_field", f"{body.name}.solve", rule=nyi[0], detail=nyi[1])
+        return {"stage": "pre", "id": r.id, "rule": nyi[0], "text": r.text}
+    with _PRE_LOCK:                       # the legacy engine state is process-wide; solves run in their own child
+        lm.reset_engine_state()
+        reg = sv.registry_for(body, opts)
+        if isinstance(reg, result.Refusal):
+            return {"stage": "pre", "id": reg.id, "text": reg.text}
+        views = sv._views(body, registry=reg, silicate=opts.silicate_records)
+        if isinstance(views, result.Refusal):
+            return {"stage": "pre", "id": views.id, "text": views.text}
+        start = sv.surface_start(body, views[body.layers[-1].id])
+        if isinstance(start, result.Refusal):
+            return {"stage": "pre", "id": start.id, "text": start.text}
+    return {"ok": True}

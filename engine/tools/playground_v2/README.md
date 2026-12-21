@@ -19,6 +19,18 @@ It uses the gate's Python 3.12 read-only (`PG2_PYTHON` overrides). The old playg
 - **Presets** (bodies as the solver's own loaders give them): Earth-type (`earth.yaml`), water body (the construction of
   `solver/tests/test_surface_default.wet`), Pandora (`pandora.yaml`), Dante (`dante_fixture.yaml`).
 - **Quick fields** up front: mass, mantle potential T or ocean surface T, core mass fraction, ocean fraction, lid on/off.
+- **Radius on the front row**, under mass: «엔진이 계산» (closure R) or «내가 정함» (slider + km). With «내가 정함» the
+  page offers what the engine finds instead (core mass fraction, density_factor, S on an fe_alloy_hp core, initial
+  porosity). Each choice is built as the «고급» closure buttons build it, then checked by `/api/precheck`, which calls
+  the steps `solve._solve` runs before the first pass, in its order (Body checks, `_not_yet`, `registry_for`, `_views`,
+  `surface_start`). A refused choice is greyed out with the solver's id and text. «ok» means not refused before the
+  first pass. When the refusal is crust/lid_on_inversion, «뚜껑·지각 끄고 풀기» sets the lid switch off and solves.
+  selfcheck checks every case: a precheck refusal must be the solve's own refusal, same id and text.
+- **Sliders** on every numeric field (quick, «고급», bulk), each next to its number box. The slider ranges are display
+  ranges, not solver limits. A typed value outside the range is sent as typed.
+- **Bulk elements** as slider rows: majors (Fe O Si Mg Al Ca Na S Ni) up front, the rest folded. A live 합계 bar shows
+  the sum. If the sum is off 1 by more than 1e-12, the values are divided by the sum when sent, and the column «보낼 값»
+  shows what goes. Otherwise the typed values go unchanged, so an untouched fixture keeps its exact composition key.
 - **«고급» fold**, filled from `/api/describe` with the values the solver reads:
   - a layer editor: add, remove and reorder layers; role, material (registry records and legacy materials), extent
     kind and value, thermal kind, isothermal T, composition (alloy light elements, silicate_decl oxide wt%), params

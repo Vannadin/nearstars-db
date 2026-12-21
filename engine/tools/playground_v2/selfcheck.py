@@ -391,6 +391,14 @@ def main():
                 line += f" | declared R {r0!r}, |R/R0-1| {abs(R / r0 - 1):.1e}, found {dbody.closure.name or dbody.closure.layer} " \
                         f"x = {_w!r}, page x_root identical: {root_same}"
                 same = same and root_same and abs(R / r0 - 1) <= 1e-9
+        import bodies                                # the page's «내가 정함» chooser greys a choice on this precheck
+        pre = bodies.precheck(json.loads(sp.read_text()))
+        if pre.get("ok"):
+            line += " | precheck ok"
+        else:                                        # a precheck refusal must be the solve's own refusal, word for word
+            pre_same = isinstance(direct, result.Refusal) and pre["id"] == direct.id and pre["text"] == direct.text
+            line += f" | precheck refuses {pre['id']!r}, same id and text as solve: {pre_same}"
+            same = same and pre_same
         if got["type"] in ("error", "BodyRejected"):
             line += f" | {got['text'][-300:]}"
         print(line, flush=True)

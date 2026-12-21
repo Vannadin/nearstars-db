@@ -162,6 +162,11 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, bodies.describe(bodies.preset(data["preset"], data.get("quick", {}))))
             except Exception as e:
                 return self._send(400, {"error": f"{type(e).__name__}: {e}"})
+        if self.path == "/api/precheck":           # 닫힘 후보별로 solver 의 풀이 전 단계만 (적분 없음)
+            try:
+                return self._send(200, {k: bodies.precheck(v) for k, v in data["specs"].items()})
+            except Exception as e:
+                return self._send(400, {"error": f"{type(e).__name__}: {e}"})
         if self.path == "/api/bulk_start":         # 전체 조성 시작값 (solver 시험 픽스처)
             try:
                 return self._send(200, bodies.bulk_start(data["start"]))
