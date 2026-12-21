@@ -214,7 +214,7 @@ def gibbs_scale(lib_a, lib_b, box=None) -> float:
 
     def dg(p, t):
         try:
-            return lib_a.at(p, t)["g"] - lib_b.at(p, t)["g"]
+            return ml.choice_g(lib_a.at(p, t)) - ml.choice_g(lib_b.at(p, t))     # slot 2-b
         except (ml.LibraryOutOfRange, ValueError):
             return None
 
@@ -292,10 +292,11 @@ def record_events(view, t_index: int = 2) -> list:
                     ra, rb = a.library.at(y[1], y[t_index]), b.library.at(y[1], y[t_index])
                 except ml.LibraryOutOfRange:            # 68 N64: only «outside its spline» means no boundary here
                     return None
-                dv = 1.0 / ra["rho"] - 1.0 / rb["rho"]
+                (ga, va, _sa), (gb, vb, _sb) = ml.solvent_gvs(ra), ml.solvent_gvs(rb)     # slot 2-b
+                dv = va - vb
                 # in P: (G_a − G_b)/(v_a − v_b), since ∂(G_a − G_b)/∂P = v_a − v_b it is P − P_b(T) to first order, so
                 # the old-side clamp (component 1) reads y[1] − g as the boundary's P, as for a curve
-                return None if dv == 0.0 else (ra["g"] - rb["g"]) / dv
+                return None if dv == 0.0 else (ga - gb) / dv
             scale = gibbs_scale(a.library, b.library) if hasattr(a, "library") and hasattr(b, "library") else 1.0e9
         else:
             def g(m, y, curve=curve):
