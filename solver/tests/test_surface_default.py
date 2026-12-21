@@ -19,7 +19,10 @@ from solver.tests import test_solve as ts
 R = 7.6e6
 #: the ocean base at the base tip 62e16333 (today's start, 0 Pa), by repr: the default-off control must give these bits
 #: re-pinned at the 2-39 tip on Darwin arm64: the old pin carried the Mac's faulty splev derivatives (2-34 post-freeze note 2)
-TODAY = {280.0: 896.3632686059624, 300.0: 969.7491374139654, 396.0: 1072.2802516649458}
+# 280 K re-pinned by 2-41 (iii) (registration blob 8ef3c0f7, measured in advance in measure.md blob 5fcc3f90: the ocean
+# floor of wet(0.3, 280) moves 896.363 -> 896.362 K): was 896.3632686059624, now 896.3622918987963 (-9.767e-4 K,
+# -1.09e-6 relative); 300 K and 396 K are bit-equal (no ice VI lead line in those oceans)
+TODAY = {280.0: 896.3622918987963, 300.0: 969.7491374139654, 396.0: 1072.2802516649458}
 #: registration item 1's table (scope-2-34 §5), K
 HOT = {510.0: 1211.66, 540.0: 1221.40, 560.0: 1237.69, 580.0: 1303.15}
 
