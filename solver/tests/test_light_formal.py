@@ -935,5 +935,164 @@ class S3BGrades(unittest.TestCase):
         self.assertNotEqual(r.stop.kind, "end")
 
 
+# ── item 3 B4 (post-freeze note 1): typed refusals and the owner's 11-26 fallback ───────────────────────────────────
+class _StubRead:
+    """A read refusing every call with one kind (the bad-value control: no grid plant reaches those raises cleanly)."""
+    folds = []
+
+    def __init__(self, kind):
+        self.kind = kind
+
+    def state(self, p, t, field=None, pin=None):
+        raise L.ReadRefusal(self.kind, f"stub {self.kind}")
+
+    def events(self, t_index=2):
+        return ()
+
+
+class _StubTable:
+    material_id = "stub_table"
+
+    def __init__(self):
+        self.calls = 0
+
+    def state(self, p, t, guess_rho=None):
+        self.calls += 1
+        return (4000.0, 1.0e-8, ())
+
+
+class B4Fallback(_R3Base):
+    """Item 3 B4 on the real record route: the toy grid with one cell planted «corner not ok» (status 3, no frozen
+    node anywhere, so the delegate branch cannot take it) read through solve._assemblage_view on a copy of the shipped
+    default_bse record (S3-A's plant): the cell and the grid's outside read the record's table view, graded
+    «fallback»; accepted nodes alone mark the intervals; any other kind keeps its Stop."""
+
+    CELL = (3, 4)                                            # (T index, ln-P index): an interior cell of the 8 × 9 toy
+
+    def setUp(self):
+        super().setUp()
+        from solver import material_registry as mr
+        from solver.tests.test_silicate_routes import copy_shipped
+        self.mr = mr
+        self.mdir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.mdir, True)
+        copy_shipped(self.mdir)
+        self.src = (self.mdir / f"{GRADE_REC}.yaml").read_text(encoding="utf-8")
+
+    def plant_status(self, code):
+        z = dict(np.load(self.gd / "grid.npz"))
+        z["status"] = z["status"].copy()
+        z["status"][self.CELL] = code
+        np.savez(self.gd / "grid.npz", **z)
+
+    def view(self):
+        stamp = rv.stamp_of(self.files, self.root)
+        block = (f"\nassemblage:\n  read: {{files: [{', '.join(self.files)}], stamp: {stamp}, "
+                 f"grades: [field, band, frozen]}}\n")
+        (self.mdir / f"{GRADE_REC}.yaml").write_text(self.src.replace("\nassemblage:\n", block, 1), encoding="utf-8")
+        reg = self.mr.load(self.mdir, allow_development=True, only=[GRADE_REC])
+        self.assertIsInstance(reg, self.mr.Registry, reg)
+        with mock.patch.object(sv, "REPO_ROOT", self.root):
+            v, fail = sv._assemblage_view(_body(), _body().layers[1], GRADE_REC, 0.0, reg)
+            self.assertIsNone(fail)
+            tv, fail = sv._table_view_of(_body(), _body().layers[1].id, v, reg)
+            self.assertIsNone(fail)
+        return v, tv
+
+    def centre(self, v):
+        g = v.read._read
+        i, j = self.CELL
+        return (math.exp(0.5 * (float(g.x[j]) + float(g.x[j + 1]))), 0.5 * (float(g.T[i]) + float(g.T[i + 1])))
+
+    def test_identity_unplanted_reads_no_fallback(self):
+        v, _ = self.view()
+        d = v.props(*self.centre(v))
+        self.assertNotIsInstance(d, st.Stop)
+        self.assertNotEqual(d.get("grade"), "fallback")
+        self.assertNotIn("fallback", v.grades)
+        self.assertEqual(v.counts()["fallback_intervals"], [])
+
+    def test_unserved_cell_reads_the_records_table_view(self):
+        self.plant_status(3)
+        v, tv = self.view()
+        p, t = self.centre(v)
+        with self.assertRaises(Exception) as c:                  # the read's own kind at the planted cell (the
+            v.read._read.state(p, t)                            # loaded module's ReadRefusal, not L's class)
+        self.assertEqual(type(c.exception).__name__, "ReadRefusal")
+        self.assertEqual(c.exception.kind, "unserved")
+        d = v.props(p, t)
+        self.assertEqual((d["grade"], d["fallback_kind"]), ("fallback", "unserved"))
+        ref = tv.state(p, t)
+        self.assertEqual((d["rho"], d["dtdp"]), (float(ref[0]), float(ref[1])))
+        self.assertEqual(v.grades.get("fallback"), 1)
+
+    def test_extent_reads_the_records_table_view(self):
+        v, tv = self.view()
+        d = v.props(2.0e9, 3500.0)                              # above the toy's T top (3000 K)
+        self.assertEqual((d["grade"], d["fallback_kind"]), ("fallback", "extent"))
+        self.assertEqual(d["rho"], float(tv.state(2.0e9, 3500.0)[0]))
+
+    def test_no_fallback_source_keeps_the_refusal(self):
+        self.plant_status(3)
+        v, _ = self.view()
+        v.fallback = None
+        got = v.props(*self.centre(v))
+        self.assertIsInstance(got, st.Stop)
+        self.assertEqual((got.kind, got.record["kind"]), ("read_refusal", "unserved"))
+
+    def test_other_kinds_keep_their_stop(self):
+        for kind in sorted(rv.KINDS - rv.FALLBACK):
+            with self.subTest(kind=kind):
+                tab = _StubTable()
+                v = rv.ReadView(_StubRead(kind), 0.0, "stub", fallback=lambda tab=tab: tab)
+                got = v.props(1.0e9, 1500.0)
+                self.assertIsInstance(got, st.Stop)
+                self.assertEqual((got.kind, got.record["kind"], tab.calls), ("read_refusal", kind, 0))
+        self.assertEqual(rv.FALLBACK, frozenset({"extent", "unserved"}))
+
+    def test_mutant_serving_invalid_state_is_red(self):
+        tab = _StubTable()
+        with mock.patch.object(rv, "FALLBACK", rv.FALLBACK):     # identity copy
+            v = rv.ReadView(_StubRead("invalid_state"), 0.0, "stub", fallback=lambda: tab)
+            self.assertIsInstance(v.props(1.0e9, 1500.0), st.Stop)
+        with mock.patch.object(rv, "FALLBACK", rv.FALLBACK | {"invalid_state"}):
+            v = rv.ReadView(_StubRead("invalid_state"), 0.0, "stub", fallback=lambda: tab)
+            self.assertEqual(v.props(1.0e9, 1500.0)["grade"], "fallback")
+
+    def test_table_views_own_stop_passes_through(self):
+        class _Refusing(_StubTable):
+            def state(self, p, t, guess_rho=None):
+                return st.Stop("material", {"why": "table refuses"})
+        v = rv.ReadView(_StubRead("extent"), 0.0, "stub", fallback=_Refusing)
+        got = v.props(1.0e9, 1500.0)
+        self.assertEqual((got.kind, got.record), ("material", {"why": "table refuses"}))
+
+    def test_intervals_come_from_accepted_nodes_only(self):
+        self.plant_status(3)
+        v, _ = self.view()
+        p, t = self.centre(v)
+        v.props(p, t)                                           # a trial-stage read of the cell: no interval alone
+        self.assertEqual(v.counts()["fallback_intervals"], [])
+        v.props(p * 1.01, t)
+        y = lambda p_, t_: (0.0, p_, t_, t_, 0.0, 0.0)
+        ok = (1.0e8, 500.0)
+        v.props(*ok)
+        v.note_step((), 0.0, y(*ok), 1.0, y(p, t))               # accepted node in the cell: opens a run
+        v.note_step((), 1.0, y(p, t), 2.0, y(p * 1.01, t))       # and extends it
+        v.note_step((), 2.0, y(p * 1.01, t), 3.0, y(*ok))        # a served node closes it
+        self.assertEqual(v.counts()["fallback_intervals"], [[p, p * 1.01, {"unserved": 2}]])
+        v.reset_pass()
+        self.assertEqual(v.counts()["fallback_intervals"], [])
+
+    def test_with_counts_names_the_record(self):
+        self.plant_status(3)
+        v, _ = self.view()
+        p, t = self.centre(v)
+        v.props(p, t)
+        v.note_step((), 0.0, (0.0, 1.0e8, 500.0, 500.0, 0.0, 0.0), 1.0, (0.0, p, t, t, 0.0, 0.0))
+        out = rv.with_counts(st.Stop("x", {}), {"mantle": v})
+        self.assertEqual(out.state["fallback_intervals"], {GRADE_REC: [[p, p, {"unserved": 1}]]})
+
+
 if __name__ == "__main__":
     unittest.main()

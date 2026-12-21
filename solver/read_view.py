@@ -37,7 +37,11 @@ RETRYABLE = frozenset({"extent", "past_deepest", "pin_unserved",    # §4.4 + no
                        "grade_undeclared"})    # light-grid formal step 3 §2 (owner 12-07): a trial stage only probing a
 #                                                cell of a grade the record does not serve retries, as «extent» does
 KINDS = frozenset({"extent", "past_deepest", "cut", "invalid_state", "tjump_untagged", "p_negative", "field_unknown",
-                   "pin_unserved", "grade_undeclared"})
+                   "pin_unserved", "grade_undeclared", "unserved"})
+# item 3 B4 (owner 11-26 «나», post-freeze note 1): a zone the grid does not serve (outside it, or a cell with a corner
+# not ok) is read on the record's own table view, graded «fallback» and marked by the accepted nodes it served; every
+# other kind keeps its Stop, so a wrong value is never served
+FALLBACK = frozenset({"extent", "unserved"})
 
 
 class ReadRefusal(Exception):
@@ -150,7 +154,9 @@ class ReadView:
     """A record's read as the engine's view (registration §1). Built per solve; its counters and pins are per pass."""
 
     def __init__(self, read, p_stop: float, record_id: str, stamp: str | None = None, handover=None, p_dataset=None,
-                 record=None):
+                 record=None, fallback=None):
+        self.fallback = fallback                # item 3 B4: a zero-argument callable → the record's table view or None
+        self._fallback_view = None
         self.read, self.p_stop, self.material_id, self.stamp = PinGuard(read), p_stop, record_id, stamp
         self.record = record                    # light-grid formal step 2 (r2 H1 on bdae5bcd): solve_id hashes it
         # light-grid formal step 2, input item 2 (option (a)): the record's hand-over above its declared dataset top,
@@ -177,11 +183,15 @@ class ReadView:
         self.side_events_landed = 0         # light-grid formal step 2 (d): the read's «lgside:» seam events landed
         self.grades = {}                    # light-grid formal step 3 §2: reads served by grade, every stage (and «fade»)
         self.pins = {}
+        self._fb_served = {}                # item 3 B4: (P, T) → kind of every fallback read this pass, trial stages too
+        self.fallback_intervals = []        # [P_from, P_to, {kind: accepted nodes}] runs of accepted fallback nodes
+        self._fb_open = None
 
     def counts(self) -> dict:
         return {"read_retried": dict(self.read_retried), "curve_end_steps": list(self.curve_end_steps),
                 "pinned_reads": self.pinned_reads, "pinned_continued": self.pinned_continued,
-                "side_events_landed": self.side_events_landed, "grades": dict(self.grades)}
+                "side_events_landed": self.side_events_landed, "grades": dict(self.grades),
+                "fallback_intervals": [list(r[:2]) + [dict(r[2])] for r in self.fallback_intervals]}
 
     # ── the read, as the engine's view ──────────────────────────────────────────────────────────────────────────
     def _refusal(self, p, t, e, kind):
@@ -268,11 +278,43 @@ class ReadView:
             kind = _kind(e)
             if kind is None:
                 raise
+            if kind in FALLBACK and self.fallback is not None:
+                return self._fallback(p, t, e, kind)
             return self._refusal(p, t, e, kind)
         if self.handover is not None and p > self.p_dataset and not isinstance(d, st.Stop):
             self.grades["fade"] = self.grades.get("fade", 0) + 1
             return self._fade(p, t, d)
         return d
+
+    def _fallback(self, p, t, e, kind):
+        """Item 3 B4: the record's table view at (p, t), graded «fallback», counted under that key and not checked
+        against the record's declared grades (the hand-over precedent). The table view's own Stop is returned as is:
+        no second fallback. No table view: the read's refusal, as before."""
+        if self._fallback_view is None:
+            self._fallback_view = self.fallback()
+        fv = self._fallback_view
+        if fv is None:
+            return self._refusal(p, t, e, kind)
+        g = fv.state(p, t)
+        if isinstance(g, st.Stop):
+            return g
+        self._fb_served[(p, t)] = kind
+        self.grades["fallback"] = self.grades.get("fallback", 0) + 1
+        return {"rho": float(g[0]), "dtdp": float(g[1]), "c_p": None, "alpha": None, "K_T": None,
+                "field": f"fallback:{fv.material_id}", "grade": "fallback", "fallback_kind": kind, "why": str(e)}
+
+    def _note_fallback(self, y):
+        """Item 3 B4: an accepted node; extends or closes the run of accepted nodes whose read was a fallback."""
+        p = y[1]
+        kind = next((self._fb_served[(p, t)] for t in y[2:4] if (p, t) in self._fb_served), None)
+        if kind is None:
+            self._fb_open = None
+            return
+        if self._fb_open is None:
+            self._fb_open = [p, p, {}]
+            self.fallback_intervals.append(self._fb_open)
+        self._fb_open[1] = p
+        self._fb_open[2][kind] = self._fb_open[2].get(kind, 0) + 1
 
     # ── light-grid formal step 2, input item 2, option (a): the hand-over above the declared dataset top ──────────
     def _out_of_data(self, p, t, why):
@@ -367,7 +409,10 @@ class ReadView:
 
     def note_step(self, live, x0, y0, x1, y1):
         """§4.8: an accepted step at which a live curve's g is None at exactly one end. A read's side events (tag «side»,
-        light-grid formal step 2) are band-cell edge lines, not curves, so their g None off the edges is no curve end."""
+        light-grid formal step 2) are band-cell edge lines, not curves, so their g None off the edges is no curve end.
+        Item 3 B4: the accepted node y1 marks or ends a fallback run."""
+        if self._fb_served:
+            self._note_fallback(y1)
         for ev in live:
             if (ev.tag or {}).get("side"):
                 continue
@@ -450,7 +495,7 @@ def with_counts(out_or_stop, views):
     if not rvs:
         return out_or_stop
     tot = {"read_retried": {}, "curve_end_steps": [], "pinned_reads": 0, "pinned_continued": 0, "side_events_landed": 0,
-           "grades": {}}
+           "grades": {}, "fallback_intervals": {}}
     for v in rvs:
         for k, n in v.grades.items():           # light-grid formal step 3 §2: the Answer's read_counts note (r2 H1)
             tot["grades"][k] = tot["grades"].get(k, 0) + n
@@ -460,6 +505,9 @@ def with_counts(out_or_stop, views):
         for k, n in v.read_retried.items():
             tot["read_retried"][k] = tot["read_retried"].get(k, 0) + n
         tot["curve_end_steps"] += v.curve_end_steps
+        if v.fallback_intervals:                # item 3 B4: per record, P runs of accepted fallback nodes
+            tot["fallback_intervals"].setdefault(v.material_id, []).extend(
+                [list(r[:2]) + [dict(r[2])] for r in v.fallback_intervals])
     if isinstance(out_or_stop, st.Stop):
         return dataclasses.replace(out_or_stop, state={**(out_or_stop.state or {}), **tot})
     out_or_stop.read_counts = tot

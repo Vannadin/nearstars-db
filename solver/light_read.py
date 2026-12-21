@@ -302,7 +302,7 @@ class GridRead:
             self.counts["delegated"] = self.counts.get("delegated", 0) + 1
             return {"rho": float(g[0]), "dtdp": float(g[1]), "field": "frozen (shipped table read)", "grade": "delegated", "cell": (i, j), "p_clamped": clamped}
         if min(cf) < 0:
-            self.counts["refused"] += 1; raise ReadRefusal("invalid_state", f"cell ({i}, {j}) has a corner not ok (status {[int(self.status[a, b]) for a, b in ((i, j), (i + 1, j), (i, j + 1), (i + 1, j + 1))]})")
+            self.counts["refused"] += 1; raise ReadRefusal("unserved", f"cell ({i}, {j}) has a corner not ok (status {[int(self.status[a, b]) for a, b in ((i, j), (i + 1, j), (i, j + 1), (i + 1, j + 1))]})")
         small = self.min_frag and cf[0] == cf[1] == cf[2] == cf[3] and self.fields[cf[0]]["nodes"] <= self.min_frag
         if self.band_mode == "ratq-sall" and not cf[0] == cf[1] == cf[2] == cf[3]:
             hT = self.T[i + 1] - self.T[i]; hx = self.x[j + 1] - self.x[j]; v = (t - self.T[i]) / hT; u = (x - self.x[j]) / hx

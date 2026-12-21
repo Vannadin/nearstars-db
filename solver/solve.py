@@ -595,7 +595,11 @@ def _assemblage_view(body, layer, rid, p_stop, registry, density_factor=1.0, k_a
             return None, ("read_unavailable", (rid, e.reason, e.detail))
         pd_ = got["assemblage"].get("p_dataset")          # no usable hand-over: the read refuses above it (r2 H1)
         return rv.ReadView(read, p_stop, rid, rd_decl["stamp"], handover=ho,
-                           p_dataset=None if pd_ is None else float(pd_), record=thaw(got)), None
+                           p_dataset=None if pd_ is None else float(pd_), record=thaw(got),
+                           # item 3 B4 (owner 11-26 «나»): a zone the read does not serve reads this record's table
+                           # view at k = 1.0 (as _table_view_of), named in read_counts' fallback_intervals
+                           fallback=lambda: _assemblage_view(body, layer, rid, p_stop, registry,
+                                                             table_only=True)[0]), None
     floor = getattr(lm.interior.MATERIALS.get(layer.material), "p_floor", 0.0) or 0.0    # legacy's, by name (§3.1)
     from solver import kview                     # crust record-route (a2), amended (ii): the record route builds KView
     return kview.view(thaw(got), table, body.surface.t_pot or 0.0, p_stop, floor, ho, density_factor), None
@@ -2152,7 +2156,12 @@ def _solve(body, options, warm, views, registry, _first=None, _id_options=None, 
                                                        # light-grid formal step 3 §2: reads served by grade, all
                                                        # stages of the accepted pass; a share of reads, not of path
                                                        # length or of the answer's error
-                                                       "grades": dict(acc.read_counts.get("grades", {}))}))
+                                                       "grades": dict(acc.read_counts.get("grades", {})),
+                                                       # item 3 B4: per record, [P_from, P_to, {kind: accepted
+                                                       # nodes}] where the accepted path read the table view
+                                                       "fallback_intervals": {
+                                                           k: [list(r) for r in v] for k, v in
+                                                           acc.read_counts.get("fallback_intervals", {}).items()}}))
         for lid_, v_ in views.items():                   # light-grid formal step 2 (c), (f): a basal layer or crust card
             src = getattr(v_, "over_table_view", None)    # reading a read-served layer's table view (recorded limit)
             if src is not None:
