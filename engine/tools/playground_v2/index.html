@@ -298,6 +298,14 @@ function mantleBands(z,prof){const cr=(z.crossings||[]).filter(c=>/^phase:/.test
   const first=cr[0][0].split(':').pop().split('|')[0];let cur=mclass(first),top=z.top[1],out=[],asm=first;
   for(const c of cr){const to=c[0].split(':').pop().split('|')[1];const k=mclass(to);if(k!==cur){const r=rOf(c[1]);out.push({name:cur,asm,top,base:r,p:c[2]});cur=k;top=r;asm=to}}
   out.push({name:cur,asm,top,base:z.base[1]});return out}
+// 핵 상태: 엔진이 액체/고체 핵을 나누어 돌려주는지. 나누지 않으면 그렇다고만 적음 (놀이터가 T·P 로 상태를 추정하지 않음)
+const CORE_KO=[[/^fe_prem/,'PREM 핵 밀도 맞춤 하나(내핵·외핵을 한 식으로 맞춘 것). 액체·고체 구분 없음.'],
+ [/^fe_alloy_2a/,'기록 이름이 «fe_alloy_liquid» — 핵 전체를 액체 합금 하나로 계산함. 고체 내핵 없음.'],
+ [/^fe_alloy_hp/,'고압 합금 기록 하나. 열 성질(α·C_V)은 액체 철 값이라고 엔진 노트에 적혀 있음. 액체·고체 구분 없음.']];
+function coreNote(o,spec){const zs=(o.zones||[]).filter(z=>z.layer.startsWith('core')||((spec.meta||[]).find(l=>l.id===z.layer)||{}).role?.startsWith('core'));if(!zs.length)return'';
+  const roles=(spec.meta||[]).map(l=>l.role);if(roles.includes('core.inner'))return `<div class="mut" style="flex-basis:100%">내핵·외핵은 입력에서 층 두 개(core.inner / core.outer)로 직접 나눈 것임. 엔진이 계산한 상태 경계가 아님.</div>`;
+  const z=zs[0],t=(CORE_KO.find(([re])=>re.test(z.material))||[0,'이 물질의 핵 상태 정보는 엔진 결과에 없음.'])[1];
+  return `<div class="mut" style="flex-basis:100%;color:#7a4b12">핵 (${esc(z.material)}): 이 엔진은 아직 액체 외핵·고체 내핵을 나누지 않음 — 결과의 핵 구역은 «${esc(z.label)}» 하나뿐이고, 내핵 경계(ICB)·녹는점 비교 값도 없음. ${esc(t)} 놀이터는 온도·압력으로 상태를 추정하지 않음. 고급 편집기에서 역할 core.inner / core.outer 로 층을 둘로 나눠 선언할 수는 있음(그건 입력이지 계산 결과가 아님).</div>`}
 const asmKo=a=>a.split('+').map(x=>MIN_KO[x]||x).join('·');
 function zoneRings(zones,sc,C){if(!zones||!zones.length)return'';let g='';
   for(const z of zones){const r=z.top[1];g+=`<circle cx="${C}" cy="${C}" r="${r*sc}" fill="none" stroke="#fff" stroke-dasharray="3 3" stroke-width="1"/>`}return g}
@@ -359,7 +367,7 @@ function render(r,spec){
   for(const[k,l,f]of KEYS){const q=o.quantities.find(q=>q.key===k);if(!q)continue;
     h+=`<div class="kpi"><div class="l">${l}</div><div class="v">${f(q.point)}</div><div class="raw">${esc(q.point)} ${esc(q.unit)}</div></div>`}
   h+='</div></div>';
-  h+=`<div class="card"><h2>단면 · 프로필</h2><div class="plots">${section(o.profiles,spec.meta||(spec.layers||[]).map(l=>({id:l.id,role:l.role,material:l.material})),qv(o,'radius'),'최종 단면',o.zones)}${(o.zones||[]).some(z=>(z.crossings||[]).some(c=>/^phase:/.test(c[0])))?`<div class="mut" style="flex-basis:100%;color:#b45309">맨틀 띠(상부 맨틀/전이대/하부 맨틀/D″)는 엔진 출력이 아니라 놀이터가 붙인 이름임. 엔진이 준 것은 광물 조합과 그 전이 지점(crossings)뿐. 이름 규칙: 전이 뒤 조합에 ppv 가 있으면 D″, bg 가 있으면 하부 맨틀, wa·ri 가 있으면 전이대, ol 이 있으면 상부 맨틀. 띠 경계는 엔진의 전이 지점이고, 그 반지름은 놀이터가 전이 질량을 프로필에 선형 보간해 구함.</div>`:''}${plot(o.profiles,'P','압력 (GPa)',1e-9)}${Object.values(o.profiles).some(p=>p.T)?plot(o.profiles,'T','온도 (K)',1):''}</div></div>`;
+  h+=`<div class="card"><h2>단면 · 프로필</h2><div class="plots">${section(o.profiles,spec.meta||(spec.layers||[]).map(l=>({id:l.id,role:l.role,material:l.material})),qv(o,'radius'),'최종 단면',o.zones)}${coreNote(o,spec)}${(o.zones||[]).some(z=>(z.crossings||[]).some(c=>/^phase:/.test(c[0])))?`<div class="mut" style="flex-basis:100%;color:#b45309">맨틀 띠(상부 맨틀/전이대/하부 맨틀/D″)는 엔진 출력이 아니라 놀이터가 붙인 이름임. 엔진이 준 것은 광물 조합과 그 전이 지점(crossings)뿐. 이름 규칙: 전이 뒤 조합에 ppv 가 있으면 D″, bg 가 있으면 하부 맨틀, wa·ri 가 있으면 전이대, ol 이 있으면 상부 맨틀. 띠 경계는 엔진의 전이 지점이고, 그 반지름은 놀이터가 전이 질량을 프로필에 선형 보간해 구함.</div>`:''}${plot(o.profiles,'P','압력 (GPa)',1e-9)}${Object.values(o.profiles).some(p=>p.T)?plot(o.profiles,'T','온도 (K)',1):''}</div></div>`;
   h+='<div class="card">';
   if(o.missing.length)h+=`<details open><summary>못 낸 값 (${o.missing.length})</summary>${o.missing.map(([k,w])=>`<div class="verb">${esc(k)}: ${esc(JSON.stringify(w,null,1))}</div>`).join('')}</details>`;
   h+=`<details><summary>모든 값 · 등급 (${o.quantities.length})</summary><table><tr><th>key</th><th>위치</th><th>값(원값)</th><th>단위</th><th>등급</th><th>띠</th><th>민감도</th></tr>`+
