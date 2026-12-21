@@ -1004,6 +1004,22 @@ class B4Fallback(_R3Base):
         i, j = self.CELL
         return (math.exp(0.5 * (float(g.x[j]) + float(g.x[j + 1]))), 0.5 * (float(g.T[i]) + float(g.T[i + 1])))
 
+    def test_bad_grid_value_refuses_by_name(self):
+        """Item 3 B4 (L1 (c), pre-existing defect): a served node with V ≤ 0 was a bare ValueError out of the load; it is
+        the record's named refusal `read_unavailable` / `grid_values` through the real _assemblage_view."""
+        z = dict(np.load(self.gd / "grid.npz"))
+        z["V"] = z["V"].copy()
+        z["V"][self.CELL] = -abs(z["V"][self.CELL])
+        np.savez(self.gd / "grid.npz", **z)
+        stamp = rv.stamp_of(self.files, self.root)
+        block = (f"\nassemblage:\n  read: {{files: [{', '.join(self.files)}], stamp: {stamp}, "
+                 f"grades: [field, band, frozen]}}\n")
+        (self.mdir / f"{GRADE_REC}.yaml").write_text(self.src.replace("\nassemblage:\n", block, 1), encoding="utf-8")
+        reg = self.mr.load(self.mdir, allow_development=True, only=[GRADE_REC])
+        with mock.patch.object(sv, "REPO_ROOT", self.root):
+            v, fail = sv._assemblage_view(_body(), _body().layers[1], GRADE_REC, 0.0, reg)
+        self.assertEqual((v, fail[0], fail[1][1]), (None, "read_unavailable", "grid_values"))
+
     def test_identity_unplanted_reads_no_fallback(self):
         v, _ = self.view()
         d = v.props(*self.centre(v))
@@ -1067,22 +1083,47 @@ class B4Fallback(_R3Base):
         got = v.props(1.0e9, 1500.0)
         self.assertEqual((got.kind, got.record), ("material", {"why": "table refuses"}))
 
-    def test_intervals_come_from_accepted_nodes_only(self):
+    def test_intervals_come_from_accepted_steps_only(self):
+        """Ed. 2 (64 HOLD on c2283ca9): a fallback read marks the accepted step whose P span holds it; a read outside
+        every accepted step's span (a rejected trial) marks nothing; a step with no fallback read closes the run."""
         self.plant_status(3)
         v, _ = self.view()
         p, t = self.centre(v)
-        v.props(p, t)                                           # a trial-stage read of the cell: no interval alone
-        self.assertEqual(v.counts()["fallback_intervals"], [])
-        v.props(p * 1.01, t)
         y = lambda p_, t_: (0.0, p_, t_, t_, 0.0, 0.0)
         ok = (1.0e8, 500.0)
-        v.props(*ok)
-        v.note_step((), 0.0, y(*ok), 1.0, y(p, t))               # accepted node in the cell: opens a run
-        v.note_step((), 1.0, y(p, t), 2.0, y(p * 1.01, t))       # and extends it
-        v.note_step((), 2.0, y(p * 1.01, t), 3.0, y(*ok))        # a served node closes it
-        self.assertEqual(v.counts()["fallback_intervals"], [[p, p * 1.01, {"unserved": 2}]])
+        v.props(p, t)                                            # a trial read, then a step that does not span it
+        v.note_step((), 0.0, y(*ok), 0.5, y(ok[0] * 1.5, ok[1]))
+        self.assertEqual(v.counts()["fallback_intervals"], [])
+        v.props(p, t)
+        v.note_step((), 0.5, y(ok[0] * 1.5, ok[1]), 1.0, y(p, t))   # spans the read: opens a run
+        v.props(p * 1.01, t)
+        v.note_step((), 1.0, y(p, t), 2.0, y(p * 1.01, t))       # extends it
+        v.note_step((), 2.0, y(p * 1.01, t), 3.0, y(p * 1.02, t))   # no fallback read: closes it
+        self.assertEqual(v.counts()["fallback_intervals"], [[ok[0] * 1.5, p * 1.01, {"unserved": 2}]])
         v.reset_pass()
         self.assertEqual(v.counts()["fallback_intervals"], [])
+
+    def test_stage_read_off_the_nodes_is_marked(self):
+        """The gap ed. 1 had: a fallback read at a stage point between two accepted nodes (neither node's (P, T)) is
+        marked; ed. 1's (P, T)-key match (the mutant below) leaves it unmarked."""
+        self.plant_status(3)
+        v, _ = self.view()
+        p, t = self.centre(v)
+        y = lambda p_, t_: (0.0, p_, t_, t_, 0.0, 0.0)
+        v.props(p, t)                                            # the stage read, inside the step, off both nodes
+        v.note_step((), 0.0, y(p * 0.999, t - 0.1), 1.0, y(p * 1.001, t + 0.1))
+        self.assertEqual(v.counts()["fallback_intervals"], [[p * 0.999, p * 1.001, {"unserved": 1}]])
+
+        def keyed(self_, y0, y1):                                # ed. 1's rule: marked only at a node's own read
+            hit = any(q == y1[1] for q, _ in self_._fb_pending)
+            self_._fb_pending = []
+            if not hit:
+                self_._fb_open = None
+        v.reset_pass()
+        with mock.patch.object(rv.ReadView, "_note_fallback", keyed):
+            v.props(p, t)
+            v.note_step((), 0.0, y(p * 0.999, t - 0.1), 1.0, y(p * 1.001, t + 0.1))
+        self.assertEqual(v.counts()["fallback_intervals"], [])     # the mutant misses it: the test sees the gap
 
     def test_with_counts_names_the_record(self):
         self.plant_status(3)
@@ -1091,8 +1132,7 @@ class B4Fallback(_R3Base):
         v.props(p, t)
         v.note_step((), 0.0, (0.0, 1.0e8, 500.0, 500.0, 0.0, 0.0), 1.0, (0.0, p, t, t, 0.0, 0.0))
         out = rv.with_counts(st.Stop("x", {}), {"mantle": v})
-        self.assertEqual(out.state["fallback_intervals"], {GRADE_REC: [[p, p, {"unserved": 1}]]})
-
+        self.assertEqual(out.state["fallback_intervals"], {GRADE_REC: [[1.0e8, p, {"unserved": 1}]]})
 
 if __name__ == "__main__":
     unittest.main()

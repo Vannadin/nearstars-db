@@ -539,5 +539,8 @@ def load_read(paths):
     off = {k: v for k, v in got.items() if not (v == ADOPTED[k] and type(v) is type(ADOPTED[k]))}
     if off:
         raise ReadUnavailable("read_options", f"not the adopted read (block 6): {off}")
-    return load_grid(d, band_mode=got["band_mode"], halo="halo.npz" in by, halo_path=by.get("halo.npz"),
-                     field_check=got["field_check"], frozen_fill=got["frozen_fill"], v_limit=got["v_limit"], min_frag=got["min_frag"])
+    try:                                  # item 3 B4: a grid whose values GridRead refuses (V ≤ 0 or non-finite at a served
+        return load_grid(d, band_mode=got["band_mode"], halo="halo.npz" in by, halo_path=by.get("halo.npz"),   # node, held arrays
+                         field_check=got["field_check"], frozen_fill=got["frozen_fill"], v_limit=got["v_limit"], min_frag=got["min_frag"])
+    except ValueError as e:               # missing) is the record's named refusal, not an engine error (pre-existing, 64 on c2283ca9)
+        raise ReadUnavailable("grid_values", str(e)) from e

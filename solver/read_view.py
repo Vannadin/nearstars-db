@@ -183,8 +183,8 @@ class ReadView:
         self.side_events_landed = 0         # light-grid formal step 2 (d): the read's «lgside:» seam events landed
         self.grades = {}                    # light-grid formal step 3 §2: reads served by grade, every stage (and «fade»)
         self.pins = {}
-        self._fb_served = {}                # item 3 B4: (P, T) → kind of every fallback read this pass, trial stages too
-        self.fallback_intervals = []        # [P_from, P_to, {kind: accepted nodes}] runs of accepted fallback nodes
+        self._fb_pending = []               # item 3 B4: (P, kind) of fallback reads since the last accepted step
+        self.fallback_intervals = []        # [P_from, P_to, {kind: fallback reads}] runs of accepted steps
         self._fb_open = None
 
     def counts(self) -> dict:
@@ -298,23 +298,35 @@ class ReadView:
         g = fv.state(p, t)
         if isinstance(g, st.Stop):
             return g
-        self._fb_served[(p, t)] = kind
+        self._fb_pending.append((p, kind))
         self.grades["fallback"] = self.grades.get("fallback", 0) + 1
         return {"rho": float(g[0]), "dtdp": float(g[1]), "c_p": None, "alpha": None, "K_T": None,
                 "field": f"fallback:{fv.material_id}", "grade": "fallback", "fallback_kind": kind, "why": str(e)}
 
-    def _note_fallback(self, y):
-        """Item 3 B4: an accepted node; extends or closes the run of accepted nodes whose read was a fallback."""
-        p = y[1]
-        kind = next((self._fb_served[(p, t)] for t in y[2:4] if (p, t) in self._fb_served), None)
-        if kind is None:
+    def _note_fallback(self, y0, y1):
+        """Item 3 B4 (ed. 2): an accepted step y0 → y1. A fallback read since the previous accepted step whose P lies in
+        the step's span [P(y0), P(y1)], widened by one step length each side, is one its value may rest on (a stage or node
+        read; a rejected trial outside it is dropped), so the step is marked: it extends the open run, or opens one. A step with none closes the run.
+        Matching by P span, not by (P, T) keys: stage reads sit off the nodes, and a node's own read can differ from the
+        accepted y in the last bits (64 HOLD on c2283ca9, the 6548-reads-one-mark gap). Over-marks rather than misses."""
+        lo, hi = sorted((y0[1], y1[1]))
+        d = hi - lo                                     # a stage point may sit past the step's end node in P: the span
+        lo, hi = lo - d - 1e-12 * lo, hi + d + 1e-12 * hi   # is widened by one step length each side (over-marks)
+        hits = {}
+        for p, kind in self._fb_pending:
+            if lo <= p <= hi:
+                hits[kind] = hits.get(kind, 0) + 1
+        self._fb_pending = []
+        if not hits:
             self._fb_open = None
             return
         if self._fb_open is None:
-            self._fb_open = [p, p, {}]
+            self._fb_open = [min(y0[1], y1[1]), max(y0[1], y1[1]), {}]
             self.fallback_intervals.append(self._fb_open)
-        self._fb_open[1] = p
-        self._fb_open[2][kind] = self._fb_open[2].get(kind, 0) + 1
+        self._fb_open[0] = min(self._fb_open[0], y0[1], y1[1])
+        self._fb_open[1] = max(self._fb_open[1], y0[1], y1[1])
+        for k, n in hits.items():
+            self._fb_open[2][k] = self._fb_open[2].get(k, 0) + n
 
     # ── light-grid formal step 2, input item 2, option (a): the hand-over above the declared dataset top ──────────
     def _out_of_data(self, p, t, why):
@@ -410,9 +422,9 @@ class ReadView:
     def note_step(self, live, x0, y0, x1, y1):
         """§4.8: an accepted step at which a live curve's g is None at exactly one end. A read's side events (tag «side»,
         light-grid formal step 2) are band-cell edge lines, not curves, so their g None off the edges is no curve end.
-        Item 3 B4: the accepted node y1 marks or ends a fallback run."""
-        if self._fb_served:
-            self._note_fallback(y1)
+        Item 3 B4: the accepted step marks or ends a fallback run."""
+        if self._fb_pending or self._fb_open is not None:
+            self._note_fallback(y0, y1)
         for ev in live:
             if (ev.tag or {}).get("side"):
                 continue
