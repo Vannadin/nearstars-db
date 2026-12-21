@@ -20,7 +20,28 @@ CASES = [
 ]
 
 
+def check_ref_map():
+    """Every REF_KO key in index.html is a real refusal id (solver.refusals.REGISTRY), and every PREFIX_KO key is the
+    prefix of at least one; a key that names no id would never show (audit 64)."""
+    import re
+    from solver import refusals
+    page = (HERE / "index.html").read_text(encoding="utf-8")
+    keys = re.findall(r"^ '([a-z_]+\.[a-z_0-9.]+)':\[", page.split("const REF_KO={", 1)[1].split("};", 1)[0], re.M)
+    prefixes = re.findall(r"'([a-z_]+)':'", page.split("const PREFIX_KO={", 1)[1].split("};", 1)[0])
+    ids = set(refusals.REGISTRY)
+    bad = [k for k in keys if k not in ids] + [p for p in prefixes if not any(i.startswith(p + ".") for i in ids)]
+    print(f"[ref map] {len(keys)} id keys, {len(prefixes)} prefixes against {len(ids)} registry ids: "
+          f"{'all real' if not bad else 'NOT REAL ' + str(bad)}", flush=True)
+    return bool(keys) and not bad
+
+
 def main():
+    if not check_ref_map():
+        print("SELFCHECK FAIL")
+        sys.exit(1)
+    if "--map-only" in sys.argv:
+        print("SELFCHECK PASS (map only)")
+        return
     from solver import result, solve as sv
     from solver.tests import test_solve as ts, test_surface_default as tsd
     tmp = Path(tempfile.mkdtemp(prefix="pg2check-"))

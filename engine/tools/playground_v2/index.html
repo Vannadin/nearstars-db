@@ -63,7 +63,7 @@ const REF_KO={
  'input.extent_invalid':['층 크기(질량 비) 선언이 맞지 않음.',['core_mf','f_ocean']],
  'input.zero_extent':['크기가 0 인 층이 있음.',['core_mf','f_ocean']],
 };
-const PREFIX_KO={'input':'입력값 때문에 거절됨.','material':'물질 기록 문제로 거절됨.','solver':'풀이 단계에서 거절됨.','closure':'닫힘(반지름 찾기)이 해를 못 찾아 거절됨.'};
+const PREFIX_KO={'input':'입력값 때문에 거절됨.','solve':'풀이 단계에서 거절됨.','node':'파생 값 계산 단계에서 거절됨.'};
 function refuseKo(o,spec){
   const hit=REF_KO[o.id]; const pre=PREFIX_KO[(o.id||'').split('.')[0]]||'거절됨.';
   let s=hit?hit[0]:pre, f='';
