@@ -3,7 +3,7 @@
 ice's G equals the solvent's chemical potential per kilogram, g_w = μ_w/M_w (field-only branch: h2o declares no
 Ih/water1 coexistence, so neither does brine).
 
-The record is slot test 1's brine (solver/tests/data/brine_nacl_lp_test.yaml) with `library.solvent` and h2o's own Ih
+The record is slot test 1's brine (solver/tests/fixtures/brine_nacl_lp_test.yaml) with `library.solvent` and h2o's own Ih
 phase, as a branched field record. The reference values are written here from SeaFreeze's getProp, not through the
 engine's reader."""
 import copy
