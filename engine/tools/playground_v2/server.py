@@ -197,7 +197,7 @@ class H(BaseHTTPRequestHandler):
                                               "meta": data.get("meta")}))
             if data.get("preset") not in bodies.PRESETS:
                 return self._send(400, {"error": f"preset not offered: {data.get('preset')}"})
-            return self._send(*submit({k: data.get(k) for k in ("preset", "quick", "layers", "body", "options", "meta")}))
+            return self._send(*submit({k: data.get(k) for k in ("preset", "quick", "layers", "body", "options", "meta", "core_t")}))
         if self.path == "/api/stop":
             return self._send(*stop())
         self._send(404, {"error": "not found"})

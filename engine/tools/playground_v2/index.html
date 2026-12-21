@@ -119,7 +119,7 @@ function refuseKo(o,spec){
 
 const KEYS=[['radius','반지름',v=>(v/1e3).toFixed(1)+' km'],['core_radius','핵 반지름',v=>(v/1e3).toFixed(1)+' km'],
  ['nmoi','관성 모멘트 계수',v=>v.toFixed(4)],['cmb_pressure','핵-맨틀 경계 압력',v=>(v/1e9).toFixed(2)+' GPa'],
- ['cmb_temperature','핵-맨틀 경계 온도',v=>v.toFixed(0)+' K'],['core_pressure','중심 압력',v=>(v/1e9).toFixed(1)+' GPa'],
+ ['cmb_temperature','핵-맨틀 경계 온도 (맨틀 쪽)',v=>v.toFixed(0)+' K'],['core_pressure','중심 압력',v=>(v/1e9).toFixed(1)+' GPa'],
  ['core_temperature','중심 온도',v=>v.toFixed(0)+' K'],['core_mass_fraction','핵 질량 비',v=>v.toFixed(4)],['core_radius_fraction','핵 반지름 비',v=>v.toFixed(4)]];
 const qv=(o,k)=>{const q=(o.quantities||[]).find(q=>q.key===k);return q?q.point:null};
 
@@ -189,7 +189,7 @@ function fields(){const q=D.presets[PRESET].quick;$('fields').innerHTML=Object.k
   const v=q[key]??'';const u=f.unit?` <span class="mut">${esc(f.unit)}</span>`:'';
   if(f.choices)return `<div class="f"><div class="top"><span>${esc(f.label)}</span></div>${f.choices.map(([cv,cl])=>`<label><input type="radio" name="f_${key}" value="${cv}" ${cv==v?'checked':''}> ${esc(cl)}</label> `).join('')}</div>`;
   return `<div class="f"><div class="top"><span>${esc(f.label)}</span><span><input type="number" id="f_${key}" value="${v}" step="${f.step}" placeholder="파일 값">${u}</span></div>
-   <input type="range" id="r_${key}" min="${f.min}" max="${f.max}" step="${f.step}" value="${v===''?f.min:v}"><div class="mut" style="display:flex;justify-content:space-between"><span>${f.min}</span><span>${f.max}</span></div></div>`+(key==='mass_earth'?'<div id="radbox" class="radbox"></div>':'')}).join('')+(('mass_earth' in q)?'':'<div id="radbox" class="radbox"></div>');
+   <input type="range" id="r_${key}" min="${f.min}" max="${f.max}" step="${f.step}" value="${v===''?f.min:v}"><div class="mut" style="display:flex;justify-content:space-between"><span>${f.min}</span><span>${f.max}</span></div></div>`+(key==='mass_earth'?'<div id="radbox" class="radbox"></div><div id="ctbox" class="radbox"></div>':'')}).join('')+(('mass_earth' in q)?'':'<div id="radbox" class="radbox"></div><div id="ctbox" class="radbox"></div>');
   for(const key of Object.keys(q)){const r=$('r_'+key),n=$('f_'+key);
     if(r){r.oninput=()=>{n.value=r.value};r.onchange=describe;n.onchange=()=>{r.value=n.value;describe()}}
     else document.querySelectorAll(`input[name=f_${key}]`).forEach(x=>x.onchange=describe)}}
@@ -204,7 +204,7 @@ function parseKv(s){s=s.trim();if(!s)return null;const o={};for(const p of s.spl
   if(!k.trim())continue;o[k.trim()]=v!==''&&!isNaN(Number(v))?Number(v):v}return o}
 async function describe(){const d=await j('/api/describe',{method:'POST',body:JSON.stringify({preset:PRESET,quick:quick()})});
   if(d.error){$('out').innerHTML=`<div class="card err">${esc(d.error)}</div>`;return}
-  BASE=JSON.parse(JSON.stringify(d));drawAdv(d);RAD.km=null;radBox();if(RAD.mine)radPre()}
+  BASE=JSON.parse(JSON.stringify(d));drawAdv(d);RAD.km=null;radBox();ctBox();if(RAD.mine)radPre()}
 function drawAdv(d){const V=D.vocab,mats=[...Object.keys(V.records),...V.legacy];
   $('layers').innerHTML=d.layers.map((l,i)=>`<tr data-i="${i}" data-from="${esc(l.from??'')}">
    <td><input class="w" data-k="id" value="${esc(l.id)}"></td><td>${sel('role',V.roles,l.role)}</td>
@@ -280,6 +280,7 @@ $('reset').onclick=()=>{fields();describe()};
 $('go').onclick=async()=>{if(MODE==='bulk'){const r=await j('/api/solve',{method:'POST',body:JSON.stringify({mode:'bulk',bulk:bulkSpec(),options:{},meta:BMETA})});
     if(r.error){$('out').innerHTML=`<div class="card err">${esc(r.error)}</div>`;return}return poll()}
   const a=readAll();const spec={preset:PRESET,quick:quick(),layers:a.layers,body:a.body,options:a.options,meta:a.layers.map(l=>({id:l.id,role:l.role,material:l.material}))};
+  if(CT.mode!=='none'&&hasCore())spec.core_t={mode:CT.mode,value:CT.mode==='jump'?CT.dT:CT.T};
   const r=await j('/api/solve',{method:'POST',body:JSON.stringify(spec)});
   if(r.error){$('out').innerHTML=`<div class="card err">${esc(r.error)}</div>`;return}poll()};
 $('stop').onclick=async()=>{await j('/api/stop',{method:'POST'});poll()};
@@ -367,6 +368,7 @@ function render(r,spec){
   for(const[k,l,f]of KEYS){const q=o.quantities.find(q=>q.key===k);if(!q)continue;
     h+=`<div class="kpi"><div class="l">${l}</div><div class="v">${f(q.point)}</div><div class="raw">${esc(q.point)} ${esc(q.unit)}</div></div>`}
   h+='</div></div>';
+  h+=ctCard(r)+oldCoreCard(r);
   h+=`<div class="card"><h2>단면 · 프로필</h2><div class="plots">${section(o.profiles,spec.meta||(spec.layers||[]).map(l=>({id:l.id,role:l.role,material:l.material})),qv(o,'radius'),'최종 단면',o.zones)}${coreNote(o,spec)}${(o.zones||[]).some(z=>(z.crossings||[]).some(c=>/^phase:/.test(c[0])))?`<div class="mut" style="flex-basis:100%;color:#b45309">맨틀 띠(상부 맨틀/전이대/하부 맨틀/D″)는 엔진 출력이 아니라 놀이터가 붙인 이름임. 엔진이 준 것은 광물 조합과 그 전이 지점(crossings)뿐. 이름 규칙: 전이 뒤 조합에 ppv 가 있으면 D″, bg 가 있으면 하부 맨틀, wa·ri 가 있으면 전이대, ol 이 있으면 상부 맨틀. 띠 경계는 엔진의 전이 지점이고, 그 반지름은 놀이터가 전이 질량을 프로필에 선형 보간해 구함.</div>`:''}${plot(o.profiles,'P','압력 (GPa)',1e-9)}${Object.values(o.profiles).some(p=>p.T)?plot(o.profiles,'T','온도 (K)',1):''}</div></div>`;
   h+='<div class="card">';
   if(o.missing.length)h+=`<details open><summary>못 낸 값 (${o.missing.length})</summary>${o.missing.map(([k,w])=>`<div class="verb">${esc(k)}: ${esc(JSON.stringify(w,null,1))}</div>`).join('')}</details>`;
@@ -384,6 +386,7 @@ function specText(spec){if(spec.mode==='bulk'){const b=spec.bulk||{};return `${b
   const c=f.choices?(f.choices.find(x=>x[0]==v)||[0,v])[1]:(v??'파일 값');return `${f.label} ${c}${f.unit&&v!=null?' '+f.unit:''}`});
   const o=Object.entries(spec.options||{}).filter(([k,v])=>!(k==='silicate_records'&&v===false)&&!(k==='materials'&&v==='registry')).map(([k,v])=>`${k}=${v}`);
   const L=(spec.layers||[]).map(l=>`${l.id}:${l.material}`).join(' / ');
+  if(spec.core_t)t.unshift(spec.core_t.mode==='abs'?`핵 쪽 경계 ${spec.core_t.value} K 로 정함 (놀이터가 여러 번 풀어 맞춤)`:`핵-맨틀 경계 온도 턱 ${spec.core_t.value} K`);
   const B=spec.body||{};if(B.closure_kind&&B.closure_kind!=='R'){const nm=B.closure_kind==='boundary_mass'?`«${B.closure_layer}» 질량 비 (빠른 칸의 값 대신)`:(D.vocab.closure_names[B.closure_name]||B.closure_name);t.unshift(`반지름 ${(Number(B.radius)/1e3).toFixed(0)} km 정함 → 엔진이 찾음: ${nm}`)}
   return [...t,...o].join(' · ')+(L?` · 층 ${L}`:'')}
 
@@ -463,4 +466,41 @@ function bulkSliders(){const one=(id,mn,mx,st,u)=>{const x=$(id);if(x&&!x.datase
     r.title=`화면 범위 ${mn} – ${mx} ${u} (칸에는 범위 밖 값도 됨)`;r.oninput=()=>{x.value=r.value};x.addEventListener('input',()=>{if(x.value!=='')r.value=x.value});x.closest('.f').appendChild(r)}};
   one('b_mass',0.01,5,0.001,'M⊕');one('b_tpot',1300,2200,10,'K');one('b_rad',1000,15000,1,'km');one('b_fmf',0,1,0.0025,'');one('b_lid',0,300,1,'km');addRange($('b_ts'),0,1000,1,'');
   document.querySelectorAll('[data-lr]').forEach(r=>{const n=$('b_'+r.dataset.lr);r.value=Number(n.value)||0;if(r.dataset.w)return;r.dataset.w=1;r.oninput=()=>{n.value=Number(r.value)};n.addEventListener('input',()=>{r.value=Number(n.value)||0})})}
+
+// ── 핵 쪽 경계 온도: 맨틀에서 그대로 이음 / 온도 턱 ΔT / 핵 쪽 온도 직접 (Body.jumps 의 핵-맨틀 경계 값) ──
+let CT={mode:'none',dT:1000,T:3760};
+const hasCore=()=>BASE&&BASE.layers.some(l=>(l.role||'').startsWith('core'));
+function ctBox(){const box=$('ctbox');if(!box)return;if(!hasCore()){box.style.display='none';return}box.style.display='';
+  const md=[['none','맨틀에서 그대로 이음 (지금 엔진 기본)'],['jump','온도 턱을 줌 (ΔT)'],['abs','핵 쪽 온도를 직접 정함']];
+  let h=`<b>핵 쪽 경계 온도</b><div>${md.map(([k,l])=>`<label style="display:block"><input type="radio" name="ctm" value="${k}" ${CT.mode===k?'checked':''}> ${l}</label>`).join('')}</div>`;
+  if(CT.mode==='jump')h+=`<div style="display:flex;align-items:center;gap:6px"><input type="range" class="rng" style="flex:1" id="ct_r" min="0" max="3000" step="10" value="${CT.dT}"><input type="number" id="ct_n" value="${CT.dT}" step="10" style="width:80px"> <span class="mut">K</span></div>
+    <div class="mut">핵-맨틀 경계에서 핵 쪽이 이만큼 더 뜨거움. 엔진 입력 Body.jumps 에 그대로 들어감(고급의 «경계 … 온도 차이» 칸과 같은 값, 이쪽이 우선).</div>`;
+  if(CT.mode==='abs')h+=`<div style="display:flex;align-items:center;gap:6px"><input type="range" class="rng" style="flex:1" id="ct_r" min="1000" max="7000" step="10" value="${CT.T}"><input type="number" id="ct_n" value="${CT.T}" step="10" style="width:80px"> <span class="mut">K</span></div>
+    <div><button class="sec" data-ctp="3760">지구 3760 K</button> <button class="sec" data-ctp="2000">화성 2000 K</button> <span class="mut">옛 엔진의 선언값 (화성 천체 자체는 아직 B4k 대기)</span></div>
+    <div class="mut">엔진에는 «핵 쪽 온도» 입력이 없고 경계의 온도 턱만 있음. 그래서 <b>놀이터가 여러 번 풀어서 맞춤</b>: 턱 없이 한 번 풀어 맨틀 끝 온도를 읽고, 턱 = 정한 값 − 맨틀 끝 온도로 다시 풂. 맨틀 끝이 조금 움직이면 핵 쪽이 정한 값 ±0.5 K 안에 들 때까지 반복(최대 6번). 매번의 숫자를 결과에 보임.</div>`;
+  if(CT.mode==='none')h+=`<div class="mut">지금 엔진은 맨틀 단열선을 핵까지 그대로 이음(턱 0). 그래서 핵이 차가움(지구 맨틀 끝 약 2500 K, 옛 엔진 선언 핵 쪽 3760 K).</div>`;
+  if(CT.mode!=='none')h+=`<div class="mut">결과에 «턱 없음 대비» 줄이 붙음 — 같은 천체를 턱 0 으로 먼저 한 번 풂.</div>`;
+  box.innerHTML=h;
+  document.querySelectorAll('input[name=ctm]').forEach(x=>x.onchange=()=>{CT.mode=x.value;ctBox()});
+  const r=$('ct_r'),n=$('ct_n'),set=v=>{if(CT.mode==='jump')CT.dT=Number(v);else CT.T=Number(v)};
+  if(r){r.oninput=()=>{n.value=r.value;set(r.value)};n.oninput=()=>{r.value=n.value;set(n.value)}}
+  document.querySelectorAll('[data-ctp]').forEach(b=>b.onclick=()=>{CT.T=Number(b.dataset.ctp);ctBox()})}
+const fK=v=>v==null?'—':v.toFixed(1)+' K',fkm=v=>v==null?'—':(v/1e3).toFixed(1)+' km',dK=(a,b)=>a==null||b==null?'':` <span class="${b-a>0?'up':'dn'}">${b-a>=0?'+':''}${(b-a).toFixed(1)}</span>`;
+function ctCard(r){const c=r.core_t;if(!c)return'';const P=c.passes,f=P[P.length-1],z=P[0];
+  let h=`<div class="card"><h2>핵 쪽 경계 온도 — ${c.mode==='abs'?`핵 쪽 ${c.value} K 로 정함 · <span style="color:#b45309">놀이터가 ${P.length}번 풀어서 맞춤</span>`:`온도 턱 ΔT ${c.value} K`}</h2>`;
+  if(c.mode==='abs')h+=`<div class="${c.met?'mut':'refuse'}">${c.met?`맞춤: 핵 쪽 ${f.cmb_t_core_side.toFixed(3)} K (정한 값과 차이 ${(f.cmb_t_core_side-c.value).toFixed(3)} K, 허용 ±${c.tol_k} K). 마지막 턱 ${c.final_jump.toFixed(3)} K 가 엔진에 들어간 입력임.`:'허용 범위 안에 못 맞춤 — 아래 숫자 참고.'}</div>`;
+  h+=`<table><tr><th>풀이</th><th>넣은 턱 ΔT</th><th>경계 맨틀 쪽 T</th><th>경계 핵 쪽 T</th><th>중심 T</th><th>반지름</th><th>핵 반지름</th><th>결과</th></tr>`+
+    P.map((p,i)=>`<tr><td>${i===0?'턱 없음(비교)':'#'+i}</td><td class="num">${p.jump.toFixed(1)}</td><td class="num">${fK(p.cmb_t_mantle_side)}</td><td class="num">${fK(p.cmb_t_core_side)}</td><td class="num">${fK(p.core_temperature)}</td><td class="num">${fkm(p.radius)}</td><td class="num">${fkm(p.core_radius)}</td><td>${esc(p.type)}${p.id?' '+esc(p.id):''}</td></tr>`).join('')+'</table>';
+  h+=`<div style="margin-top:6px"><b>턱 없음 대비</b> — 중심 T ${fK(f.core_temperature)}${dK(z.core_temperature,f.core_temperature)} · 경계 핵 쪽 ${fK(f.cmb_t_core_side)}${dK(z.cmb_t_core_side,f.cmb_t_core_side)} · 경계 맨틀 쪽 ${fK(f.cmb_t_mantle_side)}${dK(z.cmb_t_mantle_side,f.cmb_t_mantle_side)} · 반지름 ${fkm(f.radius)} <span class="mut">(${z.radius&&f.radius?((f.radius-z.radius)/1e3>=0?'+':'')+((f.radius-z.radius)/1e3).toFixed(2)+' km':''})</span> · 핵 반지름 ${fkm(f.core_radius)} <span class="mut">(${z.core_radius&&f.core_radius?((f.core_radius-z.core_radius)/1e3>=0?'+':'')+((f.core_radius-z.core_radius)/1e3).toFixed(2)+' km':''})</span></div>
+  <div class="mut">위 «결과» 카드와 단면은 마지막 풀이의 엔진 답 그대로임.</div></div>`;return h}
+const PHASE_OLD={liquid:'핵 전체 액체',undecided:'판정 못 함 (하한만 있음)',liquid_outer_solid_inner:'액체 외핵 + 고체 내핵',solid:'핵 전체 고체'};
+function oldCoreCard(r){const c=r.old_core_state;if(!c)return'';
+  let h=`<details class="card"><summary>옛 엔진의 핵 상태 계산 (새 엔진 답이 아님) — `;
+  if(c.error){return h+`실패</summary><div class="err">${esc(c.error)}</div></details>`}
+  const R=c.result||{},V=R.values||{};h+=`${esc(PHASE_OLD[V.conductor_phase]||V.conductor_phase||R.regime||'—')}</summary>`;
+  h+=`<div class="mut">engine/core_state.py 의 solve() 를 새 엔진 답의 값 그대로 넣어 부른 것(읽기만). 이 노드는 <b>자기 단열선(γ)</b>을 핵-맨틀 경계에서 다시 올려 철의 융해곡선과 비교함 — 그 중심 온도는 새 엔진의 중심 온도와 다를 수 있음. 핵 쪽 온도를 주지 않으면 «액체» 아니면 «판정 못 함»만 냄(노드 자체 규칙).</div>`;
+  h+=`<div style="margin-top:6px">${esc(R.reason||'')}</div>`;
+  h+=`<table style="margin-top:6px"><tr><td>판정</td><td>${esc(V.conductor_phase??'—')}</td></tr><tr><td>내핵 경계 압력</td><td>${V.icb_pressure?Number(V.icb_pressure).toFixed(1)+' GPa':'없음'}</td></tr>
+    <tr><td>융해온도 경계 · 중심</td><td>${fK(V.cmb_melt_temperature)} · ${fK(V.center_melt_temperature)}</td></tr><tr><td>노드가 쓴 온도 경계 · 중심</td><td>${fK(V.core_cmb_temperature_used)} · ${fK(V.core_center_temperature_used)}</td></tr><tr><td>등급</td><td>${esc(R.grade||'—')}</td></tr></table>`;
+  h+=`<details><summary style="font-size:12.5px">넣은 값 (새 엔진 답에서 그대로) · 노드 원문 전체</summary><pre>${esc(JSON.stringify(c.inputs,null,1))}</pre><pre>${esc(JSON.stringify(R,null,1))}</pre></details></details>`;return h}
 </script></body></html>

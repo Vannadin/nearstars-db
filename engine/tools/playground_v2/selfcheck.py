@@ -317,6 +317,50 @@ def check_bulk_bodies():
     return ok
 
 
+def check_core_t(tmp):
+    """핵 쪽 온도: (1) ΔT 모드와 (2) 핵 쪽 직접(abs) 모드의 마지막 답이, 같은 턱을 Body.jumps 에 넣은 직접 solve() 와 바이트까지
+    같은지; (3) 옛 core_state 에 넘긴 값이 새 답의 값(단위만 나눔) 그대로인지, 노드 결과가 같은 값으로 직접 부른 것과 같은지."""
+    import os
+    import run_one
+    import core_state
+    from solver import result, solve as sv
+    from solver.tests import test_solve as ts
+    ok = True
+    for name, ct in (("core T: jump ΔT 1000 K (earth)", {"mode": "jump", "value": 1000.0}),
+                     ("core T: core side 3760 K (earth, page iterates)", {"mode": "abs", "value": 3760.0})):
+        spec = dict(page_spec("earth"), core_t=ct)
+        sp, out = tmp / f"ct{ct['mode']}.json", tmp / f"ct{ct['mode']}o.json"
+        sp.write_text(json.dumps(spec))
+        subprocess.run([sys.executable, str(HERE / "run_one.py"), str(sp), str(out)], check=True,
+                       env={**os.environ, "PG2_LIVE": "0"})
+        got = json.loads(out.read_text())
+        c = got["core_t"]
+        jump = c["final_jump"] if ct["mode"] == "abs" else ct["value"]
+        direct, _ = sv.solve(run_one.with_cmb_jump(ts.earth(), jump), __import__("solver.context", fromlist=["x"]).Options())
+        same = got["canonical"] == result.canonical(direct)
+        base, _ = sv.solve(run_one.with_cmb_jump(ts.earth(), 0.0), __import__("solver.context", fromlist=["x"]).Options())
+        base_same = c["passes"][0]["radius"] == run_one._q(base, "radius")
+        q = lambda k: run_one._q(direct, k)
+        side = q("cmb_temperature") + jump
+        ins = {"core_pressure": q("core_pressure") / 1e9, "cmb_pressure": q("cmb_pressure") / 1e9,
+               "core_temperature": q("core_temperature"), "cmb_temperature": q("cmb_temperature"),
+               "core_material": "fe_prem", "core_cmb_temperature": side}
+        oc = got["old_core_state"]
+        ins_same = oc["inputs"] == ins
+        import dataclasses as dc
+        node = dc.asdict(core_state.solve(**ins))
+        node_same = json.dumps(oc["result"], sort_keys=True, default=str) == json.dumps(
+            json.loads(json.dumps(node, default=str)), sort_keys=True, default=str)
+        met = c.get("met", True) and abs(side - ct["value"]) <= c.get("tol_k", 1e9) if ct["mode"] == "abs" else True
+        print(f"[{name}] solves {len(c['passes'])}, final jump {jump!r} | adapter Answer canonical identical to direct "
+              f"solve() with that jump: {same} | no-jump pass equals a direct no-jump solve: {base_same} | core side "
+              f"{side:.3f} K{' within ±' + str(c['tol_k']) + ' K of ' + str(ct['value']) + ': ' + str(met) if ct['mode'] == 'abs' else ''} | "
+              f"old core_state inputs = the Answer's values: {ins_same}, node result as a direct call: {node_same} "
+              f"({oc['result'].get('values', {}).get('conductor_phase')})", flush=True)
+        ok = ok and same and base_same and met and ins_same and node_same
+    return ok
+
+
 def check_ref_map():
     """Every REF_KO key in index.html is a real refusal id (solver.refusals.REGISTRY), and every PREFIX_KO key is the
     prefix of at least one; a key that names no id would never show (audit 64)."""
@@ -343,6 +387,13 @@ def main():
         print("SELFCHECK PASS (map only)")
         return
     names = [a for a in sys.argv[1:] if not a.startswith("--")]
+    if not names or any("core T" in n for n in names):
+        if not check_core_t(Path(tempfile.mkdtemp(prefix="pg2ct-"))):
+            print("SELFCHECK FAIL (core T)")
+            sys.exit(1)
+        if names and all("core T" in n for n in names):
+            print("SELFCHECK PASS (core T)")
+            return
     slow = "--slow" in sys.argv
     from solver import context, result, solve as sv
     from solver.tests import test_solve as ts, test_surface_default as tsd

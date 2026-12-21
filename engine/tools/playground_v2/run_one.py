@@ -65,17 +65,90 @@ def live_hook(sv, path, body):
     sv.inward = wrapped
 
 
+#: 핵 쪽 온도를 직접 정할 때: 핵 쪽 경계 온도가 선언값에서 이만큼 안에 들면 멈춤 (K), 풀이는 최대 이만큼
+CORE_T_TOL_K = 0.5
+CORE_T_MAX_SOLVES = 6
+
+
+def with_cmb_jump(body, jump):
+    """The body with Body.jumps at its core–mantle boundary set to `jump` (K, the core side hotter). solve adds it to T
+    at that boundary (solve._jump); nothing else changes."""
+    import dataclasses
+    cmb = body.interface("cmb")
+    if cmb is None:
+        raise ValueError("이 천체에는 핵-맨틀 경계(cmb)가 없음")
+    return dataclasses.replace(body, jumps={**dict(body.jumps), cmb.name: float(jump)})
+
+
+def _q(out, key):
+    return next((q.point for q in getattr(out, "quantities", ()) if q.key == key), None)
+
+
+def _pass_rec(out, jump, wall):
+    t_up = _q(out, "cmb_temperature")
+    return {"jump": jump, "type": type(out).__name__, "id": getattr(out, "id", None),
+            "cmb_t_mantle_side": t_up, "cmb_t_core_side": None if t_up is None else t_up + jump,
+            "core_temperature": _q(out, "core_temperature"), "radius": _q(out, "radius"),
+            "core_radius": _q(out, "core_radius"), "cmb_pressure": _q(out, "cmb_pressure"),
+            "core_pressure": _q(out, "core_pressure"), "wall_s": wall}
+
+
 def solve_spec(spec, live=None):
+    """(outcome, warm, closure, core_t record or None). With spec["core_t"] = {"mode": "jump"|"abs", "value": K} the
+    page asks for a core-side temperature: solve once with no jump (the comparison), then with Body.jumps at the cmb.
+    «abs» repeats: jump = declared − mantle-side CMB T of the last solve, until the core side is within CORE_T_TOL_K."""
     import bodies
     from solver import solve as sv
     body, opts = bodies.build(spec)
     from solver import result
     if isinstance(body, result.Refusal):          # 전체 조성 경로: solver.validate 의 거절 그대로 (풀이 전)
-        return body, None, None
+        return body, None, None, None
     if live:
         live_hook(sv, live, body)
-    out, warm = sv.solve(body, opts)
-    return out, warm, body.closure
+    ct = spec.get("core_t") or {}
+    if ct.get("mode") not in ("jump", "abs"):
+        out, warm = sv.solve(body, opts)
+        return out, warm, body.closure, None
+    want = float(ct["value"])
+    passes = []
+    t0 = time.monotonic()
+    out, warm = sv.solve(with_cmb_jump(body, 0.0), opts)          # 턱 없음: 비교용
+    passes.append(_pass_rec(out, 0.0, time.monotonic() - t0))
+    if passes[-1]["cmb_t_mantle_side"] is None:
+        return out, warm, body.closure, {"mode": ct["mode"], "value": want, "passes": passes, "stopped": "no CMB T"}
+    jump = want if ct["mode"] == "jump" else want - passes[-1]["cmb_t_mantle_side"]
+    for _ in range(1 if ct["mode"] == "jump" else CORE_T_MAX_SOLVES - 1):
+        t0 = time.monotonic()
+        out, warm = sv.solve(with_cmb_jump(body, jump), opts)
+        passes.append(_pass_rec(out, jump, time.monotonic() - t0))
+        side = passes[-1]["cmb_t_core_side"]
+        if ct["mode"] == "jump" or side is None or abs(side - want) <= CORE_T_TOL_K:
+            break
+        jump = want - passes[-1]["cmb_t_mantle_side"]
+    side = passes[-1]["cmb_t_core_side"]
+    rec = {"mode": ct["mode"], "value": want, "tol_k": CORE_T_TOL_K, "passes": passes, "final_jump": passes[-1]["jump"],
+           "met": ct["mode"] == "jump" or (side is not None and abs(side - want) <= CORE_T_TOL_K)}
+    return out, warm, body.closure, rec
+
+
+def old_core_state(out, material, core_cmb_t):
+    """옛 엔진 노드 engine/core_state.solve 를 새 Answer 의 값 그대로 넣어 부름 (읽기만). 새 엔진의 답이 아님."""
+    ins = {"core_pressure": _q(out, "core_pressure") / 1e9, "cmb_pressure": _q(out, "cmb_pressure") / 1e9,
+           "core_temperature": _q(out, "core_temperature"), "cmb_temperature": _q(out, "cmb_temperature"),
+           "core_material": material, "core_cmb_temperature": core_cmb_t}
+    import core_state
+    r = core_state.solve(**ins)
+    import dataclasses as dc
+    d = dc.asdict(r) if dc.is_dataclass(r) else dict(r.__dict__)
+    return {"inputs": ins, "result": d}
+
+
+def core_layer_of(spec):
+    """The layer just below the core–mantle boundary (Body.interface("cmb").lower), or None."""
+    import bodies
+    body, _ = bodies.build(spec)
+    cmb = getattr(body, "interface", lambda n: None)("cmb")
+    return None if cmb is None else cmb.lower
 
 
 def main():
@@ -91,7 +164,7 @@ def main():
             Path(sys.argv[2]).write_text(json.dumps(doc, ensure_ascii=False))
             return
         live = None if os.environ.get("PG2_LIVE", "1") == "0" else sys.argv[2] + ".live"
-        out, warm, clo = solve_spec(spec, live)
+        out, warm, clo, core_t = solve_spec(spec, live)
         doc = {"type": type(out).__name__, "outcome": result.plain(out), "canonical": result.canonical(out),
                # solve() 의 둘째 반환값(닫힘의 근 x)을 그대로: 반지름을 줄 때 엔진이 찾은 값 (density_factor·S 는 Answer 값에 없음)
                "x_root": warm if isinstance(warm, (int, float)) else None,
@@ -99,6 +172,16 @@ def main():
                "stage": "validate" if clo is None else "solve"}
         if type(out).__name__ == "Answer":
             doc["grade"] = out.grade
+        if core_t is not None:
+            doc["core_t"] = core_t
+        if type(out).__name__ == "Answer" and _q(out, "core_pressure") is not None and _q(out, "cmb_temperature"):
+            cl = core_layer_of(spec)
+            mat = next((z.material for z in out.zones if z.layer == cl), None)
+            try:
+                doc["old_core_state"] = old_core_state(out, mat, None if core_t is None else
+                                                       core_t["passes"][-1]["cmb_t_core_side"])
+            except Exception as e:                # 옛 노드가 실패해도 새 답은 그대로
+                doc["old_core_state"] = {"error": f"{type(e).__name__}: {e}"}
     except Exception:
         doc = {"type": "error", "text": traceback.format_exc()}
     doc["wall_s"] = time.monotonic() - t0
