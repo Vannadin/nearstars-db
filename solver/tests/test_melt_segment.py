@@ -435,16 +435,20 @@ class TheLead(unittest.TestCase):
             raw = self.walk()[1]["handover"]["phi_above"]
         self.assertAlmostEqual((raw - good) * (v_s(P0) - v_l(P0)) * slope(P0), 30.6, places=6)
 
-    def test_the_line_is_the_sources_own(self):
-        """A joined liquid's shifted v and s do not move the line: it reads the G it was built on (v_g, s_g)."""
+    def test_the_line_is_the_joined_surface_s(self):
+        """2-41 (iii) (registration-2-41 line 3): the line reads a joined liquid's own G, v and s (g_j). With a zero shift
+        (g_j = g, the same rho and s) it is the plain line bit for bit; a joined state without g_j is refused (no mixed
+        surface). Replaces «the line is the source's own» (seam §2, voided for the segment's line by 2-41)."""
         a, b = self._two()
         at = a.library.at
-        a.library = types.SimpleNamespace(at=lambda p, t: (lambda q: dict(q, rho=q["rho"] * 1.02, s=q["s"] + 20.0,
-                                                                          v_g=1.0 / q["rho"], s_g=q["s"]))(at(p, t)))
+        a.library = types.SimpleNamespace(at=lambda p, t: (lambda q: dict(q, g_j=q["g"], v_g=1.0 / q["rho"], s_g=q["s"]))(at(p, t)))
         c, d = cx.GibbsLine(a, b, t_lead(0.8e9), P0), cx.GibbsLine(*self._two(), t_lead(0.8e9), P0)
         for p in (0.9e9, 1.5e9, 1.9e9):
             self.assertEqual(c.t_b(p), d.t_b(p))
             self.assertEqual(c.slope(c.t_b(p)), d.slope(d.t_b(p)))
+        a.library = types.SimpleNamespace(at=lambda p, t: (lambda q: dict(q, v_g=1.0 / q["rho"], s_g=q["s"]))(at(p, t)))
+        with self.assertRaisesRegex(ValueError, "joined liquid state without g_j"):
+            cx.GibbsLine(a, b, t_lead(0.8e9), P0).t_b(1.5e9)
 
     def test_a_column_between_the_two_ends(self):
         res, tok = self.walk(349.7, 1.9995e9)
@@ -601,7 +605,7 @@ class LoadRules(unittest.TestCase):
                 mr._crossings(rec, "h2o.yaml")
 
     def test_the_line_is_where_seafreeze_s_two_g_are_equal(self):
-        """Against a plain bisection on G outside the engine; its ends are the record's."""
+        """Against a plain bisection on G outside the engine (the joined liquid's G, 2-41 (iii)); its ends are the record's."""
         v = mv.RecordView(self.rec, 300.0)
         hook = next(e for e in events.record_events(v) if e.name.startswith("melt")).coexist
         liq, ice = (next(p.library for p in v.phases if p.id == i) for i in ("water1", "VI"))
@@ -609,10 +613,17 @@ class LoadRules(unittest.TestCase):
             lo, hi = 260.0, 360.0
             for _ in range(45):
                 mid = 0.5 * (lo + hi)
-                lo, hi = (mid, hi) if ice.at(p, mid)["g"] < liq.at(p, mid)["g"] else (lo, mid)
+                lo, hi = (mid, hi) if ice.at(p, mid)["g"] < liq.at(p, mid)["g_j"] else (lo, mid)     # 2-41 (iii): the joined G
             self.assertLess(abs(hook.lead.t_b(p) / lo - 1.0), 1e-9)
             self.assertLess(abs(hook.lead.p_b(lo) / p - 1.0), 1e-8)
-        self.assertLess(abs(hook.lead.t_top - self.rec["boundaries"][3]["curve"]["t_max"]["value"]), 1e-7)
+        # 2-41 (iii) with directing's ruling (a): the record's t_max is the field's (source-G) line at 2216 MPa; the
+        # segment's lead line tops out on the joined G, 0.384 K above it (pc/ea-kernel/2-41/measure.md)
+        p, lo, hi = hook.lead.p_top, 340.0, 360.0
+        for _ in range(45):
+            mid = 0.5 * (lo + hi)
+            lo, hi = (mid, hi) if ice.at(p, mid)["g"] < liq.at(p, mid)["g_j"] else (lo, mid)
+        self.assertLess(abs(hook.lead.t_top - lo), 1e-7)
+        self.assertAlmostEqual(hook.lead.t_top - self.rec["boundaries"][3]["curve"]["t_max"]["value"], 0.384, delta=0.005)
 
     def test_no_hole_at_the_joint(self):
         """Board 2-32: each state by the two G and the declared lines, read here; and the planted overlap still refuses."""
