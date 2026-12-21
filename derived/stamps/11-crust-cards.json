@@ -69,7 +69,7 @@
   "solver/alloy_mix.py": "8b6cdb73e98704fa",
   "solver/body.py": "107f8567bb36ca69",
   "solver/closure.py": "d88a301555a8c1f8",
-  "solver/coexist.py": "968d2da2f756312a",
+  "solver/coexist.py": "3ab45840ae3a3f1a",
   "solver/context.py": "5c7d208994dca2a5",
   "solver/crust_ground.py": "65cc586dd056d150",
   "solver/crust_view.py": "c567179ca45b04c0",
@@ -83,7 +83,7 @@
   "solver/kview.py": "f485b50bb5b93d45",
   "solver/legacy_materials.py": "7521494ccf577d9c",
   "solver/lid.py": "421c0987e16756f8",
-  "solver/liquid_join.py": "565d3c050ed0e518",
+  "solver/liquid_join.py": "73931d982b4cb056",
   "solver/material_assemblage.py": "1a72767daa9cd040",
   "solver/material_checks.py": "8c4f2ae6e44e28b8",
   "solver/material_joins.py": "6431a48022e795dc",
@@ -139,14 +139,14 @@
  "entry": "11-crust-cards",
  "external": {},
  "files": {
-  "solver/cards/crust/earth.crust-card.yaml": "24cebbc03c3d3fa3a51a23e179d46f418a27d209",
-  "solver/cards/crust/mars.crust-card.yaml": "6e0aa91895e36a5d70ef8975e2dfc188065644e9",
-  "solver/cards/crust/venus.crust-card.yaml": "4cf23dd1fe21479e70a89f7c148d157383773f6b"
+  "solver/cards/crust/earth.crust-card.yaml": "0f3f170505cac45f82ff0c134ef94b59921a75a9",
+  "solver/cards/crust/mars.crust-card.yaml": "0f2a2cbee3a1fde464c38a54e6a5cc83f624bf6f",
+  "solver/cards/crust/venus.crust-card.yaml": "73e1142e1ef8417b6d5c5cebeafeec6298c9bed4"
  },
  "out_of_tree": {},
  "packages": {},
  "python": "3.12.16",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "rebuild:24cebbc0,6e0aa918,4cf23dd1"
+ "why": "rebuild:0f3f1705,0f2a2cbe,73e1142e"
 }
