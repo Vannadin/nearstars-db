@@ -606,9 +606,10 @@ class HminFloor(unittest.TestCase):
 
 
 class LidTJump(unittest.TestCase):
-    """B4: a tagged curve crossed by T_ad in a lid pass, through the real solve._lid_wiring and lid.lid_pass."""
+    """B4, moved by the lid registration (§2): a tagged curve that T_ad crosses above the lid's base jumps on the reference
+    column, so it reaches T_b, and the lid's own T is never shifted by it."""
 
-    def read(self):
+    def read(self, jump=0.01):
         from solver.tests import test_read_view as V
 
         class LidToy(V.FixtureRead):
@@ -621,83 +622,25 @@ class LidTJump(unittest.TestCase):
                         for e in super().events(t_index)]
 
             def t_jump(self, p, t, zone, curve, upward=True):
-                d = 0.01 if upward else -0.01
+                d = jump if upward else -jump
                 return {"T_new": t + d, "ds": 0.0, "dT": d, "from": "f0", "to": "f1"}
         return V, LidToy()
 
-    def case_lid_jump_shifts_t_ad_only(self):
-        from solver import lid
-        V, read = self.read()
+    def run_lid(self, jump):
+        from solver import lid, reference_column as rc, rhs
+        V, read = self.read(jump)
         view = rv.ReadView(read, 0.0, "lid_toy", record={"phases": [{"id": "x", "state": "solid"}]})   # 2-38 note 1: one solid phase
-        w = sv._lid_wiring(view)
-        res = lid.lid_pass(view, V.M_E, V.R_E, V.D, 0.0, V.T_S, V.T_POT, V.RS, **w)
+        col = rc.plain("lid", view, 0.0, V.T_POT, V.M_E, rhs.PassOptions())
+        res = lid.lid_pass(view, V.M_E, V.R_E, V.D, 0.0, V.T_S, V.T_POT, V.RS, curve=col, **sv._lid_wiring(view))
         self.assertNotIsInstance(res, st.Stop, res)
-        names = [e[0] for e in res.events]
-        self.assertIn("coexist-tjump:c_ad:ad", names, names)
-        y_a = [e[2] for e in res.events if e[0] == "c_ad:ad"][0]
-        y_b = [e[2] for e in res.events if e[0] == "coexist-tjump:c_ad:ad"][0]
-        self.assertAlmostEqual(y_b[2] - y_a[2], 0.01, delta=1e-12)
-        self.assertEqual(y_b[3], y_a[3])                          # the lid's own T is not shifted
+        return res
 
-    def test_lid_jump_shifts_t_ad_only(self):
-        self.case_lid_jump_shifts_t_ad_only()
-
-    def test_B4_mutant_conductive_false(self):
-        a = "lv_.events(t_index=2, conductive=True)"
-        with mock.patch.object(sv, "_lid_wiring", variant(sv._lid_wiring)):
-            self.case_lid_jump_shifts_t_ad_only()
-        with mock.patch.object(sv, "_lid_wiring", variant(sv._lid_wiring, a, "lv_.events(t_index=2, conductive=False)")):
-            with self.assertRaises(AssertionError):
-                self.case_lid_jump_shifts_t_ad_only()
-
-
-    def case_seed_pass_keeps_y3_on_t_ad(self):
-        """68 n on 23b8c826: in the T_b⁰ pass y[3] is stepped as T_ad; after the «:ad» jump it still equals y[2]."""
-        from solver import lid
-        V, read = self.read()
-        view = rv.ReadView(read, 0.0, "lid_toy", record={"phases": [{"id": "x", "state": "solid"}]})   # 2-38 note 1: one solid phase
-        w = sv._lid_wiring(view)
-        runs, real = [], st.run
-
-        def rec(*args, **kw):
-            got = real(*args, **kw)
-            runs.append(got)
-            return got
-        with mock.patch.object(st, "run", rec):
-            res = lid.lid_pass(view, V.M_E, V.R_E, V.D, 0.0, V.T_S, V.T_POT, V.RS, **w)
-        self.assertNotIsInstance(res, st.Stop, res)
-        seed = runs[0]
-        names = [e[0] for e in seed.events]
-        self.assertIn("coexist-tjump:c_ad:ad", names, names)
-        y_b = [e[2] for e in seed.events if e[0] == "coexist-tjump:c_ad:ad"][0]
-        self.assertEqual(y_b[3], y_b[2])
-        self.assertEqual(seed.y[3], seed.y[2])
-
-    def test_seed_pass_keeps_y3_on_t_ad(self):
-        self.case_seed_pass_keeps_y3_on_t_ad()
-
-    def test_seed_shift_mutant(self):
-        from solver import lid
-        with mock.patch.object(lid._SeedShift, "t_jump", variant(lid._SeedShift.t_jump)):
-            self.case_seed_pass_keeps_y3_on_t_ad()
-        with mock.patch.object(lid._SeedShift, "t_jump", variant(lid._SeedShift.t_jump,
-                                                                  '    got["shift"] = (2, 3)\n', "")):
-            with self.assertRaises(AssertionError):
-                self.case_seed_pass_keeps_y3_on_t_ad()
-
-    def test_seed_pass_filter_mutant(self):
-        """The T_b⁰ pass steps y[3] = T_ad: without the filter the tagged t_index 3 copy stops tjump_in_conductive_T."""
-        from solver import lid
-        old = '                   if not (a is None and e.t_index == 3 and getattr(e.coexist, "t_jump", None))]\n'
-        with mock.patch.object(lid, "lid_pass", variant(lid.lid_pass)):
-            self.case_lid_jump_shifts_t_ad_only()
-        with mock.patch.object(lid, "lid_pass", variant(lid.lid_pass, old, "                   ]\n")):
-            V, read = self.read()
-            view = rv.ReadView(read, 0.0, "lid_toy", record={"phases": [{"id": "x", "state": "solid"}]})   # 2-38 note 1: one solid phase
-            res = lid.lid_pass(view, V.M_E, V.R_E, V.D, 0.0, V.T_S, V.T_POT, V.RS, **sv._lid_wiring(view))
-        self.assertIsInstance(res, st.Stop)
-        inner = res.record if isinstance(res.record, st.Stop) else res
-        self.assertEqual(inner.kind, "tjump_in_conductive_T", res)
+    def test_the_jump_reaches_the_base_and_not_the_lids_own_t(self):
+        small, large = self.run_lid(0.01), self.run_lid(0.02)
+        self.assertAlmostEqual(large.t_b - small.t_b, 0.01, delta=1e-4)
+        self.assertFalse(any("tjump" in e[0] for e in small.events), small.events)
+        for _m, y, _k in small.path:                              # T = a/r + b to the stepper's tolerance, no shift
+            self.assertAlmostEqual(y[3], small.a / y[0] + small.b, delta=1e-6)
 
 
 class FixedGrid(unittest.TestCase):

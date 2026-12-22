@@ -532,8 +532,9 @@ class ReadView:
         """The read's curve and seam events (§4.3), each recording its t_index (note 6 step 1b). A tagged curve (its
         Event.tag {curve, zone, tagged: True}) gets the engine's T-jump hook, built here from the tag and rd.folds
         (§4.5): the read constructs no protocol object. `conductive`: the lid's T_ad set (renamed «:ad» by the caller),
-        whose jump shifts T_ad only. The melt curve's seams and onset (item 3 note 14 §3.7) join every set but that one:
-        the onset watches T_ad, y[2], in the lid too, as the table view's, so the lid gets it once."""
+        whose jump shifts T_ad only. The melt curve's seams and onset (item 3 note 14 §3.7) join every set but that one;
+        the onset watches T_ad, y[2], which a lid does not step (lid registration §2), so t_index 3 has none, as the
+        table view's."""
         if conductive and "conductive" in inspect.signature(self.read.events).parameters:
             evs = list(self.read.events(t_index=t_index, conductive=True))   # light-grid formal step 2: the lid's T_ad
         else:                                                                # set takes no side events (block 6)
@@ -547,8 +548,8 @@ class ReadView:
             out.append(ev)
         if self.melt_variant is not None and not conductive:
             from solver import events as ev_
-            out += [dataclasses.replace(e, tag={"melt": True})
-                    for e in ev_.seam_events_of_curves(self) + ev_.onset_events(self, self.p_stop)]
+            out += [dataclasses.replace(e, tag={"melt": True}) for e in ev_.seam_events_of_curves(self)
+                    + (ev_.onset_events(self, self.p_stop) if t_index == 2 else [])]
         return tuple(out)
 
     def note_step(self, live, x0, y0, x1, y1):

@@ -627,7 +627,7 @@
         "H2O": 0.3,
         "placed": "one ocean layer on top; hydrated mantle not modelled",
         "potential_temperature_declared": 1600.0,
-        "lithosphere": "zero thickness; the step at the ocean floor stands for it"
+        "lithosphere": "a layer of its own under the ocean (the Answer's lithosphere note)"
        }
       }
      },

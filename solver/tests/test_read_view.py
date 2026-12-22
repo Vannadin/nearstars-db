@@ -274,35 +274,38 @@ class LidWiring(unittest.TestCase):
     def names(self, res):
         return [e[0] for e in res.events]
 
-    def test_both_sets_live_and_landed(self):
+    def test_the_lid_lands_its_own_ts_curves(self):
         res, view, w = self.run_lid(self.lid_read())
         self.assertIsNone(w["h_cap"])
         self.assertIsNone(w["step_check"])
-        self.assertEqual(sorted(e.name for e in w["events"]), sorted(["c_loc", "c_ad", "c_loc:ad", "c_ad:ad"]))
+        self.assertIsNone(w["monitor"])
+        self.assertEqual(sorted(e.name for e in w["events"]), ["c_ad", "c_loc"])     # both curves, read at y[3]
+        self.assertTrue(all(e.t_index == 3 for e in w["events"]))
         self.assertNotIsInstance(res, st.Stop, res)
-        self.assertIn("c_loc", self.names(res))        # lands on y[3]
-        self.assertIn("c_ad:ad", self.names(res))      # lands on y[2]
-        for name, comp, pb in (("c_loc", 3, 1.0e9), ("c_ad:ad", 2, 2.0e9)):
-            y = [e[2] for e in res.events if e[0] == name][0]
-            self.assertLessEqual(abs(y[1] - pb), 1e-12 * pb * 10)
+        self.assertEqual(self.names(res), ["c_loc"])       # c_ad's T range is met by T_ad only
+        y = res.events[0][2]
+        self.assertLessEqual(abs(y[1] - 1.0e9), 1e-12 * 1.0e9 * 10)
 
-    def test_each_set_removed_misses_its_curve(self):
+    def test_the_column_lands_t_ads_curves(self):
+        """Lid registration §2: T_ad's curves are landed on the reference column, with the view's own segment set."""
+        from solver import reference_column as rc, rhs
+        view = rv.ReadView(self.lid_read(), 0.0, "fixture_read", record={"phases": [{"id": "x", "state": "solid"}]})
+        col = rc.plain("lid", view, 0.0, T_POT, M_E, rhs.PassOptions())
+        res, _tol = col._run(col.checks[0][1], col.checks[0][2], 3.0e9)
+        self.assertEqual([e[0] for e in res.events if e[0] != "p_floor"], ["c_ad"])
+
+    def test_own_set_removed_misses_its_curve(self):
         view = rv.ReadView(self.lid_read(), 0.0, "fixture_read", record={"phases": [{"id": "x", "state": "solid"}]})   # 2-38 note 1: one solid phase
-        full = sv._lid_wiring(view)
-        only3 = dict(full, events=tuple(e for e in full["events"] if not e.name.endswith(":ad")))
-        only2 = dict(full, events=tuple(e for e in full["events"] if e.name.endswith(":ad")))
-        r3, _, _ = self.run_lid(self.lid_read(), only3)
-        r2, _, _ = self.run_lid(self.lid_read(), only2)
-        self.assertNotIn("c_ad:ad", self.names(r3))
-        self.assertNotIn("c_loc", self.names(r2))
+        res, _, _ = self.run_lid(self.lid_read(), dict(sv._lid_wiring(view), events=()))
+        self.assertEqual(self.names(res), [])
 
     def test_refusal_at_t_ad_only_surfaces(self):
         read = self.lid_read(refuse=lambda p, t: "cut" if 1.5e9 < p < 2.5e9 and t >= 1600.0 else None)
         res, _, _ = self.run_lid(read)
         self.assertIsInstance(res, st.Stop)
-        inner = res.record if isinstance(res.record, st.Stop) else res
-        self.assertEqual(getattr(inner, "kind", None), "read_refusal")
-        self.assertEqual(inner.record["kind"], "cut")
+        self.assertEqual(res.kind, "reference_column")     # the adiabat's own refusal, by the column's name
+        self.assertEqual(res.record["inner"], "read_refusal")
+        self.assertIn("cut", res.record["why"])
 
 
 # ── §1 collection (r2 B3, B6) ──────────────────────────────────────────────────────────────────────────────────

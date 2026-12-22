@@ -84,6 +84,17 @@ def earth_doc(**inputs):
     return {"name": "bulk_earth", "kind": "planet", "inputs": {"mass_earth": 1.0, **inputs}, "bulk": b}
 
 
+def before_the_lid(body):
+    """A Body's plain form without the two fields the lid registration added, both empty on a body with no derived lid: the
+    digests below were taken before it. A field that is not empty stays, so a derived lid shows."""
+    x = rs.plain(body)
+    x.pop("no_lid", None)
+    for l in x.get("layers", ()):
+        if l.get("extent") and l["extent"].get("derived", 0) is None:
+            l["extent"].pop("derived")
+    return x
+
+
 def refused(tc, got, rid):
     tc.assertIsInstance(got, rs.Refusal, f"expected {rid}, got a {type(got).__name__}")
     tc.assertEqual(got.id, rid, got.text)
@@ -101,7 +112,7 @@ class BitIdentity(unittest.TestCase):
     def test_every_body_and_doc_equal_to_the_base(self):
         ref = json.loads(CANON.read_text())
         self.assertEqual(ref["tree"], "ea3ae6173987352ab33537dd0143793df937e901")
-        digest = lambda x: hashlib.sha256(rs.canonical(x).encode()).hexdigest()   # noqa: E731
+        digest = lambda x: hashlib.sha256(rs.canonical(before_the_lid(x)).encode()).hexdigest()   # noqa: E731
         paths = sorted((ROOT / "engine" / "bodies").glob("*.yaml"))
         self.assertEqual(sorted(p.name for p in paths), sorted(ref["bodies"]))
         for p in paths:
@@ -122,7 +133,12 @@ class BitIdentity(unittest.TestCase):
                 self.assertEqual({"kind": type(b).__name__, "sha256": digest(b)}, ref["bodies"][p.name])
         import importlib
         for mod, want in ref["docs"].items():
-            b = vd.validate(importlib.import_module(f"solver.tests.{mod}").doc(), "<doc>", mats())
+            doc = importlib.import_module(f"solver.tests.{mod}").doc()
+            # lid registration §4: these documents have a solved radius, a silicate mantle and both temperatures, so they
+            # gain a derived lid; with the lid declared away each is the base's Body
+            lidded = vd.validate(doc, "<doc>", mats())
+            self.assertEqual([l.role for l in lidded.layers].count("lid"), 1, mod)
+            b = vd.validate({**doc, "lithosphere": {"source": "none"}}, "<doc>", mats())
             with self.subTest(doc=mod):
                 self.assertEqual({"kind": type(b).__name__, "sha256": digest(b)}, want)
 
@@ -315,7 +331,7 @@ class Refusals(unittest.TestCase):
         d["bulk"]["elements"] = {k: ({"value": v["value"] / s, "sigma": v["sigma"] / s} if isinstance(v, dict) else v / s)
                                  for k, v in el.items()}
         b = vd.validate(d, "x", mats())
-        self.assertEqual([l.id for l in b.layers], ["core", "mantle", "ocean"], getattr(b, "text", ""))
+        self.assertEqual([l.id for l in b.layers], ["core", "mantle", "lithosphere", "ocean"], getattr(b, "text", ""))   # solved radius
         keys = ("elements", "source", "source_kind", "grade", "counter_evidence_searched")
         h = pt.partition({k: d["bulk"][k] for k in keys}, {}).ledger["volatile"]
         self.assertGreater(h, 0.0)
@@ -366,7 +382,7 @@ class CoreLightShape(unittest.TestCase):
 
     @staticmethod
     def digest(b):
-        return hashlib.sha256(rs.canonical(b).encode()).hexdigest()
+        return hashlib.sha256(rs.canonical(before_the_lid(b)).encode()).hexdigest()
 
     def test_empty_shapes_are_one_declaration(self):
         """absent, None (an empty YAML value) and {}: one Body, the {} row's Body at F (68 N2 on 0b13c5c7)."""

@@ -619,10 +619,10 @@ class SolveId(unittest.TestCase):
 
 class LidEvents(unittest.TestCase):
     def test_switched_lid_lands_the_onset_as_switched_off(self):
-        """Review 2 S-C-02: an assemblage-view lid gets its layer events, so on Earth at a hot T_pot (1750 K, where the
-        lid's T_ad crosses the peridotite solidus) the switched lid lands the same onset events as the switch-off
-        solve's lid. The lid pass runs through solve's own wiring (_lid_wiring) with the solve's options. Before the
-        fix an AssemblageView lid (no .mat) passed no events and landed none, and this test fails."""
+        """Review 2 S-C-02, moved by the lid registration (§2): on Earth at a hot T_pot (1750 K, where T_ad crosses the
+        peridotite solidus above the lid's base) the switched lid's reference column lands the same onset events as the
+        switch-off solve's. The lid pass runs through solve's own wiring (_lid_wiring) and column, with the solve's
+        options. The lid itself watches its own T and lands no onset."""
         import math
         from solver import lid, rhs
         reg = mr.load()
@@ -648,9 +648,12 @@ class LidEvents(unittest.TestCase):
                                                event_restarts_step=opt.event_restarts_step,
                                                event_restarts_run=opt.event_restarts_solve),
                                lid_iters=opt.lid_iters, lid_t_tol=opt.lid_t_tol, layer_id=lt.id,
+                               curve=(col := sv._column(b, lt, lv, None, sv.surface_start(b, lv)[0], opt)),
                                **sv._lid_wiring(lv, True))
             self.assertIsInstance(res, lid.LidResult, (sil, res))
-            landed[sil] = [e[0] for e in res.events if e[0].startswith("onset:")]
+            self.assertFalse([e for e in res.events if e[0].startswith("onset:")])
+            run, _tol = col._run(col.checks[0][1], col.checks[0][2], res.y[1])
+            landed[sil] = [e[0] for e in run.events if e[0].startswith("onset:")]
         self.assertTrue(landed[False], "the switch-off lid lands the solidus onset at 1750 K")
         self.assertEqual(landed[True], landed[False])
 
@@ -758,10 +761,10 @@ class ScopedLoad(unittest.TestCase):
 
 class LidEvents(unittest.TestCase):
     def test_switched_lid_lands_the_onset_as_switched_off(self):
-        """Review 2 S-C-02: an assemblage-view lid gets its layer events, so on Earth at a hot T_pot (1750 K, where the
-        lid's T_ad crosses the peridotite solidus) the switched lid lands the same onset events as the switch-off
-        solve's lid. The lid pass runs through solve's own wiring (_lid_wiring) with the solve's options. Before the
-        fix an AssemblageView lid (no .mat) passed no events and landed none, and this test fails."""
+        """Review 2 S-C-02, moved by the lid registration (§2): on Earth at a hot T_pot (1750 K, where T_ad crosses the
+        peridotite solidus above the lid's base) the switched lid's reference column lands the same onset events as the
+        switch-off solve's. The lid pass runs through solve's own wiring (_lid_wiring) and column, with the solve's
+        options. The lid itself watches its own T and lands no onset."""
         import math
         from solver import lid, rhs
         reg = mr.load()
@@ -787,9 +790,12 @@ class LidEvents(unittest.TestCase):
                                                event_restarts_step=opt.event_restarts_step,
                                                event_restarts_run=opt.event_restarts_solve),
                                lid_iters=opt.lid_iters, lid_t_tol=opt.lid_t_tol, layer_id=lt.id,
+                               curve=(col := sv._column(b, lt, lv, None, sv.surface_start(b, lv)[0], opt)),
                                **sv._lid_wiring(lv, True))
             self.assertIsInstance(res, lid.LidResult, (sil, res))
-            landed[sil] = [e[0] for e in res.events if e[0].startswith("onset:")]
+            self.assertFalse([e for e in res.events if e[0].startswith("onset:")])
+            run, _tol = col._run(col.checks[0][1], col.checks[0][2], res.y[1])
+            landed[sil] = [e[0] for e in run.events if e[0].startswith("onset:")]
         self.assertTrue(landed[False], "the switch-off lid lands the solidus onset at 1750 K")
         self.assertEqual(landed[True], landed[False])
 
