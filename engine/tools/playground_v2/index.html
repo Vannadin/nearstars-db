@@ -393,7 +393,7 @@ function render(r,spec){
   h+=`<div style="margin-bottom:10px">등급 <span class="grade">${esc(r.grade)}</span> <span class="mut">· ${fmtT(r.wall_s)} · 노트 ${o.notes.length}개${o.missing.length?' · 못 낸 값 '+o.missing.length+'개':''}</span></div><div class="kpis">`;
   for(const[k,l,f]of KEYS){const q=o.quantities.find(q=>q.key===k);if(!q)continue;
     h+=`<div class="kpi"><div class="l">${l}</div><div class="v">${f(q.point)}</div><div class="raw">${esc(q.point)} ${esc(q.unit)}</div></div>`}
-  const sg=surfG(o);if(sg!=null)h+=`<div class="kpi"><div class="l">표면 중력</div><div class="v">${sg.toFixed(2)} m/s²</div><div class="raw">${esc(sg)} · 놀이터가 구함 (G·질량/반지름²)</div></div>`;
+  const sg=surfG(o);if(sg!=null)h+=`<div class="kpi"><div class="l">표면 중력</div><div class="v">${sg.toFixed(2)} m/s²</div><div class="raw">${esc(sg)} m/s²<br>엔진의 질량·반지름으로 놀이터가 구한 값</div></div>`;
   h+='</div></div>';
   h+=ctCard(r,w47)+oldCoreCard(r,w47);
   h+=`<div class="card"><h2>단면 · 프로필</h2>${w47}<div class="plots">${section(o.profiles,metaOf(spec),qv(o,'radius'),'최종 단면',o.zones)}${coreNote(o,spec)}${(o.zones||[]).some(z=>(z.crossings||[]).some(c=>/^phase:/.test(c[0])))?`<div class="mut" style="flex-basis:100%;color:#b45309">맨틀 띠(상부 맨틀/전이대/하부 맨틀/D″)는 엔진 출력이 아니라 놀이터가 붙인 이름임. 엔진이 준 것은 광물 조합과 그 전이 지점(crossings)뿐. 이름 규칙: 전이 뒤 조합에 ppv 가 있으면 D″, bg 가 있으면 하부 맨틀, wa·ri 가 있으면 전이대, ol 이 있으면 상부 맨틀. 띠 경계는 엔진의 전이 지점이고, 그 반지름은 놀이터가 전이 질량을 프로필에 선형 보간해 구함.</div>`:''}${chartBox('result',[plotRun(plabel(spec),o.profiles,metaOf(spec),o.zones)])}</div></div>`;
@@ -487,7 +487,7 @@ function makePlots(el,runs,key){let us=[],zoom=null,hover=null,band=0;
   const rst=node('button','sec','확대 풀기');rst.disabled=true;rst.onclick=()=>setX(0,rmax());bar.append(rst);
   bar.append(node('span','mut','가로로 끌면 확대, 두 번 누르면 원래대로'));
   const rmax=()=>Math.max(...runs.flatMap(r=>r.L.map(l=>l.hi)));
-  // 확대·풀기는 모두 여기로: 두 그림의 가로 범위를 같이 바꾸고, 세로 범위(yRange)는 zoom 을 읽음
+  // 확대·풀기는 모두 여기로: 모든 그림의 가로 범위를 같이 바꾸고, 세로 범위(yRange)는 zoom 을 읽음
   const view=()=>zoom||[0,rmax()];
   const setX=(a,b)=>{zoom=a<=1e-6&&b>=rmax()-1e-6?null:[a,b];rst.disabled=!zoom;const [min,max]=view();us.forEach(u=>u.setScale('x',{min,max}))};
   const picked=u=>{const w=u.select.width,l=u.select.left;if(w<3)return;u.setSelect({left:0,top:0,width:0,height:0},false);if(u===hover)setX(u.posToVal(l,'x'),u.posToVal(l+w,'x'))};
@@ -518,7 +518,7 @@ function makePlots(el,runs,key){let us=[],zoom=null,hover=null,band=0;
     tip.style.bottom='26px';tip.style.left=Math.max(4-u.over.offsetLeft,x0+12+t<=w?x0+12:x0-12-t)+'px'}
   const width=()=>{const w=el.clientWidth||900;return w>=820?Math.floor((w-12)/2):w};
   function build(){us.forEach(u=>u.destroy());us=[];grid.replaceChildren();hover=null;
-    for(const [c,ko,un,sc] of PQ){if(!has(c))continue;const lg=c==='P'&&PLOG,cell=node('div','pcell');cell.append(node('div','pt',`${ko} (${un})${lg?' · 로그 축':''}`));grid.append(cell);
+    for(const [c,ko,un,sc] of PQ){if(!has(c))continue;const lg=c==='P'&&PLOG,cell=node('div','pcell');cell.append(node('div','pt',`${ko} (${un})${lg?' · 로그 축':''}${c==='g'||c==='rho'?' · 놀이터가 구한 값':''}`));grid.append(cell);
       const ax={stroke:'#666',font:'11px system-ui,sans-serif',labelFont:'12px system-ui,sans-serif',grid:{stroke:'#e7e7e7',width:1},ticks:{stroke:'#c2c2c2',width:1,size:4}};
       const u=new uPlot({width:width(),height:280,legend:{show:false},padding:[8,20,0,0],cursor:{y:false,drag:{x:true,y:false,setScale:false},bind:{dblclick:()=>()=>setX(0,rmax())},points:{show:false},sync:{key:'plot_'+key}},
         scales:{x:{time:false,range:()=>view()},y:{distr:lg?3:1,log:10,range:()=>yRange(c,sc,lg)}},hooks:{drawClear:[drawBands],setCursor:[showTip],setSelect:[picked]},
@@ -532,7 +532,7 @@ function makePlots(el,runs,key){let us=[],zoom=null,hover=null,band=0;
       us.push(u)}}
   const onSize=()=>us.forEach(u=>u.setSize({width:width(),height:280}));addEventListener('resize',onSize);
   build();
-  if(key!=='live'){const d=node('details');d.append(node('summary',null,'프로필 값 표 (압력·온도는 엔진이 준 점 그대로, 중력·밀도는 그 점의 질량·반지름으로 놀이터가 구함)'));el.append(d);d.ontoggle=()=>{if(!d.open||d.children.length>1)return;const t=node('table'),row=(a,h)=>{const tr=node('tr');a.forEach(x=>tr.append(node(h?'th':'td',h?'':'num',x)));t.append(tr)};
+  if(key!=='live'){const d=node('details');d.append(node('summary',null,'프로필 값 표 (압력·온도는 엔진이 준 점 그대로, 중력·밀도는 그 점의 질량·반지름으로 놀이터가 구한 값)'));el.append(d);d.ontoggle=()=>{if(!d.open||d.children.length>1)return;const t=node('table'),row=(a,h)=>{const tr=node('tr');a.forEach(x=>tr.append(node(h?'th':'td',h?'':'num',x)));t.append(tr)};
     row(['풀이','층','반지름 (km)','압력 (GPa)','온도 (K)','중력 (m/s²)','밀도 (g/cm³)'],1);for(const r of runs)for(const l of r.L)l.r.forEach((x,i)=>row([r.name,l.name,x,l.P?l.P[i]*1e-9:'—',l.T?l.T[i]:'—',l.g?l.g[i]:'—',l.rho?l.rho[i]*1e-3:'—']));d.append(t)}}
   return {el,same:rs=>sig(rs)===sig(runs),kill(){removeEventListener('resize',onSize);us.forEach(u=>u.destroy());us=[]},relog(){cb.checked=PLOG;build()},
     update(rs){runs=rs;const k=PQ.filter(([c])=>has(c));us.forEach((u,i)=>u.setData(data(k[i][0],k[i][3])));if(hover)showTip(hover)},
