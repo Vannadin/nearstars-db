@@ -168,6 +168,8 @@ REGISTRY = {
     "test_swap_extension:ReachZeroEnds.test_the_repair_bridges_the_falling_step:skipTest": ("env", "NS_FALL_SETS (the fall set loaded for bse)"),
     "test_swap_extension:CoincidentEdgeSwapsReachZero.test_flags_left_to_build_curves_is_red:raise": ("data", ("expr", "'extension' in __import__('solver.material_registry', "
                                                 "fromlist=['load']).load().tables[BSE].get('boundaries', {})")),
+    "test_bulk_water:Solved:skipUnless": ("tier", "NS_SLOW_TESTS"),
+    "test_layer_t_pot:Solved:skipUnless": ("tier", "NS_SLOW_TESTS"),
     "test_surface_default:Surface:skipUnless": ("tier", "NS_SLOW_TESTS"),
     "test_surface_default:LidMeetsBoundary:skipUnless": ("tier", "NS_SLOW_TESTS"),
     "test_switchover:RecordEvents.test_edge_lands_at_its_p_scale:skipUnless": ("data", ("expr", "_shipped_bse()")),
