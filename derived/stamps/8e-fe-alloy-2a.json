@@ -95,7 +95,7 @@
   "solver/partition.py": "674e1e29ea65ad56",
   "solver/phase_zones.py": "7242660230feab61",
   "solver/range_sites.py": "296cc1ccab5dcd0f",
-  "solver/read_view.py": "2d1feabc5abc4cf3",
+  "solver/read_view.py": "59dcc5a795d04e12",
   "solver/refusals.py": "bf55eef81080f8b7",
   "solver/result.py": "2c9e1315c55b1a92",
   "solver/rhs.py": "5f8a3521d39314a1",
@@ -130,5 +130,5 @@
  "python": "3.12.16",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "check:93167dd8ad1227d136f1ba5ff2167c6b1a08754f"
+ "why": "check:56e3d735de538e8daabd97777ad50ca16d208d34"
 }
