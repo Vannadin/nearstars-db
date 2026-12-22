@@ -2,7 +2,7 @@
 """The automatic lithosphere, end to end on the legacy read (lid registration pc/ea-kernel/lid/registration.frozen.md, blob
 77b2e963: A4–A8's shapes; the registered runs themselves are on records and on the PC). The law is test_lid_thickness.py's.
 
-Run from the worktree root:  python -m unittest solver.tests.test_lithosphere
+Run from the worktree root:  python -m unittest solver.tests.test_solver_lithosphere
 """
 import copy
 import dataclasses
