@@ -99,7 +99,7 @@
   "solver/data/presets.yaml": "c2c366ccb236941452fcf93a13fc14f17007f8ef",
   "solver/data/roles.yaml": "d5166b1cd22562b3398e7d574de207223379da8d",
   "solver/data/schema.yaml": "a5c2eaad8fc9a6280a485d75d9f8745dc8953c87",
-  "solver/materials/schema.yaml": "e890ca8d2aad39d3121448e819201c0e4c77ae4a",
+  "solver/materials/schema.yaml": "5547520e16f2a8449c669d8b0800a46585a8742e",
   "solver/materials/silicate_basal_const.yaml": "b36472669f2ff71a2e1b315267e85408252d1815",
   "solver/materials/silicate_crust_const.yaml": "559d576aea5147d672528ebd11b962f9f249fd50",
   "solver/materials/sources.yaml": "28fef98a81710e371f5cd78d2f183c6cb7b3e019"
@@ -207,5 +207,5 @@
   "solver/yamlio.py": "b6bcd2f5a5eae8dad29c9cf238ffbf906b643f48"
  },
  "stamp_rule": "source-v1",
- "why": "rebuild:PC c2b sets at d7ad0c1e, return 641695655f734a2d6dbececccdea2b10dd3bd1db, G7 PASS (compare rc 0, contents equal, 11 expected stamp entries, canon rc 0, tests 92 OK)"
+ "why": "check:34634c883c3882cc54a92514b260f1673d292701"
 }

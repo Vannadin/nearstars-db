@@ -95,7 +95,7 @@
   "solver/partition.py": "674e1e29ea65ad56",
   "solver/phase_zones.py": "6c056c2b44479368",
   "solver/range_sites.py": "296cc1ccab5dcd0f",
-  "solver/read_view.py": "90ca78b9c47a9f84",
+  "solver/read_view.py": "1515911078bedf5a",
   "solver/refusals.py": "bf55eef81080f8b7",
   "solver/result.py": "2c9e1315c55b1a92",
   "solver/rhs.py": "5f8a3521d39314a1",
@@ -103,7 +103,7 @@
   "solver/served_state.py": "f794c5f2eb6db0f4",
   "solver/signs.py": "90724af70e9b8350",
   "solver/silicate_source.py": "230a5c7af745ef9e",
-  "solver/solve.py": "0f8230d5a18ac876",
+  "solver/solve.py": "36101dc64b4baa02",
   "solver/stepper.py": "511bfbfb0fb4949c",
   "solver/validate.py": "74ea792d0f750668",
   "solver/yamlio.py": "7aa0bff0e93c4f9e"
@@ -120,7 +120,7 @@
   "solver/data/roles.yaml": "d5166b1cd22562b3398e7d574de207223379da8d",
   "solver/data/schema.yaml": "a5c2eaad8fc9a6280a485d75d9f8745dc8953c87",
   "solver/data/silicate_routes.yaml": "314d7fdb6849b951bb6574adfb2be756428581cf",
-  "solver/materials/schema.yaml": "e890ca8d2aad39d3121448e819201c0e4c77ae4a",
+  "solver/materials/schema.yaml": "5547520e16f2a8449c669d8b0800a46585a8742e",
   "solver/materials/silicate_basal_const.yaml": "b36472669f2ff71a2e1b315267e85408252d1815",
   "solver/materials/silicate_crust_const.yaml": "559d576aea5147d672528ebd11b962f9f249fd50",
   "solver/materials/sources.yaml": "28fef98a81710e371f5cd78d2f183c6cb7b3e019"
@@ -139,14 +139,14 @@
  "entry": "11-crust-cards",
  "external": {},
  "files": {
-  "solver/cards/crust/earth.crust-card.yaml": "061e7daf337e96d6fb01fed0027cbaa7fe90117e",
-  "solver/cards/crust/mars.crust-card.yaml": "3650c6db845e9088b5c1cffef75c69cfe7f029bf",
-  "solver/cards/crust/venus.crust-card.yaml": "b0b0cd92acb778e0f087760bc6e3242ed6eda335"
+  "solver/cards/crust/earth.crust-card.yaml": "77302b79a7551afbae69c827c18bb32f679ddf42",
+  "solver/cards/crust/mars.crust-card.yaml": "3212f8992654843eb03e50c6f8101131e56103ee",
+  "solver/cards/crust/venus.crust-card.yaml": "f42876c808841c15788163ba3358633350cdfb03"
  },
  "out_of_tree": {},
  "packages": {},
  "python": "3.12.16",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "rebuild:061e7daf,3650c6db,b0b0cd92"
+ "why": "rebuild:77302b79a7551afbae69c827c18bb32f679ddf42,3212f8992654843eb03e50c6f8101131e56103ee,f42876c808841c15788163ba3358633350cdfb03"
 }
