@@ -1300,10 +1300,6 @@ class B4LowAccuracy(B4Fallback):
         self.assertNotIsInstance(reg, self.mr.Registry)          # a zone with no `why` refuses at load
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 # ── item 3 post-freeze note 4 §2–§3: K's lower grade on the read (contract lg-grid-2) ─────────────────────────────
 def _held_grid(lower=None, cell=(3, 4)):
     """The toy grid with the cell's (T+1, ·) corners held (status 5, ea's arrays) and the rest ok, under frozen_fill
@@ -1523,3 +1519,7 @@ class N4ContractL1(unittest.TestCase):
         self.assertIn("L1", plant(lambda A, j: A["lower_grade"].__setitem__((6, 6), 3)))          # code outside {0, 1, 2}
         self.assertIn("L1", plant(lambda A, j: j["lower_grade"]["cells"].pop()))
         self.assertIn("L1", plant(lambda A, j: j["lower_grade"].__setitem__("count", 9)))
+
+
+if __name__ == "__main__":
+    unittest.main()
