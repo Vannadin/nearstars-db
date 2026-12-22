@@ -1689,7 +1689,8 @@ class N14Melt(B4Fallback):
 
     def check_hand_on(self, inward):
         """Earth's crust, lid and mantle on one light read, the lid pass and the segment planted: the mantle's segment
-        gets the lid's own graze monitor, reading T, y[3]."""
+        gets the monitor that walked the lid's reference column, reading T, y[3]."""
+        from solver import events as ev
         from solver import from_v1
         b = from_v1.load_v1("engine/bodies/earth.yaml", silicate_records=True)
         b = b[0] if isinstance(b, tuple) else b
@@ -1701,7 +1702,8 @@ class N14Melt(B4Fallback):
             return types.SimpleNamespace(m=0.9 * a[1], y=(0.9 * a[2], 1.0e9, 1600.0, 1600.0, 0.0, 0.0), path=(),
                                          events=(), graze=None, moho=(a[1], (a[2], 0.0, 1600.0, 1600.0, 0.0, 0.0)),
                                          upper_path=(), upper_events=(), band_grazes=(), counters={},
-                                         discarded=None, ended=None, monitor=made[-1])
+                                         discarded=None, ended=None, monitor=made[-1], capped=False, curve_accepted=0,
+                                         guess=None, base=None, cold_top=())
 
         def segment(view, M, m, y, end, rs, opt, mon=None, *a):
             seen.append((view, mon))
@@ -1711,15 +1713,14 @@ class N14Melt(B4Fallback):
             inward(b, {l.id: v for l in b.layers}, b.closure.lo, context.Options(silicate_records=True))
         (view, mon), = seen
         self.assertIs(view, v)
-        self.assertIsNotNone(made[0].graze)
-        self.assertIs(mon, made[0].graze)
+        self.assertIsInstance(made[0], ev.GrazeMonitor)
+        self.assertIs(mon, made[0])
         self.assertEqual(mon.t_index, 3)
 
     def test_the_mantle_continues_the_lids_graze_monitor(self):
         self.check_hand_on(variant(sv._inward))
-        for new in ("lid_mon = None", "pass"):
-            with self.assertRaises(AssertionError):
-                self.check_hand_on(variant(sv._inward, "lid_mon = lid_mon.graze", new))
+        with self.assertRaises(AssertionError):
+            self.check_hand_on(variant(sv._inward, "graze_mon = lid_mon\n", "pass\n"))
 
     def check_liquid(self, melted=None):
         v, tv = self.view()
@@ -1790,11 +1791,13 @@ class N14Melt(B4Fallback):
         want = {e.name for e in ev.seam_events_of_curves(tv) + ev.onset_events(tv)}
         self.assertIn("onset:고상선", want)
         with mock.patch.object(rv.ReadView, "events", fn):
-            for ti in (2, 3):                                       # a segment, and the lid's own-T set
-                got = {e.name: e for e in v.events(t_index=ti)}
-                self.assertLessEqual(want, set(got))
-                sol = _lm().eos.silicate_solidus(self.P, VAR)
-                self.assertAlmostEqual(got["onset:고상선"].g(0.0, (1.0, self.P, sol + 7.0, sol - 50.0)), 7.0, 9)   # T_ad
+            got = {e.name: e for e in v.events(t_index=2)}          # a segment, and a lid's reference column (_plan)
+            self.assertLessEqual(want, set(got))
+            self.assertLessEqual(want, {e.name for e in sv._plan(v)[0]})
+            sol = _lm().eos.silicate_solidus(self.P, VAR)
+            self.assertAlmostEqual(got["onset:고상선"].g(0.0, (1.0, self.P, sol + 7.0, sol - 50.0)), 7.0, 9)       # T_ad
+            own = {e.name for e in v.events(t_index=3)}             # the lid's own T: the seams, no onset (it steps no T_ad)
+            self.assertEqual(want - own, {"onset:고상선"})
             self.assertFalse(want & {e.name for e in v.events(t_index=2, conductive=True)})     # not twice in the lid
             far, on = (1.0, 6.0e11, 1800.0, 1800.0), (1.0, self.P, 1800.0, 1800.0)
             v.note_step([got["onset:고상선"]], 0.0, far, 1.0, on)
@@ -1807,23 +1810,22 @@ class N14Melt(B4Fallback):
         with self.assertRaises(AssertionError):
             self.check_events(variant(rv.ReadView.events, "if self.melt_variant is not None and not conductive:",
                                       "if self.melt_variant is not None:"))
+        with self.assertRaises(AssertionError):                     # an onset left in the lid's own set
+            self.check_events(variant(rv.ReadView.events, "self.p_stop) if t_index == 2 else [])", "self.p_stop))"))
 
-    def test_the_graze_monitor_sees_a_near_miss_in_the_mantle_and_in_the_lid(self):
+    def test_the_graze_monitor_sees_a_near_miss_in_the_mantle_and_on_the_lids_column(self):
         from solver import events as ev
         v, tv = self.view()
         self.assertEqual((v.name, list(v.onset_curve_names)), (GRADE_REC, list(tv.onset_curve_names)))
         w = sv._lid_wiring(v)["monitor"]()
         self.assertIs(w.mat, v)
-        self.assertIsNone(sv._lid_wiring(v, want_graze=False)["monitor"]().graze)
-        mons = {3: ev.GrazeMonitor(v, 0.0), 2: w}
-        for ti, mon in mons.items():
+        self.assertIsNone(sv._lid_wiring(v, want_graze=False)["monitor"])
+        for which, mon in (("mantle", ev.GrazeMonitor(v, 0.0)), ("column", w)):
             for i, off in enumerate((-9.0, -0.5, -9.0)):             # T − T_sol comes within 0.5 K and turns back
                 p = self.P + 1.0e6 * i
                 t = _lm().eos.silicate_solidus(p, VAR) + off
-                y = [1.0, p, 500.0, 500.0, 0.0, 0.0]
-                y[ti] = t
-                mon(float(i), tuple(y))
-            self.assertIsNotNone(mon.best, ti)
+                mon(float(i), (1.0, p, t, t, 0.0, 0.0))              # a column's nodes carry T_ad in both
+            self.assertIsNotNone(mon.best, which)
             self.assertAlmostEqual(mon.best.g, -0.5, 9)
 
     def test_typed_notes_are_the_table_views_melt_notes(self):
