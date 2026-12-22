@@ -9,6 +9,7 @@ import copy
 import dataclasses
 import io
 import json
+import math
 import os
 import tempfile
 import unittest
@@ -18,7 +19,7 @@ from unittest import mock
 
 import yaml
 
-from solver import body as bd, context, crust_ground as cg, legacy_materials as lm, material_assemblage as ma
+from solver import band_walk, body as bd, context, crust_ground as cg, legacy_materials as lm, material_assemblage as ma
 from solver import closure as cl, reference_column as rc, refusals, result, solve as sv, stepper as st, validate as vd
 from solver.tests import test_bulk_validate as tb, test_surface_default as tsd
 
@@ -304,7 +305,7 @@ class Column(unittest.TestCase):
     def test_n17d_a_trapping_band_in_it_is_caught(self):
         b, vs, out = Pass.get(REC)
         v = vs["mantle"]
-        self.assertIsNone(sv._band_trap(b, vs, out))
+        self.assertEqual(sv._band_trap(b, vs, out), (None, ()))
         self.assertTrue(getattr(v, "s_read", False))
         real = v.state
 
@@ -313,8 +314,11 @@ class Column(unittest.TestCase):
             if isinstance(got, st.Stop) or p > 2.0e9:
                 return got
             return (*got[:2], (*got[2], ma.BandTrap(v.material_id, p, t, 0.5, 1.0, -1.0)))
-        with mock.patch.object(v, "state", state):
-            self.assertEqual(sv._band_trap(b, vs, out)["layer_id"], "mantle")
+        with mock.patch.object(v, "state", state), mock.patch.object(band_walk, "hottest", lambda _v: math.inf):
+            _ev, notes = sv._band_trap(b, vs, out)
+        (n,) = notes                                         # s-read note 7: a crossing below one row is a note
+        self.assertEqual(n.fields["layer"], "mantle")
+        self.assertLess(n.fields["zones"][0]["p_from"], 2.0e9)
 
     def test_n17e_one_full_column_and_restarts(self):
         b, vs, _ = Pass.get(LEG)
