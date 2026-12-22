@@ -296,16 +296,19 @@ class _LidCurveEnds:
         self.prev = (x, y)
 
 
-def _lid_wiring(lv_, want_graze: bool = True) -> dict:
+def _lid_wiring(lv_, want_graze: bool = True, t_top: float | None = None) -> dict:
     """The lid pass's events, step cap, band test and per-step count for its view `lv_`, all at the lid's own T, y[3], where
     its density reads (G1-C-04, note 13a item 4). T_ad's own events belong to the reference column (lid registration §2).
-    `monitor` builds the graze monitor that is run along that column's nodes down to the lid's base."""
+    `monitor` builds the graze monitor that is run along that column's nodes down to the lid's base. `t_top`: the block's top T;
+    below the record's floor the events watch the T that is read (lid registration, post-freeze note 3)."""
+    floor = lid.t_floor(lv_)
+    cold = (lambda evs: lid.floored(evs, floor)) if None not in (floor, t_top) and 0.0 < t_top < floor else tuple
     if rv.is_read_view(lv_):                        # read-view registration §1: no table cap, no band test, no graze
-        evs = tuple(lv_.events(t_index=3))
+        evs = cold(lv_.events(t_index=3))
         return {"events": evs, "h_cap": None, "step_check": None, "monitor": None,
                 "on_accept": lambda: _LidCurveEnds(lv_, evs)}      # 68 n2 on C1: lid steps are counted too
     mat = getattr(lv_, "mat", None) or lv_      # review 2 S-C-02: a record view (no .mat) is its own source, as in _plan
-    return {"events": events.layer_events(lv_, getattr(lv_, "p_stop", 0.0), t_index=3),
+    return {"events": cold(events.layer_events(lv_, getattr(lv_, "p_stop", 0.0), t_index=3)),
             "h_cap": events.step_cap(mat, t_index=3),
             "step_check": events.band_check(mat, t_index=3),   # a factory
             "monitor": (lambda: events.GrazeMonitor(mat, getattr(lv_, "p_stop", 0.0))) if want_graze else None,
@@ -332,7 +335,7 @@ def _lid_layer(body, views, x, opt, out, j, m, y, rs, p_s, want_graze):
     upper = None
     if pair:
         ct = layers[j]
-        cw = _lid_wiring(views[ct.id], want_graze)
+        cw = _lid_wiring(views[ct.id], want_graze, t_t)
         upper = lid.Upper(views[ct.id], ct.extent.value, ct.id, events=tuple(cw["events"]), h_cap=cw["h_cap"],
                           step_check=cw["step_check"], on_accept=cw["on_accept"])
     curve, t_p = _column(body, lt, lv_, x, p_s, opt), _layer_t_pot(body, lt)
@@ -386,7 +389,7 @@ def _lid_layer(body, views, x, opt, out, j, m, y, rs, p_s, want_graze):
                            event_restarts_run=opt.event_restarts_solve)
     got = lid.lid_pass(lv_, M, r_t, depth, p_t, t_t, t_p, rs, popt, lid_iters=opt.lid_iters, lid_t_tol=opt.lid_t_tol,
                        layer_id=lt.id, upper=upper, curve=curve, start=(m, y[4], y[5]), m_cap=m_cap,
-                       guess=None if cols is None else cols.get(memo), **_lid_wiring(lv_, want_graze))
+                       guess=None if cols is None else cols.get(memo), **_lid_wiring(lv_, want_graze, t_t))
     if isinstance(got, st.Stop):
         if m_cap is not None and upper is not None and got.kind == "lid_base_not_reached" \
                 and got.record["layer_id"] == upper.layer_id:
@@ -422,7 +425,7 @@ def _lid_layer(body, views, x, opt, out, j, m, y, rs, p_s, want_graze):
         out.lid_ended = got.ended
     out.lids[lt.id] = {**info, "r_top": r_t, "r_base": y[0], "p_base": y[1], "base": got.base, "ended": got.ended,
                        "capped": got.capped or info.get("radius_cap", False), "under_water": j < len(layers) - 1,
-                       "below": layers[i - 1].id if i > 0 else None,
+                       "below": layers[i - 1].id if i > 0 else None, "cold_top": got.cold_top,
                        "top_boundary": f"{lt.id}/{layers[j + 1].id}" if j + 1 < len(layers) else None,
                        "base_boundary": f"{layers[i - 1].id}/{lt.id}" if i > 0 else None}
     if i > 0:                                        # 2-38: an early end carries T_melt above, T_ad below (ΔT named)
@@ -1469,6 +1472,17 @@ def _lid_thickness_m(body, lid_id, d) -> float:
     return d["r_top"] - d["r_base"]
 
 
+def cold_top_note(r_top, c) -> result.Note:
+    """Lid registration, post-freeze note 3: the part of a conductive layer that is colder than its record's first T row."""
+    return result.Note("read_at_t_floor", "the coldest part of a conductive layer is read at its record's lowest temperature: "
+                       "a substitute of lower grade", {
+                           "layer": c["layer"], "from_depth_m": r_top - c["r_from"], "to_depth_m": r_top - c["r_to"],
+                           "t_floor_k": c["t_floor_k"], "t_top_k": c["t_top_k"], "substitute": "value at the record's floor",
+                           "why": f"the record's table has no rows below {c['t_floor_k']:g} K; the layer's own temperature "
+                                  "still sets its thickness and its heat flow",
+                           "density_low_by_at_most": c["density_low_by_at_most"]})
+
+
 def lithosphere_note(body, p) -> result.Note:
     """Lid registration §3: one note per Answer, what the lithosphere is and where its thickness comes from, or why the body
     has none."""
@@ -2341,6 +2355,7 @@ def _solve_closure(body, options, warm, views, registry, _first=None, _id_option
                                          "latent heat not yet released there", {
                                              "layer": lid_, "curve": got.inside["curve"], "p_floor": p_f, "t_start": got.t,
                                              "t_curve": got.inside["t_curve"], "too_cold_by_k": left}))
+        notes += [cold_top_note(d["r_top"], c) for d in acc.lids.values() for c in d["cold_top"]]
         for lid_, d in acc.lids.items():                 # the same rule where a lid's base lies inside a segment
             if d["base"].inside is not None and d["ended"] is None:
                 lyr = next(l for l in body.layers if l.id == lid_)

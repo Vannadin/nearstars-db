@@ -54,15 +54,61 @@ class LidResult:
     curve_accepted: int = 0      # the curve's accepted steps to P_b (bulk water D2 (d): in N_acc once)
     capped: bool = False         # the base is m_cap's, not the thickness asked for
     guess: tuple | None = None   # (r_t, depth, P_b − P_t): what the next trial may start from
+    cold_top: tuple = ()         # the pieces read at their record's T floor (post-freeze note 3)
     base: object = None          # the reference column's Start at P_b (its nodes, and the segment P_b lies in, if any)
 
 
+def _table_view(view):
+    """The silicate assemblage table a view reads, itself or through a crust, basal or light read; None for any other."""
+    from solver import material_assemblage as ma
+    while view is not None and not isinstance(view, ma.AssemblageView):
+        view = getattr(view, "overlying", None) or getattr(getattr(view, "read", None), "view", None)
+    return view
+
+
+def t_floor(view):
+    """The temperature below which this view's record has no rows, or None (post-freeze note 3: the owner's rule of 11-26, a
+    marked substitute where a table cannot serve). The silicate assemblage tables name one, their first T row. Legacy
+    silicate density does not read T and has none; water's records refuse for reasons of their own, which stay."""
+    from solver import material_assemblage as ma
+    return None if _table_view(view) is None else ma.T_FLOOR
+
+
+def read_t(floor, t):
+    """The T a conductive layer's read is made at: its own, or the record's floor where the layer is colder. t ≤ 0 (no
+    temperature path) stays what it is and is refused."""
+    return floor if floor is not None and 0.0 < t < floor else t
+
+
+def floored(events_, floor):
+    """The events of a layer whose top is colder than the record's floor: they watch the T that is read."""
+    def at(g):
+        return lambda m, y: g(m, y if not 0.0 < y[3] < floor else (*y[:3], floor, *y[4:]))
+    return tuple(dataclasses.replace(e, g=at(e.g)) for e in events_)
+
+
+def _cold_top(view, layer_id, a, b, r_top, r_end):
+    """What the substitute did in this piece of the accepted pass, or None: the depths read at the floor, and how much too
+    light the coldest read is by the record's own expansion at its floor (an upper bound: expansion falls with T)."""
+    floor, table = t_floor(view), _table_view(view)
+    if floor is None or not 0.0 < a / r_top + b < floor or getattr(view, "overlying", None) is not None:
+        return None                              # a card's density is declared, so nothing it gives was substituted
+    r_f = max(a / (floor - b), r_end) if floor > b else r_end
+    lo, hi = table.state(1.0e5, floor, None), table.state(1.0e5, floor + 10.0, None)
+    light = None if isinstance(lo, st.Stop) or isinstance(hi, st.Stop) else \
+        float((lo[0] - hi[0]) / 10.0 / lo[0] * (floor - (a / r_top + b)))
+    return {"layer": layer_id, "t_floor_k": float(floor), "t_top_k": float(a / r_top + b), "r_from": float(r_top),
+            "r_to": float(r_f), "density_low_by_at_most": light}
+
+
 def _lid_rhs(view, a: float, b: float):
+    floor = t_floor(view)
+
     def f(m, y):
         r, p, t = y[0], y[1], y[3]
         if r <= 0.0:
             return st.Stop("centre_crossed", {"m": m, "r": r})
-        got = view.state(p, t, None)                  # the stepped a/r + b: the T the events watch, so a landing's stages
+        got = view.state(p, read_t(floor, t), None)   # the stepped a/r + b: the T the events watch, so a landing's stages
         if isinstance(got, st.Stop):                  # are held on one side of a line (a/r + b read here chattered on one)
             return got
         rho = got[0]
@@ -114,7 +160,7 @@ def _state_at(view, y, a, b):
         return st.Stop("lid_view_has_no_state", {"view": type(view).__name__,
                                                  "material_id": getattr(view, "material_id", None),
                                                  "why": "the view has no served_state"})
-    return fn(y[1], a / y[0] + b)
+    return fn(y[1], read_t(t_floor(view), a / y[0] + b))
 
 
 def _solid_end(view, res, a, b, radius, r_b, r_scale, sopt, t_pot, layer_id, t_ad_of):
@@ -291,7 +337,7 @@ def lid_pass(view, mass: float, radius: float, depth: float, p_s: float, t_s, t_
             if on.stop.kind == "event" and on.event == "lid_base":
                 base = curve.start(on.y[1])
                 return None if isinstance(base, st.Stop) else base.t
-        got = v.state(p, t, None)
+        got = v.state(p, read_t(t_floor(v), t), None)
         if isinstance(got, st.Stop):
             return None
         base = curve.start(p + got[0] * rhs.G * res.x / r ** 2 * (r - r_b))
@@ -332,7 +378,7 @@ def lid_pass(view, mass: float, radius: float, depth: float, p_s: float, t_s, t_
             carried[2] * (carried[0] / radius) ** 2 * (depth / carried[1])
         got = curve.start(p_s + dp)
         if isinstance(got, st.Stop) and carried is None:           # the guess, not the lid, lies past the curve's end
-            top = (view if upper is None else upper.view).state(p_s, t_s, None)
+            top = (view if upper is None else upper.view).state(p_s, read_t(t_floor(view), t_s), None)
             if not isinstance(top, st.Stop):
                 got = curve.start(p_s + top[0] * rhs.G * m_t / radius ** 2 * depth)
         return got if isinstance(got, st.Stop) else got.t
@@ -382,10 +428,13 @@ def lid_pass(view, mass: float, radius: float, depth: float, p_s: float, t_s, t_
         for m, y, _k in base.path:
             if y[1] <= y_b[1]:
                 mon(_mass_at(path, extra.get("upper_path", ()), y[1]), y)
+    r_moho = y_b[0] if upper is None else radius - upper.depth
+    cold = [] if upper is None else [_cold_top(upper.view, upper.layer_id, a, b, radius, r_moho)]
+    cold.append(_cold_top(view, layer_id, a, b, radius if upper is None else r_moho, y_b[0]))
     return LidResult(m_b, y_b, y_b[2], a, b, t_prof, trail, filled(path), last["counters"],
                      filled_events(evs, "lid_base"), None if mon is None else mon.best, discarded,
                      tuple(res.band_grazes), mon, ended=ended, curve_accepted=base.accepted, capped=last["capped"],
-                     guess=(radius, depth, res.y[1] - p_s), base=base, **extra)
+                     guess=(radius, depth, res.y[1] - p_s), base=base, cold_top=tuple(c for c in cold if c is not None), **extra)
 
 
 def _mass_at(path, upper_path, p):
