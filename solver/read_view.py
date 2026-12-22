@@ -379,7 +379,7 @@ class ReadView:
             return ()
         from solver import legacy_materials as lm, material_assemblage as ma, material_view as mv
         phi, pe = self.melt_phi(p, t)
-        liquid = mv.DeclaredNote(self.material_id, ma.PHASE_ID, ma.LIQUID_ALONE_NOTE) if phi >= 1.0 else None
+        liquid = mv.DeclaredNote(self.material_id, ma.PHASE_ID, ma.LIQUID_ALONE_NOTE, mv.IN_DATA) if phi >= 1.0 else None
         return tuple(n for n in (lm.melt_grade_note(self.material_id, pe), liquid,
                                  lm.window_seam_note(self.material_id, pe, t, self.melt_variant)) if n is not None)
 
