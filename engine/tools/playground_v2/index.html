@@ -117,8 +117,8 @@ const warn47=s=>{const m=msg47(s);return m?`<div class="bad47">${m}</div>`:''};
 // ── 옛 읽기 표시: 출하 경로가 새 암석 읽기(solver/data/silicate_routes.yaml: records)인데 여기서는 빠른 옛 읽기로 푸는 천체.
 //    값 = 출하 반지름 (solver/cards/crust/earth.crust-card.yaml 의 radius_m; 판도라는 카드가 없어 숫자 없음). 보드 3번에서 경로를 바꾸면 지움 ──
 const SHIPPED={earth:'6374.2 km',pandora:null};
-const oldRead=s=>{const o=s.options||{};if(!(s.preset in SHIPPED)||(o.silicate_records===true&&o.materials!=='legacy')||!(s.layers||s.meta||[]).some(l=>l.material==='silicate'))return'';
-  const R=SHIPPED[s.preset];return `<div class="oldread">빠른 옛 읽기로 푼 값, 출하 값과 다름.${R?` 기본 입력의 출하 반지름은 ${R}.`:''}</div>`};
+const oldRead=(s,tag='')=>{const o=s.options||{};if(!(s.preset in SHIPPED)||(o.silicate_records===true&&o.materials!=='legacy')||!(s.layers||s.meta||[]).some(l=>l.material==='silicate'))return'';
+  const R=SHIPPED[s.preset];return `<div class="oldread">${tag}빠른 옛 읽기로 푼 값, 출하 값과 다름.${R?` 기본 입력의 출하 반지름은 ${R}.`:''}</div>`};
 const MAJ=['Fe','O','Si','Mg','Al','Ca','Na','S','Ni'];
 let RAD={mine:false,choice:'bm',km:null,pre:{}};
 let MODE='bulk',BSTART=null,BMETA=null,D={},PRESET=null,HIST=[],PICK=new Set(),shown=0,timer=null,BASE=null;
@@ -424,7 +424,7 @@ async function hist(){HIST=await j('/api/history');
     while(PICK.size>2)PICK.delete([...PICK][0]);hist();compare()})}
 function compare(){$('cmp')?.remove();if(PICK.size!==2)return;const [a,b]=[...PICK].sort().map(n=>HIST.find(x=>x.n===n));if(!a||!b)return;
   const A=a.result.outcome||{},B=b.result.outcome||{};
-  let h=`<div class="card" id="cmp"><h2>비교 #${a.n} ↔ #${b.n}</h2>${[a,b].filter(x=>x.result.type==='Answer'&&msg47(x.spec)).map(x=>`<div class="bad47">#${x.n}: ${msg47(x.spec)}</div>`).join('')}<table><tr><th></th><th>#${a.n}</th><th>#${b.n}</th><th>차이</th></tr>`;
+  let h=`<div class="card" id="cmp"><h2>비교 #${a.n} ↔ #${b.n}</h2>${[a,b].filter(x=>x.result.type==='Answer'&&msg47(x.spec)).map(x=>`<div class="bad47">#${x.n}: ${msg47(x.spec)}</div>`).join('')}${[a,b].filter(x=>x.result.type==='Answer').map(x=>oldRead(x.spec,`#${x.n}: `)).join('')}<table><tr><th></th><th>#${a.n}</th><th>#${b.n}</th><th>차이</th></tr>`;
   const ins=new Set([...Object.keys(a.spec.quick||{}),...Object.keys(b.spec.quick||{})]);
   h+=`<tr><td>천체</td><td>${esc(a.spec.preset)}</td><td>${esc(b.spec.preset)}</td><td></td></tr>`;
   for(const k of ins)h+=`<tr><td class="mut">입력 ${esc(k)}</td><td>${esc((a.spec.quick||{})[k]??'파일 값')}</td><td>${esc((b.spec.quick||{})[k]??'파일 값')}</td><td></td></tr>`;
