@@ -256,8 +256,30 @@ class Dry(unittest.TestCase):
             a = sv.solve(b, opt)[0]
         self.assertTrue(all(x.sensitivity is None for x in a.quantities))
         n = next(n for n in a.notes if n.kind == "sensitivity_across_boundary_change")
-        self.assertEqual(set(n.fields["at_plus"]) - set(n.fields["at"]), {"reference_column:lithosphere:phase:planted"})
+        self.assertEqual(set(n.fields["at_plus"]) - set(n.fields["at"]), {"adiabat:mantle:phase:planted"})
         self.assertEqual(q(a, "radius"), q(free, "radius"))
+
+    def test_a_phase_line_between_the_two_bases_changes_nothing(self):
+        """The base moves with T_p. A line in that strip is the lid curve's at one temperature and the mantle's at the
+        other: one adiabat crosses it both times. Crossed at one temperature alone, it differs."""
+        from types import SimpleNamespace as N
+
+        def got(on_curve, in_mantle):
+            return N(boundaries=[("mantle/lithosphere",), ("core/mantle",)], events=[*in_mantle],
+                     events_at=[("mantle", n, 0.0, ()) for n in in_mantle],
+                     lids={"lithosphere": {"below": "mantle", "base": N(crossed=tuple(on_curve))}})
+        self.assertEqual(sv._crossed_names(got(["a", "x"], ["b"])), sv._crossed_names(got(["a"], ["x", "b"])))
+        self.assertNotEqual(sv._crossed_names(got(["a", "x"], ["b"])), sv._crossed_names(got(["a"], ["b"])))
+
+    def test_a_core_given_by_its_radius(self):
+        """The scan tries radii inside the core: each is a named stop, and the solve answers."""
+        d = dry()
+        d["layers"][0]["extent"] = {"radius_from_centre": 3480.0}
+        a = sv.solve(body(d), LEG)[0]
+        self.assertIsInstance(a, sv.result.Answer, getattr(a, "text", ""))
+        self.assertGreater(note(a)["thickness_m"], 4.0e5)
+        _b, _vs, out = one_pass(d, 3.4e6)
+        self.assertEqual(out.kind, "layer_order")
 
     def test_a_far_carried_guess_does_not_decide(self):
         """A3b's plant."""
@@ -339,6 +361,9 @@ class Limits(unittest.TestCase):
         self.assertIsInstance(out, sv.PassOut, out)
         d = out.lids["lithosphere"]
         self.assertTrue(d["capped"])
+        f = sv.lithosphere_note(b, out).fields
+        self.assertNotIn("rigid_m", f)                  # the law's rigid part is thicker than this lid
+        self.assertIn("mantle's mass", f["limited_by"])
         base = next(x for x in out.boundaries if x[0] == "mantle/lithosphere")
         core = next(x for x in out.boundaries if x[0] == "core/mantle")
         self.assertLess(abs(core[2] / b.mass - 0.04), 1e-9)

@@ -163,6 +163,14 @@ class LidStepCap(unittest.TestCase):
             return r.counters["accepted"]
         self.assertGreater(steps(True), steps(False))
 
+    def test_cap_and_band_test_read_the_lids_own_t(self):
+        body = _mars_with_lid()
+        views = sv._views(body, registry=sv.registry_for(body, context.Options()))
+        lid_ = next(l for l in body.layers if l.role == "lid")
+        with mock.patch.object(events, "step_cap") as cap, mock.patch.object(events, "band_check") as band:
+            sv._lid_wiring(views[lid_.id])
+        self.assertEqual((cap.call_args.kwargs, band.call_args.kwargs), ({"t_index": 3}, {"t_index": 3}))
+
 
 class LidOnlyBody(unittest.TestCase):
     """G2-C-04 (note 13 §4): a body whose only layer is a conductive lid is refused by name."""
