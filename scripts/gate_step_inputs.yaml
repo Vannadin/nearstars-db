@@ -387,6 +387,9 @@
 "test_read_view.py":  # pool step (test_*); light-grid step 2 wiring: open trace at 45a7d396
   globs: ["solver/read_view.py", "solver/solve.py", "solver/reference_column.py", "solver/stepper.py", "engine/chain.yaml", "engine/reference_adiabats.json", "solver/data/*.yaml", "solver/materials/schema.yaml"]   # read as text (C136 at df616dc1)
   hand: true
+"test_entropy_hold.py":  # pool step (test_*); item 3 note 16: toy grids in memory; the data files solver.solve opens on import (open trace 12-23)
+  globs: ["engine/chain.yaml", "engine/reference_adiabats.json", "solver/data/library_submodels.yaml", "solver/data/roles.yaml", "solver/materials/schema.yaml"]
+  hand: true
 "test_stepper_exact.py":  # pool step (test_*); light-grid step 2 wiring: open trace at 45a7d396
   globs: ["solver/stepper.py", "engine/chain.yaml", "engine/reference_adiabats.json"]   # read as text (C136 at df616dc1)
   hand: true

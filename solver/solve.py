@@ -251,6 +251,8 @@ def _segment_run(view, mass, m0, y0, end, r_scale, opt, monitor, extra_events=()
     layer_evs, h_cap = _plan(view)
     evs += list(layer_evs) + list(extra_events)
     if rv.is_read_view(view):                           # §4.8: steps with a curve's g None at one end, counted per pass
+        if view.hold is not None and opt.fixed_dr > 0.0:
+            view.hold.off = "fixed steps"                  # item 3 note 16: fixed_grid moves no T; said in the read counts
         monitor = _curve_end_monitor(view, layer_evs, monitor)
     if opt.fixed_dr > 0.0:
         r_end, name = (end[1], "layer_end") if end is not None and end[0] == "r" else \
@@ -277,10 +279,22 @@ def _curve_end_monitor(view, evs, inner):
     def mon(x, y):
         if "xy" in prev:
             view.note_step(evs, *prev["xy"], x, y)
+            if view.hold is not None:                       # item 3 note 16: does the held stretch go on past this step
+                view.hold.step(x, prev["xy"][1], y)
+        elif view.hold is not None:
+            view.hold.first(x, y)
         prev["xy"] = (x, y)
         if inner is not None:
             inner(x, y)
     return mon
+
+
+def _carry_entropy(above, below):
+    """Item 3 note 16 §3: across a layer boundary with T continuous and the same material, the held stretch's s0 carries on, so what
+    is still open there is not lost. Another material, or another read, starts anew."""
+    if above is not below and rv.is_read_view(above) and rv.is_read_view(below) and above.hold is not None and below.hold is not None \
+            and above.material_id == below.material_id and above.read == below.read:
+        below.hold.carry = above.hold.s0
 
 
 class _LidCurveEnds:
@@ -642,6 +656,8 @@ def _inward(body, views, x, opt: context.Options, want_graze: bool = True) -> Pa
             out.boundaries.append((f"{below.id}/{layer.id}", "layer", m, y[0], y[1], y[3], y[3] + jump))
             if jump:
                 y = (y[0], y[1], y[2] + jump, y[3] + jump, *y[4:])
+            else:
+                _carry_entropy(view, views[below.id])
     # F's end density (design §A1.5, rhs.residual): one material for every end point, the bottom layer's, so F stays
     # continuous in x where the end switches layer. P1R-G2-C-11 is accepted under that convention (directing ruling R1,
     # 10-13): where the bottom material refuses the end state of a trial that stopped above the bottom layer, the trial
@@ -2700,7 +2716,11 @@ def _solve_closure(body, options, warm, views, registry, _first=None, _id_option
                                                            acc.read_counts.get("lower_grade_intervals", {}).items()},
                                                        # lid note 5: the same counts of each reference column the
                                                        # accepted pass rests on; absent without one
-                                                       **column_read_counts(body, acc, views, x, start[0], options)}))
+                                                       **column_read_counts(body, acc, views, x, start[0], options),
+                                                       # item 3 note 16: per layer, what the entropy rule did
+                                                       **({"entropy_hold": {k: dict(v) for k, v in
+                                                                            acc.read_counts["entropy_hold"].items()}}
+                                                          if "entropy_hold" in acc.read_counts else {})}))
         for lid_, v_ in views.items():                   # light-grid formal step 2 (c), (f): a basal layer or crust card
             src = getattr(v_, "over_table_view", None)    # reading a read-served layer's table view (recorded limit)
             if src is not None:

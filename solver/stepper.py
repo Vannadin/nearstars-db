@@ -88,6 +88,8 @@ class Event:
     t_index: int = 2              # reg-coexistence note 6 step 1b: the state component T the curve reads (3: a
                                   # conductive layer's own T); a tagged crossing at 3 is the named Stop tjump_in_conductive_T
     tag: object = None            # read-view registration §4.3: {curve, zone, tagged} from a read; None for table events
+    move: object = None           # item 3 note 16: a cell edge's hook, t_new(x, y, g0) → T | None and moved(ok); T and T_ad shift
+                                  # at the landed node, the event stays in force (a grid line can be crossed again)
     new_side: str = "walk"        # step 3 note 4: how `_new_side_k1` leaves the seam value — "walk" (ulp by ulp, at most
                                   # NUDGE_MAX) or "jump" (one move of OLD_SIDE_MARGIN, a gibbs-form event's g = ΔG/Δv)
 
@@ -679,6 +681,21 @@ def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] 
                 seg = None
                 h = direction * min(abs(h), opt.h_max)
                 continue
+            if fired.move is not None and seg is None:     # item 3 note 16: the light read's entropy kept across a cell edge
+                t_to = fired.move.t_new(x, y, g0_fired)
+                if t_to is not None:
+                    y_to = (*y[:2], t_to, y[3] + (t_to - y[2]), *y[4:])
+                    pairs = [(ev.g(x, y), ev.g(x, y_to)) for ev in live if ev.name != fired.name]
+                    ok = not any(a is not None and b is not None and (a * b < 0.0 or (b == 0.0 and a != 0.0)) for a, b in pairs)
+                    fired.move.moved(ok)               # another curve between the two T would be passed unseen: T stays
+                    if ok and t_to != y[2]:
+                        y = y_to
+                        k1 = f(x, y)
+                        if not isinstance(k1, Stop):
+                            k1 = _new_side_k1(f, fired, x, y, k1, g0_fired)
+                        if isinstance(k1, Stop):
+                            return stop("refused", k1)
+                        path.append((x, y, k1))        # the second node, same m, as a T jump's
             tj = getattr(fired.coexist, "t_jump", None) if seg is None and fired.coexist is not None else None
             if tj is not None and fired.t_index == 3:  # note 6 step 1b: the conductive T crossing a wedge tip
                 return stop("refused", Stop("tjump_in_conductive_T", {"curve": fired.name, "m": x, "P": y[1],

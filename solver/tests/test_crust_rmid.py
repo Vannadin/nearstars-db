@@ -532,7 +532,7 @@ class X0Readers(unittest.TestCase):
         ("solver/solve.py", "_record_view"): "6facf0745c5caba2",
         ("solver/solve.py", "_alloy_view"): "4ea75fc8552d75ba",
         ("solver/solve.py", "_silicate_route"): "bd006903bdde33d8",
-        ("solver/solve.py", "_solve_closure"): "d7ccd020fe2c3c0e",   # light-grid formal step 3 §2, re-reviewed on 8d2663c4: the
+        ("solver/solve.py", "_solve_closure"): "afd95c319b46a6ab",   # light-grid formal step 3 §2, re-reviewed on 8d2663c4: the
         #   read_counts note gains «grades» from acc.read_counts, after the solve-entry guard; no read takes a placeholder x₀
         #   re-reviewed 12-13 (T2 test_switchover, 55 H1): the roll-up reads material_notes.range_notes of the pass's made notes (the accepted pass's
         #   range notes, after the guard), not the collected notes; no extent/composition read added
@@ -553,11 +553,13 @@ class X0Readers(unittest.TestCase):
         #   beside this branch's accepted-pass notes, which start from them; each read is one of those reviewed above
         #   re-reviewed 12-23 (lid note 5): the melt_on_adiabat notes and read_counts' `columns` come from the accepted pass's reference
         #   columns, after the guard; no extent/composition read added
+        #   re-reviewed 12-23 (item 3 note 16, again on the joint text b80e57a7): the read_counts note gains «entropy_hold» from acc.read_counts, after the guard; no
+        #   extent/composition read added
         ("solver/solve.py", "_layers_ahead"): "dc129d50758acd13",
         ("solver/solve.py", "_held_x0"): "7b72b2f669ccb294",
         ("solver/solve.py", "_top_of"): "cf91e070978cbf70",
         ("solver/solve.py", "_view_for"): "057a44c3ab2f5913",
-        ("solver/solve.py", "_inward"): "65b55ee215011c2a",   # re-reviewed 12-17 (2-24 S3 81bd9e3b, 2-34 6d5f948c): p_s
+        ("solver/solve.py", "_inward"): "ce122a6664c4ad52",   # re-reviewed 12-17 (2-24 S3 81bd9e3b, 2-34 6d5f948c): p_s
         #   from surface_start (body.surface and the top view, not an extent) and the coexist_reentered guard over the
         #   pass's tokens; no extent/composition read added
         #   re-reviewed 12-20 (2-38 71c23178): out.lid_ended = got.ended (lid.run's result) and the lid/layer boundary's
@@ -565,6 +567,8 @@ class X0Readers(unittest.TestCase):
         #   ct.extent and lt.extent, unchanged, inside _solve's integration after the guard)
         #   on item 3 note 14 (cd3cd262): its hand-on out of the lid's step counter is gone, since a read lid's graze monitor
         #   now runs along the reference column as every view's (_lid_wiring); no line of this function comes from it
+        #   re-reviewed 12-23 (item 3 note 16, again on the joint text b80e57a7): at a boundary without a T jump _carry_entropy hands one read view's s0 to the
+        #   next (two views and a number); no extent/composition read added
         ("solver/solve.py", "solve"): "a1cf352d62128289",
         ("solver/validate.py", "_closure"): "8d1684376e556ea8",
         ("solver/validate.py", "_crust_card_rules"): "a6630576a34a3d3c",

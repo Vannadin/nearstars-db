@@ -1235,9 +1235,12 @@ class ColumnOnALightRead(B4Fallback):
         v = self.used()
         probe = types.SimpleNamespace()
         rv.ReadView.reset_pass(probe)                                    # not from pass_state: a mutant shortens that
-        names = list(vars(probe))
+        names = [n for n in vars(probe) if n != "hold"]                   # item 3 note 16: the hold is an object of its own
         before = {k: copy.deepcopy(getattr(v, k)) for k in names}
+        hold, inside = v.hold, {k: copy.copy(x) for k, x in vars(v.hold).items()}
         walk(self.column(v))
+        self.assertIs(v.hold, hold)
+        self.assertEqual(vars(v.hold), inside)
         self.assertEqual({k: getattr(v, k) for k in names}, before)
         for open_, runs in (("_fb_open", "fallback_intervals"), ("_lg_open", "lower_grade_intervals"),
                             ("_la_open", "low_accuracy_intervals")):

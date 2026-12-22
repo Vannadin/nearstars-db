@@ -1529,6 +1529,7 @@ step "test_a6_state.py" bash -c 'exec python3 -m unittest solver/tests/test_a6_s
 step "test_light_formal.py" bash -c 'exec python3 -m unittest solver/tests/test_light_formal.py'
 step "test_read_conformance.py" bash -c 'exec python3 -m unittest solver/tests/test_read_conformance.py'
 step "test_read_view.py" bash -c 'exec python3 -m unittest solver/tests/test_read_view.py'
+step "test_entropy_hold.py" bash -c 'exec python3 -m unittest solver/tests/test_entropy_hold.py'
 step "test_stepper_exact.py" bash -c 'exec python3 -m unittest solver/tests/test_stepper_exact.py'
 step "test_tjump.py" bash -c 'exec python3 -m unittest solver/tests/test_tjump.py'
 step "test_crust_ground.py" bash -c 'exec python3 -m unittest solver/tests/test_crust_ground.py'

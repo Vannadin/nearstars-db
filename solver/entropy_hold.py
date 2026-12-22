@@ -1,0 +1,154 @@
+# 라이트 읽기의 단열 구간에서 엔트로피를 지킴 — 칸 모서리를 건널 때마다 들어가는 칸 안에서 s = s0 인 T 를 찾음 (노트 16)
+"""Item 3 note 16: the entropy rule on the light read's cell edges.
+
+A held stretch is a part of an adiabatic layer whose path is an isentrope of the read itself. It has one number, s0: the read's entropy
+at the stretch's first node. At every landed cell-edge event inside it, T is set so that s = s0 in the cell the path is entering; where that
+cell holds no such T, T stays and the difference is made up at the next edge that has one. s0 is never replaced at an edge.
+
+A stretch ends with the first accepted step that rests on a read which is no isentrope of the read (melt, frozen, delegated, fallback,
+hand-over and fade, a pinned field), inner stages included; the next one starts at the end of the next step without any."""
+from __future__ import annotations
+
+HELD_GRADES = ("field", "band", "lower")      # the read's own spline and straight cells («lower»: the same cells, K trace zero)
+SPAN_PAD = 0.01                               # a stage's P may sit past the step's end by the step's curvature; far below one step
+
+
+def held(d) -> bool:
+    """A served read whose dT/dP is the read's own constant entropy."""
+    return isinstance(d, dict) and d.get("grade") in HELD_GRADES and not d.get("phi") and "taper_w" not in d
+
+
+class EntropyHold:
+    """One pass through one layer (the view makes a new one per pass)."""
+
+    def __init__(self, read):
+        self.read, self.s0, self.carry = read, None, None
+        self.off = None                       # why the rule did not run on this layer (fixed steps), or None
+        self._no = []                         # P of the reads since the last accepted node that are no isentrope of the read
+        self._last = None                     # (P, T, s, c_p, dT/dP) of the last held read
+        self._node = None                     # [m, |s − s0|·T/c_p] of the last accepted node, booked at the next one
+        self._open = False                    # an edge without a solution was passed since the last one with
+        self._began = None                    # m of the node the stretch began at
+        self._ask = None
+        self.stretches = self.moves = self.no_solution = self.blocked = 0
+        self.max_move = self.sum_move = self.max_closed = self.max_open = 0.0
+
+    # ── reads (ReadView.props) ─────────────────────────────────────────────────────────────────────────────────
+    def saw(self, p, t, d, pinned=False):
+        if held(d) and not pinned:
+            self._last = (p, t, float(d["s"]), float(d["c_p"]), float(d["dtdp"]))
+        elif isinstance(d, dict):             # a Stop served nothing: no accepted step rests on it
+            self._no.append(p)
+
+    # ── accepted nodes (solve._curve_end_monitor) ──────────────────────────────────────────────────────────────
+    def first(self, m, y):
+        no, self._no = y[1] in self._no, []
+        s0, self.carry = self.carry, None
+        self.end()
+        if not no:
+            self._begin(m, y, s0)
+
+    def step(self, m, y0, y1):
+        """The step y0 → y1 was accepted. Of the reads since y0, those whose P lies in the step's span are ones the path passes through:
+        its own stages, or an earlier trial's at the same place; a rejected or landing trial's beyond the span is dropped."""
+        lo, hi = sorted((y0[1], y1[1]))
+        pad = SPAN_PAD * (hi - lo) + 1e-12 * hi
+        no, self._no = any(lo - pad <= p <= hi + pad for p in self._no), []
+        self._book()
+        if no:
+            self.end()
+        elif self.s0 is None:
+            self._begin(m, y1)
+        elif self._last is not None and self._last[:2] == (y1[1], y1[2]):
+            self._node = [m, abs(self._last[2] - self.s0) * y1[2] / self._last[3]]
+
+    def end(self):
+        self._book()
+        self.s0, self._began, self._open, self._ask = None, None, False, None
+
+    def _begin(self, m, y, s0=None):
+        got = self._last
+        if got is None or got[:2] != (y[1], y[2]):
+            return                            # no held read of the node itself: the next step's end is tried
+        s = got[2]
+        if got[4] < 0.0:                      # T on a grid line and falling with depth: the row below is the one entered
+            i, j = self.read.cell_of(y[1], y[2])
+            if i > 0 and y[2] == float(self.read.T[i]):
+                below = self.read.cell_entropy(i - 1, j, y[1], y[2])
+                s = s if below is None else below[0]
+        self.s0, self._began = (s if s0 is None else s0), m
+        self.stretches += 1
+
+    def _book(self):
+        if self._node is not None and self.s0 is not None:
+            if self._open:
+                self.max_open = max(self.max_open, self._node[1])
+            else:
+                self.max_closed = max(self.max_closed, self._node[1])
+        self._node = None
+
+    # ── a landed cell edge (stepper.run, Event.move) ───────────────────────────────────────────────────────────
+    def t_new(self, m, y, edge, g0):
+        """The T the path continues at, or None (stays). `edge` = ("c", j) | ("r", i); g0 < 0: P or T rises through the line. The entered
+        cell comes from that direction, never from the read's lookup, which gives the upper row at a T line whichever way it is crossed."""
+        self._ask = None
+        if self.s0 is None:
+            return None
+        i, j = self.read.cell_of(y[1], y[2])
+        kind, n = edge
+        if kind == "c":
+            j = n if g0 < 0.0 else n - 1
+        else:
+            i = n if g0 < 0.0 else n - 1
+        here = self.read.cell_entropy(i, j, y[1], y[2])
+        if here is None:                      # entering a cell with no isentrope of its own: the next step ends the stretch
+            self._node = None
+            return None
+        if self._began == m:                  # the stretch begins on this very edge: its s0 is the entered cell's
+            self.s0 = here[0]
+        gap = abs(here[0] - self.s0) * y[2] / here[1]
+        t = self.read.t_of_entropy(i, j, y[1], self.s0, y[2])
+        self._ask = (m, y[2], t, gap)
+        if t is None:
+            self.no_solution += 1
+            self._stay()
+        return t
+
+    def _stay(self):
+        self._open, self._node = True, [self._ask[0], self._ask[3]]
+
+    def moved(self, ok: bool):
+        """The stepper's answer to t_new's T: taken, or refused because another live curve lies between the two T."""
+        m, t0, t, _gap = self._ask
+        if not ok:
+            self.blocked += 1
+            self._stay()
+            return
+        d = abs(t - t0)
+        self._open, self._node = False, [m, 0.0]
+        self.moves += d > 0.0
+        self.max_move, self.sum_move = max(self.max_move, d), self.sum_move + d
+
+    def report(self):
+        """The layer's row in the Answer's read counts, or None where the rule had nothing to do."""
+        if self.off is not None:
+            return {"off": self.off}
+        self._book()
+        if not self.stretches:
+            return None
+        return {"stretches": self.stretches, "moves": self.moves, "no_solution": self.no_solution, "blocked": self.blocked,
+                "max_move_K": self.max_move, "sum_move_K": self.sum_move, "max_left_K": self.max_closed,
+                "max_left_open_K": self.max_open}
+
+
+class EdgeMove:
+    """Event.move of one cell-edge event: asks the view's hold of the running pass."""
+
+    def __init__(self, view, name):
+        self.view, self.edge = view, (name[0], int(name[1:]))
+
+    def t_new(self, m, y, g0):
+        return self.view.hold.t_new(m, y, self.edge, g0)
+
+    def moved(self, ok):
+        self.view.hold.moved(ok)
