@@ -476,6 +476,13 @@ class SidesInTheOutcome(unittest.TestCase):
         self.assertEqual(dict(got.evidence["scan_sides"]), {"one_refusal": "solve.material_record"})
         self.assertIn("전부 같은 이유", got.text)
 
+    def test_too_large_from_the_lowest_radius_names_no_pair(self):
+        """Nothing lies between two radii that are both too large: the lowest radius is named, as before 2-51."""
+        got = self._solve(("high", "high", "high"))
+        self.assertEqual(dict(got.evidence["scan_sides"]), {"one_refusal": "solve.material_record"})
+        self.assertEqual(got.evidence["x"], 5.0e6)
+        self.assertNotIn("방향을 알 수 없음", got.text)
+
     def test_a_refusal_that_carries_no_scan_is_left_as_it_is(self):
         """Every registered id either takes `scan_sides` or passes through untouched (an input refusal: test_s10's
         crust deeper than the lid raised here before)."""

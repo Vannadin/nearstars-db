@@ -1776,8 +1776,11 @@ def _scan_sides(out, side, where, kind):
         if b.stop is not None and side(b.x, b.stop) == "high":
             if a.stop is None:
                 break                                    # a solved stretch below: its walls are the evidence
+            low = side(a.x, a.stop)
+            if low == "high":
+                break                                    # too large from the lowest radius on: no pair to search between
             shots = sum(g["shots"] for g in out.detail.get("gaps", []) if g["lo"] <= a.x and b.x <= g["hi"])
-            return {"lo": a.x, "hi": b.x, "lo_side": side(a.x, a.stop), "hi_side": "high", "shots": shots,
+            return {"lo": a.x, "hi": b.x, "lo_side": low, "hi_side": "high", "shots": shots,
                     "lo_refusal": _refusal_name(a.stop, where, a.x, kind),
                     "hi_refusal": _refusal_name(b.stop, where, b.x, kind)}, a
     scan = [t for t in order if t.kind == "scan"]
