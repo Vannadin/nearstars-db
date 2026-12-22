@@ -1,0 +1,652 @@
+{
+ "_role": "bulk water registration A1: each `bulk` document and its hand-declared `twin`. The core and mantle numbers and the water fraction are the base's (f2c02b10: partition's plan and validate._bulk_e_layers, which refuse the water layer); the ocean layer, the mantle parameter, the swapped surface input and the disclosure are written by hand from the registration (D1, D2). Written before the code under test.",
+ "mars_1pct_measured_radius": {
+  "bulk": {
+   "name": "wet_mars",
+   "kind": "planet",
+   "inputs": {
+    "mass_earth": 0.107,
+    "radius_earth": {
+     "value": 0.5320200910375137,
+     "grade": "measured",
+     "source": "2011Icar..213..451R (cached) PDF p. 8: Mars mean radius «3389.5 ± 0.2» km; / 6371 km",
+     "counter_evidence_searched": "Khan+ 2022 (2022E_PSL.57817330K, cached) PDF p. 13 prints 3389.5 km"
+    },
+    "potential_temperature": {
+     "value": 1600.0,
+     "unit": "K",
+     "grade": "literature",
+     "source": "test fixture: the canon mantle potential temperature",
+     "counter_evidence_searched": "test fixture"
+    },
+    "surface_temperature_k": 280.0
+   },
+   "bulk": {
+    "elements": {
+     "Si": 0.1619592578862342,
+     "O": 0.3329220714694059,
+     "Al": 0.013715968029073225,
+     "Mg": 0.14692283001114,
+     "Ca": 0.014116911678685123,
+     "Fe": 0.2809218582204413,
+     "Na": 0.0038011027050203366,
+     "S": 0.032175,
+     "C": 0.003465,
+     "H2O": 0.01
+    },
+    "source": "Khan+ 2022 round trip (S0 test 3)",
+    "source_kind": "measured",
+    "grade": "literature",
+    "counter_evidence_searched": "test fixture",
+    "params": {
+     "fe_metal_fraction": 0.7189187814695451,
+     "core_material": "fe_alloy_2a",
+     "core_light": {
+      "S": 0.13,
+      "O": 0.04,
+      "C": 0.014
+     }
+    }
+   }
+  },
+  "twin": {
+   "name": "wet_mars",
+   "kind": "planet",
+   "inputs": {
+    "mass_earth": 0.107,
+    "radius_earth": {
+     "value": 0.5320200910375137,
+     "grade": "measured",
+     "source": "2011Icar..213..451R (cached) PDF p. 8: Mars mean radius «3389.5 ± 0.2» km; / 6371 km",
+     "counter_evidence_searched": "Khan+ 2022 (2022E_PSL.57817330K, cached) PDF p. 13 prints 3389.5 km"
+    },
+    "potential_temperature": 280.0,
+    "surface_temperature_k": 280.0
+   },
+   "layers": [
+    {
+     "id": "core",
+     "role": "core",
+     "material": "fe_alloy_2a",
+     "system": "iron_alloy",
+     "composition": {
+      "value": {
+       "S": 0.13,
+       "O": 0.04,
+       "C": 0.014
+      },
+      "grade": "literature",
+      "source": "Khan+ 2022 round trip (S0 test 3)",
+      "counter_evidence_searched": "test fixture"
+     }
+    },
+    {
+     "id": "mantle",
+     "role": "mantle",
+     "material": "silicate_decl",
+     "system": "silicate",
+     "composition": {
+      "value": {
+       "SiO2": 46.66466646664666,
+       "Al2O3": 3.490349034903491,
+       "FeO": 13.681368136813685,
+       "MgO": 32.81328132813282,
+       "CaO": 2.6602660266026605,
+       "Na2O": 0.6900690069006901
+      },
+      "grade": "literature",
+      "source": "Khan+ 2022 round trip (S0 test 3)",
+      "counter_evidence_searched": "test fixture",
+      "source_kind": "measured",
+      "bulk_plan": {
+       "x_Fe": 0.8160000000000001,
+       "bulk_Fe": 0.2809218582204413,
+       "fe_metal_fraction": 0.7189187814695451,
+       "core_mass_fraction": 0.24749999999999997,
+       "residual": 0.0,
+       "elemental_wt": {
+        "S": 9.34531165509391e-16,
+        "C": 1.1681639568867387e-16
+       },
+       "o_check": {
+        "o_needed": 0.32302207146940587,
+        "o_remaining": 0.32302207146940587,
+        "delta": 0.0,
+        "sigma_delta": 0.00756641071521377,
+        "n_sigma": 3.0,
+        "sigma_o": 0.00756641071521377,
+        "sigma_o_source": "default from Wang 2018, not this body's",
+        "terms": {
+         "O": 0.00756641071521377
+        },
+        "no_stated_sigma": [
+         "Fe",
+         "Mg",
+         "Si",
+         "Ca",
+         "Al",
+         "Na"
+        ]
+       },
+       "volatile": {
+        "H2O": 0.01,
+        "placed": "one ocean layer on top; hydrated mantle not modelled",
+        "potential_temperature_declared": {
+         "value": 1600.0,
+         "unit": "K",
+         "grade": "literature",
+         "source": "test fixture: the canon mantle potential temperature",
+         "counter_evidence_searched": "test fixture"
+        },
+        "lithosphere": "zero thickness; the step at the ocean floor stands for it"
+       }
+      }
+     },
+     "params": {
+      "potential_temperature": {
+       "value": 1600.0,
+       "unit": "K",
+       "grade": "literature",
+       "source": "test fixture: the canon mantle potential temperature",
+       "counter_evidence_searched": "test fixture"
+      }
+     }
+    },
+    {
+     "id": "ocean",
+     "role": "ocean",
+     "material": "h2o",
+     "extent": {
+      "mass_fraction": 0.01
+     }
+    }
+   ],
+   "closure": {
+    "kind": "boundary_mass",
+    "layer": "core"
+   }
+  }
+ },
+ "earth_30pct_solved_radius": {
+  "bulk": {
+   "name": "wet_earth",
+   "kind": "planet",
+   "inputs": {
+    "mass_earth": 1.0,
+    "potential_temperature": 1600.0,
+    "surface_temperature_k": 300.0
+   },
+   "bulk": {
+    "elements": {
+     "H": {
+      "value": 0.0001804281177083054,
+      "sigma": 9.58087291706893e-05
+     },
+     "He": {
+      "value": 2.1539480718665917e-09,
+      "sigma": 1.5525210128389071e-09
+     },
+     "Li": {
+      "value": 1.1119407254116497e-06,
+      "sigma": 1.6784010949609804e-07
+     },
+     "Be": {
+      "value": 2.8672685372250083e-08,
+      "sigma": 2.307801505571348e-09
+     },
+     "B": 1.0070406569765882e-07,
+     "C": {
+      "value": 0.001851835874773615,
+      "sigma": 0.0015504230114702056
+     },
+     "N": 2.216888112927628e-05,
+     "O": {
+      "value": 0.21539480718665915,
+      "sigma": 0.0048953365269695254
+     },
+     "F": 9.091339264371977e-06,
+     "Ne": {
+      "value": 6.482824229286788e-12,
+      "sigma": 1.8252611907700664e-12
+     },
+     "Na": {
+      "value": 0.0015392336708371325,
+      "sigma": 0.00013147475243861014
+     },
+     "Mg": {
+      "value": 0.10559940222462835,
+      "sigma": 0.0013986675791341503
+     },
+     "Al": {
+      "value": 0.010769740359332959,
+      "sigma": 0.0006294004106103677
+     },
+     "Si": {
+      "value": 0.11189340633073203,
+      "sigma": 0.005594670316536601
+     },
+     "P": 0.000669262436615691,
+     "S": {
+      "value": 0.00426313878120089,
+      "sigma": 0.0010231253341366309
+     },
+     "Cl": 0.00011189340633073202,
+     "Ar": {
+      "value": 3.2938621488609245e-11,
+      "sigma": 2.5176016424414706e-12
+     },
+     "K": {
+      "value": 0.00015874877023172606,
+      "sigma": 2.0980013687012253e-05
+     },
+     "Ca": {
+      "value": 0.011678874285770155,
+      "sigma": 0.0006993337895670751
+     },
+     "Sc": {
+      "value": 7.34300479045429e-06,
+      "sigma": 4.895336526969526e-07
+     },
+     "Ti": {
+      "value": 0.0005538723613371235,
+      "sigma": 3.636535705748791e-05
+     },
+     "V": {
+      "value": 6.755564407217946e-05,
+      "sigma": 1.0629873601419543e-05
+     },
+     "Cr": {
+      "value": 0.0027155131048889527,
+      "sigma": 0.0004077115993176048
+     },
+     "Mn": 0.001230827469638052,
+     "Fe": {
+      "value": 0.21819214234492745,
+      "sigma": 0.006993337895670752
+     },
+     "Co": {
+      "value": 0.0005881397170259102,
+      "sigma": 3.2169354320085455e-05
+     },
+     "Ni": {
+      "value": 0.012378208075337231,
+      "sigma": 0.0005594670316536602
+     },
+     "Cu": {
+      "value": 4.8254031480128186e-05,
+      "sigma": 1.3427208759687842e-05
+     },
+     "Zn": {
+      "value": 3.209942094112875e-05,
+      "sigma": 2.797335158268301e-06
+     },
+     "Ga": {
+      "value": 3.140008715156168e-06,
+      "sigma": 4.2659361163591584e-07
+     },
+     "Ge": {
+      "value": 5.986297238694164e-06,
+      "sigma": 2.063034679222872e-06
+     },
+     "As": {
+      "value": 1.1399140769943325e-06,
+      "sigma": 4.196002737402451e-07
+     },
+     "Se": {
+      "value": 2.000094638161835e-06,
+      "sigma": 7.412938169410998e-07
+     },
+     "Br": 1.3706942275514672e-07,
+     "Kr": {
+      "value": 2.1049947065968964e-12,
+      "sigma": 1.0490006843506127e-13
+     },
+     "Rb": {
+      "value": 5.091149988048307e-07,
+      "sigma": 9.510939538112223e-08
+     },
+     "Sr": {
+      "value": 9.860606432895759e-06,
+      "sigma": 4.196002737402451e-07
+     },
+     "Y": {
+      "value": 1.909181245518115e-06,
+      "sigma": 1.2588008212207353e-07
+     },
+     "Zr": {
+      "value": 4.727496417473428e-06,
+      "sigma": 3.0770686740951307e-07
+     },
+     "Nb": {
+      "value": 3.8253558289319015e-07,
+      "sigma": 4.8953365269695266e-08
+     },
+     "Mo": {
+      "value": 1.1469074148900031e-06,
+      "sigma": 4.2659361163591584e-07
+     },
+     "Ru": {
+      "value": 8.979445858041247e-07,
+      "sigma": 3.3917688794003143e-07
+     },
+     "Rh": {
+      "value": 1.5595143507345778e-07,
+      "sigma": 5.874403832363433e-08
+     },
+     "Pd": {
+      "value": 6.210084051355628e-07,
+      "sigma": 2.342768195049702e-07
+     },
+     "Ag": {
+      "value": 5.685583709180322e-08,
+      "sigma": 2.056041341327201e-08
+     },
+     "Cd": {
+      "value": 5.5946703165366017e-08,
+      "sigma": 1.4546142822995164e-08
+     },
+     "In": {
+      "value": 6.147144010294591e-09,
+      "sigma": 1.0350140085592712e-09
+     },
+     "Sn": {
+      "value": 1.6714077570653094e-07,
+      "sigma": 4.3358694953158664e-08
+     },
+     "Sb": {
+      "value": 3.272882135173912e-08,
+      "sigma": 1.1399140769943326e-08
+     },
+     "Te": {
+      "value": 2.3357748571540314e-07,
+      "sigma": 8.671738990631733e-08
+     },
+     "I": 2.4966216287544583e-08,
+     "Xe": {
+      "value": 1.2937675106990893e-12,
+      "sigma": 1.0629873601419544e-12
+     },
+     "Cs": {
+      "value": 3.181968742530192e-08,
+      "sigma": 9.091339264371977e-09
+     },
+     "Ba": {
+      "value": 2.9441952540773863e-06,
+      "sigma": 2.2378681266146407e-07
+     },
+     "La": {
+      "value": 2.986155281451411e-07,
+      "sigma": 1.9581346107878106e-08
+     },
+     "Ce": {
+      "value": 7.762605064194534e-07,
+      "sigma": 4.8953365269695266e-08
+     },
+     "Pr": {
+      "value": 1.1399140769943325e-07,
+      "sigma": 8.392005474804902e-09
+     },
+     "Nd": {
+      "value": 5.699570384971663e-07,
+      "sigma": 3.7764024636622056e-08
+     },
+     "Sm": {
+      "value": 1.8882012318311033e-07,
+      "sigma": 1.2588008212207352e-08
+     },
+     "Eu": {
+      "value": 7.06327127462746e-08,
+      "sigma": 4.8953365269695264e-09
+     },
+     "Gd": {
+      "value": 2.6504750624592147e-07,
+      "sigma": 1.188867442264028e-08
+     },
+     "Tb": {
+      "value": 4.5526629700816603e-08,
+      "sigma": 3.4267355688786678e-09
+     },
+     "Dy": {
+      "value": 3.126022039364826e-07,
+      "sigma": 2.0280679897445183e-08
+     },
+     "Ho": {
+      "value": 6.825497786174654e-08,
+      "sigma": 5.175070042796356e-09
+     },
+     "Er": {
+      "value": 2.0280679897445178e-07,
+      "sigma": 1.3287342001774428e-08
+     },
+     "Tm": {
+      "value": 3.126022039364826e-08,
+      "sigma": 2.3777348845280558e-09
+     },
+     "Yb": {
+      "value": 2.0420546655358592e-07,
+      "sigma": 1.3287342001774428e-08
+     },
+     "Lu": {
+      "value": 3.0630819983037894e-08,
+      "sigma": 2.307801505571348e-09
+     },
+     "Hf": {
+      "value": 1.3077541864904306e-07,
+      "sigma": 8.392005474804902e-09
+     },
+     "Ta": {
+      "value": 2.1049947065968964e-08,
+      "sigma": 1.2588008212207353e-09
+     },
+     "W": {
+      "value": 1.1958607801596987e-07,
+      "sigma": 4.3358694953158664e-08
+     },
+     "Re": {
+      "value": 4.8813498511781855e-08,
+      "sigma": 1.8462412044570787e-08
+     },
+     "Os": {
+      "value": 6.196097375564287e-07,
+      "sigma": 2.342768195049702e-07
+     },
+     "Ir": {
+      "value": 5.95133054921581e-07,
+      "sigma": 2.2448614645103116e-07
+     },
+     "Pt": {
+      "value": 1.2413174764815585e-06,
+      "sigma": 4.692529727995075e-07
+     },
+     "Au": {
+      "value": 1.0979540496203082e-07,
+      "sigma": 4.126069358445744e-08
+     },
+     "Hg": 1.049000684350613e-08,
+     "Tl": {
+      "value": 8.042338580021365e-09,
+      "sigma": 2.517601642441471e-09
+     },
+     "Pb": 4.685536390099404e-07,
+     "Bi": 5.741530412345688e-09,
+     "Th": {
+      "value": 3.5246422994180595e-08,
+      "sigma": 3.216935432008546e-09
+     },
+     "U": {
+      "value": 9.371072780198807e-09,
+      "sigma": 9.091339264371977e-10
+     },
+     "H2O": 0.3
+    },
+    "source": "Wang+ 2018 Table 1 bulk column",
+    "source_kind": "measured",
+    "grade": "literature",
+    "counter_evidence_searched": "test fixture"
+   }
+  },
+  "twin": {
+   "name": "wet_earth",
+   "kind": "planet",
+   "inputs": {
+    "mass_earth": 1.0,
+    "potential_temperature": 300.0,
+    "surface_temperature_k": 300.0
+   },
+   "layers": [
+    {
+     "id": "core",
+     "role": "core",
+     "material": "fe_prem",
+     "extent": {
+      "mass_fraction": 0.22720400736928392
+     }
+    },
+    {
+     "id": "mantle",
+     "role": "mantle",
+     "material": "silicate_decl",
+     "system": "silicate",
+     "composition": {
+      "value": {
+       "SiO2": 46.08508944807043,
+       "TiO2": 0.19784768728784868,
+       "Al2O3": 4.35653023988498,
+       "Cr2O3": 0.38102869302420905,
+       "FeO": 8.263177440742432,
+       "MnO": 0.13561126871345025,
+       "MgO": 37.44251106411042,
+       "NiO": 0.2391191495684201,
+       "CaO": 3.4984805153075653,
+       "Na2O": 0.3542112918841738,
+       "K2O": 0.0288656558126622,
+       "P2O5": 0.01902291643177984
+      },
+      "grade": "literature",
+      "source": "Wang+ 2018 Table 1 bulk column",
+      "counter_evidence_searched": "test fixture",
+      "source_kind": "measured",
+      "bulk_plan": {
+       "x_Fe": 0.8282896281253785,
+       "bulk_Fe": 0.21819214234492745,
+       "fe_metal_fraction": 0.8625,
+       "core_mass_fraction": 0.22720400736928392,
+       "residual": 0.0,
+       "elemental_wt": {
+        "H": 0.010940822788376176,
+        "He": 4.611390241286159e-07,
+        "Li": 0.00016166066925417952,
+        "Be": 6.13853895755625e-06,
+        "B": 2.1559746582636582e-05,
+        "C": 0.011030655065803882,
+        "N": 0.0002208376820096453,
+        "F": 0.0019463660109324695,
+        "Ne": 1.3879086862572302e-09,
+        "S": 0.023741922321816735,
+        "Cl": 0.0016207240052572274,
+        "Ar": 7.051833778070717e-09,
+        "Sc": 0.0015720648549839178,
+        "V": 0.008526580332508011,
+        "Co": 0.010446745262524086,
+        "Cu": 0.0028372027620900226,
+        "Zn": 0.005461053865289371,
+        "Ga": 0.0004338150397443717,
+        "Ge": 0.00011378755140835989,
+        "As": 6.10110884196139e-06,
+        "Se": 8.27205554646296e-06,
+        "Br": 4.3344073858842325e-06,
+        "Kr": 4.5065859176205636e-10,
+        "Rb": 5.644461431704161e-05,
+        "Sr": 0.0021110585195498323,
+        "Y": 0.00040873686229581855,
+        "Zr": 0.001012110325684884,
+        "Nb": 6.131427235593228e-05,
+        "Mo": 3.705581443890627e-06,
+        "Ru": 5.72680768601313e-07,
+        "Rh": 1.0480432366559616e-07,
+        "Pd": 6.475409997910059e-07,
+        "Ag": 5.427366761254027e-07,
+        "Cd": 3.851558894710598e-06,
+        "In": 1.3160428643151082e-06,
+        "Sn": 1.1940206874758798e-05,
+        "Sb": 5.83909803279742e-07,
+        "Te": 9.095518089549878e-07,
+        "I": 8.635127667733093e-07,
+        "Xe": 2.769828554019284e-10,
+        "Cs": 1.8003885601125338e-06,
+        "Ba": 0.0006303231466173612,
+        "La": 6.393063743601264e-05,
+        "Ce": 0.000166189713241157,
+        "Pr": 2.4404435367845577e-05,
+        "Nd": 0.00012202217683922789,
+        "Sm": 4.0424524842443605e-05,
+        "Eu": 1.5121766700321496e-05,
+        "Gd": 5.674405524180046e-05,
+        "Tb": 9.746802100900293e-06,
+        "Dy": 6.692504668360106e-05,
+        "Ho": 1.4612717128231465e-05,
+        "Er": 4.3418934090032004e-05,
+        "Tm": 6.692504668360106e-06,
+        "Yb": 4.3718375014790845e-05,
+        "Lu": 6.557756252218628e-06,
+        "Hf": 2.7997726464951678e-05,
+        "Ta": 4.117799306936803e-06,
+        "W": 1.1753056296784526e-06,
+        "Re": 3.74301155948578e-08,
+        "Os": 3.4810007503216614e-07,
+        "Ir": 3.630721212701093e-07,
+        "Pt": 6.587700344694519e-07,
+        "Au": 1.0106131210611037e-07,
+        "Hg": 6.741163818633425e-07,
+        "Tl": 2.912062993279735e-07,
+        "Pb": 1.686226707548227e-05,
+        "Bi": 2.998152259147901e-07,
+        "Th": 7.545911303922806e-06,
+        "U": 2.0062541958842377e-06
+       },
+       "o_check": {
+        "o_needed": 0.208717045216435,
+        "o_remaining": 0.20934906657585178,
+        "delta": -0.0006320213594167845,
+        "sigma_delta": 0.008114610921721358,
+        "n_sigma": 3.0,
+        "sigma_o": 0.0048953365269695254,
+        "sigma_o_source": "stated",
+        "terms": {
+         "O": 0.0048953365269695254,
+         "Fe": -0.00010465043361799295,
+         "Mg": 0.0009207094042287975,
+         "Si": 0.006374205070713845,
+         "Ca": 0.00027917862798655603,
+         "Al": 0.0005598296388153435,
+         "Na": 4.574892360545656e-05
+        },
+        "no_stated_sigma": []
+       },
+       "volatile": {
+        "H2O": 0.3,
+        "placed": "one ocean layer on top; hydrated mantle not modelled",
+        "potential_temperature_declared": 1600.0,
+        "lithosphere": "zero thickness; the step at the ocean floor stands for it"
+       }
+      }
+     },
+     "params": {
+      "potential_temperature": 1600.0
+     }
+    },
+    {
+     "id": "ocean",
+     "role": "ocean",
+     "material": "h2o",
+     "extent": {
+      "mass_fraction": 0.3
+     }
+    }
+   ],
+   "closure": {
+    "kind": "R"
+   }
+  }
+ }
+}
