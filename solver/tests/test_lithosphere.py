@@ -267,9 +267,18 @@ class Dry(unittest.TestCase):
         def got(on_curve, in_mantle):
             return N(boundaries=[("mantle/lithosphere",), ("core/mantle",)], events=[*in_mantle],
                      events_at=[("mantle", n, 0.0, ()) for n in in_mantle],
-                     lids={"lithosphere": {"below": "mantle", "base": N(crossed=tuple(on_curve))}})
+                     lids={"lithosphere": {"below": "mantle", "base": N(crossed=tuple(on_curve))}}, starts=[])
         self.assertEqual(sv._crossed_names(got(["a", "x"], ["b"])), sv._crossed_names(got(["a"], ["x", "b"])))
         self.assertNotEqual(sv._crossed_names(got(["a", "x"], ["b"])), sv._crossed_names(got(["a"], ["b"])))
+
+    def test_the_same_without_a_lid_under_an_ocean(self):
+        """Bulk water D2: the mantle's start temperature carries the latent heat of the curve above the floor."""
+        _b, _vs, out = one_pass({**wet(), "lithosphere": {"source": "none"}}, 7.6e6)
+        self.assertEqual([s[0] for s in out.starts], ["mantle"])
+        base, s = sv._crossed_names(out), out.starts[0]
+        more = dataclasses.replace(s[3], crossed=(*s[3].crossed, "phase:planted"))
+        self.assertIn("adiabat:mantle:phase:planted", sv._crossed_names(dataclasses.replace(out, starts=[(*s[:3], more)])))
+        self.assertNotIn("adiabat:mantle:phase:planted", base)
 
     def test_a_core_given_by_its_radius(self):
         """The scan tries radii inside the core: each is a named stop, and the solve answers."""
