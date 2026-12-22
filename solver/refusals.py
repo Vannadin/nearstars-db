@@ -8,6 +8,7 @@ consumers read `Refusal.id` and `Refusal.evidence` (X3). A7 owns this module; A1
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
 
@@ -31,7 +32,8 @@ SOLVE_COMMON = ("x", "closure_kind", "pass_kind")
 #: Optional on every solve.* id: the reached state, the scan trace, and the walls and solved regions (§A1.5: «the
 #: refusal at the lowest-x wall is the Outcome, with the scan in the evidence»; b9 2026-10-09).
 SOLVE_OPTIONAL = ("state", "scan", "walls", "solved_regions",
-                  "first_attempt")   # phase-1 design note 18: a retried closure's first residual failure
+                  "first_attempt",   # phase-1 design note 18: a retried closure's first residual failure
+                  "scan_sides")      # 2-51: the radii where the refusals turn from «too small» to «too large»
 PASS_KINDS = ("scan", "wall", "brent", "accepted", "band", "probe", "gap")   # gap: prereg-gap-wall §1.2
 #: A wall record (b9 2026-10-09): the trial x, what stopped it (a refusal id or a NoAnswer reason), the reached state,
 #: and whether the wall's position was located.
@@ -260,7 +262,7 @@ NO_ANSWER_BUDGETS = ("CLOSE_ITERS", "MAX_STEPS_SOLVE", "WALL_SHOTS", "MAX_SPLITS
 _NO_ANSWER = (
     Entry("unconverged", ("budget_name", "budget_value", "last_residual"),
           "예산 {budget_name} = {budget_value} 안에 닫히지 않았다 — 마지막 잔차 {last_residual} (값 아님)",
-          optional=("x", "pass_kind", "state", "scan", "m_at", "first_attempt")),
+          optional=("x", "pass_kind", "state", "scan", "m_at", "first_attempt", "scan_sides")),
     Entry("span_too_long", ("t_lo", "t_hi", "width", "bound"),
           "[{t_lo}, {t_hi}] 폭 {width} 이(가) 잇기 한도 {bound} 보다 길어 빈 칸으로 둔다"),
     Entry("core_fold_budget", ("t_pot", "budget_value", "states_so_far", "walk"),
@@ -306,8 +308,20 @@ def _check_fields(e: Entry, evidence: dict) -> None:
         raise ValueError(f"{e.id}: evidence fields missing {missing}, undeclared {extra}")
 
 
+def _sides_text(s: dict) -> str:
+    """2-51: what a scan without a root says about the radius: the pair where the refusals turn, or one shared reason."""
+    if s.get("one_refusal"):
+        return f"(훑은 반지름이 전부 같은 이유 {s['one_refusal']} 로 거절됨: 반지름 범위를 바꿔도 풀리지 않을 수 있다)"
+    low = "너무 작음" if s["lo_side"] == "low" else "방향을 알 수 없음"
+    seen = f"그 사이를 {s['shots']} 번 더 시험했으나 근이 없다" if s["shots"] else "그 사이는 시험하지 않았다"
+    return (f"(반지름 {s['lo'] / 1e3:.1f} km 는 {low}[{s['lo_refusal']}], {s['hi'] / 1e3:.1f} km 는 너무 큼[{s['hi_refusal']}]: "
+            f"{seen}. 닫힘 범위를 이 사이로 좁혀 다시 풀어 볼 수 있다)")
+
+
 def render(e: Entry, where: str, evidence: dict) -> str:
     body = e.template.format(where=where, **evidence)
+    if isinstance(evidence.get("scan_sides"), Mapping):
+        body = f"{body} {_sides_text(evidence['scan_sides'])}"
     return f"{e.preamble} {body}" if e.preamble else body
 
 

@@ -49,6 +49,9 @@ CONFIRM_MAX = 4              # confirming shots per refusal chain (r2 on d031605
 #: the half whose ends are still GAP_RATIO apart, at most GAP_SHOTS per gap.
 GAP_RATIO = 2.0
 GAP_SHOTS = 6
+#: 2-51: trials a pass may add inside pairs whose two refusals point at each other (`side`), all pairs together. Each is
+#: a whole inward pass, so the number is the cost bound; six halvings of a scan pair 1.5 apart leave 0.6 % in x.
+SIDE_SHOTS = 6
 
 
 def reason(stop: st.Stop) -> tuple:
@@ -297,12 +300,17 @@ def refine(F, x0: float, lo: float, hi: float, h_rel: float = 1e-4, tries: int =
 MAX_SPLITS = 16              # refusals met inside a Brent bracket, each splitting it (then re-searched)
 
 
-def solve_scalar(F, lo: float, hi: float, n_scan: int = N_SCAN, use_wall_trials: bool = True) -> Outcome:
+def solve_scalar(F, lo: float, hi: float, n_scan: int = N_SCAN, use_wall_trials: bool = True,
+                 side=None) -> Outcome:
     """`use_wall_trials` exists only for N4's negative control (False drops the wall-location trials from the
     sign-change search, i.e. the behaviour N4 forbids). Not reachable from Body, options or the solve context.
 
     A refusal met by Brent inside a solved bracket is a wall like any other (r2 B3): it is located from both
-    bracket ends with the wall budget, the solved trials join the search (N4) and the search is re-run."""
+    bracket ends with the wall budget, the solved trials join the search (N4) and the search is re-run.
+
+    `side(x, stop)` (2-51) says which way a refused trial is wrong: "low" (x too small), "high" (too large) or None. It
+    is asked only when the search ends without a root (no_solved, no_bracket), so a root found without it is found by
+    the same trials. Then neighbouring refusals «low», «high» are shot between, at most SIDE_SHOTS in all."""
     assert 0.0 <= lo < hi, (lo, hi)
     trials: list = []
     xs = scan_points(lo, hi, n_scan)
@@ -324,18 +332,32 @@ def solve_scalar(F, lo: float, hi: float, n_scan: int = N_SCAN, use_wall_trials:
     # phase-1 note 15 §1: walls are located coarse first; a wall is refined to WALL_TOL (and the search run again with
     # the new trials, N4) when the outcome reads it (any outcome but one root) or a root may hide beside it
     noise: list = []             # the noise stop's log (prereg-k8-stop): one entry per firing Brent call
+
+    def search():
+        return _search(F, lo, hi, n_scan, trials, walls, done_pairs, closed, brackets, use_wall_trials, noise)
+
+    out = _disclose_gaps(search(), gaps)
+    if side is None or out.kind not in ("no_solved", "no_bracket"):
+        return out
+    more = _side_shots(F, trials, side, out.kind)
+    if any(g["solved"] for g in more):
+        out = search()
+    return _disclose_gaps(out, gaps + more)
+
+
+def _search(F, lo, hi, n_scan, trials, walls, done_pairs, closed, brackets, use_wall_trials, noise) -> "Outcome":
+    """The rounds on the trials so far: walls coarse first, refined where the outcome reads them (note 15 §1)."""
     out = _rounds(F, lo, hi, n_scan, trials, walls, done_pairs, closed, brackets, use_wall_trials, WALL_TOL_COARSE,
                   noise)
     hide = [w for w in walls if out.kind != "root" or _root_may_hide(w, trials)]
     if not hide:
-        return _disclose_gaps(out, gaps)
+        return out
     walls[:] = [_locate_wall(F, w.solved_side, w.x, w.stop, trials, lo, hi) if w in hide else w for w in walls]
     order = sorted((t for t in trials if t.kind != "isolated"), key=lambda t: t.x)
     for a, b in zip(order, order[1:]):                   # the refined walls' own pairs: not new walls
         if (a.F is None) != (b.F is None):
             done_pairs.add((a.x, b.x))
-    return _disclose_gaps(_rounds(F, lo, hi, n_scan, trials, walls, done_pairs, closed, brackets, use_wall_trials,
-                                  WALL_TOL, noise), gaps)
+    return _rounds(F, lo, hi, n_scan, trials, walls, done_pairs, closed, brackets, use_wall_trials, WALL_TOL, noise)
 
 
 def in_gap(x: float, gaps) -> bool:
@@ -367,7 +389,7 @@ def _disclose_gaps(out: "Outcome", gaps: list) -> "Outcome":
                                                                                  rest_solved)
     out.detail["gaps"] = [dict(g, roots_from_gap=[r for r in out.roots if g["lo"] < r < g["hi"]],
                                calls=sum(1 for t in out.trials if g["lo"] < t.x < g["hi"]),
-                               outcome_kind=out.kind, kind_without=without) for g in gaps]
+                               outcome_kind=out.kind, kind_without=g.get("kind_without", without)) for g in gaps]
     return out
 
 
@@ -435,6 +457,42 @@ def _gap_shots(F, trials: list, lo: float, hi: float):
                 xb, sb = xm, v
             elif opposite_walls(v, sb):
                 xa, sa = xm, v
+            else:
+                break
+    return gaps
+
+
+def _side_shots(F, trials: list, side, kind: str) -> list:
+    """2-51: shoot between neighbouring refused trials when the lower one says «x too small» and the upper «x too large»
+    (`side`), whatever refused them. A «low» shot becomes the lower end, a «high» one the upper; a solved shot or one with
+    no side ends its pair. A pair with no side on either end stays closed: a solution at or below it could be refused for
+    its own reason, and a second one above it would be reported as the only answer. `kind` is the outcome before.
+    Returns the shot gaps as _gap_shots does, with `by` = "side" and `kind_without` = `kind`."""
+    order = sorted((t for t in trials if t.kind != "isolated"), key=lambda t: t.x)
+    gaps, left = [], SIDE_SHOTS
+    for a, b in zip(order, order[1:]):
+        if a.F is not None or b.F is not None or not {a.kind, b.kind} <= {"scan", "gap"}:
+            continue
+        if left <= 0 or side(a.x, a.stop) != "low" or side(b.x, b.stop) != "high":
+            continue
+        xa, xb = a.x, b.x
+        g = {"lo": a.x, "hi": b.x, "shots": 0, "solved": False, "by": "side", "kind_without": kind}
+        gaps.append(g)
+        while left > 0:
+            xm = math.sqrt(xa * xb) if xa > 0.0 else 0.5 * (xa + xb)
+            v = _value(F, xm)
+            g["shots"] += 1
+            left -= 1
+            if not isinstance(v, st.Stop):
+                trials.append(Trial(xm, v, None, "gap"))
+                g["solved"] = True
+                break
+            trials.append(Trial(xm, None, v, "gap"))
+            s = side(xm, v)
+            if s == "low":
+                xa = xm
+            elif s == "high":
+                xb = xm
             else:
                 break
     return gaps

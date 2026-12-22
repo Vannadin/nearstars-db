@@ -187,7 +187,9 @@ class N2Registry(unittest.TestCase):
         self.assertFalse(parent & node or parent & added or node & added)
         self.assertEqual(sorted(rf.NO_ANSWER_REGISTRY), sorted(PARENT_NO_ANSWER_IDS + list(ADDED_NO_ANSWER_AFTER_C1)))
         self.assertEqual(list(rf.NO_ANSWER_BUDGETS), PARENT_BUDGETS + ["NODE_ITERATE_PASSES"])
-        parent_only = {k: v for k, v in rf.REGISTRY.items() if k in PARENT_IDS}
+        # 2-51 added one optional field to them; without it the parent's own hash must still come out
+        parent_only = {k: dataclasses.replace(v, optional=tuple(f for f in v.optional if f != "scan_sides"))
+                       for k, v in rf.REGISTRY.items() if k in PARENT_IDS}
         render = hashlib.sha256(repr(sorted(_render_all(parent_only).items())).encode()).hexdigest()
         self.assertEqual(render, PARENT_RENDER)
 

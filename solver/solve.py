@@ -1697,6 +1697,122 @@ def _nearest_wall(out, reach_log=None):
     return None if best is None else best[1]
 
 
+#: 2-51: a layer ahead counts as «this dense» at half its density read at the node, for an inside hotter than the node
+#: (measured on the shipped iron and silicate: at 4 times the node's T the lowest density is 0.52–0.58 of the read one).
+SIDE_MARGIN = 0.5
+SIDE_HOTTER = (1.0, 2.0, 4.0)       # the temperatures, as multiples of the node's, a material is asked at
+SIDE_P_STEP, SIDE_P_MAX = 1.5, 1e15  # the pressure ladder a material is asked on where it refuses at the node
+
+
+def _answers_from(view, p, t):
+    """The view's density at the lowest pressure ≥ p of the ladder where it answers at t, or None where it never does.
+    p itself is always asked."""
+    while True:
+        got = view.state(p, t, None)
+        if not isinstance(got, st.Stop):
+            rho = float(got[0])
+            return rho if math.isfinite(rho) and rho > 0.0 else None
+        p *= SIDE_P_STEP
+        if p > SIDE_P_MAX:
+            return None
+
+
+def _trial_side(body, views, x, stop):
+    """2-51: which way the trial radius x is wrong, from the last accepted node (m, r, P, T) of its refused pass:
+
+    - "low" (R too small): the centre pressure is at least P + Gm²/(8πr⁴) however m is spread inside r, and at and above
+      it the innermost material answers nowhere (at the node's T and hotter), though it does answer at a lower P.
+    - "high" (R too large): m inside r needs a mean density below SIDE_MARGIN times the lowest density of any layer still
+      ahead. A layer under another one can be much hotter than the node, so one whose density falls below that margin when
+      it is asked hotter (water; no name is used) gives no side, and neither does a conductive layer ahead.
+    - None: neither, or the pass carries no state.
+
+    No order of densities is assumed. Both say that this radius is no solution; that every smaller (larger) one is none
+    either is expected, not proven, so an answer found with them carries both (Note «radius_scan_gap»)."""
+    s = stop.state
+    if body.closure.kind != "R" or not s:
+        return None
+    m, r, p, t = (s.get(k) for k in ("m", "r", "P", "T"))
+    if not all(isinstance(q, (int, float)) and math.isfinite(q) for q in (m, r, p, t)) or min(m, r, p) <= 0.0 or t < 0.0:
+        return None
+    inner = views[body.layers[0].id]
+    p_c = p + rhs.G * m * m / (8.0 * math.pi * r ** 4)
+    if all(_answers_from(inner, p_c, k * t) is None for k in SIDE_HOTTER):
+        if any(not isinstance(inner.state(q, k * t, None), st.Stop) for k in SIDE_HOTTER
+               for q in (min(p_c, SIDE_P_MAX) / SIDE_P_STEP ** n for n in range(1, 58)) if q >= 1.0e5):
+            return "low"
+    ahead = []
+    for j, l in enumerate(body.layers):                 # from the centre; a layer is behind once the one below it began
+        ahead.append(l)
+        top = _top_of(body, j, x, x) if j + 1 < len(body.layers) else None
+        if top is not None and (m if top[0] == "m" else r) <= top[1]:
+            break
+    if any(l.thermal == "conductive" for l in ahead):
+        return None
+    need = 3.0 * m / (4.0 * math.pi * r ** 3)
+    for n in range(len(ahead) - 1, -1, -1):
+        if n < len(ahead) - 1:
+            t += max(0.0, _jump(body, ahead[n], ahead[n + 1]))     # the inner side hotter, as declared
+        rho = _answers_from(views[ahead[n].id], p, t)
+        if rho is None or need >= SIDE_MARGIN * rho:
+            return None
+        if n < len(ahead) - 1:
+            hot = [_answers_from(views[ahead[n].id], p, k * t) for k in SIDE_HOTTER[1:]]
+            if any(h is not None and h < SIDE_MARGIN * rho for h in hot):
+                return None
+    return "high"
+
+
+def _refusal_name(stop, where, x, kind):
+    got = _to_refusal(stop, where, x, kind, "scan")
+    return got.reason if isinstance(got, result.NoAnswer) else got.id
+
+
+def _scan_sides(out, side, where, kind):
+    """2-51, for a scan without a root: (evidence, the trial it is named by), or (None, None). The pair is the first
+    refused trial «too large» and its refused neighbour below; without one, the reason all scan trials share, if any."""
+    order = sorted((t for t in out.trials if t.kind != "isolated"), key=lambda t: t.x)
+    for a, b in zip(order, order[1:]):
+        if b.stop is not None and side(b.x, b.stop) == "high":
+            if a.stop is None:
+                break                                    # a solved stretch below: its walls are the evidence
+            shots = sum(g["shots"] for g in out.detail.get("gaps", []) if g["lo"] <= a.x and b.x <= g["hi"])
+            return {"lo": a.x, "hi": b.x, "lo_side": side(a.x, a.stop), "hi_side": "high", "shots": shots,
+                    "lo_refusal": _refusal_name(a.stop, where, a.x, kind),
+                    "hi_refusal": _refusal_name(b.stop, where, b.x, kind)}, a
+    scan = [t for t in order if t.kind == "scan"]
+    if len(scan) > 1 and all(t.stop is not None for t in scan):
+        ids = {_refusal_name(t.stop, where, t.x, kind) for t in scan}
+        if len(ids) == 1:
+            return {"one_refusal": ids.pop()}, None
+    return None, None
+
+
+def _with_sides(ref, sides):
+    """The refusal (or NoAnswer) with `scan_sides` in its evidence and text; unchanged without sides."""
+    if sides is None:
+        return ref
+    ev = dict(ref.evidence, scan_sides=sides)
+    if isinstance(ref, result.NoAnswer):
+        if "scan_sides" not in refusals.NO_ANSWER_REGISTRY[ref.reason].optional:
+            return ref
+        return refusals.no_answer(ref.reason, ref.where, ref.at, **ev)
+    return refusals.make(ref.id, ref.where, ref.at, **ev)
+
+
+def _side_gap_notes(out, where, kind) -> list:
+    """2-51: the disclosure of a root found in a gap that only the two refusals' directions opened."""
+    at = {t.x: t for t in out.trials}
+    return [result.Note("radius_scan_gap", "the scan found no radius that solves; the root lies between two refused radii, "
+                        "one judged too small and one too large from the state each pass had reached. The solution is "
+                        "expected, not proven, to be the only one", {
+                            "lo": g["lo"], "hi": g["hi"], "lo_side": "low", "hi_side": "high",
+                            "lo_refusal": _refusal_name(at[g["lo"]].stop, where, g["lo"], kind),
+                            "hi_refusal": _refusal_name(at[g["hi"]].stop, where, g["hi"], kind),
+                            "shots": g["shots"], "kind_without": g["kind_without"]})
+            for g in out.detail.get("gaps", []) if g.get("by") == "side" and g["roots_from_gap"]]
+
+
 def _gap_trial(out):
     """No trial solved: the refusing trial at the narrowest gap whose two sides refused on opposite sides of a range
     (closure GAP_RATIO; the gap shots end there), its lower-x side, so the refusal names the range that closes the
@@ -2034,7 +2150,15 @@ def _solve(body, options, warm, views, registry, _first=None, _id_options=None, 
             return got
         return got.F if got.F is not None else st.Stop("no_residual", {"x": x, "value": None})   # value named (68)
 
-    out = cl.solve_scalar(F, body.closure.lo, body.closure.hi, options.n_scan)
+    seen: dict = {}                                   # 2-51: asked only where no radius solves
+
+    def side(x, stop):
+        if x not in seen:
+            seen[x] = _trial_side(body, views_all, x, stop)
+            ctx.record("trial_side", x=x, side=seen[x])
+        return seen[x]
+
+    out = cl.solve_scalar(F, body.closure.lo, body.closure.hi, options.n_scan, side=side if kind == "R" else None)
     for t in out.trials:                              # design §A1.5: passes tagged scan / wall / brent
         ctx.record(t.kind, x=t.x, F=t.F, stop=None if t.stop is None else t.stop.kind)
     for e in out.detail.get("noise_stops", []):       # prereg-k8-stop: every firing, its s_loc/s0 and «named»
@@ -2092,7 +2216,7 @@ def _solve(body, options, warm, views, registry, _first=None, _id_options=None, 
         if trap is not None:
             return refusals.make("solve.frozen_band_trapped", where, x=x, closure_kind=kind, pass_kind="accepted",
                                  **trap), x
-        notes = []
+        notes = _side_gap_notes(out, where, kind)
         if body.closure.name == DENSITY_FACTOR:         # crust step 3 Part B: the Answer's three duties
             core = body.layers[0]
             notes.append(result.Note("crust_mantle_absorbs", "a crust on an inversion body: the core keeps the body's "
@@ -2247,22 +2371,23 @@ def _solve(body, options, warm, views, registry, _first=None, _id_options=None, 
         walls.append({"x": w.x, "outcome_kind": "no_answer" if is_na else "refusal",
                       "id_or_reason": mapped.reason if is_na else mapped.id,
                       "state": getattr(w.stop, "state", None), "located": w.located})
+    sides, turn = _scan_sides(out, side, where, kind) if kind == "R" else (None, None)
     if out.kind == "no_solved":
-        first = _gap_trial(out) or min(out.trials, key=lambda t: t.x)
+        first = _gap_trial(out) or turn or min(out.trials, key=lambda t: t.x)
         scan = [[t.x, t.F, None if t.stop is None else t.stop.kind] for t in sorted(out.trials, key=lambda t: t.x)]
-        return _to_refusal(first.stop, where, first.x, kind, "gap" if first.kind == "gap" else "scan",
-                           scan=scan), warm                 # R2-R-S-05: a gap shot is named as one
+        return _with_sides(_to_refusal(first.stop, where, first.x, kind, "gap" if first.kind == "gap" else "scan",
+                                       scan=scan), sides), warm     # R2-R-S-05: a gap shot is named as one
     reach_log: list = []
     straddled = _straddled_wall(out) or _nearest_wall(out, reach_log)
     for e in reach_log:                               # prereg-gap-wall W5 (68 n3): a trend whose zero lands outside
         ctx.record("nearest_wall_reach", **e)         # the refusing stretch (curved F) falls back to no_bracket
     if straddled is not None:
         scan = [[t.x, t.F, None if t.stop is None else t.stop.kind] for t in sorted(out.trials, key=lambda t: t.x)]
-        return _to_refusal(straddled.stop, where, straddled.x, kind, "wall", scan=scan), warm
+        return _with_sides(_to_refusal(straddled.stop, where, straddled.x, kind, "wall", scan=scan), sides), warm
     # P1R-G2-C-13: design §A1.5's «the scan ends, F there»: F at the lowest and highest scan points (None where that
     # end refused), not at the extreme solved trials
     scan_pts = sorted((t for t in out.trials if t.kind == "scan"), key=lambda t: t.x)
-    return refusals.make("solve.no_bracket", where, x=None, closure_kind=kind, pass_kind="scan",
-                         x_lo=body.closure.lo, x_hi=body.closure.hi, F_lo=scan_pts[0].F if scan_pts else None,
-                         F_hi=scan_pts[-1].F if scan_pts else None,
-                         n_scan=options.n_scan, walls=walls, solved_regions=_regions(out)), warm
+    return _with_sides(refusals.make(
+        "solve.no_bracket", where, x=None, closure_kind=kind, pass_kind="scan", x_lo=body.closure.lo,
+        x_hi=body.closure.hi, F_lo=scan_pts[0].F if scan_pts else None, F_hi=scan_pts[-1].F if scan_pts else None,
+        n_scan=options.n_scan, walls=walls, solved_regions=_regions(out)), sides), warm
