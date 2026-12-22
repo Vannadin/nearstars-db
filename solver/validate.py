@@ -428,6 +428,10 @@ def _layers(raw, where, materials: Materials | None) -> tuple:
                     extra["x0_views"] = dict(views)
                 params[pk] = bd.Declared(value="fit", extra=extra)
                 continue
+            if ps.get("shape") == "number_or_block":     # bulk water note 3 item 4: the entry of the input it repeats
+                v = _input(f"{lid}.params.{pk}", pv, {k: ps[k] for k in ("shape", "unit", "domain")}, w)
+                params[pk] = v if isinstance(v, bd.Declared) else bd.Declared(value=v, unit=ps["unit"])
+                continue
             params[pk] = _input(f"{lid}.params.{pk}", pv,
                                 {"shape": "block", "provenance": True, "unit": ps["unit"], "domain": ps["domain"]}, w)
         if mat in ("silicate_basal_const", CRUST_CARD) and "density" not in params:   # note 14 item 2 (68 N72); crust s1
@@ -742,7 +746,7 @@ def _plain(x):
     return x
 
 
-def _expand_bulk(raw, got, where):
+def _expand_bulk(raw, got, where, inputs):
     """§2.2–§2.3: a `bulk:` block → (layers, closure) in today's v2 form, or a refusal. (M) and (P): the plan's layers
     and closure R (today's declared branch). (E): core + silicate_decl mantle; closure (b2) boundary_mass on the core
     iff `radius_earth` is a block graded `measured` (rev 1, 68 B1: the grade alone), else (a) R with the core's extent
@@ -782,12 +786,59 @@ def _expand_bulk(raw, got, where):
         layers, closure = _plain(plan.layers), {"kind": "R"}
     else:
         if plan.volatile is not None:
-            _no("input.bulk_volatile_layer", w, h2o=plan.volatile["H2O"])
+            if "lithosphere_thickness_km" in raw:                # D6: the lid commit replaces it where the radius is solved
+                _no("input.cross_field", w, rule="a rock lid under an ocean is not built: the lid's readers take "
+                    "surface.t_pot as the mantle's", detail="bulk.lithosphere_thickness_km")
+            for k in ("surface_temperature_k", "potential_temperature"):
+                if k not in got:
+                    _no("input.bulk_water_needs_temperatures", w, key=f"inputs.{k}", h2o=plan.volatile["H2O"])
         layers, closure = _bulk_e_layers(raw, params, plan, got, w)
+        if plan.volatile is not None:
+            _bulk_ocean(layers, plan, got, inputs)
     if "lithosphere_thickness_km" in raw:
         layers.append({"id": "lithosphere", "role": "lid", "material": layers[-1]["material"], "thermal": "conductive",
                        "extent": {"depth_from_surface": raw["lithosphere_thickness_km"]}})
     return layers, closure
+
+
+def _bulk_ocean(layers, plan, got, inputs):
+    """Bulk water D1, D2: the bulk's H2O as one ocean layer on top. The mantle takes the document's potential temperature
+    as its own (`params.potential_temperature`, the entry verbatim), and the body's surface potential temperature becomes
+    the document's surface temperature: the ocean's top. `layers` and `got` are changed in place, into what a
+    hand-written document holds."""
+    h = plan.ledger["volatile"]
+    t_p = _plain(inputs["potential_temperature"])
+    mantle = next(l for l in layers if l["role"] == "mantle")
+    mantle["params"] = {"potential_temperature": t_p}
+    mantle["composition"]["bulk_plan"]["volatile"] = {
+        "H2O": h, "placed": "one ocean layer on top; hydrated mantle not modelled",
+        "potential_temperature_declared": t_p,
+        "lithosphere": "zero thickness; the step at the ocean floor stands for it"}
+    layers.append({"id": "ocean", "role": "ocean", "material": "h2o", "extent": {"mass_fraction": h}})
+    got["potential_temperature"] = got["surface_temperature_k"]
+
+
+def _own_t_pot_rules(layers, jumps, got, where):
+    """Bulk water D2: `params.potential_temperature` puts a layer on its own adiabat at the pressure of its top. It needs a
+    layer above that is not conductive, a surface potential temperature for that layer, and no declared jump there."""
+    for j, l in enumerate(layers):
+        if "potential_temperature" not in l.params:
+            continue
+        key = f"{l.id}.params.potential_temperature"
+        if j == len(layers) - 1:
+            _no("input.cross_field", where, rule="the top layer's potential temperature is inputs.potential_temperature",
+                detail=key)
+        up = layers[j + 1]
+        if up.thermal == "conductive":
+            _no("input.cross_field", where, rule="a layer under a conductive layer starts at that layer's base", detail=key)
+        if "potential_temperature" not in got:
+            _no("input.cross_field", where, rule="a layer's own potential temperature needs inputs.potential_temperature "
+                "for the layers above it", detail=key)
+        b = next(b for b in bd.derive_boundaries(layers) if b.name == f"{l.id}/{up.id}")
+        both = [k for k in jumps if k in (b.name, b.interface)]
+        if both:
+            _no("input.cross_field", where, rule="a layer's start temperature is declared once: its own potential "
+                "temperature or a jump on the boundary above it", detail=f"{key} and jumps.{both[0]}")
 
 
 def _bulk_e_layers(raw, params, plan, got, where):
@@ -864,7 +915,7 @@ def _validate(raw, where, materials):
         if both:
             _no("input.cross_field", where, rule="a body declares bulk: or layers:/closure:, not both (layers S1 §1.2)",
                 detail=", ".join(both))
-        layers_raw, closure_raw = _expand_bulk(raw["bulk"], got, where)
+        layers_raw, closure_raw = _expand_bulk(raw["bulk"], got, where, raw["inputs"])
     else:
         layers_raw, closure_raw = raw["layers"], raw["closure"]
     layers = _layers(layers_raw, where, materials)
@@ -873,6 +924,7 @@ def _validate(raw, where, materials):
     _extent_rules(layers, closure, where)
     _crust_card_rules(layers, got.get("radius_earth"), where)
     jumps = _jumps(raw.get("jumps", {}), layers, where)
+    _own_t_pot_rules(layers, jumps, got, where)
     if any(l.thermal == "conductive" for l in layers) and "surface_temperature_k" not in got:
         _no("input.cross_field", where, rule="a conductive layer needs surface_temperature_k (R-LITHO-6)",
             detail=", ".join(l.id for l in layers if l.thermal == "conductive"))

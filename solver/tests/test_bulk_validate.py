@@ -15,7 +15,7 @@ from pathlib import Path
 
 import yaml
 
-from solver import context, crust_x0, from_v1 as fv, material_assemblage as ma, partition as pt, result as rs
+from solver import context, crust_x0, from_v1 as fv, material_assemblage as ma, partition as pt, refusals as rf, result as rs
 from solver import solve as sv, validate as vd
 from solver.tests import test_partition as tp   # the module, not its TestCase (S1 note 2 n1: no double collection)
 
@@ -305,15 +305,21 @@ class Refusals(unittest.TestCase):
             mod.partition({k: d["bulk"][k] for k in ("elements", "source", "source_kind", "grade",
                                                       "counter_evidence_searched")}, d["bulk"]["params"])
 
-    def test_volatile_layer_refuses(self):
-        d = earth_doc()
+    def test_volatile_layer_is_an_ocean(self):
+        """Bulk water N1: the document that refused input.bulk_volatile_layer gives the ocean layer, at the ledger's h."""
+        self.assertNotIn("input.bulk_volatile_layer", rf.REGISTRY)
+        d = earth_doc(potential_temperature=1600.0, surface_temperature_k=300.0)
         el = d["bulk"]["elements"]
         el["H2O"] = 0.01
         s = math.fsum(pt._val(v) for v in el.values())
         d["bulk"]["elements"] = {k: ({"value": v["value"] / s, "sigma": v["sigma"] / s} if isinstance(v, dict) else v / s)
                                  for k, v in el.items()}
-        r = refused(self, vd.validate(d, "x", mats()), "input.bulk_volatile_layer")
-        self.assertGreater(r.evidence["h2o"], 0.0)
+        b = vd.validate(d, "x", mats())
+        self.assertEqual([l.id for l in b.layers], ["core", "mantle", "ocean"], getattr(b, "text", ""))
+        keys = ("elements", "source", "source_kind", "grade", "counter_evidence_searched")
+        h = pt.partition({k: d["bulk"][k] for k in keys}, {}).ledger["volatile"]
+        self.assertGreater(h, 0.0)
+        self.assertEqual((b.layers[-1].role, b.layers[-1].material, b.layers[-1].extent.value), ("ocean", "h2o", h))
 
     def test_switch_off_refuses_at_solve_entry(self):
         """§2.4: a bulk_plan mantle solved with silicate_records off refuses before any solve. Control: with it on,

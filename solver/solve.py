@@ -30,7 +30,7 @@ from solver import closure as cl
 from solver import context, events, legacy_materials as lm, lid, material_notes, phase_zones, refusals, result, rhs
 from solver import material_registry as mr, material_view as mv
 from solver import fixed_grid
-from solver import read_view as rv
+from solver import read_view as rv, reference_column as rc
 
 REPO_ROOT = mr.MATERIALS_DIR.parent.parent       # read-view registration §1: assemblage.read paths are repo-relative
 from solver import stepper as st
@@ -58,6 +58,7 @@ class PassOut:
     r_scale: float = 0.0
     read_counts: dict | None = None                     # read-view §1: read_retried, curve_end_steps; note 3: pinned_*
     lid_ended: dict | None = None                       # 2-38 (option D): the lid ended above its declared base
+    starts: list = field(default_factory=list)          # bulk water D2: (layer id, P_floor, T above, reference_column.Start)
 
 
 def _value(d):
@@ -109,15 +110,69 @@ def _jump(body, lower, upper):
 def _layer_t_pot(body, layer):
     """Layer `layer`'s own potential temperature (board 2-47): surface.t_pot plus the declared jumps on the boundaries
     above it, or 0.0 where the body declares none (no temperature path). Every view builder reads this, not the
-    surface's number: the legacy silicate reads its density against it."""
+    surface's number: the legacy silicate reads its density against it. A layer with `params.potential_temperature`
+    (bulk water D2) restarts the sum: it has that number, and the layers below it that number plus the jumps between
+    (post-freeze note 3 item 1)."""
     t = body.surface.t_pot
     if t is None:
         return 0.0
-    for lower, upper in zip(reversed(body.layers[:-1]), reversed(body.layers[1:])):
-        if upper.id == layer.id:
+    for upper, lower in zip([None, *reversed(body.layers)], reversed(body.layers)):
+        own = _own_t_pot(lower)
+        if own is not None:
+            t = own
+        elif upper is not None:
+            t = t + _jump(body, lower, upper)
+        if lower.id == layer.id:
             break
-        t = t + _jump(body, lower, upper)
     return t
+
+
+OWN_T_POT = "potential_temperature"     # the layer parameter: this layer lies on its own adiabat of that T_pot
+
+
+def _own_t_pot(layer):
+    v = _param(layer, OWN_T_POT)
+    return None if v is None else float(v)
+
+
+def _reference_t_pot(body):
+    """The potential temperature «d/dT_pot» and the warm sweep move (bulk water §2a): the outermost layer's own one where
+    a layer declares it, else the surface's."""
+    return next((t for t in map(_own_t_pot, reversed(body.layers)) if t is not None), body.surface.t_pot)
+
+
+def _with_t_pot(body, t):
+    """The body with its reference potential temperature at t; the ocean's top stays put when a layer has its own."""
+    if all(_own_t_pot(l) is None for l in body.layers):
+        return dataclasses.replace(body, surface=dataclasses.replace(body.surface, t_pot=t))
+    t0 = _reference_t_pot(body)
+
+    def moved(l):
+        own = _own_t_pot(l)
+        if own is None:
+            return l
+        d = dataclasses.replace(l.params[OWN_T_POT], value=t if own == t0 else own + (t - t0))
+        return dataclasses.replace(l, params={**l.params, OWN_T_POT: d})
+    return dataclasses.replace(body, layers=tuple(moved(l) for l in body.layers))
+
+
+#: The reference columns of the running solve (one dict per `_solve` call); a direct `inward` call has none and builds its own.
+_COLUMNS = contextvars.ContextVar("solve_reference_columns", default=None)
+
+
+def _column(body, layer, view, x, p_s, opt):
+    """This solve's reference column of `layer` (D2 (b)): one per T_p, rebuilt per trial only where the closure changes
+    the layer's own material; a density factor leaves dT/dP alone."""
+    cols = _COLUMNS.get()
+    moves = body.closure.kind == "composition" and body.closure.layer == layer.id and body.closure.name != DENSITY_FACTOR
+    key = (layer.id, _own_t_pot(layer), p_s, opt.rtol, x if moves else None)
+    if cols is not None and key in cols:
+        return cols[key]
+    evs, h_cap = _plan(view)
+    col = rc.ReferenceColumn(layer.id, view, p_s, key[1], body.mass, opt, evs, h_cap, _band(view))
+    if cols is not None:
+        cols[key] = col
+    return col
 
 
 def _plan(view):
@@ -488,6 +543,15 @@ def _inward(body, views, x, opt: context.Options, want_graze: bool = True) -> Pa
             break                                 # the pass reached the centre end before this layer's base
         if j > 0:
             below = layers[j - 1]
+            if _own_t_pot(below) is not None:         # bulk water D2: it starts on its own adiabat, at this pressure
+                got = _column(body, below, views[below.id], x, p_s, opt).start(y[1])
+                if isinstance(got, st.Stop):
+                    return _at(got, y, m)
+                out.starts.append((below.id, y[1], y[3], got))
+                out.counters["accepted"] = out.counters.get("accepted", 0) + got.accepted      # D2 (d): in N_acc once
+                out.boundaries.append((f"{below.id}/{layer.id}", "layer", m, y[0], y[1], y[3], got.t))
+                y = (y[0], y[1], got.t, got.t, *y[4:])
+                continue
             jump = _jump(body, below, layer)
             out.boundaries.append((f"{below.id}/{layer.id}", "layer", m, y[0], y[1], y[3], y[3] + jump))
             if jump:
@@ -1185,6 +1249,9 @@ def _to_refusal(stop: st.Stop, where: str, x, kind: str, pass_kind: str, scan=No
     if scan is not None:                               # no_solved: the scan in the evidence (§A1.5)
         common["scan"] = scan
     rec = stop.record
+    if stop.kind == "reference_column":                # bulk water D2 (c): before the unwrap, so no inner stop takes a layer's name
+        return refusals.make("solve.reference_column", where, **{k: rec[k] for k in (
+            "layer_id", "p_floor", "p", "t", "inner", "why")}, **common)
     if stop.kind == "refused" and isinstance(rec, st.Stop):
         stop, rec = rec, rec.record
     if stop.kind in ("tjump_refused", "tjump_no_band"):     # reg-coexistence note 6
@@ -1489,7 +1556,7 @@ def _with_sensitivity(body, views, x, opt, acc, qs, supplied=False, ctx=None, re
     SENSITIVE_KEYS. Omitted, with a note, when the located-boundary set changes between the two states (r2) or the
     warm solve does not answer."""
     dt = opt.sensitivity_dt
-    b2 = dataclasses.replace(body, surface=dataclasses.replace(body.surface, t_pot=body.surface.t_pot + dt))
+    b2 = _with_t_pot(body, _reference_t_pot(body) + dt)
     v2 = dict(views) if supplied else _views(b2, x, registry, opt.silicate_records)
     if isinstance(v2, result.Refusal):
         return qs, result.Note("sensitivity_not_measured", "the T_pot + δ views could not be built", {"dt": dt})
@@ -1854,14 +1921,14 @@ def _warm_root(body, options, registry, refusal):
     quiet = dataclasses.replace(options, sensitivity_dt=0.0)
 
     def at(t):
-        bt = dataclasses.replace(body, surface=dataclasses.replace(body.surface, t_pot=t))
+        bt = _with_t_pot(body, t)
         o, x = _solve(bt, quiet, None, None, registry)
         if isinstance(o, result.Answer):
             return "root", x
         if isinstance(o, result.Refusal) and o.id == "solve.two_roots":
             return "two_roots", tuple(sorted(o.evidence["roots"]))
         return "other", getattr(o, "id", None) or getattr(o, "reason", None)
-    chosen, trace, why = warm_continuation(at, body.surface.t_pot, roots, step)
+    chosen, trace, why = warm_continuation(at, _reference_t_pot(body), roots, step)
     if chosen is None:                               # the refusal stands as it was: solve.two_roots's evidence fields
         return refusal, None                         # are C1's pinned set (test_node_additive), so the sweep is not added
     lo, hi = body.closure.lo, body.closure.hi
@@ -1903,8 +1970,10 @@ def _band_trap(body, views, acc):
     and the lid's T_ad pass (y[2] on every node); a conductive lid's local-T reads supply ρ only and are never checked.
     The view stays stateless and marks; this is the one place a mark becomes a refusal."""
     from solver import material_assemblage as ma
-    for layer in body.layers:
-        view, path = views.get(layer.id), acc.profiles.get(layer.id)
+    columns = {s[0]: s[3].path for s in acc.starts}       # bulk water D2 (e): the reference column to P_floor
+    for layer, path in [(l, acc.profiles.get(l.id)) for l in body.layers] + \
+            [(l, columns[l.id]) for l in body.layers if l.id in columns]:
+        view = views.get(layer.id)
         if not path or not getattr(view, "s_read", False):
             continue
         with _quiet_views(view):                     # 68 B2 on e2386b42: the re-reads leave no count, mark or note
@@ -1954,6 +2023,15 @@ class _quiet_views:
 
 
 def _solve(body, options, warm, views, registry, _first=None, _id_options=None, _recomputed=False):
+    """One closure solve with its own reference columns (bulk water D2 (b)); the solve itself is `_solve_closure`."""
+    token = _COLUMNS.set({})
+    try:
+        return _solve_closure(body, options, warm, views, registry, _first, _id_options, _recomputed)
+    finally:
+        _COLUMNS.reset(token)
+
+
+def _solve_closure(body, options, warm, views, registry, _first=None, _id_options=None, _recomputed=False):
     """solve()'s body. `_first` / `_id_options` are note 18's retry: the first attempt's residual-check record, and
     the caller's options, which keep the solve_id the request's. The retry calls _solve, not the module's `solve`, so
     a patched solve never sees it (68 N2). When R-mid recomputes x₀, (the x₀-set body, its Note) go to the list solve()
@@ -2082,6 +2160,18 @@ def _solve(body, options, warm, views, registry, _first=None, _id_options=None, 
             return refusals.make("solve.frozen_band_trapped", where, x=x, closure_kind=kind, pass_kind="accepted",
                                  **trap), x
         notes = []
+        for lid_, p_f, t_up, got in acc.starts:          # bulk water D2: judged on the accepted pass only
+            if got.t < t_up:                             # R-IJ-3: the inner side is the hotter one
+                return refusals.make("solve.start_below_upper", where, layer_id=lid_, t_start=got.t, t_upper=t_up,
+                                     p_floor=p_f, x=x, closure_kind=kind, pass_kind="accepted"), x
+            if got.inside is not None:                   # D2 (b′)
+                lyr = next(l for l in body.layers if l.id == lid_)
+                left = _column(body, lyr, views[lid_], x, start[0], options).unreleased(got)
+                notes.append(result.Note("start_inside_coexistence", "the layer's top lies inside a coexistence segment "
+                                         "of its own adiabat: it starts on the segment's far side, too cold by the "
+                                         "latent heat not yet released there", {
+                                             "layer": lid_, "curve": got.inside["curve"], "p_floor": p_f, "t_start": got.t,
+                                             "t_curve": got.inside["t_curve"], "too_cold_by_k": left}))
         if body.closure.name == DENSITY_FACTOR:         # crust step 3 Part B: the Answer's three duties
             core = body.layers[0]
             notes.append(result.Note("crust_mantle_absorbs", "a crust on an inversion body: the core keeps the body's "
@@ -2120,7 +2210,16 @@ def _solve(body, options, warm, views, registry, _first=None, _id_options=None, 
                                      "has no temperature path and no temperature quantity is emitted", {}))
         own = {l.id: _layer_t_pot(body, l) for l in body.layers}         # board 2-47
         own = {lid: t for lid, t in own.items() if body.surface.t_pot is not None and t != body.surface.t_pot}
-        if own:
+        if acc.starts:                                                   # bulk water D2: a layer on its own adiabat
+            lid_ = acc.starts[0][0]
+            notes.append(result.Note("layer_potential_temperature", "a layer declares its own potential temperature: it "
+                                     "starts on that adiabat at the pressure of its top, the layers below continue from "
+                                     "it, and every d/dT_pot is by this number, with the surface held", {
+                                         "surface_t_pot": body.surface.t_pot, "layers": own,
+                                         "d_dt_pot_by": f"layers.{lid_}.params.{OWN_T_POT}",
+                                         "starts": {s[0]: {"p": s[1], "t_upper": s[2], "t_start": s[3].t}
+                                                    for s in acc.starts}}))
+        elif own:
             notes.append(result.Note("layer_potential_temperature", "a declared temperature jump gives these layers a "
                                      "potential temperature of their own, the surface's plus the jumps above them; a "
                                      "layer's start temperature may lie on a hotter adiabat than this number",
