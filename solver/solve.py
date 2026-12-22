@@ -168,13 +168,14 @@ _COLUMNS = contextvars.ContextVar("solve_reference_columns", default=None)
 
 
 def _column(body, layer, view, x, p_s, opt):
-    """This solve's reference column of `layer` (D2 (b)): one per T_p, rebuilt per trial only where the closure changes
-    the layer's own material; a density factor leaves dT/dP alone."""
+    """This solve's reference column of `layer` (D2 (b)): one per T_p, reused only for the view it was built from, so a view
+    that changes for any reason gets its own. The one exception is a density factor's trials: k leaves dT/dP alone."""
     cols = _COLUMNS.get()
-    moves = body.closure.kind == "composition" and body.closure.layer == layer.id and body.closure.name != DENSITY_FACTOR
-    key = (layer.id, _layer_t_pot(body, layer), p_s, opt.rtol, x if moves else None)
-    if cols is not None and key in cols:
-        return cols[key]
+    k_axis = body.closure.kind == "composition" and body.closure.name == DENSITY_FACTOR
+    key = (layer.id, _layer_t_pot(body, layer), p_s, opt.rtol)
+    old = None if cols is None else cols.get(key)
+    if old is not None and (old.view is view or k_axis):
+        return old
     evs, h_cap = _plan(view)
     col = rc.ReferenceColumn(layer.id, view, p_s, key[1], body.mass, opt, evs, h_cap, _band(view))
     if cols is not None:

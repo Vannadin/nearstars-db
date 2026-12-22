@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
+from types import MappingProxyType
 
 from solver import legacy_materials as lm          # noqa: F401  (puts engine/ on sys.path)
 
@@ -148,7 +149,7 @@ def age_law(top: RockTop) -> Thickness:
 
 
 #: source name → function of RockTop. The thermal history plugs in here (owner 2026-12-22: «그때 교체»).
-SOURCES = {"age_law": age_law}
+SOURCES = MappingProxyType({"age_law": age_law})
 RESERVED = ("history",)
 
 
