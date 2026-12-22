@@ -427,9 +427,7 @@ class ReadView:
         """Item 3 B4: the record's table view at (p, t), graded «fallback», counted under that key and not checked
         against the record's declared grades (the hand-over precedent). The table view's own Stop is returned as is:
         no second fallback. No table view: the read's refusal, as before."""
-        if self._fallback_view is None:
-            self._fallback_view = self.fallback()
-        fv = self._fallback_view
+        fv = self.table_view()
         if fv is None:
             return self._refusal(p, t, e, kind)
         g = fv.state(p, t)
@@ -439,6 +437,12 @@ class ReadView:
         self.grades["fallback"] = self.grades.get("fallback", 0) + 1
         return {"rho": float(g[0]), "dtdp": float(g[1]), "c_p": None, "alpha": None, "K_T": None,
                 "field": f"fallback:{fv.material_id}", "grade": "fallback", "fallback_kind": kind, "why": str(e)}
+
+    def table_view(self):
+        """The record's own table view (the fallback's), built once and kept; None where the view has no fallback source."""
+        if self._fallback_view is None and self.fallback is not None:
+            self._fallback_view = self.fallback()
+        return self._fallback_view
 
     def _note_fallback(self, y0, y1):
         self._fb_pending, self._fb_open = _mark_step(self._fb_pending, self._fb_open, self.fallback_intervals, y0, y1)

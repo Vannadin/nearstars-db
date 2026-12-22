@@ -1153,6 +1153,51 @@ class B4Fallback(_R3Base):
         out = rv.with_counts(st.Stop("x", {}), {"mantle": v})
         self.assertEqual(out.state["fallback_intervals"], {GRADE_REC: [[1.0e8, p, {"unserved": 1}]]})
 
+class LidFloorOnALightRead(B4Fallback):
+    """Lid registration, post-freeze note 3 (55 H1 on 504b7db4): a lid colder than its record's first T row is read at that
+    row through a light read too. The read itself names no table; the floor is that of the record's fallback table."""
+
+    def lid_pass(self, v, t_s):
+        """One pass of the 860 km rock on the records tables, its lid, declared 60 km thick, read through the light view `v`."""
+        from solver import context
+        from solver.tests import test_solver_lithosphere as tl
+        opt = context.Options(sensitivity_dt=0.0, silicate_records=True)
+        b = tl.body(tl.ColdTop.rock(t_s, {"id": "lithosphere", "role": "lid", "material": "silicate", "thermal": "conductive",
+                                          "extent": {"depth_from_surface": {"value": 60.0, **tl.DECL}}}))
+        vs = dict(sv._views(b, 8.62e5, sv.registry_for(b, opt), True))
+        vs["lithosphere"] = v
+        return sv.inward(b, vs, 8.62e5, opt, want_graze=False)
+
+    def test_the_floor_is_the_records_and_the_table_is_built_once(self):
+        from solver import lid
+        v, _tv = self.view()
+        built, real = [], v.fallback
+        v.fallback = lambda: built.append(1) or real()
+        self.assertEqual([lid.t_floor(v) for _ in range(3)], [200.0] * 3)
+        self.assertEqual(len(built), 1)
+        self.assertEqual(v.counts()["fallback_intervals"], [])           # looking the floor up is no read
+        v2, _tv = self.view()
+        v2.fallback = None
+        self.assertIsNone(lid.t_floor(v2))
+
+    def test_a_cold_lid_answers_with_its_note_and_is_refused_without_the_floor(self):
+        from solver import lid
+        v, tv = self.view()
+        self.assertIsInstance(v.state(1.0e8, 100.0), st.Stop)            # the record itself still has nothing at 100 K
+        for t_s in (100.0, 199.0):
+            out = self.lid_pass(self.view()[0], t_s)
+            self.assertIsInstance(out, sv.PassOut, out)
+            (c,) = out.lids["lithosphere"]["cold_top"]
+            self.assertEqual((c["t_floor_k"], c["t_top_k"]), (200.0, t_s))
+            self.assertGreater(c["density_low_by_at_most"], 0.0)
+        self.assertEqual(self.lid_pass(self.view()[0], 200.0).lids["lithosphere"]["cold_top"], ())
+        f, y = lid._lid_rhs(v, 0.0, 100.0), (8.6e5, 1.0e8, 1400.0, 100.0, 0.0, 0.0)
+        rho = 1.0 / (f(8.9e21, y)[0] * 4.0 * math.pi * y[0] ** 2)
+        self.assertAlmostEqual(rho / v.state(1.0e8, 200.0)[0], 1.0, delta=1e-12)
+        with mock.patch.object(lid, "_table_view", lambda view: None):   # the defect: no floor found through a light read
+            self.assertIsInstance(self.lid_pass(self.view()[0], 100.0), st.Stop)
+
+
 class _OkRead:
     """A read serving one fixed state everywhere (B4k's ρ sites)."""
     folds = []
