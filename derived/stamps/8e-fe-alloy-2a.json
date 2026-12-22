@@ -93,9 +93,9 @@
   "solver/material_registry.py": "26f328ca5536c8d1",
   "solver/material_view.py": "53985951196c2ccb",
   "solver/partition.py": "674e1e29ea65ad56",
-  "solver/phase_zones.py": "6c056c2b44479368",
+  "solver/phase_zones.py": "7242660230feab61",
   "solver/range_sites.py": "296cc1ccab5dcd0f",
-  "solver/read_view.py": "1515911078bedf5a",
+  "solver/read_view.py": "2d1feabc5abc4cf3",
   "solver/refusals.py": "bf55eef81080f8b7",
   "solver/result.py": "2c9e1315c55b1a92",
   "solver/rhs.py": "5f8a3521d39314a1",
@@ -103,7 +103,7 @@
   "solver/served_state.py": "f794c5f2eb6db0f4",
   "solver/signs.py": "90724af70e9b8350",
   "solver/silicate_source.py": "230a5c7af745ef9e",
-  "solver/solve.py": "36101dc64b4baa02",
+  "solver/solve.py": "05428725e4d6deda",
   "solver/stepper.py": "511bfbfb0fb4949c",
   "solver/tests/test_alloy_mix.py": "32a8db9ce4c69e8b",
   "solver/tests/test_validate.py": "68db6cf34d2c1dc1",
@@ -130,5 +130,5 @@
  "python": "3.12.16",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "check:65b9dd1a74e2f80683c9f5a1b91d8f403465b94b"
+ "why": "check:93167dd8ad1227d136f1ba5ff2167c6b1a08754f"
 }
