@@ -50,7 +50,7 @@ def live_hook(sv, path, body):
                 prof = {}
                 for lid, pth in got.profiles.items():
                     pts = _thin(pth)
-                    prof[lid] = {"r": [q[1][0] for q in pts], "P": [q[1][1] for q in pts],
+                    prof[lid] = {"m": [q[0] for q in pts], "r": [q[1][0] for q in pts], "P": [q[1][1] for q in pts],
                                  "T": [q[1][3] for q in pts] if len(pts[0][1]) > 3 else []}
                 rec = {"pass": n[0], "x": x, "F": got.F, "R": got.R,
                        "boundaries": [[b[0], b[3]] for b in got.boundaries], "profiles": prof}

@@ -393,6 +393,7 @@ function render(r,spec){
   h+=`<div style="margin-bottom:10px">등급 <span class="grade">${esc(r.grade)}</span> <span class="mut">· ${fmtT(r.wall_s)} · 노트 ${o.notes.length}개${o.missing.length?' · 못 낸 값 '+o.missing.length+'개':''}</span></div><div class="kpis">`;
   for(const[k,l,f]of KEYS){const q=o.quantities.find(q=>q.key===k);if(!q)continue;
     h+=`<div class="kpi"><div class="l">${l}</div><div class="v">${f(q.point)}</div><div class="raw">${esc(q.point)} ${esc(q.unit)}</div></div>`}
+  const sg=surfG(o);if(sg!=null)h+=`<div class="kpi"><div class="l">표면 중력</div><div class="v">${sg.toFixed(2)} m/s²</div><div class="raw">${esc(sg)} · 놀이터가 구함 (G·질량/반지름²)</div></div>`;
   h+='</div></div>';
   h+=ctCard(r,w47)+oldCoreCard(r,w47);
   h+=`<div class="card"><h2>단면 · 프로필</h2>${w47}<div class="plots">${section(o.profiles,metaOf(spec),qv(o,'radius'),'최종 단면',o.zones)}${coreNote(o,spec)}${(o.zones||[]).some(z=>(z.crossings||[]).some(c=>/^phase:/.test(c[0])))?`<div class="mut" style="flex-basis:100%;color:#b45309">맨틀 띠(상부 맨틀/전이대/하부 맨틀/D″)는 엔진 출력이 아니라 놀이터가 붙인 이름임. 엔진이 준 것은 광물 조합과 그 전이 지점(crossings)뿐. 이름 규칙: 전이 뒤 조합에 ppv 가 있으면 D″, bg 가 있으면 하부 맨틀, wa·ri 가 있으면 전이대, ol 이 있으면 상부 맨틀. 띠 경계는 엔진의 전이 지점이고, 그 반지름은 놀이터가 전이 질량을 프로필에 선형 보간해 구함.</div>`:''}${chartBox('result',[plotRun(plabel(spec),o.profiles,metaOf(spec),o.zones)])}</div></div>`;
@@ -433,19 +434,26 @@ function compare(){$('cmp')?.remove();if(PICK.size!==2)return;const [a,b]=[...PI
   for(const[k,l,f]of KEYS){const x=qv(A,k),y=qv(B,k);if(x==null&&y==null)continue;
     let d='';if(x!=null&&y!=null&&x!==0){const p=(y/x-1)*100;d=`<span class="${p>0?'up':'dn'}">${p>=0?'+':''}${p.toFixed(3)} %</span>`}
     h+=`<tr><td>${l}</td><td>${x==null?'—':f(x)}</td><td>${y==null?'—':f(y)}</td><td>${d}</td></tr>`}
+  {const x=surfG(A),y=surfG(B),f=v=>v==null?'—':v.toFixed(2)+' m/s²';if(x!=null||y!=null){const p=x&&y!=null?(y/x-1)*100:null;h+=`<tr><td>표면 중력</td><td>${f(x)}</td><td>${f(y)}</td><td>${p==null?'':`<span class="${p>0?'up':'dn'}">${p>=0?'+':''}${p.toFixed(3)} %</span>`}</td></tr>`}}
   h+='</table>';
   const ov=[a,b].filter(x=>(x.result.outcome||{}).profiles),no=[a,b].filter(x=>!ov.includes(x));
   if(no.length)h+=`<div class="mut" style="margin-top:8px">${no.map(x=>'#'+x.n).join(', ')}: 답이 없어 그릴 프로필이 없음.</div>`;
   if(ov.length)h+=chartBox('cmp',ov.map(x=>plotRun(`#${x.n} ${plabel(x.spec).split(' (')[0]}`,x.result.outcome.profiles,metaOf(x.spec),x.result.outcome.zones,x===a?0:1)));
   $('out').insertAdjacentHTML('afterbegin',h+'</div>');mountPlots()}
-// ── 압력·온도 그림 (uPlot): 선 색 = 풀이, 배경 띠 = 층. chartBox 가 자리를 만들고, 화면에 넣은 뒤 mountPlots 가 그림 ──
+// ── 압력·온도·중력·밀도 그림 (uPlot): 선 색 = 풀이, 배경 띠 = 층. chartBox 가 자리를 만들고, 화면에 넣은 뒤 mountPlots 가 그림 ──
 const metaOf=spec=>spec.meta||(spec.layers||[]).map(l=>({id:l.id,role:l.role,material:l.material}));
-const RUN_COL=['rgb(37,125,224)','rgb(244,114,48)'],PQ=[['P','압력','GPa',1e-9],['T','온도','K',1]];
+const RUN_COL=['rgb(37,125,224)','rgb(244,114,48)'],PQ=[['P','압력','GPa',1e-9],['T','온도','K',1],['g','중력','m/s²',1],['rho','밀도','g/cm³',1e-3]];
 const PLOTS={},PEND={};let PLOG=true;
+// 중력·밀도는 엔진 출력이 아니라 엔진의 m, r 점에서 구함: g = G m/r², ρ = 이웃 두 점 사이 껍질의 평균 (층 끝은 한쪽만). G 는 solver/rhs.py 와 같은 값
+const G_N=6.67430e-11;
+const gravOf=(m,r)=>m.map((x,i)=>r[i]>0?G_N*x/r[i]**2:0);
+function rhoOf(m,r){const n=r.length,far=(i,j)=>Math.abs(r[i]-r[j])>1e-7*r[n-1];if(n<2||!far(0,n-1))return null;   // r 은 안쪽부터(m)
+  return r.map((_,i)=>{let a=Math.max(0,i-1),b=Math.min(n-1,i+1);while(!far(a,b)){if(a>0)a--;if(b<n-1)b++}return (m[b]-m[a])/(4/3*Math.PI*(r[b]**3-r[a]**3))})}
+function surfG(o){let R=0,M=null;for(const p of Object.values((o||{}).profiles||{}))(p.m?p.r:[]).forEach((r,i)=>{if(r>R){R=r;M=p.m[i]}});return M==null?null:G_N*M/R**2}
 function plotRun(name,profiles,meta,zones,slot=0){const L=[];
   for(const [id,p] of Object.entries(profiles||{})){if(!p.r||!p.r.length)continue;const ix=p.r.map((_,i)=>i).sort((a,b)=>p.r[a]-p.r[b]);
     const role=((meta||[]).find(l=>l.id===id)||{}).role,at=c=>p[c]&&p[c].length===p.r.length?ix.map(i=>p[c][i]):null;
-    L.push({id,role,r:ix.map(i=>p.r[i]/1e3),P:at('P'),T:at('T')})}
+    const m=at('m'),r=ix.map(i=>p.r[i]);L.push({id,role,r:r.map(x=>x/1e3),P:at('P'),T:at('T'),g:m&&gravOf(m,r),rho:m&&rhoOf(m,r)})}
   for(const l of L){const ko=ROLE_KO[l.role]||l.id;l.name=L.filter(x=>x.role===l.role).length>1?`${ko} (${l.id})`:ko;l.lo=l.r[0];l.hi=l.r[l.r.length-1];
     // 층 안의 상 구역: 단면 그림과 같은 이름·경계
     const zs=(zones||[]).filter(z=>z.layer===l.id);l.zones=[];
@@ -485,7 +493,7 @@ function makePlots(el,runs,key){let us=[],zoom=null,hover=null,band=0;
   const picked=u=>{const w=u.select.width,l=u.select.left;if(w<3)return;u.setSelect({left:0,top:0,width:0,height:0},false);if(u===hover)setX(u.posToVal(l,'x'),u.posToVal(l+w,'x'))};
   const has=c=>runs.some(r=>r.L.some(l=>l[c]));
   const lines=c=>runs.flatMap(r=>r.L.filter(l=>l[c]).map(l=>({r,l})));
-  const sig=rs=>JSON.stringify(rs.map(r=>[r.name,r.L.map(l=>[l.id,l.role,!!l.P,!!l.T])]));
+  const sig=rs=>JSON.stringify(rs.map(r=>[r.name,r.L.map(l=>[l.id,l.role,...PQ.map(([c])=>!!l[c])])]));
   function data(c,sc){const log=c==='P'&&PLOG,tabs=[[[0,rmax()],[null,null]]];
     for(const {l} of lines(c)){const xs=[],ys=[];l.r.forEach((x,i)=>{const y=l[c][i]*sc;if(x===xs[xs.length-1]||(log&&!(y>0)))return;xs.push(x);ys.push(y)});tabs.push([xs,ys])}
     return uPlot.join(tabs)}
@@ -524,8 +532,8 @@ function makePlots(el,runs,key){let us=[],zoom=null,hover=null,band=0;
       us.push(u)}}
   const onSize=()=>us.forEach(u=>u.setSize({width:width(),height:280}));addEventListener('resize',onSize);
   build();
-  if(key!=='live'){const d=node('details');d.append(node('summary',null,'프로필 값 표 (엔진이 준 점 그대로)'));el.append(d);d.ontoggle=()=>{if(!d.open||d.children.length>1)return;const t=node('table'),row=(a,h)=>{const tr=node('tr');a.forEach(x=>tr.append(node(h?'th':'td',h?'':'num',x)));t.append(tr)};
-    row(['풀이','층','반지름 (km)','압력 (GPa)','온도 (K)'],1);for(const r of runs)for(const l of r.L)l.r.forEach((x,i)=>row([r.name,l.name,x,l.P?l.P[i]*1e-9:'—',l.T?l.T[i]:'—']));d.append(t)}}
+  if(key!=='live'){const d=node('details');d.append(node('summary',null,'프로필 값 표 (압력·온도는 엔진이 준 점 그대로, 중력·밀도는 그 점의 질량·반지름으로 놀이터가 구함)'));el.append(d);d.ontoggle=()=>{if(!d.open||d.children.length>1)return;const t=node('table'),row=(a,h)=>{const tr=node('tr');a.forEach(x=>tr.append(node(h?'th':'td',h?'':'num',x)));t.append(tr)};
+    row(['풀이','층','반지름 (km)','압력 (GPa)','온도 (K)','중력 (m/s²)','밀도 (g/cm³)'],1);for(const r of runs)for(const l of r.L)l.r.forEach((x,i)=>row([r.name,l.name,x,l.P?l.P[i]*1e-9:'—',l.T?l.T[i]:'—',l.g?l.g[i]:'—',l.rho?l.rho[i]*1e-3:'—']));d.append(t)}}
   return {el,same:rs=>sig(rs)===sig(runs),kill(){removeEventListener('resize',onSize);us.forEach(u=>u.destroy());us=[]},relog(){cb.checked=PLOG;build()},
     update(rs){runs=rs;const k=PQ.filter(([c])=>has(c));us.forEach((u,i)=>u.setData(data(k[i][0],k[i][3])));if(hover)showTip(hover)},
     zoom:setX,get us(){return us},get runs(){return runs}}}
