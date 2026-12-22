@@ -403,7 +403,7 @@ class GuardsKilled(unittest.TestCase):
         lay = types.SimpleNamespace(id="core", params=params or {},
                                     composition=None if comp is None else types.SimpleNamespace(value=comp))
         body = types.SimpleNamespace(closure=types.SimpleNamespace(kind=closure[0], name=closure[1], layer=closure[2]),
-                                     surface=types.SimpleNamespace(t_pot=1600.0))
+                                     surface=types.SimpleNamespace(t_pot=1600.0), layers=(lay,))
         on_me = closure[0] == "composition" and closure[2] == "core"
         return sv._alloy_view(body, lay, on_me, 0.0, "fe_alloy_2a", REC, x)
 
@@ -501,7 +501,7 @@ class A6Refusals(unittest.TestCase):
     def test_light_sum_at_or_above_one(self):
         lay = types.SimpleNamespace(id="core", params={}, composition=types.SimpleNamespace(value={"S": 0.6, "O": 0.4}))
         body = types.SimpleNamespace(closure=types.SimpleNamespace(kind="R", name=None, layer=None),
-                                     surface=types.SimpleNamespace(t_pot=1600.0))
+                                     surface=types.SimpleNamespace(t_pot=1600.0), layers=(lay,))
         view, why = sv._alloy_view(body, lay, False, 0.0, "fe_alloy_2a", REC)
         self.assertIsNone(view)
         self.assertEqual(why[0], "record_composition")
@@ -509,7 +509,7 @@ class A6Refusals(unittest.TestCase):
     def test_non_s_closure_axis(self):
         lay = types.SimpleNamespace(id="core", params={}, composition=types.SimpleNamespace(value={"S": 0.15, "O": "fit"}))
         body = types.SimpleNamespace(closure=types.SimpleNamespace(kind="composition", name="O", layer="core"),
-                                     surface=types.SimpleNamespace(t_pot=1600.0))
+                                     surface=types.SimpleNamespace(t_pot=1600.0), layers=(lay,))
         view, why = sv._alloy_view(body, lay, True, 0.0, "fe_alloy_2a", REC, 0.04)
         self.assertIsNone(view)
         self.assertEqual(why[0], "closure_axis")

@@ -106,6 +106,20 @@ def _jump(body, lower, upper):
     return 0.0
 
 
+def _layer_t_pot(body, layer):
+    """Layer `layer`'s own potential temperature (board 2-47): surface.t_pot plus the declared jumps on the boundaries
+    above it, or 0.0 where the body declares none (no temperature path). Every view builder reads this, not the
+    surface's number: the legacy silicate reads its density against it."""
+    t = body.surface.t_pot
+    if t is None:
+        return 0.0
+    for lower, upper in zip(reversed(body.layers[:-1]), reversed(body.layers[1:])):
+        if upper.id == layer.id:
+            break
+        t = t + _jump(body, lower, upper)
+    return t
+
+
 def _plan(view):
     """(layer events, step cap) of one view, built once and kept on the view (S1: G1-SP-07, G2-SP-06). A view is built
     per solve (or per trial on a composition closure), so nothing outlives the solve that owns it. Events are frozen
@@ -615,7 +629,7 @@ def _assemblage_view(body, layer, rid, p_stop, registry, density_factor=1.0, k_a
                                                              table_only=True)[0]), None
     floor = getattr(lm.interior.MATERIALS.get(layer.material), "p_floor", 0.0) or 0.0    # legacy's, by name (§3.1)
     from solver import kview                     # crust record-route (a2), amended (ii): the record route builds KView
-    return kview.view(thaw(got), table, body.surface.t_pot or 0.0, p_stop, floor, ho, density_factor), None
+    return kview.view(thaw(got), table, _layer_t_pot(body, layer), p_stop, floor, ho, density_factor), None
 
 
 def _silicate_route(body, layer, on_me, p_stop, registry, x=None):
@@ -691,7 +705,7 @@ def _record_view(body, layer, on_me, p_stop, registry, x=None):
         return None, ("record_params", f"layer {layer.id!r} declares {sorted(params)} on the record {rid!r}, which "
                                        "reads none of them")     # the basal path's density, not porosity only)
     from solver.from_v1 import thaw
-    return mv.RecordView(thaw(got), body.surface.t_pot or 0.0, p_stop), None
+    return mv.RecordView(thaw(got), _layer_t_pot(body, layer), p_stop), None
 
 
 def _alloy_mix():
@@ -726,7 +740,7 @@ def _alloy_view(body, layer, on_me, p_stop, rid, rec, x=None):
         weights[ALLOY_FIT_AXIS] = float(x)
     from solver.from_v1 import thaw
     try:
-        view = mv.alloy_view(thaw(rec), weights, body.surface.t_pot or 0.0, p_stop)
+        view = mv.alloy_view(thaw(rec), weights, _layer_t_pot(body, layer), p_stop)
     except ValueError as e:                                   # alloy_mix.mole_fractions: unknown component, light sum
         return None, ("record_composition", f"layer {layer.id!r} on the record {rid!r}: {e}")
     return view, None
@@ -736,7 +750,7 @@ def _view_for(body, layer, x, p_stop, registry=None, silicate=False):
     """One layer's view; `x` is the closure value when the closure acts on this layer (note 5 item 3a). Returns a view,
     or (None, why) for a material the adapter cannot build. With a registry, a record of the layer's id wins
     (switch-over §1)."""
-    t_pot = body.surface.t_pot or 0.0
+    t_pot = _layer_t_pot(body, layer)
     on_me = body.closure.kind == "composition" and body.closure.layer == layer.id
     if layer.material not in DENSITY_FACTOR_MATERIALS and (
             (on_me and body.closure.name == DENSITY_FACTOR) or _density_factor(body, layer, False, None) is not None):
@@ -926,7 +940,7 @@ def _crust_record_view(body, layer, views, registry, p_stop):
         what = "there is no layer below" if i == 0 else f"layer {ids[i - 1]!r} is {type(below).__name__}"
         return None, ("crust_base", f"layer {layer.id!r} reads {CRUST_CONST!r}, whose thermal gradient comes from the "
                                     f"next layer inward's assemblage view on the record route; {what}")
-    crv = cv.CrustView(thaw(rec), float(rho), below, body.surface.t_pot or 0.0, p_stop)
+    crv = cv.CrustView(thaw(rec), float(rho), below, _layer_t_pot(body, layer), p_stop)
     if over_table is not None:
         crv.over_table_view = over_table          # named in the Answer: crust_over_table_view
     return crv, None
@@ -969,7 +983,7 @@ def _basal_view(body, layer, views, registry):
         return None, ("basal_without_assemblage", f"layer {layer.id!r} reads {layer.material!r}, whose dT/dP comes "
                                                   "from the overlying layer's assemblage record, and the layer above "
                                                   f"is {type(above).__name__ if above is not None else 'absent'}")
-    bv = ma.BasalView(thaw(rec), float(rho), above, body.surface.t_pot or 0.0, above.p_stop)
+    bv = ma.BasalView(thaw(rec), float(rho), above, _layer_t_pot(body, layer), above.p_stop)
     if over_table is not None:
         bv.over_table_view = over_table           # named in the Answer: basal_over_table_view
     return bv, None
@@ -2262,6 +2276,13 @@ def _solve(body, options, warm, views, registry, _first=None, _id_options=None, 
         if body.surface.t_pot is None:
             notes.append(result.Note("no_temperature_path", "no potential temperature is declared, so the structure "
                                      "has no temperature path and no temperature quantity is emitted", {}))
+        own = {l.id: _layer_t_pot(body, l) for l in body.layers}         # board 2-47
+        own = {lid: t for lid, t in own.items() if body.surface.t_pot is not None and t != body.surface.t_pot}
+        if own:
+            notes.append(result.Note("layer_potential_temperature", "a declared temperature jump gives these layers a "
+                                     "potential temperature of their own, the surface's plus the jumps above them; a "
+                                     "layer's start temperature may lie on a hotter adiabat than this number",
+                                     {"surface_t_pot": body.surface.t_pot, "layers": own}))
         profiles = {lid: {"m": tuple(n[0] for n in path), "r": tuple(n[1][0] for n in path),
                           "P": tuple(n[1][1] for n in path),
                           **({"T": tuple(n[1][3] for n in path)} if body.surface.t_pot is not None else {})}

@@ -523,7 +523,7 @@ class SolvePath(unittest.TestCase):
         from solver import solve as sv
         lay = types.SimpleNamespace(id="core", params={}, composition=types.SimpleNamespace(value=comp))
         body = types.SimpleNamespace(closure=types.SimpleNamespace(kind="R", name=None, layer=None),
-                                     surface=types.SimpleNamespace(t_pot=t_pot))
+                                     surface=types.SimpleNamespace(t_pot=t_pot), layers=(lay,))
         return sv._alloy_view(body, lay, False, 0.0, rid, rec, None)
 
     def _hp_view(self, comp=None):
