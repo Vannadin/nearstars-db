@@ -206,17 +206,23 @@ def _curve_end_monitor(view, evs, inner):
 
 
 class _LidCurveEnds:
-    """§4.8 in the lid: the curve-end count per accepted step; no graze (a read's onset curves are its events), so the
-    pass's graze record and the mantle's monitor hand-over see none (best None, no material)."""
-    best, mat, t_index = None, None, 2
+    """§4.8 in the lid: the curve-end count per accepted step, and the graze monitor `graze` of the read's melt onset (item
+    3 note 14 §3.7), on T_ad as the table view's. A view without a melt variant has none: best None, no material."""
 
-    def __init__(self, view, evs):
-        self.view, self.evs, self.prev = view, evs, None
+    def __init__(self, view, evs, graze=None):
+        self.view, self.evs, self.prev, self.graze = view, evs, None, graze
+        self.mat = getattr(graze, "mat", None)
+
+    @property
+    def best(self):
+        return getattr(self.graze, "best", None)
 
     def __call__(self, x, y):
         if self.prev is not None:
             self.view.note_step(self.evs, *self.prev, x, y)
         self.prev = (x, y)
+        if self.graze is not None:
+            self.graze(x, y)
 
 
 def _lid_wiring(lv_, want_graze: bool = True) -> dict:
@@ -226,11 +232,12 @@ def _lid_wiring(lv_, want_graze: bool = True) -> dict:
     lid's onset events watch)."""
     if rv.is_read_view(lv_):
         # read-view registration §1, r2 B2: the lid reads ρ at its own T (y[3]) and dT/dP_ad at T_ad (y[2]) every
-        # stage, so both event sets are live; the T_ad set is renamed «:ad». No table cap, no band test, no graze
+        # stage, so both event sets are live; the T_ad set is renamed «:ad». No table cap, no band test
         ad = tuple(dataclasses.replace(e, name=f"{e.name}:ad") for e in lv_.events(t_index=2, conductive=True))
         evs = tuple(lv_.events(t_index=3)) + ad
         return {"events": evs, "h_cap": None, "step_check": None,
-                "monitor": lambda: _LidCurveEnds(lv_, evs)}     # 68 n2 on C1: lid steps are counted too
+                "monitor": lambda: _LidCurveEnds(lv_, evs, events.GrazeMonitor(lv_, lv_.p_stop, t_index=2)
+                                                 if want_graze and lv_.melt_variant is not None else None)}
     mat = getattr(lv_, "mat", None) or lv_      # review 2 S-C-02: a record view (no .mat) is its own source, as in _plan
     return {"events": events.layer_events(lv_, getattr(lv_, "p_stop", 0.0), t_index=3),
             "h_cap": events.step_cap(mat, t_index=3),
@@ -401,6 +408,8 @@ def _inward(body, views, x, opt: context.Options, want_graze: bool = True) -> Pa
             t_up = y[3] if got.ended is None else got.ended["t_melt"]
             out.boundaries.append((f"{layers[start].id}/{lt.id}", "layer", m, y[0], y[1], t_up, y[3]))
         lid_mon = got.monitor
+        if isinstance(lid_mon, _LidCurveEnds):          # item 3 note 14: the layer below continues the graze monitor, not
+            lid_mon = lid_mon.graze                     # the lid's step count (its own segment counts its steps)
     else:
         lid_mon = None
     graze_mon = None
@@ -589,6 +598,9 @@ def _assemblage_view(body, layer, rid, p_stop, registry, density_factor=1.0, k_a
             read = rv.load(rd_decl["files"], rd_decl["stamp"], REPO_ROOT, registry=registry)   # the solve's own (11-21)
         except rv.ReadUnavailable as e:                 # never a silent fallback to the table (A7)
             return None, ("read_unavailable", (rid, e.reason, e.detail))
+        if got["assemblage"].get("melt_variant") is None:       # item 3 note 14 §3.1: a read never serves solid silently
+            return None, ("read_unavailable", (rid, "melt_variant_missing", "a record naming a read declares its melt "
+                                                                            "variant"))
         pd_ = got["assemblage"].get("p_dataset")          # no usable hand-over: the read refuses above it (r2 H1)
         return rv.ReadView(read, p_stop, rid, rd_decl["stamp"], handover=ho,
                            p_dataset=None if pd_ is None else float(pd_), record=thaw(got),

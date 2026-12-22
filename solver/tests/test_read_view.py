@@ -406,7 +406,8 @@ class SelectorEndToEnd(unittest.TestCase):
         self.stamp = rv.stamp_of(self.files, self.tmp)
 
     def call(self, stamp=None, status="built", files=None, read=True):
-        asm = {"read": {"files": files or self.files, "stamp": stamp or self.stamp}} if read else {}
+        asm = {"read": {"files": files or self.files, "stamp": stamp or self.stamp},
+               "melt_variant": "peridotitic"} if read else {}
         reg = FakeRegistry({"assemblage": asm}, status=status)
         with mock.patch.object(sv, "REPO_ROOT", self.tmp):
             return sv._assemblage_view(_body(), _body().layers[1], "r_x", 0.0, reg)
@@ -430,7 +431,8 @@ class SelectorEndToEnd(unittest.TestCase):
         def spy(*a, **k):
             seen["registry"] = k.get("registry")
             return real(*a, **k)
-        reg = FakeRegistry({"assemblage": {"read": {"files": self.files, "stamp": self.stamp}}}, status="built")
+        reg = FakeRegistry({"assemblage": {"read": {"files": self.files, "stamp": self.stamp},
+                                          "melt_variant": "peridotitic"}}, status="built")
         with mock.patch.object(sv, "REPO_ROOT", self.tmp), mock.patch.object(rv, "load", spy):
             v, fail = sv._assemblage_view(_body(), _body().layers[1], "r_x", 0.0, reg)
         self.assertIsNone(fail)

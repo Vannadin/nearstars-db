@@ -215,6 +215,11 @@ class ReadView:
             raise ValueError("a hand-over needs its p_dataset")
         self._rise_rows = {}
         self.pins = {}                      # curve name → field label (§4.5; filled by the T-jump hook, C3)
+        #: item 3 note 14: the record's melt rule (C120), as the table view applies it; None (a view built without a
+        #: record, the fixtures) serves the read's solid alone. The onset and the graze monitor key on the two names
+        self.melt_variant = ((record or {}).get("assemblage") or {}).get("melt_variant")
+        if self.melt_variant is not None:
+            self.name, self.onset_curve_names = record_id, ("고상선",)
         self.reset_pass()
 
     def fresh(self, density_factor: float = 1.0) -> "ReadView":
@@ -320,11 +325,63 @@ class ReadView:
 
     def props(self, p, t):
         """B4k: the one place ρ leaves the view (state, density and served_state read it; every branch below returns
-        through here: plain, pinned, fallback, hand-over alone, fade), so k is applied once, only when ≠ 1.0."""
-        d = self._props(p, t)
+        through here: plain, pinned, fallback, hand-over alone, fade), so k is applied once, only when ≠ 1.0, on the
+        ρ that already holds the melt (item 3 note 14 §3.2, the table view's and KView's order)."""
+        d = self._melted(p, t)
         if self.density_factor != 1.0 and not isinstance(d, st.Stop):
             return {**d, "rho": self.density_factor * d["rho"]}
         return d
+
+    # ── item 3 note 14: the shipped melt rule (C120) on the read's solid ──────────────────────────────────────────
+    def melt_phi(self, p, t):
+        """(φ, the P the melt terms read), the table view's clamp; φ = 0 for a view without a melt variant."""
+        pe = max(p, self.p_stop) if p > 0.0 else max(1.0e5, self.p_stop)
+        if self.melt_variant is None:
+            return 0.0, pe
+        from solver import legacy_materials as lm
+        return lm.silicate_melt_phi(pe, t, self.melt_variant), pe
+
+    def _melted(self, p, t):
+        """The solid of `_props` with melt mixed in by the table view's own functions, called and not copied. φ = 0: the
+        solid as it is. φ ≥ 1: the liquid alone, the read not called. A fallback or delegated answer comes from the
+        table view and holds its melt already. A solid without c_P cannot be mixed and refuses by name."""
+        phi, pe = self.melt_phi(p, t)
+        if phi <= 0.0:
+            return self._props(p, t)
+        from solver import legacy_materials as lm
+        solid = None
+        if phi < 1.0:
+            solid = self._props(p, t)
+            if isinstance(solid, st.Stop) or solid.get("grade") in ("fallback", "delegated"):
+                return solid
+            if solid.get("c_p") is None:
+                return self._out_of_data(p, t, f"melt at φ = {phi:.6g}, but the read's {solid.get('grade')!r} answer "
+                                               "carries no c_P to mix with (item 3 note 14 §3.5)")
+        try:
+            rho, g, _ = lm.silicate_melt_mix(pe, t, self.melt_variant, *((None,) * 3 if solid is None else
+                                                                         (solid["rho"], solid["dtdp"], solid["c_p"])))
+        except lm.eos.PhaseGap as e:                             # RTpress's own refusal, named as the table view names it
+            return self._out_of_data(p, t, f"RTpress liquid: {e}")
+        key = "liquid" if solid is None else "melt"
+        self.grades[key] = self.grades.get(key, 0) + 1           # counted beside the solid's own grade, as «fade» is
+        base = {"field": "liquid", "grade": "liquid"} if solid is None else solid
+        return {**base, "rho": rho, "dtdp": g, "c_p": None, "alpha": None, "K_T": None, "phi": phi}
+
+    def onset_curves(self, p, t) -> list:
+        if self.melt_variant is None:
+            return []
+        from solver import legacy_materials as lm
+        return lm.silicate_solidus_onset(p, t, self.melt_variant)
+
+    def typed_notes(self, p, t) -> tuple:
+        """The melt notes the table view gives with its state, on the channel a non-record view has (material_notes)."""
+        if self.melt_variant is None:
+            return ()
+        from solver import legacy_materials as lm, material_assemblage as ma, material_view as mv
+        phi, pe = self.melt_phi(p, t)
+        liquid = mv.DeclaredNote(self.material_id, ma.PHASE_ID, ma.LIQUID_ALONE_NOTE) if phi >= 1.0 else None
+        return tuple(n for n in (lm.melt_grade_note(self.material_id, pe), liquid,
+                                 lm.window_seam_note(self.material_id, pe, t, self.melt_variant)) if n is not None)
 
     def _props(self, p, t):
         if self.handover is None and self.p_dataset is not None and p > self.p_dataset:
@@ -475,7 +532,8 @@ class ReadView:
         """The read's curve and seam events (§4.3), each recording its t_index (note 6 step 1b). A tagged curve (its
         Event.tag {curve, zone, tagged: True}) gets the engine's T-jump hook, built here from the tag and rd.folds
         (§4.5): the read constructs no protocol object. `conductive`: the lid's T_ad set (renamed «:ad» by the caller),
-        whose jump shifts T_ad only."""
+        whose jump shifts T_ad only. The melt curve's seams and onset (item 3 note 14 §3.7) join every set but that one:
+        the onset watches T_ad, y[2], in the lid too, as the table view's, so the lid gets it once."""
         if conductive and "conductive" in inspect.signature(self.read.events).parameters:
             evs = list(self.read.events(t_index=t_index, conductive=True))   # light-grid formal step 2: the lid's T_ad
         else:                                                                # set takes no side events (block 6)
@@ -487,6 +545,10 @@ class ReadView:
             if tag.get("tagged"):
                 ev = dataclasses.replace(ev, coexist=TJumpHook(self, tag.get("zone"), tag.get("curve"), conductive))
             out.append(ev)
+        if self.melt_variant is not None and not conductive:
+            from solver import events as ev_
+            out += [dataclasses.replace(e, tag={"melt": True})
+                    for e in ev_.seam_events_of_curves(self) + ev_.onset_events(self, self.p_stop)]
         return tuple(out)
 
     def note_step(self, live, x0, y0, x1, y1):
@@ -500,7 +562,7 @@ class ReadView:
         if self._lg_pending or self._lg_open is not None:        # item 3 note 4 §3: K-graded reads, the same rule
             self._lg_pending, self._lg_open = _mark_step(self._lg_pending, self._lg_open, self.lower_grade_intervals, y0, y1)
         for ev in live:
-            if (ev.tag or {}).get("side"):
+            if (ev.tag or {}).get("side") or (ev.tag or {}).get("melt"):     # nor is the melt curve one of the read's
                 continue
             g0, g1 = ev.g(x0, y0), ev.g(x1, y1)
             if (g0 is None) != (g1 is None):

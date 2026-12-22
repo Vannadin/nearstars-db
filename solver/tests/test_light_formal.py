@@ -480,7 +480,8 @@ class R7DensityFactor(unittest.TestCase):
             "        return json.load(f)\n")
         (self.tmp / "reads" / "data.json").write_text('{"ok": 1}\n')
         files = ["reads/loader.py", "reads/data.json"]
-        self.reg = FakeRegistry({"assemblage": {"read": {"files": files, "stamp": rv.stamp_of(files, self.tmp)}}})
+        self.reg = FakeRegistry({"assemblage": {"read": {"files": files, "stamp": rv.stamp_of(files, self.tmp)},
+                                                "melt_variant": "peridotitic"}})
 
     def call(self, fn=None, **kw):
         fn = fn or sv._assemblage_view
@@ -602,7 +603,7 @@ class R12SideEvents(unittest.TestCase):
         on = (0.0, pj, 1000.0, 1000.0)                                      # inside: the column line's g is 0, not None
         v.note_step(evs, 0.0, far, 1.0, on)
         self.assertEqual(v.curve_end_steps, [])
-        mut = variant(rv.ReadView.note_step, "        if (ev.tag or {}).get(\"side\"):\n            continue\n", "")
+        mut = variant(rv.ReadView.note_step, "        if (ev.tag or {}).get(\"side\") or ", "        if ")
         v2 = rv.ReadView(g, 0.0, "r_x", "s")
         mut(v2, evs, 0.0, far, 1.0, on)
         self.assertTrue(v2.curve_end_steps)                                 # without the skip they are counted: red
@@ -1040,9 +1041,11 @@ class B4Fallback(_R3Base):
 
     def test_extent_reads_the_records_table_view(self):
         v, tv = self.view()
-        d = v.props(2.0e9, 3500.0)                              # above the toy's T top (3000 K)
+        p = 120.0e9                                             # above the toy's T top (3000 K) and below the solidus
+        self.assertEqual(v.melt_phi(p, 3500.0)[0], 0.0)         # (item 3 note 14: melted, it would be the liquid alone)
+        d = v.props(p, 3500.0)
         self.assertEqual((d["grade"], d["fallback_kind"]), ("fallback", "extent"))
-        self.assertEqual(d["rho"], float(tv.state(2.0e9, 3500.0)[0]))
+        self.assertEqual(d["rho"], float(tv.state(p, 3500.0)[0]))
 
     def test_no_fallback_source_keeps_the_refusal(self):
         self.plant_status(3)
@@ -1519,6 +1522,239 @@ class N4ContractL1(unittest.TestCase):
         self.assertIn("L1", plant(lambda A, j: A["lower_grade"].__setitem__((6, 6), 3)))          # code outside {0, 1, 2}
         self.assertIn("L1", plant(lambda A, j: j["lower_grade"]["cells"].pop()))
         self.assertIn("L1", plant(lambda A, j: j["lower_grade"].__setitem__("count", 9)))
+
+
+# ── item 3 note 14: the shipped melt rule on the light read ─────────────────────────────────────────────────────
+VAR = "peridotitic"
+
+
+def _lm():
+    from solver import legacy_materials
+    return legacy_materials
+
+
+def _t_phi(p, phi):
+    """The T at which the table view's φ is `phi` at P (φ is linear between the two curves)."""
+    sol, liq = _lm().eos.silicate_solidus(p, VAR), _lm().eos.silicate_liquidus(p, VAR)
+    return sol + phi * (liq - sol)
+
+
+class N14Melt(B4Fallback):
+    """T1, T2's liquid-alone point, T3 (planted fault), T4 and T6 at points, on the record route with the toy grid; the
+    hot body itself needs the production grids and runs outside the gate (note 14 §4)."""
+    for _n in [n for n in dir(B4Fallback) if n.startswith("test_")]:     # B4Fallback's own lines run once, there
+        locals()[_n] = None
+    del _n
+
+    P = 2.0e9
+
+    def solid(self, v, p, t):
+        return v.read._read.state(p, t)
+
+    def by_hand(self, v, p, t, k=1.0):
+        d = self.solid(v, p, t)
+        rho, g, _ = _lm().silicate_melt_mix(p, t, VAR, d["rho"], d["dtdp"], d["c_p"])
+        return k * rho, g
+
+    def check_mix(self, props=None):
+        v, tv = self.view()
+        with mock.patch.object(rv.ReadView, "props", props or rv.ReadView.props):
+            for phi in (0.05, 0.4, 0.95):
+                t = _t_phi(self.P, phi)
+                d = v.props(self.P, t)
+                self.assertEqual((d["rho"], d["dtdp"]), self.by_hand(v, self.P, t))
+                self.assertAlmostEqual(d["phi"], phi, 9)
+            self.assertEqual(v.grades["melt"], 3)
+            w = v.fresh(1.02)                                     # T6: k on the ρ that holds the melt
+            d = w.props(self.P, t)
+            self.assertEqual((d["rho"], d["dtdp"]), self.by_hand(v, self.P, t, 1.02))
+
+    def test_no_melt_is_the_reads_solid_bit_for_bit(self):
+        v, _ = self.view()
+        n = 0
+        for p, t in _centres(v.read._read):
+            if v.melt_phi(p, t)[0] > 0.0:
+                continue
+            d, s = v.props(p, t), self.solid(v, p, t)
+            self.assertEqual((d["rho"], d["dtdp"], d["c_p"]), (s["rho"], s["dtdp"], s["c_p"]))
+            n += 1
+        self.assertGreater(n, 20)
+        self.assertFalse({"melt", "liquid"} & set(v.grades))
+
+    def test_partial_melt_is_the_table_views_functions_on_the_reads_solid(self):
+        self.check_mix()
+
+    def test_planted_fault_a_read_that_drops_its_melt_is_red(self):
+        """T3 and the double mix: φ forced to 0, and the mix applied to its own result."""
+        self.check_mix(variant(rv.ReadView.props))
+        for old, new in (("d = self._melted(p, t)", "d = self._props(p, t)"),
+                         ("d = self._melted(p, t)", "d = self._melted(p, t)\n    d = {**d, 'rho': 1.0 / ((1.0 - d['phi']) / "
+                          "d['rho'] + d['phi'] / 2900.0)}")):
+            with self.assertRaises((AssertionError, KeyError)):
+                self.check_mix(variant(rv.ReadView.props, old, new))
+
+    def check_liquid(self, melted=None):
+        v, tv = self.view()
+        p, t = 5.0e7, 2150.0
+        with mock.patch.object(rv.ReadView, "_melted", melted or rv.ReadView._melted), \
+                mock.patch.object(rv.ReadView, "_props", side_effect=AssertionError("the grid was called")):
+            d = v.props(p, t)
+        ref = tv.state(p, t)
+        self.assertEqual((d["rho"], d["dtdp"]), (ref[0], ref[1]))
+        self.assertEqual((d["grade"], v.grades), ("liquid", {"liquid": 1}))
+        t = _lm().eos.silicate_liquidus(p, VAR) - 0.01           # just below φ = 1 the grid is called and mixed
+        with mock.patch.object(rv.ReadView, "_props", autospec=True, side_effect=rv.ReadView._props) as m:
+            d = v.props(p, t)
+        self.assertEqual(m.call_count, 1)
+        self.assertEqual((d["rho"], d["dtdp"]), self.by_hand(v, p, t))
+
+    def test_liquid_alone_never_reads_the_grid(self):
+        self.check_liquid()
+        self.check_liquid(variant(rv.ReadView._melted))
+        with self.assertRaises(AssertionError):
+            self.check_liquid(variant(rv.ReadView._melted, "if phi < 1.0:", "if True:"))
+
+    def check_fallback(self, melted=None):
+        self.plant_status(3)
+        v, tv = self.view()
+        p, t = self.centre(v)[0], 1800.0
+        self.assertTrue(0.0 < v.melt_phi(p, t)[0] < 1.0)
+        with mock.patch.object(rv.ReadView, "_melted", melted or rv.ReadView._melted):
+            d = v.props(p, t)
+        self.assertNotIsInstance(d, st.Stop)
+        ref = tv.state(p, t)
+        self.assertEqual((d["grade"], d["rho"], d["dtdp"]), ("fallback", float(ref[0]), float(ref[1])))
+        self.assertNotIn("melt", v.grades)
+
+    def test_a_fallback_answer_is_not_mixed_again(self):
+        self.check_fallback()
+
+    def test_mutant_mixing_a_fallback_is_red(self):
+        with self.assertRaises((AssertionError, KeyError)):
+            self.check_fallback(variant(rv.ReadView._melted, ' or solid.get("grade") in ("fallback", "delegated")', ""))
+
+    def test_the_adopted_read_attaches_no_delegate(self):
+        v, _ = self.view()
+        self.assertEqual(type(v.read._read).__name__, "GridRead")
+        self.assertEqual(L.ADOPTED["frozen_fill"], "held")
+        self.assertNotIn("with_delegate", inspect.getsource(L.load_read) + inspect.getsource(sv._assemblage_view))
+
+    def test_a_read_without_a_melt_variant_is_refused_at_load(self):
+        self.src = self.src.replace("  melt_variant: peridotitic\n", "", 1)
+        real = self.mr.load
+        rec = real(self.mdir, allow_development=True, only=[GRADE_REC]).get(GRADE_REC)
+        asm = {k: x for k, x in dict(rec["assemblage"]).items() if k != "melt_variant"}
+        asm["read"] = {"files": self.files, "stamp": rv.stamp_of(self.files, self.root), "grades": ["field", "band", "frozen"]}
+        with mock.patch.object(sv, "REPO_ROOT", self.root):
+            v, fail = sv._assemblage_view(_body(), _body().layers[1], "r_x", 0.0, FakeRegistry({"assemblage": asm}))
+        self.assertEqual((v, fail[0], fail[1][1]), (None, "read_unavailable", "melt_variant_missing"))
+
+    def test_the_label_says_liquid_only_where_no_field_was_read(self):
+        v, _ = self.view()
+        self.assertEqual(pz._read(v, GRADE_REC, 5.0e7, 2150.0), "liquid")
+        t = _t_phi(self.P, 0.5)
+        self.assertEqual(pz._read(v, GRADE_REC, self.P, t), self.solid(v, self.P, t)["field"])
+        self.assertEqual(v.grades, {})                              # no pass counter moved
+
+    def check_events(self, fn):
+        from solver import events as ev
+        v, tv = self.view()
+        want = {e.name for e in ev.seam_events_of_curves(tv) + ev.onset_events(tv)}
+        self.assertIn("onset:고상선", want)
+        with mock.patch.object(rv.ReadView, "events", fn):
+            for ti in (2, 3):                                       # a segment, and the lid's own-T set
+                got = {e.name: e for e in v.events(t_index=ti)}
+                self.assertLessEqual(want, set(got))
+                sol = _lm().eos.silicate_solidus(self.P, VAR)
+                self.assertAlmostEqual(got["onset:고상선"].g(0.0, (1.0, self.P, sol + 7.0, sol - 50.0)), 7.0, 9)   # T_ad
+            self.assertFalse(want & {e.name for e in v.events(t_index=2, conductive=True)})     # not twice in the lid
+            far, on = (1.0, 6.0e11, 1800.0, 1800.0), (1.0, self.P, 1800.0, 1800.0)
+            v.note_step([got["onset:고상선"]], 0.0, far, 1.0, on)
+            self.assertEqual(v.curve_end_steps, [])
+
+    def test_onset_and_seams_join_the_reads_events(self):
+        self.check_events(variant(rv.ReadView.events))
+        with self.assertRaises(AssertionError):
+            self.check_events(variant(rv.ReadView.events, "if self.melt_variant is not None and not conductive:", "if False:"))
+        with self.assertRaises(AssertionError):
+            self.check_events(variant(rv.ReadView.events, "if self.melt_variant is not None and not conductive:",
+                                      "if self.melt_variant is not None:"))
+
+    def test_the_graze_monitor_sees_a_near_miss_in_the_mantle_and_in_the_lid(self):
+        from solver import events as ev
+        v, tv = self.view()
+        self.assertEqual((v.name, list(v.onset_curve_names)), (GRADE_REC, list(tv.onset_curve_names)))
+        w = sv._lid_wiring(v)["monitor"]()
+        self.assertIs(w.mat, v)
+        self.assertIsNone(sv._lid_wiring(v, want_graze=False)["monitor"]().graze)
+        mons = {3: ev.GrazeMonitor(v, 0.0), 2: w}
+        for ti, mon in mons.items():
+            for i, off in enumerate((-9.0, -0.5, -9.0)):             # T − T_sol comes within 0.5 K and turns back
+                p = self.P + 1.0e6 * i
+                t = _lm().eos.silicate_solidus(p, VAR) + off
+                y = [1.0, p, 500.0, 500.0, 0.0, 0.0]
+                y[ti] = t
+                mon(float(i), tuple(y))
+            self.assertIsNotNone(mon.best, ti)
+            self.assertAlmostEqual(mon.best.g, -0.5, 9)
+
+    def test_typed_notes_are_the_table_views_melt_notes(self):
+        v, tv = self.view()
+        phases = {"silicate_melt_window", "silicate_melt_curve_grade"}
+        seen = set()
+        for p, t in ((self.P, _t_phi(self.P, 0.5)), (5.0e7, 2150.0), (150.0e9, _t_phi(150.0e9, 0.5)),
+                     (210.0e9, _t_phi(210.0e9, 1.5))):
+            if isinstance(tv.state(p, t), st.Stop):               # 150 GPa: too hot for the table's solid, which refuses
+                tv.notes[:] = [_lm().window_seam_note(GRADE_REC, p, t, VAR)]     # before its note: the note's own function
+            pick = lambda ns: {(n.phase, n.text) for n in ns if type(n).__name__ == "DeclaredNote" and
+                               (n.phase in phases or n.text == ma.LIQUID_ALONE_NOTE)}
+            got = pick(v.typed_notes(p, t))
+            self.assertEqual(len(got), len(v.typed_notes(p, t)))
+            self.assertEqual(got, pick(tv.notes), (p, t))
+            seen |= {x for x, _ in got}
+        self.assertEqual(seen, phases | {ma.PHASE_ID})
+
+
+class N14MeltAndHandOver(unittest.TestCase):
+    """T5: the mix comes after the hand-over fade and also where the hand-over alone is read (the table view's order)."""
+
+    def view(self, read=None):
+        return rv.ReadView(read or FakeRead(), 0.0, "r_x", "s", handover=FakeHandOver(), p_dataset=PD,
+                           record={"assemblage": {"melt_variant": VAR}})
+
+    def check(self, melted):
+        with mock.patch.object(rv.ReadView, "_melted", melted):
+            for p, w1 in ((170.0e9, False), (250.0e9, True)):
+                t = _t_phi(p, 0.5) if not w1 else _t_phi(p, 0.5)
+                rd = FakeRead()
+                rd.T = np.linspace(1000.0, 9000.0, 17)
+                d = self.view(rd).props(p, t)
+                h = FakeHandOver()
+                solid = (h.rho(p), 2e-8, 1300.0) if w1 else _expected(p, t)
+                want = _lm().silicate_melt_mix(p, t, VAR, *solid)
+                self.assertLessEqual(abs(d["rho"] / want[0] - 1.0), 1e-14)
+                self.assertLessEqual(abs(d["dtdp"] / want[1] - 1.0), 1e-14)
+
+    def test_the_mix_follows_the_fade_and_the_hand_over(self):
+        self.check(rv.ReadView._melted)
+        self.check(variant(rv.ReadView._melted))
+        with self.assertRaises(AssertionError):                    # a rule that skips the hand-over's part
+            self.check(variant(rv.ReadView._melted, "if phi <= 0.0:", "if phi <= 0.0 or p > self.p_dataset:"))
+
+    def test_a_solid_without_c_p_refuses_by_name(self):
+        rd = FakeRead()
+        real = rd.state
+        rd.state = lambda p, t, field=None, pin=None: {**real(p, t), "c_p": None}
+        v = rv.ReadView(rd, 0.0, "r_x", "s", record={"assemblage": {"melt_variant": VAR}})
+        got = v.props(2.0e9, _t_phi(2.0e9, 0.4))
+        self.assertIsInstance(got, st.Stop)
+        self.assertIn("no c_P", got.record.why)
+        self.assertNotIsInstance(v.props(2.0e9, 1500.0), st.Stop)
+
+    def test_a_view_without_a_record_serves_the_solid(self):
+        v = rv.ReadView(FakeRead(), 0.0, "r_x", "s")
+        self.assertEqual(v.props(2.0e9, 2500.0)["rho"], FakeRead().state(2.0e9, 2500.0)["rho"])
+        self.assertEqual((v.onset_curves(2.0e9, 2500.0), v.typed_notes(2.0e9, 2500.0)), ([], ()))
 
 
 if __name__ == "__main__":
