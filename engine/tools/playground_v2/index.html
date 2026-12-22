@@ -361,7 +361,7 @@ async function poll(){clearTimeout(timer);const s=await j('/api/status');const r
   $('go').disabled=run;$('stop').disabled=!run;
   const el=s.elapsed_s!=null?fmtT(s.elapsed_s):'';
   $('st').innerHTML=run?`<span class="run"></span>풀이 중 · ${el} · ${esc(plabel(s.spec))}`:s.state==='stopped'?`멈춤 (${el})`:s.state==='done'?`끝 (${el})`:'';
-  if(run){shown='run';$('out').innerHTML=liveCard(s);mountPlots();timer=setTimeout(poll,1000);return}
+  if(run){shown='run';putLive(liveCard(s));timer=setTimeout(poll,1000);return}
   if(s.state==='stopped'&&shown!=='stop'+s.n){shown='stop'+s.n;$('out').innerHTML='<div class="card">멈춤 — 풀이 프로세스를 끝냈음. 결과 없음.</div>'}
   if(s.state==='done'&&shown!==s.n){shown=s.n;$('out').innerHTML=render(s.result,s.spec);mountPlots();await hist()}}
 const fmtT=t=>t<60?t.toFixed(0)+' 초':Math.floor(t/60)+' 분 '+Math.round(t%60)+' 초';
@@ -450,8 +450,12 @@ function plotRun(name,profiles,meta,zones,slot=0){const L=[];
 function chartBox(key,runs){PEND[key]=runs;return `<div class="pbox" data-plot="${key}"></div>`}
 function mountPlots(){for(const key of Object.keys(PLOTS))if(!document.querySelector(`[data-plot="${key}"]`)){PLOTS[key].kill();delete PLOTS[key]}
   document.querySelectorAll('[data-plot]').forEach(el=>{const key=el.dataset.plot,runs=PEND[key];if(!runs)return;delete PEND[key];
-    const old=PLOTS[key];if(key==='live'&&old&&old.same(runs)){el.replaceWith(old.el);old.update(runs);return}
-    if(old)old.kill();PLOTS[key]=makePlots(el,runs,key)})}
+    const old=PLOTS[key];if(old)old.kill();PLOTS[key]=makePlots(el,runs,key)})}
+// 풀이 중 카드: 그림은 제자리에 두고 그 앞의 글·단면만 갈아 끼움 (초점·끌기·확대가 끊기지 않게)
+function putLive(html){const p=PLOTS.live,t=document.createElement('div');t.innerHTML=html;const box=t.querySelector('[data-plot=live]');
+  if(!p||!p.el.isConnected||!box||!p.same(PEND.live)){$('out').innerHTML=html;mountPlots();return}
+  const card=p.el.parentNode,src=box.parentNode;while(card.firstChild!==p.el)card.firstChild.remove();while(src.firstChild!==box)card.insertBefore(src.firstChild,p.el);
+  p.update(PEND.live);delete PEND.live}
 // 이 반지름을 품은 층과, 그 층 자기 점 사이를 선형 보간한 값 (층 밖이나 자료가 없으면 null)
 const layerAt=(run,x)=>run.L.find(l=>x>=l.lo&&x<=l.hi)||null;
 function valAt(l,c,x){const X=l.r,Y=l[c];if(!Y||x<X[0]||x>X[X.length-1])return null;let i=1;while(i<X.length-1&&X[i]<x)i++;if(X.length<2)return Y[0];

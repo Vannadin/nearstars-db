@@ -55,7 +55,9 @@ It uses the gate's Python 3.12 read-only (`PG2_PYTHON` overrides). The old playg
   as background bands, dotted phase-zone edges, a hover or arrow-key read-out (linear between the solver's own points,
   inside the layer that holds that radius), drag to zoom both plots, a log-pressure switch (points at P = 0 cannot be
   drawn on it), and a table of the solver's points. The two-run compare overlays both runs on the same axes. During a
-  solve the same chart is updated in place, so zoom and read-out survive each pass.
+  solve the same chart is updated in place, so zoom, focus and the read-out survive each pass.
+  On the log axis the line between two points is straight in log P while the read-out is linear in P, so between points
+  they differ slightly (up to about 12 % in Earth's crust); at the solver's points they agree.
 - **Phase zones** (`Answer.zones`) are drawn as dashed sub-bands inside a layer and listed with Korean names, marked
   as computed results, not inputs. Two stacked silicate layers are accepted by the solver and can be built in the
   editor.
