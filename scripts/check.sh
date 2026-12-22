@@ -1514,6 +1514,8 @@ step "test_crust_rmid.py" bash -c 'exec python3 -m unittest solver/tests/test_cr
 step "test_lid.py" bash -c 'exec python3 -m unittest solver/tests/test_lid.py'
 step "test_lid_solid_end.py" bash -c 'exec python3 -m unittest solver/tests/test_lid_solid_end.py'
 step "test_lid_served_state.py" bash -c 'exec python3 -m unittest solver/tests/test_lid_served_state.py'
+step "test_lid_thickness.py" bash -c 'exec python3 -m unittest solver/tests/test_lid_thickness.py'
+step "test_lithosphere.py" bash -c 'exec python3 -m unittest solver/tests/test_lithosphere.py'
 step "test_library_decl.py" bash -c 'exec python3 -m unittest solver/tests/test_library_decl.py'
 step "test_slot_brine.py" bash -c 'exec python3 -m unittest solver/tests/test_slot_brine.py'
 step "test_slot_brine_2b.py" bash -c 'exec python3 -m unittest solver/tests/test_slot_brine_2b.py'

@@ -72,11 +72,29 @@ class quiet:
 @dataclasses.dataclass(frozen=True)
 class Start:
     """T_start at one P_floor. `inside`: None, or the segment P_floor lies in. `path`: the column's nodes to P_floor
-    (for the band trap); `accepted`: its accepted steps."""
+    (for the band trap); `accepted`: its accepted steps; `crossed`: the names of the events landed on the way to P_floor,
+    in order (T_start carries their latent heat, so the sensitivity compares them)."""
     t: float
     inside: dict | None
     path: tuple
     accepted: int
+    crossed: tuple = ()
+
+
+def plain(layer_id, view, p_s, t_pot, mass, opt):
+    """A column outside a solve (tests, a direct lid pass): the view's own events, cap and band test, as solve._plan builds
+    them, and the pass's own caps (rhs.PassOptions)."""
+    from types import SimpleNamespace
+
+    from solver import events, read_view as rv
+    o = SimpleNamespace(rtol=opt.rtol, max_steps_solve=opt.max_steps, event_min_progress=opt.event_min_progress,
+                        event_restarts_step=opt.event_restarts_step, event_restarts_solve=opt.event_restarts_run,
+                        event_rewalks=opt.event_rewalks)
+    if rv.is_read_view(view):
+        return ReferenceColumn(layer_id, view, p_s, t_pot, mass, o, view.events(), None, None)
+    mat = getattr(view, "mat", None) or view
+    return ReferenceColumn(layer_id, view, p_s, t_pot, mass, o, events.layer_events(view, getattr(view, "p_stop", 0.0)),
+                           events.step_cap(mat), events.band_check(mat))
 
 
 class ReferenceColumn:
@@ -89,6 +107,7 @@ class ReferenceColumn:
         y0 = (self.r0, self.p_s, self.t_pot, self.t_pot, 0.0, 0.0)
         self.checks = [(self.p_s, m0, y0, 0, 1)]             # (P, m, y, accepted steps to here, nodes of `path` to here)
         self.path = [(m0, y0, None)]                       # every node of the longest run chain
+        self.landed = []                                     # (P, name) of every event landed on that chain
         self.full_runs = self.restarts = 0
 
     # ── one run ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -155,6 +174,7 @@ class ReferenceColumn:
         """Appends the run's nodes past the last checkpoint `base` it started from."""
         _p, _m, _y, n0, k0 = base
         del self.path[k0:]
+        self.landed = [e for e in self.landed if e[0] <= _p] + self._names(res)
         ok = set(self.allowed(res))
         for i, (m, y, k) in enumerate(res.path):
             if i == 0:
@@ -163,19 +183,33 @@ class ReferenceColumn:
             if i in ok:
                 self.checks.append((y[1], m, y, n0 + i, len(self.path)))
 
+    @staticmethod
+    def _names(res):
+        return [(e[2][1], e[0]) for e in res.events if e[0] != "p_floor"]
+
     # ── the answer ───────────────────────────────────────────────────────────────────────────────────────────────
     def start(self, p_floor):
         """T_start at P_floor as a Start, or Stop("reference_column")."""
         p_floor = float(p_floor)
+        got, crossed = self._start(p_floor)
+        if isinstance(got, st.Stop):
+            return got
+        names = [n for p, n in crossed if p <= p_floor * (1.0 + st.Options.event_tol)]
+        if got.inside is not None:                           # entered and not left: not the same as crossed
+            names.append(f"inside {got.inside['curve']}")
+        return dataclasses.replace(got, crossed=tuple(names))
+
+    def _start(self, p_floor):
+        """(the Start or Stop, the (P, name) pairs landed by the runs it came from)."""
         if not p_floor >= self.p_s:
             return st.Stop("reference_column", {"layer_id": self.layer_id, "p_floor": p_floor, "p": self.p_s,
                                                 "t": self.t_pot, "inner": "above_surface",
-                                                "why": "the layer's top lies above the surface pressure"})
+                                                "why": "the layer's top lies above the surface pressure"}), ()
         i = bisect.bisect_right([c[0] for c in self.checks], p_floor) - 1
         base = self.checks[i]
         p0, m0, y0, n0, k0 = base
         if p_floor - p0 <= st.Options.event_tol * p_floor:    # note 3 item 2: the start node is the end
-            return self._judge(p_floor, y0[3], None, tuple(self.path[:k0]), n0)
+            return self._judge(p_floor, y0[3], None, tuple(self.path[:k0]), n0), [e for e in self.landed if e[0] <= p0]
         last = i == len(self.checks) - 1
         if i == 0:
             self.full_runs += 1
@@ -183,6 +217,7 @@ class ReferenceColumn:
             self.restarts += 1
         head = tuple(self.path[:k0])
         res, tol = self._run(m0, y0, p_floor)
+        crossed = [e for e in self.landed if e[0] <= p0] + self._names(res)
         path, seg = res.path, None
         if last:
             self._extend(res, base)
@@ -197,13 +232,13 @@ class ReferenceColumn:
         else:                                                 # an accepted node at P_floor: a seam landed exactly there
             hit = [j for j, n in enumerate(path) if abs(n[1][1] - p_floor) <= tol]
             if not hit:
-                return self._stop(p_floor, inner, res.y)
+                return self._stop(p_floor, inner, res.y), ()
             path = path[:hit[-1] + 1]
             t = path[-1][1][3]
             toks = [c for c in toks if c["entry"][1] <= p_floor]
             seg = toks[-1] if toks and not (toks[-1].get("exit") and toks[-1]["exit"][0] <= p_floor + tol) else None
         return self._judge(p_floor, t, (seg, toks[-1] if toks else None, path), head + tuple(path[1:]),
-                           n0 + len(path) - 1)
+                           n0 + len(path) - 1), crossed
 
     def _judge(self, p_floor, t, segs, path, n):
         seg, last, run = segs if segs is not None else (None, None, None)

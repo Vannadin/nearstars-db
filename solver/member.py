@@ -65,7 +65,8 @@ def forward_member(body, answer, x):
     # crust step 5 (note 3): a layer declared by depth from the surface (a crust, a lid) keeps its declaration — it is
     # no mass level of the declared answer; the rest layer is the outermost of the others (the outermost layer, as
     # before, when no layer is declared by depth)
-    depth = {l.id for l in body.layers if l.extent is not None and l.extent.kind == "depth_from_surface"}
+    depth = {l.id for l in body.layers if l.extent is not None
+             and l.extent.kind in ("depth_from_surface", "derived_thickness")}
     massed = [l for l in body.layers if l.id not in depth]
     rest = massed[-1].id if massed else None
     layers, below = [], 0.0

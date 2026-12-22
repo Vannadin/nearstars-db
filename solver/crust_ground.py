@@ -368,6 +368,7 @@ def build_card(body_path, body, doc, ans, views, opts=None) -> dict:
     reads = answer_reads(body, ans)
     mass = body.surface.m
     refuse_ocean_top(body)
+    refuse_derived_lid(body)
     r = reads["radius_m"]
     g = G * mass / (r * r)
     h_m = dec["thickness_km"] * 1e3
@@ -482,6 +483,13 @@ def refuse_ocean_top(body):
                                                 "(1 − core fraction) as silicate; with an ocean on top both are wrong")
 
 
+def refuse_derived_lid(body):
+    """Lid registration §2: the walk reads only the declared lithosphere key, so a derived lid would be ignored."""
+    if any(l.extent is not None and l.extent.kind == "derived_thickness" for l in body.layers):
+        raise Refused("crust_ground.derived_lid", "the crust-free walk reads only a declared lithosphere_thickness_km; this "
+                                                  "body's lid thickness is derived in the solve")
+
+
 def _load(body_path, silicate=False):
     got = from_v1.load_v1(str(body_path), silicate_records=silicate)
     body = got[0] if isinstance(got, tuple) else got
@@ -490,6 +498,7 @@ def _load(body_path, silicate=False):
     doc = yaml.safe_load(Path(body_path).read_text(encoding="utf-8"))
     if "crust_grounding" in (doc.get("inputs") or {}):
         refuse_ocean_top(body)
+        refuse_derived_lid(body)
     return body, doc
 
 

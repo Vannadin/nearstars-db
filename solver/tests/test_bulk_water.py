@@ -97,7 +97,9 @@ class Document(unittest.TestCase):
     def test_n9_a_twin_with_one_other_input_names_that_field(self):
         d = doc(EARTH, "twin")
         d["inputs"]["age_gyr"] = 4.0
-        self.assertEqual(differing(body(doc(EARTH)), body(d)), ["declarations"])
+        self.assertEqual(differing(body(doc(EARTH)), body(d)), ["layers", "declarations"])     # the derived lid reads the age
+        d["lithosphere"] = {"source": "none"}
+        self.assertEqual(differing(body({**doc(EARTH), "lithosphere": {"source": "none"}}), body(d)), ["declarations"])
 
     def test_n2_the_threshold(self):
         d = doc(MARS)                                  # a composition with a table: the solver is reached
@@ -123,7 +125,8 @@ class Document(unittest.TestCase):
     def test_n4_n5_placement_and_closure(self):
         for which, closure in ((MARS, "boundary_mass"), (EARTH, "R")):
             d, b = doc(which), body(doc(which))
-            core, mantle, ocean = b.layers
+            core, mantle, *lids, ocean = b.layers
+            self.assertEqual([l.role for l in lids], ["lid"] if closure == "R" else [])
             entry = d["inputs"]["potential_temperature"]
             self.assertEqual(mantle.params["potential_temperature"].value, getattr(entry, "get", lambda _k: entry)("value"))
             self.assertEqual((b.surface.t_pot, b.surface.t_s, dict(b.jumps)),
@@ -135,8 +138,16 @@ class Document(unittest.TestCase):
         self.assertEqual(b.closure.kind, "R")
         self.assertEqual(b.layers[0].extent.value, b.layers[1].composition.extra["bulk_plan"]["core_mass_fraction"])
 
-    def test_n6_a_rock_lid_under_the_ocean_refuses(self):
+    def test_n6_a_rock_lid_under_the_ocean_needs_a_solved_radius(self):
+        """N6 as the lid registration replaces it (§2): built below the ocean's floor on a solved radius, refused on a measured one."""
         d = doc(EARTH)
+        d["bulk"]["lithosphere_thickness_km"] = 100.0
+        b = body(d)
+        self.assertEqual([l.id for l in b.layers], ["core", "mantle", "lithosphere", "ocean"])
+        self.assertEqual((b.layers[2].extent.kind, b.layers[2].extent.value), ("depth_from_surface", 1.0e5))
+        self.assertEqual({sv._layer_t_pot(b, l) for l in b.layers[:3]}, {1600.0})
+        self.assertIsNone(sv._not_yet(b))
+        d = doc(MARS)
         d["bulk"]["lithosphere_thickness_km"] = 100.0
         self.assertIn("lithosphere_thickness_km", self.refused(d, "input.cross_field").evidence["detail"])
 

@@ -23,6 +23,7 @@ top:
   closure: {shape: mapping, required: true}    # likewise
   bulk:   {shape: mapping}                    # layers S1: expanded by validate._expand_bulk; excludes layers/closure
   jumps:  {shape: mapping}
+  lithosphere: {shape: mapping}               # {source: age_law | none}: where the automatic lid's thickness comes from
 
 inputs:
   mass_earth:            {shape: number_or_block, unit: M_earth, si: 5.972e24, domain: {gt: 0}, required: true, consumer: solver}

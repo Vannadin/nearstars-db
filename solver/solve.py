@@ -30,6 +30,7 @@ from solver import closure as cl
 from solver import context, events, legacy_materials as lm, lid, material_notes, phase_zones, refusals, result, rhs
 from solver import material_registry as mr, material_view as mv
 from solver import fixed_grid
+from solver import lid_thickness
 from solver import read_view as rv, reference_column as rc
 
 REPO_ROOT = mr.MATERIALS_DIR.parent.parent       # read-view registration §1: assemblage.read paths are repo-relative
@@ -59,6 +60,7 @@ class PassOut:
     read_counts: dict | None = None                     # read-view §1: read_retried, curve_end_steps; note 3: pinned_*
     lid_ended: dict | None = None                       # 2-38 (option D): the lid ended above its declared base
     starts: list = field(default_factory=list)          # bulk water D2: (layer id, P_floor, T above, reference_column.Start)
+    lids: dict = field(default_factory=dict)            # lid registration: lid layer id → what the pass did there (_lid_layer)
 
 
 def _value(d):
@@ -79,6 +81,11 @@ def _fractions(body, x):
     return out
 
 
+def _carved(layer) -> bool:
+    """A lid is carved out of its mantle: its mass is the mantle's, so it takes no part in the mass accounting."""
+    return layer.role == "lid" and layer.thermal == "conductive"
+
+
 def _top_of(body, j, x, R):
     """('r', radius) or ('m', mass) at the top of layer j (index from the centre)."""
     layers, M = body.layers, body.mass
@@ -86,10 +93,10 @@ def _top_of(body, j, x, R):
     if lj.extent is not None and lj.extent.kind == "radius_from_centre":
         return ("r", lj.extent.value)
     fr = _fractions(body, x)
-    below = layers[:j + 1]
+    below = [l for l in layers[:j + 1] if not _carved(l)]
     if all(l.id in fr for l in below):
         return ("m", M * sum(fr[l.id] for l in below))
-    above = layers[j + 1:]
+    above = [l for l in layers[j + 1:] if not _carved(l)]
     if above and all(l.id in fr for l in above):
         return ("m", M * (1.0 - sum(fr[l.id] for l in above)))
     if j + 1 < len(layers) and layers[j + 1].extent is not None \
@@ -165,7 +172,7 @@ def _column(body, layer, view, x, p_s, opt):
     the layer's own material; a density factor leaves dT/dP alone."""
     cols = _COLUMNS.get()
     moves = body.closure.kind == "composition" and body.closure.layer == layer.id and body.closure.name != DENSITY_FACTOR
-    key = (layer.id, _own_t_pot(layer), p_s, opt.rtol, x if moves else None)
+    key = (layer.id, _layer_t_pot(body, layer), p_s, opt.rtol, x if moves else None)
     if cols is not None and key in cols:
         return cols[key]
     evs, h_cap = _plan(view)
@@ -289,23 +296,133 @@ class _LidCurveEnds:
 
 
 def _lid_wiring(lv_, want_graze: bool = True) -> dict:
-    """The lid pass's events, step cap, band test and graze monitor for its view `lv_` (G1-C-04: the lid is the
-    mantle material, with the same note-12 step cap and band test read at the lid's own T, y[3], note 13a item 4;
-    G1-R-02 = G2-R-01: its landed events and its graze reach the pass record; the monitor reads T_ad, y[2], which the
-    lid's onset events watch)."""
-    if rv.is_read_view(lv_):
-        # read-view registration §1, r2 B2: the lid reads ρ at its own T (y[3]) and dT/dP_ad at T_ad (y[2]) every
-        # stage, so both event sets are live; the T_ad set is renamed «:ad». No table cap, no band test, no graze
-        ad = tuple(dataclasses.replace(e, name=f"{e.name}:ad") for e in lv_.events(t_index=2, conductive=True))
-        evs = tuple(lv_.events(t_index=3)) + ad
-        return {"events": evs, "h_cap": None, "step_check": None,
-                "monitor": lambda: _LidCurveEnds(lv_, evs)}     # 68 n2 on C1: lid steps are counted too
+    """The lid pass's events, step cap, band test and per-step count for its view `lv_`, all at the lid's own T, y[3], where
+    its density reads (G1-C-04, note 13a item 4). T_ad's own events belong to the reference column (lid registration §2).
+    `monitor` builds the graze monitor that is run along that column's nodes down to the lid's base."""
+    if rv.is_read_view(lv_):                        # read-view registration §1: no table cap, no band test, no graze
+        evs = tuple(lv_.events(t_index=3))
+        return {"events": evs, "h_cap": None, "step_check": None, "monitor": None,
+                "on_accept": lambda: _LidCurveEnds(lv_, evs)}      # 68 n2 on C1: lid steps are counted too
     mat = getattr(lv_, "mat", None) or lv_      # review 2 S-C-02: a record view (no .mat) is its own source, as in _plan
     return {"events": events.layer_events(lv_, getattr(lv_, "p_stop", 0.0), t_index=3),
             "h_cap": events.step_cap(mat, t_index=3),
             "step_check": events.band_check(mat, t_index=3),   # a factory
-            "monitor": (lambda: events.GrazeMonitor(mat, getattr(lv_, "p_stop", 0.0), t_index=2))
-            if want_graze else None}
+            "monitor": (lambda: events.GrazeMonitor(mat, getattr(lv_, "p_stop", 0.0))) if want_graze else None,
+            "on_accept": None}
+
+
+#: A derived lid leaves at least this fraction of the mantle's mass (mantle plus lid) below it (lid registration §2).
+MANTLE_LEFT = 0.01
+#: A derived lid's base lies at least this many crust depths down.
+CRUST_ROOM = 1.01
+#: The thinnest lid a pass builds [m]: ΔT → 0 at the rock's top gives a thickness → 0.
+LID_MIN_M = 1.0
+
+
+def _lid_layer(body, views, x, opt, out, j, m, y, rs, p_s, want_graze):
+    """The conductive block whose top layer is layer j: a lid, a lone conductive shell, or a crust over its lid (one block in
+    two pieces). Starts at the block's top with that state's radius, pressure and temperature and the sums above it; the
+    adiabat is this solve's reference column of the lid's view. Fills `out`; returns (m, y, index below, monitor) or a Stop."""
+    layers, M, sf = body.layers, body.mass, body.surface
+    pair = j == len(layers) - 1 and _moho_lid(body) is not None
+    i = j - 1 if pair else j
+    lt, lv_ = layers[i], views[layers[i].id]
+    r_t, p_t, t_t = y[0], y[1], (sf.t_s if j == len(layers) - 1 else y[3])
+    upper = None
+    if pair:
+        ct = layers[j]
+        cw = _lid_wiring(views[ct.id], want_graze)
+        upper = lid.Upper(views[ct.id], ct.extent.value, ct.id, events=tuple(cw["events"]), h_cap=cw["h_cap"],
+                          step_check=cw["step_check"], on_accept=cw["on_accept"])
+    curve, t_p = _column(body, lt, lv_, x, p_s, opt), _layer_t_pot(body, lt)
+    depth, m_cap, info = lt.extent.value, None, {"source": "declared"}
+    if lt.extent.kind == "derived_thickness":
+        got = curve.start(p_t)
+        if isinstance(got, st.Stop):
+            return got
+        d = lt.extent.derived
+        if not got.t > t_t:                         # the rock's top is as hot as its adiabat: no lid here, and the accepted
+            out.entered.append(lt.id)               # pass refuses the step as any layer on its own adiabat (R-IJ-3)
+            out.starts.append((lt.id, p_t, t_t, got))
+            out.boundaries.append((f"{layers[i - 1].id}/{lt.id}", "layer", m, r_t, p_t, t_t, got.t))
+            return m, (r_t, p_t, got.t, got.t, *y[4:]), i - 1, None
+        top = lid_thickness.RockTop(r_t, rhs.G * m / r_t ** 2, t_t, got.t, t_p, d.age_gyr, d.regime)
+        law = lid_thickness.thickness(d.source, top)
+        crust = 0.0 if upper is None else CRUST_ROOM * upper.depth
+        depth = max(law.m, LID_MIN_M, crust)
+        info = {"source": d.source, "law_m": law.m, "evidence": dict(law.evidence), "crust_rules": crust > law.m}
+        core = _top_of(body, i - 2, x, _radius_of(body, x)) if i >= 2 else ("m", 0.0)
+        if core is None:
+            return st.Stop("layer_order", {"layer_id": layers[i - 1].id, "rule": "end", "expected": "a determinable base",
+                                           "got_m": m, "got_r": r_t})
+        if core[0] == "m":
+            m_cap = core[1] + MANTLE_LEFT * (m - core[1])
+            if not 0.0 <= core[1] < m:
+                return st.Stop("layer_order", {"layer_id": layers[i - 1].id, "rule": "mass_fraction",
+                                               "expected": f"base mass {core[1]:.6g} below the top {m:.6g}",
+                                               "got_m": m, "got_r": r_t})
+        else:                                       # a core given by its radius: the same share of the mantle's volume
+            limit = r_t - (core[1] ** 3 + MANTLE_LEFT * (r_t ** 3 - core[1] ** 3)) ** (1.0 / 3.0)
+            if crust > limit:
+                return st.Stop("crust_reaches_core", {"layer_id": upper.layer_id, "crust_depth_m": upper.depth,
+                                                      "limit_depth_m": limit})
+            info["radius_cap"] = depth > limit
+            depth = min(depth, limit)
+        if crust >= r_t:
+            return st.Stop("crust_reaches_core", {"layer_id": upper.layer_id, "crust_depth_m": upper.depth,
+                                                  "limit_depth_m": r_t})
+        depth = min(depth, (1.0 - 1e-3) * r_t)      # the mass cap ends the pass long before this
+    cols = _COLUMNS.get()
+    memo = ("lid_guess", lt.id, t_p)
+    popt = rhs.PassOptions(rtol=opt.rtol, eps=opt.eps, r_floor_frac=opt.r_floor_frac, max_steps=opt.max_steps_solve,
+                           event_min_progress=opt.event_min_progress, fixed_dr=opt.fixed_dr,
+                           event_rewalks=opt.event_rewalks,
+                           event_restarts_step=opt.event_restarts_step,     # P1R-G1-C-06: the context's restart caps
+                           event_restarts_run=opt.event_restarts_solve)
+    got = lid.lid_pass(lv_, M, r_t, depth, p_t, t_t, t_p, rs, popt, lid_iters=opt.lid_iters, lid_t_tol=opt.lid_t_tol,
+                       layer_id=lt.id, upper=upper, curve=curve, start=(m, y[4], y[5]), m_cap=m_cap,
+                       guess=None if cols is None else cols.get(memo), **_lid_wiring(lv_, want_graze))
+    if isinstance(got, st.Stop):
+        if m_cap is not None and upper is not None and got.kind == "lid_base_not_reached" \
+                and got.record["layer_id"] == upper.layer_id:
+            return st.Stop("crust_reaches_core", {"layer_id": upper.layer_id, "crust_depth_m": upper.depth,
+                                                  "limit_depth_m": None})
+        return got
+    if got.capped and upper is not None and r_t - got.y[0] < CRUST_ROOM * upper.depth:
+        return st.Stop("crust_reaches_core", {"layer_id": upper.layer_id, "crust_depth_m": upper.depth,
+                                              "limit_depth_m": r_t - got.y[0]})
+    if cols is not None:
+        cols[memo] = got.guess
+    m, y = got.m, got.y
+    if pair:                                        # the crust first, then the Moho boundary (T continuous)
+        mm, ym = got.moho
+        out.entered.append(ct.id)
+        out.profiles[ct.id] = got.upper_path
+        out.events += [e[0] for e in got.upper_events]                     # 68 F1: the crust piece's own events,
+        out.events_at += [(ct.id, e[0], e[1], e[2]) for e in got.upper_events]  # tagged with the crust's id
+        out.boundaries.append((f"{lt.id}/{ct.id}", "layer", mm, ym[0], ym[1], ym[3], ym[3]))
+    out.entered.append(lt.id)
+    out.profiles[lt.id] = got.path
+    out.events += [e[0] for e in got.events]
+    out.events_at += [(lt.id, e[0], e[1], e[2]) for e in got.events]
+    if got.graze is not None and (out.graze is None or abs(got.graze.g) < abs(out.graze.g)):
+        out.graze = got.graze
+    out.band_grazes += list(got.band_grazes)
+    for k, v in got.counters.items():                # G2-C-05: the accepted lid pass's steps only enter N_acc
+        out.counters[k] = out.counters.get(k, 0) + v
+    out.counters["accepted"] = out.counters.get("accepted", 0) + got.curve_accepted       # D2 (d): the curve's, once
+    out.counters["lid_discarded_accepted"] = out.counters.get("lid_discarded_accepted", 0) \
+        + (got.discarded or {}).get("accepted", 0)                                      # cost, not tol_F
+    if got.ended is not None:
+        out.lid_ended = got.ended
+    out.lids[lt.id] = {**info, "r_top": r_t, "r_base": y[0], "p_base": y[1], "base": got.base, "ended": got.ended,
+                       "capped": got.capped or info.get("radius_cap", False), "under_water": j < len(layers) - 1,
+                       "top_boundary": f"{lt.id}/{layers[j + 1].id}" if j + 1 < len(layers) else None,
+                       "base_boundary": f"{layers[i - 1].id}/{lt.id}" if i > 0 else None}
+    if i > 0:                                        # 2-38: an early end carries T_melt above, T_ad below (ΔT named)
+        t_up = y[3] if got.ended is None else got.ended["t_melt"]
+        out.boundaries.append((f"{layers[i - 1].id}/{lt.id}", "layer", m, y[0], y[1], t_up, y[3]))
+    return m, y, i - 1, got.monitor
 
 
 def _moho_lid(body):
@@ -422,69 +539,27 @@ def _inward(body, views, x, opt: context.Options, want_graze: bool = True) -> Pa
     out = PassOut(None, M, (), float("nan"), None, R=R, r_scale=rs)
     layers = body.layers
     m, y = M, (R, p_s, t_pot, t_pot, 0.0, 0.0)
-    start = len(layers) - 1
-    lid_l = _moho_lid(body)                         # crust step 2: crust over lid, one conductive block in two pieces
-    pair = lid_l is not None
-    if layers[-1].thermal == "conductive":
-        lt = lid_l if pair else layers[-1]
-        lv_ = views[lt.id]
-        if pair:
-            ct = layers[-1]
-            cw = _lid_wiring(views[ct.id], want_graze)
-            upper = lid.Upper(views[ct.id], ct.extent.value, ct.id, events=tuple(cw["events"]), h_cap=cw["h_cap"],
-                              step_check=cw["step_check"], monitor=cw["monitor"])
-        else:
-            upper = None
-        got = lid.lid_pass(lv_, M, R, lt.extent.value, p_s, sf.t_s, t_pot, rs,
-                           rhs.PassOptions(rtol=opt.rtol, eps=opt.eps, r_floor_frac=opt.r_floor_frac,
-                                           max_steps=opt.max_steps_solve,
-                                           event_min_progress=opt.event_min_progress, fixed_dr=opt.fixed_dr,
-                                           event_rewalks=opt.event_rewalks,
-                                           # P1R-G1-C-06: the context's restart caps reach the lid
-                                           event_restarts_step=opt.event_restarts_step,
-                                           event_restarts_run=opt.event_restarts_solve),
-                           lid_iters=opt.lid_iters, lid_t_tol=opt.lid_t_tol, layer_id=lt.id,
-                           upper=upper, **_lid_wiring(lv_, want_graze))
-        if isinstance(got, st.Stop):
-            return _at(got, y, m)                    # a lid stop: the segment's start (note 13 §3)
-        m, y = got.m, got.y
-        if pair:                                     # the crust first, then the Moho boundary (T continuous)
-            mm, ym = got.moho
-            out.entered.append(ct.id)
-            out.profiles[ct.id] = got.upper_path
-            out.events += [e[0] for e in got.upper_events]                     # 68 F1: the crust piece's own events,
-            out.events_at += [(ct.id, e[0], e[1], e[2]) for e in got.upper_events]  # tagged with the crust's id
-            out.boundaries.append((f"{lt.id}/{ct.id}", "layer", mm, ym[0], ym[1], ym[3], ym[3]))
-        out.entered.append(lt.id)
-        out.profiles[lt.id] = got.path
-        out.events += [e[0] for e in got.events]
-        out.events_at += [(lt.id, e[0], e[1], e[2]) for e in got.events]
-        out.graze = got.graze
-        out.band_grazes += list(got.band_grazes)
-        for k, v in got.counters.items():                # G2-C-05: the accepted lid pass's steps only enter N_acc
-            out.counters[k] = out.counters.get(k, 0) + v
-        out.counters["lid_discarded_accepted"] = (got.discarded or {}).get("accepted", 0)   # cost, not tol_F
-        start = len(layers) - (3 if pair else 2)
-        out.lid_ended = got.ended
-        if start >= 0:                               # 2-38: an early end carries T_melt above, T_ad below (ΔT named)
-            t_up = y[3] if got.ended is None else got.ended["t_melt"]
-            out.boundaries.append((f"{layers[start].id}/{lt.id}", "layer", m, y[0], y[1], t_up, y[3]))
-        lid_mon = got.monitor
-    else:
-        lid_mon = None
-    graze_mon = None
-    if lid_mon is not None and start >= 0:
-        # review 2 X-04 (silicate registration §3.1's «name» row): a mantle of the lid's own material keeps the lid's
-        # monitor across the lid base, now reading the segment's T, as two same-material segments share one
-        # (P1R-G1-C-09); the name test below decides, as it does between segments
-        nxt = views[layers[start].id]
-        name = getattr(getattr(nxt, "mat", None) or nxt, "name", None)
-        if name is not None and getattr(lid_mon.mat, "name", None) == name:
-            lid_mon.t_index = 3
-            graze_mon = lid_mon
-    for j in range(start, -1, -1):
+    graze_mon, below_lid = None, len(layers) - 1
+    for j in range(len(layers) - 1, -1, -1):
+        if j > below_lid:                            # the lid piece of a crust–lid block, already walked
+            continue
         layer = layers[j]
         view = views[layer.id]
+        if layer.thermal == "conductive":
+            got = _lid_layer(body, views, x, opt, out, j, m, y, rs, p_s, want_graze)
+            if isinstance(got, st.Stop):
+                return _at(got, y, m)                # a lid stop: the block's start (note 13 §3)
+            m, y, below_lid, lid_mon = got
+            graze_mon = None
+            if lid_mon is not None and below_lid >= 0:
+                # review 2 X-04 (silicate registration §3.1's «name» row): a mantle of the lid's own material keeps the
+                # monitor that walked the column to the lid's base, as two same-material segments share one (P1R-G1-C-09);
+                # the name test below decides, as it does between segments
+                nxt = views[layers[below_lid].id]
+                name = getattr(getattr(nxt, "mat", None) or nxt, "name", None)
+                if name is not None and getattr(lid_mon.mat, "name", None) == name:
+                    graze_mon = lid_mon
+            continue
         end = _top_of(body, j - 1, x, R) if j > 0 else None
         if j > 0 and end is None:
             return _at(st.Stop("layer_order", {"layer_id": layer.id, "rule": "end", "expected": "a determinable base",
@@ -543,7 +618,7 @@ def _inward(body, views, x, opt: context.Options, want_graze: bool = True) -> Pa
             break                                 # the pass reached the centre end before this layer's base
         if j > 0:
             below = layers[j - 1]
-            if _own_t_pot(below) is not None:         # bulk water D2: it starts on its own adiabat, at this pressure
+            if _own_t_pot(below) is not None and below.thermal != "conductive":     # bulk water D2: it starts on its own adiabat, at this pressure
                 got = _column(body, below, views[below.id], x, p_s, opt).start(y[1])
                 if isinstance(got, st.Stop):
                     return _at(got, y, m)
@@ -1344,6 +1419,8 @@ def _to_refusal(stop: st.Stop, where: str, x, kind: str, pass_kind: str, scan=No
     if stop.kind == "lid_upper_not_solid":            # 2-38: the crust piece of a two-piece block
         return refusals.make("solve.lid_upper_not_solid", where, layer_id=rec["layer_id"], state=rec["state"],
                              p=rec["p"], t=rec["t"], **common)
+    if stop.kind == "crust_reaches_core":             # lid registration §2
+        return refusals.make("solve.crust_reaches_core", where, **rec, **common)
     if stop.kind == "lid_base_not_reached":
         return refusals.make("solve.layer_order", where, layer_id=rec["layer_id"], rule="depth_from_surface",
                              expected="the lid base reached before the centre end", got_m=rec["m"],
@@ -1371,6 +1448,48 @@ def centre_dp(rho_end: float, r_end: float) -> float:
     """P(0) − P(r_ε) to leading order: the constant-density centre series (2π/3)·G·ρ_ε²·r_ε², exact for uniform ρ
     and O(r_ε⁴) otherwise; core_pressure adds it, and core_temperature adds (dT/dP)_ε times it (prereg-centre-series)."""
     return 2.0 * math.pi / 3.0 * rhs.G * rho_end ** 2 * r_end ** 2
+
+
+def _rock_lid(body, p):
+    """(layer id, what the pass did there) of the body's lithosphere, or None: the one conductive layer of role lid."""
+    return next(((l.id, p.lids[l.id]) for l in body.layers if _carved(l) and l.id in p.lids), None)
+
+
+def _lid_thickness_m(body, lid_id, d) -> float:
+    """A declared lid prints its declared depth, so its last digit does not move with the solver; where it ends early, and for
+    a derived one, the thickness is the one that was built: the rock surface's r minus the base's."""
+    if d["source"] == "declared" and d["ended"] is None:
+        return next(l for l in body.layers if l.id == lid_id).extent.value
+    return d["r_top"] - d["r_base"]
+
+
+def lithosphere_note(body, p) -> result.Note:
+    """Lid registration §3: one note per Answer, what the lithosphere is and where its thickness comes from, or why the body
+    has none."""
+    got = _rock_lid(body, p)
+    if got is None:
+        why = body.no_lid or "the body was built without validate, which decides on the lid"
+        if any(_carved(l) for l in body.layers):
+            why = "the rock's top is as hot as the mantle's own adiabat there: nothing to conduct through"
+        return result.Note("lithosphere", "no conductive lid: the note says why", {"source": "none", "why": why})
+    lid_id, d = got
+    f = {"source": d["source"], "thickness_m": _lid_thickness_m(body, lid_id, d), "base_boundary": d["base_boundary"],
+         "top_boundary": d["top_boundary"]}
+    if d["source"] == "declared":
+        if d["ended"] is not None:
+            f["declared_depth_m"] = next(l for l in body.layers if l.id == lid_id).extent.value
+        return result.Note("lithosphere", "the lithosphere is a declared conductive lid", f)
+    f.update(d["evidence"])
+    if d["capped"]:
+        f["limited_by"] = ("the lid reaches the core: conductive throughout, its thickness set by the core and not by the law")
+        f["law_thickness_m"] = d["law_m"]
+    elif d["crust_rules"]:
+        f["limited_by"] = f"the crust: the lid's base is {CRUST_ROOM:g} times the crust's depth"
+        f["law_thickness_m"] = d["law_m"]
+    if d["under_water"]:
+        f["ocean"] = "the flux law is extrapolated to the floor's pressure"
+    return result.Note("lithosphere", "the lithosphere is a conductive lid whose thickness is derived from the state at the "
+                       "rock's surface; every d/dT_pot includes the lid's own change", f)
 
 
 def _quantities(body, p: PassOut, sid: str, x, views=None):
@@ -1413,6 +1532,9 @@ def _quantities(body, p: PassOut, sid: str, x, views=None):
                     q("core_radius_fraction", "1", r_b / R, body_w)]        # comparator rulings 225888af A3
             if has_t:
                 out.append(q("cmb_temperature", "K", t_up, bw))
+    got = _rock_lid(body, p)
+    if got is not None:                               # lid registration §3: metres, the note's own float
+        out.append(q("lithosphere_thickness", "m", _lid_thickness_m(body, *got), result.Where("layer", got[0])))
     if out_bp is not None:
         out.append(q("bulk_porosity", "1", out_bp, body_w))
     return tuple(out)
@@ -1443,9 +1565,11 @@ def _not_yet(body):
                     f"layer '{l.id}' is a conductive role-crust layer ({l.material!r}) with no conductive lid directly "
                     "below it (owner 12-02)")
         if l.thermal == "conductive" and i != len(body.layers) - 1 and not (
-                l is _moho_lid(body)):                        # crust step 2: the lid under a crust, found by role
+                l is _moho_lid(body) or l.role == "lid" and i > 0 and body.layers[i - 1].role == "mantle"
+                and bd.family(body.layers[i + 1].role) in ("ocean", "ice")):    # lid registration: a rock lid under water                        # crust step 2: the lid under a crust, found by role
             return ("conductive_not_top", f"layer '{l.id}' is conductive but not the top layer")
-        if l.thermal == "conductive" and (l.extent is None or l.extent.kind != "depth_from_surface"):
+        if l.thermal == "conductive" and (l.extent is None or l.extent.kind not in ("depth_from_surface",
+                                                                                       "derived_thickness")):
             return ("conductive_extent", f"the conductive top layer '{l.id}' must be bounded by depth_from_surface")
         if l.extent is not None and l.extent.kind == "phase":       # P1R-G4-C-06: accepted at load, no solve branch
             return ("extent_phase_not_in_phase1",
@@ -1509,7 +1633,11 @@ def _canonical(body) -> dict:
         "layers": [{"id": l.id, "role": l.role, "material": l.material, "thermal": l.thermal,
                     "t_declared": num(l.t_declared), "system": l.system,
                     "extent": None if l.extent is None else {"kind": l.extent.kind, "value": num(l.extent.value),
-                                                            "ref": l.extent.ref},
+                                                            "ref": l.extent.ref,
+                                                            **({} if l.extent.derived is None else {"derived": {
+                                                                "source": l.extent.derived.source,
+                                                                "age_gyr": num(l.extent.derived.age_gyr),
+                                                                "regime": l.extent.derived.regime}})},
                     "composition": decl(l.composition),
                     "params": {k: decl(v) for k, v in sorted(l.params.items())}} for l in body.layers],
         "closure": {"kind": body.closure.kind, "lo": num(body.closure.lo), "hi": num(body.closure.hi),
@@ -1612,8 +1740,8 @@ def _with_sensitivity(body, views, x, opt, acc, qs, supplied=False, ctx=None, re
         if not abs(acc2.F) <= rt2["tol_F"]:
             return qs, result.Note("sensitivity_not_measured", "the T_pot + δ root closed on a jump of F (note 8 (a))",
                                    {"dt": dt, "reason": "closure_discontinuous", "F": acc2.F, "tol_F": rt2["tol_F"]})
-    names1 = [b[0] for b in acc.boundaries] + acc.events
-    names2 = [b[0] for b in acc2.boundaries] + acc2.events
+    names1 = [b[0] for b in acc.boundaries] + acc.events + _curve_events(acc)
+    names2 = [b[0] for b in acc2.boundaries] + acc2.events + _curve_events(acc2)
     if names1 != names2 or (acc.graze is None) != (acc2.graze is None):
         return qs, result.Note("sensitivity_across_boundary_change", "the located-boundary set differs at T_pot + δ",
                                {"dt": dt, "at": names1, "at_plus": names2})
@@ -1640,6 +1768,13 @@ def _with_sensitivity(body, views, x, opt, acc, qs, supplied=False, ctx=None, re
         if any(q.sensitivity is not None for q in new):
             notes.append(_sensitivity_resolution(b2, x2, acc2, q2, new, dt, rt2, out.trials, sides, kept))
     return tuple(new), (notes or None)
+
+
+def _curve_events(acc) -> list:
+    """The events of the adiabat each lid's base temperature was read from, from the surface to the base. The pass does not
+    cross them, but a phase line that appears on that stretch at T_pot + δ moves T_b by its latent heat (board 2-48)."""
+    return [f"reference_column:{lid_}:{n}" for lid_, d in acc.lids.items() for n in getattr(d["base"], "crossed", ())
+            if not n.startswith(SIDE_PREFIX)]
 
 
 def _sensitivity_resolution(b2, x2, acc2, q2, new, dt, rt2, trials, sides, kept):
@@ -1984,7 +2119,8 @@ def _band_trap(body, views, acc):
     The view stays stateless and marks; this is the one place a mark becomes a refusal."""
     from solver import material_assemblage as ma
     columns = {s[0]: s[3].path for s in acc.starts}       # bulk water D2 (e): the reference column to P_floor
-    for layer, path in [(l, acc.profiles.get(l.id)) for l in body.layers] + \
+    columns.update({k: v["base"].path for k, v in acc.lids.items()})          # a lid's T_ad is its column's, to P_b
+    for layer, path in [(l, acc.profiles.get(l.id)) for l in body.layers if l.thermal != "conductive"] + \
             [(l, columns[l.id]) for l in body.layers if l.id in columns]:
         view = views.get(layer.id)
         if not path or not getattr(view, "s_read", False):
@@ -2185,6 +2321,16 @@ def _solve_closure(body, options, warm, views, registry, _first=None, _id_option
                                          "latent heat not yet released there", {
                                              "layer": lid_, "curve": got.inside["curve"], "p_floor": p_f, "t_start": got.t,
                                              "t_curve": got.inside["t_curve"], "too_cold_by_k": left}))
+        for lid_, d in acc.lids.items():                 # the same rule where a lid's base lies inside a segment
+            if d["base"].inside is not None and d["ended"] is None:
+                lyr = next(l for l in body.layers if l.id == lid_)
+                left = _column(body, lyr, views[lid_], x, start[0], options).unreleased(d["base"])
+                ins = d["base"].inside
+                notes.append(result.Note("start_inside_coexistence", "the lid's base lies inside a coexistence segment of "
+                                         "the adiabat: the layer below starts on the segment's far side, too cold by the "
+                                         "latent heat not yet released there", {
+                                             "layer": lid_, "curve": ins["curve"], "p_floor": ins["p_floor"],
+                                             "t_start": d["base"].t, "t_curve": ins["t_curve"], "too_cold_by_k": left}))
         if body.closure.name == DENSITY_FACTOR:         # crust step 3 Part B: the Answer's three duties
             core = body.layers[0]
             notes.append(result.Note("crust_mantle_absorbs", "a crust on an inversion body: the core keeps the body's "
@@ -2223,8 +2369,9 @@ def _solve_closure(body, options, warm, views, registry, _first=None, _id_option
                                      "has no temperature path and no temperature quantity is emitted", {}))
         own = {l.id: _layer_t_pot(body, l) for l in body.layers}         # board 2-47
         own = {lid: t for lid, t in own.items() if body.surface.t_pot is not None and t != body.surface.t_pot}
-        if acc.starts:                                                   # bulk water D2: a layer on its own adiabat
-            lid_ = acc.starts[0][0]
+        by_own = [l.id for l in reversed(body.layers) if _own_t_pot(l) is not None and not _carved(l)]
+        if by_own:                                                       # bulk water D2: a layer on its own adiabat
+            lid_ = by_own[0]
             notes.append(result.Note("layer_potential_temperature", "a layer declares its own potential temperature: it "
                                      "starts on that adiabat at the pressure of its top, the layers below continue from "
                                      "it, and every d/dT_pot is by this number, with the surface held", {
@@ -2329,7 +2476,7 @@ def _solve_closure(body, options, warm, views, registry, _first=None, _id_option
         s_note = surface_start(body, views[body.layers[-1].id])[1]     # design note 10: the answer says so
         if s_note is not None:
             notes = list(notes) + [s_note]
-        notes = list(notes) + method_parameter_notes(body, views) + library_derivative_notes(body, views)
+        notes = list(notes) + [lithosphere_note(body, acc)] + method_parameter_notes(body, views) + library_derivative_notes(body, views)
         ans = phase_zones.Answer(qs, lbs, profiles, (), tuple(notes), range=rng, zones=zones)
         return ans, x
     if out.kind == "two_roots":
