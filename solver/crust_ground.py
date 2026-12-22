@@ -367,6 +367,7 @@ def build_card(body_path, body, doc, ans, views, opts=None) -> dict:
     dec = read_declaration(doc)
     reads = answer_reads(body, ans)
     mass = body.surface.m
+    refuse_ocean_top(body)
     r = reads["radius_m"]
     g = G * mass / (r * r)
     h_m = dec["thickness_km"] * 1e3
@@ -474,12 +475,22 @@ def route_of(body_path) -> bool:
     return got
 
 
+def refuse_ocean_top(body):
+    """Bulk water D8: no walk and no silicate mass under an ocean."""
+    if body.layers[-1].role == "ocean":
+        raise Refused("crust_ground.ocean_top", "the crust-free walk reads surface.t_pot as the mantle's and counts mass × "
+                                                "(1 − core fraction) as silicate; with an ocean on top both are wrong")
+
+
 def _load(body_path, silicate=False):
     got = from_v1.load_v1(str(body_path), silicate_records=silicate)
     body = got[0] if isinstance(got, tuple) else got
     if isinstance(body, result.Refusal):
         raise Refused("crust_ground.body_refused", f"{body.id} {getattr(body, 'evidence', '')}")
-    return body, yaml.safe_load(Path(body_path).read_text(encoding="utf-8"))
+    doc = yaml.safe_load(Path(body_path).read_text(encoding="utf-8"))
+    if "crust_grounding" in (doc.get("inputs") or {}):
+        refuse_ocean_top(body)
+    return body, doc
 
 
 def card_path(body_path) -> Path:

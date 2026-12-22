@@ -24,7 +24,7 @@ Three forms of the `bulk:` block:
    Δ = O_needed − O_remaining, σ_Δ from the stated ± of O and of Fe, Mg, Si, Ca, Al, Na (Δ is linear in each, so
    the derivative is a difference), |Δ| ≤ 3 σ_Δ, else `input.bulk_oxygen_short` (Δ > 0) or `…_excess`. No stated O
    ± → Wang's bulk-O relative 2.27 %, labelled. An undeclared O is computed (= O_needed, Δ = 0).
-4. H2O > 0 → a volatile layer marked «refused at S1 (no ice/ocean integration)», with its mass.
+4. H2O > 0 → one ocean layer on top, with its mass (bulk water D1; a hydrated mantle is not modelled).
 5. The residual (68 n2): total − (core + mantle oxides + dropped + volatile − Δ), Δ signed as above.
 
 68 n3: no closure is set here. (b2), boundary_mass on the core fitted to the radius, is S1's; Venus's row
@@ -385,7 +385,7 @@ def _elements(bulk, params, where):
     h2o = vals.get("H2O", 0.0)
     volatile = None
     if h2o > BULK["volatile_threshold"]:
-        volatile = {"H2O": h2o, "status": "refused at S1 (no ice/ocean integration)"}
+        volatile = {"H2O": h2o}
     # Division audit (directing 11-07): the mantle's mass and the CFMASNa normalisation divide by what the bulk keeps.
     # A bulk the core leaves with none of the six oxides (pure Fe, Fe + H at fe_metal_fraction 1) would divide by zero;
     # it refuses `input.bulk_no_mantle` (68 B1 on 9c4ea96b). Then mantle_mass ≥ the six's mass > 0, so both divisions
@@ -413,8 +413,7 @@ def _elements(bulk, params, where):
                "composition": {"oxides_wt": cf, "dropped_wt": dropped_wt, "source_kind": bulk["source_kind"],
                                **{t: bulk[t] for t in TRIO}}}]
     if volatile:
-        layers.append({"id": "volatile", "role": "volatile", "material": "h2o", "extent": {"mass_fraction": h2o},
-                       "refused": volatile["status"]})
+        layers.append({"id": "ocean", "role": "ocean", "material": "h2o", "extent": {"mass_fraction": h2o}})
     ledger = {"total": total, "core": core, "core_mass": core_mass, "x_Fe": x["Fe"], "core_x": x, "bulk_Fe": vals["Fe"],
               "mantle_oxides": oxide_mass, "mantle_elemental": elemental, "mantle_mass": mantle_mass,
               "mantle_oxides_wt": oxides_wt, "volatile": h2o, "o_delta": delta, "fe_metal_fraction": f_metal,
