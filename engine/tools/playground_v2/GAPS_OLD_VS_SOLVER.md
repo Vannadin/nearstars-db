@@ -57,7 +57,7 @@ cmb_pressure, core_mass_fraction, core_radius_fraction, cmb_temperature (`sample
 | B13 | Calibrated vs analog grade from the declarations (`solve`, grade expression) | **different**: a per-quantity grade, worst taken over the Answer | `solver/result.py:414` |
 | B14 | Note comparing a declared radius with the result ("off by x %, infer instead") | **absent**: a given radius is a closure target, not a check | — |
 | B15 | Core state: liquid outer core and solid inner core, ICB pressure | **absent** in solver/. The old `core_state` node does it, labelled on the page (05fabfdf). | v2 `coreNote`, core-state card |
-| B16 | Density ρ and gravity g profiles | **absent** in profiles (m, r, P, T only). The old page's ρ was also a display value from Δm/Δr³, and g = Gm/r² can be derived. | samples `profiles` |
+| B16 | Density ρ and gravity g profiles | **absent** in profiles (m, r, P, T only). The page now derives both from m and r. The old page's ρ was also a display value from Δm/Δr³, and g = Gm/r² can be derived. | samples `profiles` |
 
 ## C. Inputs the old page took that the v2 page dropped
 
@@ -87,4 +87,4 @@ on A6.
 |---|---|
 | Progress bar with % and ETA (`hooks.py` residual fractions) | live trial curves. No % and no ETA. |
 | Stop button | present (kills the solve process) |
-| Shot curves for T, P, ρ, g | T and P only (B16) |
+| Shot curves for T, P, ρ, g | T, P, ρ, g (ρ and g derived by the page, B16) |
