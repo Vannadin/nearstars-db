@@ -42,6 +42,7 @@ tiers:
       - solver.tests.test_surface_default.Surface.test_line_7_hot_surfaces_answer
       - solver.tests.test_surface_default.LidMeetsBoundary.test_a_thick_lid_meeting_vi_is_named_and_a_thin_one_answers
       - solver.tests.test_surface_default.LidMeetsBoundary.test_control_without_the_mapping_the_stop_is_generic
+      - solver.tests.test_surface_default.LidMeetsBoundary.test_the_first_guess_decides_neither_an_answer_nor_a_stop
       - solver.tests.test_surface_default.Surface.test_line_9_the_default_and_its_note
       - solver.tests.test_surface_default.Surface.test_line_9_the_answer_carries_the_note
       - solver.tests.test_surface_default.Surface.test_product_entry_an_ocean_body_answers

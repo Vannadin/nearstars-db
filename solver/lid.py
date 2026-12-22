@@ -27,6 +27,8 @@ from solver import stepper as st
 
 #: The hydrostatic guess's rock density [kg/m³]: a start value only.
 RHO_GUESS = 3400.0
+#: A pass that stops before the lid's base is believed when its T_b is that of its own column to this relative size (0.01 K at 300 K).
+STOP_T_TOL = 3e-5
 
 
 @dataclass(frozen=True)
@@ -262,6 +264,7 @@ def lid_pass(view, mass: float, radius: float, depth: float, p_s: float, t_s, t_
             cnt = dict(vars(up.counters))
             last["counters"] = cnt
             if up.stop.kind != "event" or up.event != "moho":
+                last["ended"] = (upper.view, up)
                 return _early_end(up, upper.layer_id, radius) if up.stop.kind in ("end", "event") \
                     else _named(up.stop, upper.layer_id)
             m0, y0, grazes = up.x, up.y, tuple(getattr(up, "band_grazes", ()))
@@ -272,17 +275,46 @@ def lid_pass(view, mass: float, radius: float, depth: float, p_s: float, t_s, t_
         last["counters"] = cnt
         last["capped"] = m_cap is not None and res.stop.kind == "end"
         if not last["capped"] and (res.stop.kind != "event" or res.event != "lid_base"):
+            last["ended"] = (view, res)
             return _early_end(res, layer_id, radius) if res.stop.kind in ("end", "event") else _named(res.stop, layer_id)
         return dataclasses.replace(res, band_grazes=grazes + tuple(getattr(res, "band_grazes", ())))
+
+    def end_of_ended(a, b, r_b):
+        """T_ad at the pressure a pass that stopped early would have had at r_b, or None: the same profile carried on past the
+        line with no events; where the read itself ends, or in the crust piece, on a line by the last density."""
+        v, res = last["ended"]
+        r, p, t = res.y[0], res.y[1], res.y[3]
+        if not r > r_b:
+            return None
+        if v is view:
+            on = piece(v, a, b, res.x, res.y, r_b, "lid_base", (), None, None, None)
+            if on.stop.kind == "event" and on.event == "lid_base":
+                base = curve.start(on.y[1])
+                return None if isinstance(base, st.Stop) else base.t
+        got = v.state(p, t, None)
+        if isinstance(got, st.Stop):
+            return None
+        base = curve.start(p + got[0] * rhs.G * res.x / r ** 2 * (r - r_b))
+        return None if isinstance(base, st.Stop) else base.t
 
     def solve(t_b):
         """The fixed point from T_b⁰: (StepResult, a, b, Start at P_b, trail), or a Stop."""
         trail, r_b = [t_b], r_law
+        before = None
         for _ in range(lid_iters):
             a, b = _coeffs(radius, r_b, t_s, t_b)
             res = run(a, b)
-            if isinstance(res, st.Stop):
-                return res
+            if isinstance(res, st.Stop):             # a pass on a wrong T_b may stop where the right one does not, or elsewhere
+                t_next = end_of_ended(a, b, r_b)
+                if t_next is None or abs(t_next - t_b) <= STOP_T_TOL * t_next:
+                    return res
+                off = t_next - t_b                   # density steps make the plain repeat swing: a secant from the second on
+                step = off if before is None or off == before[1] else -off * (t_b - before[0]) / (off - before[1])
+                before = (t_b, off)
+                t_b = t_b + step if abs(step) <= 2.0 * abs(off) else t_next
+                trail.append(t_b)
+                continue
+            before = None
             got = curve.start(res.y[1])
             if isinstance(got, st.Stop):
                 return got
@@ -299,6 +331,10 @@ def lid_pass(view, mass: float, radius: float, depth: float, p_s: float, t_s, t_
         dp = RHO_GUESS * rhs.G * m_t / radius ** 2 * depth if carried is None else \
             carried[2] * (carried[0] / radius) ** 2 * (depth / carried[1])
         got = curve.start(p_s + dp)
+        if isinstance(got, st.Stop) and carried is None:           # the guess, not the lid, lies past the curve's end
+            top = (view if upper is None else upper.view).state(p_s, t_s, None)
+            if not isinstance(top, st.Stop):
+                got = curve.start(p_s + top[0] * rhs.G * m_t / radius ** 2 * depth)
         return got if isinstance(got, st.Stop) else got.t
 
     out = None

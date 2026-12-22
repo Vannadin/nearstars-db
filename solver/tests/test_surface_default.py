@@ -289,23 +289,46 @@ class LidMeetsBoundary(unittest.TestCase):
         return sv.inward(bd, views, R, context.Options())
 
     def test_a_thick_lid_meeting_vi_is_named_and_a_thin_one_answers(self):
-        o = self.column(160.0)
+        o = self.column(230.0)
         self.assertEqual(getattr(o, "kind", None), "lid_meets_boundary", repr(o)[:300])
         rec = o.record
         self.assertEqual((rec["layer_id"], rec["curve"]), ("ice", "melt:water1|VI"))
-        self.assertAlmostEqual(rec["p"] / 1e9, 1.22, delta=0.02)
-        self.assertAlmostEqual(rec["t"], 313.2, delta=1.0)
-        self.assertTrue(0.0 < rec["depth_m"] < 160.0e3)
+        self.assertAlmostEqual(rec["p"] / 1e9, 1.256, delta=0.01)
+        self.assertAlmostEqual(rec["t"], 315.1, delta=0.5)
+        self.assertTrue(0.0 < rec["depth_m"] < 230.0e3)
         ref = sv._to_refusal(o, "fixture.solve", None, "R", "wall")
         self.assertEqual(ref.id, "solve.lid_meets_boundary")
         thin = self.column(5.0)
         self.assertTrue(getattr(thin, "boundaries", None), repr(thin)[:300])     # no physics change: it still answers
 
+    def test_the_first_guess_decides_neither_an_answer_nor_a_stop(self):
+        """Board 2-53: a pass on a wrong first T_b that stops at a line is no answer. At 140 to 160 km the lid whose T_b is
+        its own column's never meets water–VI; at 230 km it does, at one place, whatever density the first guess had."""
+        from solver import lid, stepper as st
+        real, got, stops = lid.lid_pass, [], []
+
+        def kept(*a, **k):                               # the lid alone: the pass below it is not this test's
+            got.append(real(*a, **k))
+            return st.Stop("lid_only", {})
+        for depth, t_b, guesses in ((140.0, 310.0618, (920.0, 3400.0)), (150.0, 312.5614, (920.0, 1100.0, 3400.0, 6000.0)),
+                                    (160.0, 316.5482, (920.0, 3400.0)), (230.0, None, (920.0, 6000.0))):
+            for guess in guesses:
+                with self.subTest(depth=depth, guess=guess), mock.patch.object(lid, "RHO_GUESS", guess), \
+                        mock.patch.object(lid, "lid_pass", kept):
+                    self.column(depth)
+                    if t_b is not None:
+                        self.assertIsInstance(got[-1], lid.LidResult, repr(got[-1])[:300])
+                        self.assertAlmostEqual(got[-1].trail[-1], t_b, delta=2e-4)
+                        continue
+                    self.assertEqual(getattr(got[-1], "kind", None), "lid_meets_boundary", repr(got[-1])[:300])
+                    stops.append(got[-1].record["p"])
+        self.assertLess(max(stops) / min(stops) - 1.0, 1e-3, stops)
+
     def test_control_without_the_mapping_the_stop_is_generic(self):
         from solver import lid, stepper as st
         generic = lambda res, layer_id, radius: st.Stop("lid_base_not_reached", {"layer_id": layer_id, "m": res.x})
         with mock.patch.object(lid, "_early_end", generic):
-            o = self.column(160.0)
+            o = self.column(230.0)
         self.assertEqual(getattr(o, "kind", None), "lid_base_not_reached", repr(o)[:300])
 
 
