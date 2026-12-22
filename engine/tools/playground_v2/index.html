@@ -94,12 +94,16 @@ input.rng{width:90px;vertical-align:middle;margin:0 4px}.f input.rng{width:100%;
 </div>
 </main>
 <script>
-// ── 엔진 결함 2-47 표시 (고친 것이 착지하면 «47» 이 든 줄을 지움). 암석 층 위에 물(바다·얼음) 층이 있는 천체 전부 ──
+// ── 엔진 결함 2-47 표시 (고친 것이 착지하면 «47» 이 든 줄을 지움). 암석 층 위에 바다·얼음·외피 층이 있는 천체 ──
 const MSG47='엔진 결함(2-47)으로 이 천체의 반지름·밀도·맨틀 온도는 틀린 값입니다. 고치는 중입니다.';
-const ROCK47=/^(mantle|basal_layer|lid|crust)/;
-const bad47=ls=>(ls||[]).some((l,i)=>(/^(ocean|ice)/.test(l.role||'')||l.material==='h2o')&&ls.slice(0,i).some(k=>ROCK47.test(k.role||'')));
-const spec47=s=>!!s&&bad47(s.layers||s.meta);
-const warn47=on=>on?`<div class="bad47">${MSG47}</div>`:'';
+const MSG47B='맨틀이 의도한 것보다 뜨겁게 시작합니다. 바다 자동 만들기(편집 중)에서 고칩니다.';
+// 암석은 물질로 판정. 새 암석 읽기(기록 우선)로 암석 층을 전부 읽으면 밀도 결함은 없음 → 물 천체 기본 턱(1600 − 표면 온도)일 때만 둘째 문구
+const ROCK47=/^(silicate|antigorite)/,NEW47=/^silicate(_decl|_slb_.*)?$/;
+function msg47(s){const ls=(s&&(s.layers||s.meta))||[],o=(s&&s.options)||{};
+  if(!ls.some((l,i)=>(/^(ocean|ice|envelope)/.test(l.role||'')||l.material==='h2o')&&ls.slice(0,i).some(k=>ROCK47.test(k.material||''))))return'';
+  if(!(o.silicate_records===true&&(o.materials??'registry')==='registry'&&ls.filter(l=>ROCK47.test(l.material||'')).every(l=>NEW47.test(l.material))))return MSG47;
+  const J=((s.body||{}).jumps||{})['mantle/ocean'];return s.preset==='water'&&J!=null&&Math.abs(J-(1600-((s.quick||{}).t_top??300)))<1e-6?MSG47B:''}
+const warn47=s=>{const m=msg47(s);return m?`<div class="bad47">${m}</div>`:''};
 const MAJ=['Fe','O','Si','Mg','Al','Ca','Na','S','Ni'];
 let RAD={mine:false,choice:'bm',km:null,pre:{}};
 let MODE='bulk',BSTART=null,BMETA=null,D={},PRESET=null,HIST=[],PICK=new Set(),shown=0,timer=null,BASE=null;
@@ -278,7 +282,7 @@ function readAll(){const g=k=>{const x=document.querySelector(`#adv [data-k=${k}
   const options={};for(const [k,o] of Object.entries(D.options)){let v=g('opt_'+k);if(v==='')continue;
     options[k]=o.choices?(v==='true'?true:v==='false'?false:v):Number(v)}
   return {layers:readLayers(),body,options}}
-function mark(){const a=readAll(),b=BASE;$('body47').innerHTML=warn47(bad47(a.layers));const same=JSON.stringify(a.layers.map(stripL))===JSON.stringify(b.layers.map(stripL));
+function mark(){const a=readAll(),b=BASE;$('body47').innerHTML=warn47({preset:PRESET,quick:quick(),...a});const same=JSON.stringify(a.layers.map(stripL))===JSON.stringify(b.layers.map(stripL));
   const n=(same?0:1)+(Object.keys(a.options).length&&JSON.stringify(a.options)!==JSON.stringify({silicate_records:false,materials:'registry'})?1:0);
   $('advmark').textContent=same?'':'· 층을 바꿨음'}
 const stripL=l=>({id:l.id,role:l.role,material:l.material,k:l.extent_kind??'rest',v:l.extent_value??null,t:l.thermal,td:l.t_declared??null,c:l.composition??null,p:l.params&&Object.keys(l.params).length?l.params:{}});
@@ -337,7 +341,7 @@ function trailPlot(tr){const pts=tr.filter(t=>t.R!=null);if(pts.length<2)return'
   const X=x=>L+(x-x0)/((x1-x0)||1)*(W-L-8),Y=y=>H-20-(y-y0)/((y1-y0)||1)*(H-30);
   return `<svg width="${W}" height="${H}"><text x="${W/2}" y="${H-4}" font-size="10" text-anchor="middle">패스 번호</text><text x="4" y="12" font-size="10">시도 반지름 (km)</text><text x="${L-4}" y="${Y(y1)+3}" font-size="9" text-anchor="end">${y1.toFixed(0)}</text><text x="${L-4}" y="${Y(y0)+3}" font-size="9" text-anchor="end">${y0.toFixed(0)}</text><polyline fill="none" stroke="#2f6fdf" stroke-width="1.3" points="${pts.map(t=>X(t.pass)+','+Y(t.R/1e3)).join(' ')}"/></svg>`}
 function liveCard(s){const lv=s.live||{},last=lv.last;
-  let h=`<div class="card"><h2><span class="run"></span>풀이 중 — ${esc(plabel(s.spec))} <span class="mut">· 패스 ${lv.passes||0}번 · ${esc(s.spec.mode==='bulk'?'수 초–1분':D.presets[s.spec.preset]?.slow||'')}${s.spec.options&&s.spec.options.silicate_records?' · 새 암석 읽기 켬: 10분 넘게 걸릴 수 있음':''} · 언제든 멈춤 가능</span></h2>${warn47(spec47(s.spec))}`;
+  let h=`<div class="card"><h2><span class="run"></span>풀이 중 — ${esc(plabel(s.spec))} <span class="mut">· 패스 ${lv.passes||0}번 · ${esc(s.spec.mode==='bulk'?'수 초–1분':D.presets[s.spec.preset]?.slow||'')}${s.spec.options&&s.spec.options.silicate_records?' · 새 암석 읽기 켬: 10분 넘게 걸릴 수 있음':''} · 언제든 멈춤 가능</span></h2>${warn47(s.spec)}`;
   if(!last)return h+`<div class="mut">${lv.passes?`시도 ${lv.passes}번 — 아직 중심까지 내려간 패스가 없음(벽에 막힌 시도는 그림이 없음).`:'첫 패스를 기다리는 중.'}</div>${trailPlot(lv.trail||[])}</div>`;
   h+=`<div class="mut">지금 보이는 것은 엔진이 시도 중인 패스임(닫힘 값 x = ${esc(last.x)}, 중심 잔차 F = ${esc(last.F)}). 최종 답이 아님.</div>`;
   h+=`<div class="plots">${section(last.profiles,lv.layers,last.R,'시도 단면')}${trailPlot(lv.trail||[])}</div>`;
@@ -366,7 +370,7 @@ function render(r,spec){
       <details><summary>evidence</summary><pre>${esc(JSON.stringify(o.evidence,null,1))}</pre></details></div>
       <div class="mut" style="margin-top:6px">${fmtT(r.wall_s)}</div></div>`}
   if(r.type==='NoAnswer')return head+`<div class="refuse"><div class="ko">답 없음: ${esc(o.reason)}</div><div class="verb">${esc(JSON.stringify(o,null,1))}</div></div></div>`;
-  const w47=warn47(spec47(spec));let h=head+w47;
+  const w47=warn47(spec);let h=head+w47;
   const cl=r.closure||{};
   if(cl.kind&&cl.kind!=='R'){const nm=cl.kind==='boundary_mass'?`층 «${cl.layer}» 의 질량 비`:`${D.vocab.closure_names[cl.name]||cl.name} (층 «${cl.layer}»)`;
     h+=`<div class="kpi" style="border:2px solid var(--acc);background:#eef3fd;margin-bottom:12px"><div class="l">반지름을 주고 엔진이 찾은 값 — ${esc(nm)}</div><div class="v" style="font-size:26px">${r.x_root==null?'—':Number(r.x_root).toPrecision(6)}</div>
@@ -400,12 +404,12 @@ function specText(spec){if(spec.mode==='bulk'){const b=spec.bulk||{};return `${b
 async function hist(){HIST=await j('/api/history');
   $('hist').innerHTML=HIST.slice().reverse().map(x=>{const r=x.result,o=r.outcome||{};
     const tag=r.type==='Answer'?`R ${(qv(o,'radius')/1e3).toFixed(0)} km`:r.type==='Refusal'?'거절 '+o.id:r.type==='BodyRejected'?'형식 거절':r.type;
-    return `<label style="display:block;margin:4px 0"><input type="checkbox" data-n="${x.n}" ${PICK.has(x.n)?'checked':''}> #${x.n} ${esc(plabel(x.spec).split(' (')[0])} — ${esc(tag)}<br><span class="mut">${esc(specText(x.spec))}</span>${warn47(r.type==='Answer'&&spec47(x.spec))}</label>`}).join('')||'아직 없음';
+    return `<label style="display:block;margin:4px 0"><input type="checkbox" data-n="${x.n}" ${PICK.has(x.n)?'checked':''}> #${x.n} ${esc(plabel(x.spec).split(' (')[0])} — ${esc(tag)}<br><span class="mut">${esc(specText(x.spec))}</span>${r.type==='Answer'?warn47(x.spec):''}</label>`}).join('')||'아직 없음';
   document.querySelectorAll('#hist input').forEach(c=>c.onchange=()=>{const n=+c.dataset.n;c.checked?PICK.add(n):PICK.delete(n);
     while(PICK.size>2)PICK.delete([...PICK][0]);hist();compare()})}
 function compare(){$('cmp')?.remove();if(PICK.size!==2)return;const [a,b]=[...PICK].sort().map(n=>HIST.find(x=>x.n===n));if(!a||!b)return;
   const A=a.result.outcome||{},B=b.result.outcome||{};
-  let h=`<div class="card" id="cmp"><h2>비교 #${a.n} ↔ #${b.n}</h2>${[a,b].filter(x=>x.result.type==='Answer'&&spec47(x.spec)).map(x=>`<div class="bad47">#${x.n}: ${MSG47}</div>`).join('')}<table><tr><th></th><th>#${a.n}</th><th>#${b.n}</th><th>차이</th></tr>`;
+  let h=`<div class="card" id="cmp"><h2>비교 #${a.n} ↔ #${b.n}</h2>${[a,b].filter(x=>x.result.type==='Answer'&&msg47(x.spec)).map(x=>`<div class="bad47">#${x.n}: ${msg47(x.spec)}</div>`).join('')}<table><tr><th></th><th>#${a.n}</th><th>#${b.n}</th><th>차이</th></tr>`;
   const ins=new Set([...Object.keys(a.spec.quick||{}),...Object.keys(b.spec.quick||{})]);
   h+=`<tr><td>천체</td><td>${esc(a.spec.preset)}</td><td>${esc(b.spec.preset)}</td><td></td></tr>`;
   for(const k of ins)h+=`<tr><td class="mut">입력 ${esc(k)}</td><td>${esc((a.spec.quick||{})[k]??'파일 값')}</td><td>${esc((b.spec.quick||{})[k]??'파일 값')}</td><td></td></tr>`;
