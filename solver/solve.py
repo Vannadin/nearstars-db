@@ -1770,19 +1770,25 @@ def _refusal_name(stop, where, x, kind):
 
 def _scan_sides(out, side, where, kind):
     """2-51, for a scan without a root: (evidence, the trial it is named by), or (None, None). The pair is the first
-    refused trial «too large» and its refused neighbour below; without one, the reason all scan trials share, if any."""
+    refused trial «too large» and its refused neighbour below. When the lowest radius is too large already, or the highest
+    still too small, the answer, if any, is outside the range and that end is named instead. With no direction at all: the
+    reason all scan trials share, if any."""
     order = sorted((t for t in out.trials if t.kind != "isolated"), key=lambda t: t.x)
-    for a, b in zip(order, order[1:]):
+    none_solved = all(t.stop is not None for t in order)    # else F at the solved radii gives the direction
+    if order and order[0].stop is not None and side(order[0].x, order[0].stop) == "high":
+        if not none_solved:
+            return None, None
+        return {"too_large_from": order[0].x, "end_refusal": _refusal_name(order[0].stop, where, order[0].x, kind)}, None
+    for a, b in zip(order, order[1:]):                   # the first «too large» is b, so a is never one itself
         if b.stop is not None and side(b.x, b.stop) == "high":
             if a.stop is None:
                 break                                    # a solved stretch below: its walls are the evidence
-            low = side(a.x, a.stop)
-            if low == "high":
-                break                                    # too large from the lowest radius on: no pair to search between
             shots = sum(g["shots"] for g in out.detail.get("gaps", []) if g["lo"] <= a.x and b.x <= g["hi"])
-            return {"lo": a.x, "hi": b.x, "lo_side": low, "hi_side": "high", "shots": shots,
+            return {"lo": a.x, "hi": b.x, "lo_side": side(a.x, a.stop), "hi_side": "high", "shots": shots,
                     "lo_refusal": _refusal_name(a.stop, where, a.x, kind),
                     "hi_refusal": _refusal_name(b.stop, where, b.x, kind)}, a
+    if order and none_solved and side(order[-1].x, order[-1].stop) == "low":
+        return {"too_small_to": order[-1].x, "end_refusal": _refusal_name(order[-1].stop, where, order[-1].x, kind)}, None
     scan = [t for t in order if t.kind == "scan"]
     if len(scan) > 1 and all(t.stop is not None for t in scan):
         ids = {_refusal_name(t.stop, where, t.x, kind) for t in scan}
@@ -1792,17 +1798,15 @@ def _scan_sides(out, side, where, kind):
 
 
 def _with_sides(ref, sides):
-    """The refusal (or NoAnswer) with `scan_sides` in its evidence and text; unchanged without sides."""
+    """The refusal (or NoAnswer) with `scan_sides` in its evidence and the advice after its text. Unchanged without sides,
+    or when its id takes no scan evidence (an input refusal, as for `scan`). Its other evidence was checked when it was made
+    and is frozen since, so it is carried over, not made again."""
     if sides is None:
         return ref
-    ev = dict(ref.evidence, scan_sides=sides)
-    if isinstance(ref, result.NoAnswer):
-        if "scan_sides" not in refusals.NO_ANSWER_REGISTRY[ref.reason].optional:
-            return ref
-        return refusals.no_answer(ref.reason, ref.where, ref.at, **ev)
-    if "scan_sides" not in refusals.REGISTRY[ref.id].optional:
-        return ref                                           # an input refusal carries no scan evidence (as for `scan`)
-    return refusals.make(ref.id, ref.where, ref.at, **ev)
+    e = refusals.NO_ANSWER_REGISTRY[ref.reason] if isinstance(ref, result.NoAnswer) else refusals.REGISTRY[ref.id]
+    if "scan_sides" not in e.optional:
+        return ref
+    return dataclasses.replace(ref, evidence=dict(ref.evidence, scan_sides=sides), text=f"{ref.text} {refusals.sides_text(sides)}")
 
 
 def _side_gap_notes(out, where, kind) -> list:

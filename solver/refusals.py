@@ -8,7 +8,6 @@ consumers read `Refusal.id` and `Refusal.evidence` (X3). A7 owns this module; A1
 """
 from __future__ import annotations
 
-from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
 
@@ -308,20 +307,26 @@ def _check_fields(e: Entry, evidence: dict) -> None:
         raise ValueError(f"{e.id}: evidence fields missing {missing}, undeclared {extra}")
 
 
-def _sides_text(s: dict) -> str:
-    """2-51: what a scan without a root says about the radius: the pair where the refusals turn, or one shared reason."""
+def sides_text(s: dict) -> str:
+    """2-51: what a scan without a root says about the radius. Each advice points only where the verdicts leave room for an
+    answer: below a radius that is too large, above one that is too small."""
     if s.get("one_refusal"):
         return f"(훑은 반지름이 전부 같은 이유 {s['one_refusal']} 로 거절됨: 반지름 범위를 바꿔도 풀리지 않을 수 있다)"
-    low = "너무 작음" if s["lo_side"] == "low" else "방향을 알 수 없음"
+    if "too_large_from" in s:
+        return (f"(훑은 가장 작은 반지름 {s['too_large_from'] / 1e3:.1f} km 도 너무 큼[{s['end_refusal']}]: 답이 있다면 그보다 작은 "
+                f"반지름에 있다. 닫힘 범위의 아래 끝을 낮춰 다시 풀어 볼 수 있다)")
+    if "too_small_to" in s:
+        return (f"(훑은 가장 큰 반지름 {s['too_small_to'] / 1e3:.1f} km 도 너무 작음[{s['end_refusal']}]: 답이 있다면 그보다 큰 "
+                f"반지름에 있다. 닫힘 범위의 위 끝을 높여 다시 풀어 볼 수 있다)")
+    known = s["lo_side"] == "low"
     seen = f"그 사이를 {s['shots']} 번 더 시험했으나 근이 없다" if s["shots"] else "그 사이는 시험하지 않았다"
-    return (f"(반지름 {s['lo'] / 1e3:.1f} km 는 {low}[{s['lo_refusal']}], {s['hi'] / 1e3:.1f} km 는 너무 큼[{s['hi_refusal']}]: "
-            f"{seen}. 닫힘 범위를 이 사이로 좁혀 다시 풀어 볼 수 있다)")
+    todo = "닫힘 범위를 이 사이로 좁혀" if known else f"답이 있다면 {s['hi'] / 1e3:.1f} km 보다 작은 반지름에 있다. 닫힘 범위의 위 끝을 그 아래로 낮춰"
+    return (f"(반지름 {s['lo'] / 1e3:.1f} km 는 {'너무 작음' if known else '방향을 알 수 없음'}[{s['lo_refusal']}], {s['hi'] / 1e3:.1f} km 는 "
+            f"너무 큼[{s['hi_refusal']}]: {seen}. {todo} 다시 풀어 볼 수 있다)")
 
 
 def render(e: Entry, where: str, evidence: dict) -> str:
     body = e.template.format(where=where, **evidence)
-    if isinstance(evidence.get("scan_sides"), Mapping):
-        body = f"{body} {_sides_text(evidence['scan_sides'])}"
     return f"{e.preamble} {body}" if e.preamble else body
 
 

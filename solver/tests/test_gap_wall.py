@@ -5,6 +5,8 @@ loop's other branches and its bound).
 
 Run from the worktree root:  solver/.venv/bin/python -m unittest solver.tests.test_gap_wall
 """
+import collections
+import itertools
 import math
 import unittest
 from types import SimpleNamespace as NS
@@ -476,12 +478,57 @@ class SidesInTheOutcome(unittest.TestCase):
         self.assertEqual(dict(got.evidence["scan_sides"]), {"one_refusal": "solve.material_record"})
         self.assertIn("전부 같은 이유", got.text)
 
-    def test_too_large_from_the_lowest_radius_names_no_pair(self):
-        """Nothing lies between two radii that are both too large: the lowest radius is named, as before 2-51."""
-        got = self._solve(("high", "high", "high"))
-        self.assertEqual(dict(got.evidence["scan_sides"]), {"one_refusal": "solve.material_record"})
-        self.assertEqual(got.evidence["x"], 5.0e6)
-        self.assertNotIn("방향을 알 수 없음", got.text)
+    def test_the_advice_points_where_an_answer_can_be(self):
+        """Every combination of the three radii's verdicts: the advice lies below the lowest «too large» and above the
+        highest «too small», and none is given without a verdict (64's hold: high, none, high named a pair above)."""
+        xs, told = (5.0e6, 7.8e6, 11.6e6), collections.Counter()
+        for sides in itertools.product(("low", None, "high"), repeat=3):
+            got = self._solve(sides); s = got.evidence["scan_sides"]
+            top = min((x for x, d in zip(xs, sides) if d == "high"), default=None)       # an answer is below this
+            low = max((x for x, d in zip(xs, sides) if d == "low" and (top is None or x < top)), default=None)
+            with self.subTest(sides=sides):
+                if top == xs[0]:
+                    told["below"] += 1
+                    self.assertEqual((s["too_large_from"], got.evidence["x"]), (top, xs[0]))
+                    self.assertIn("아래 끝을 낮춰", got.text)
+                elif top is not None:
+                    self.assertEqual((s["hi"], got.evidence["x"]), (top, s["lo"]))
+                    self.assertEqual(xs.index(s["lo"]) + 1, xs.index(top))
+                    between = s["lo"] == low
+                    told["between" if between else "under"] += 1
+                    self.assertEqual("이 사이로 좁혀" in got.text, between)
+                    self.assertEqual("위 끝을 그 아래로 낮춰" in got.text, not between)
+                elif low == xs[-1]:
+                    told["above"] += 1
+                    self.assertEqual((s["too_small_to"], got.evidence["x"]), (low, xs[0]))
+                    self.assertIn("위 끝을 높여", got.text)
+                else:
+                    told["none"] += 1
+                    self.assertEqual(dict(s), {"one_refusal": "solve.material_record"})
+        self.assertEqual(told, {"below": 9, "between": 5, "under": 5, "above": 4, "none": 4})
+
+    def _no_bracket(self, solved_at, sides):
+        """Four radii, one of them solved, with the refused ones' walls in the evidence."""
+        body, _aside = from_v1.load_v1("engine/bodies/earth.yaml")
+        xs, stop = (5.0e6, 7.8e6, 11.6e6, 1.5e7), self._stop("rock", 1.0e10)
+        trials = [cl.Trial(x, 1.0, None, "scan") if x == solved_at else cl.Trial(x, None, stop, "scan") for x in xs]
+        out = cl.Outcome("no_bracket", walls=[cl.Wall(7.8e6, stop, solved_at)], trials=trials, detail={"gaps": []})
+        with mock.patch.object(cl, "solve_scalar", return_value=out), mock.patch.object(sv, "_straddled_wall", return_value=None), \
+                mock.patch.object(sv, "_nearest_wall", return_value=None), \
+                mock.patch.object(sv, "_trial_side", lambda b, v, x, stop: sides[xs.index(x)]):
+            return sv._solve(body, context.Options(sensitivity_dt=0.0), None, None, None)[0]
+
+    def test_a_scan_with_walls_carries_the_pair(self):
+        """The walls in the evidence are frozen by then; making the refusal again from them raised."""
+        got = self._no_bracket(1.5e7, (None, "low", "high", None))
+        self.assertEqual((got.id, got.evidence["scan_sides"]["lo"], got.evidence["scan_sides"]["hi"]), ("solve.no_bracket", 7.8e6, 11.6e6))
+        self.assertEqual(got.evidence["walls"][0]["x"], 7.8e6)
+        self.assertIn("이 사이로 좁혀", got.text)
+
+    def test_a_solved_radius_speaks_for_itself_at_the_ends(self):
+        for solved_at, sides in ((1.5e7, ("high", None, "high", None)), (5.0e6, (None, None, None, "low"))):
+            got = self._no_bracket(solved_at, sides)
+            self.assertEqual(got.id, "solve.no_bracket"); self.assertNotIn("scan_sides", got.evidence)
 
     def test_a_refusal_that_carries_no_scan_is_left_as_it_is(self):
         """Every registered id either takes `scan_sides` or passes through untouched (an input refusal: test_s10's
