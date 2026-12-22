@@ -58,6 +58,10 @@ It uses the gate's Python 3.12 read-only (`PG2_PYTHON` overrides). The old playg
   solve the same chart is updated in place, so zoom, focus and the read-out survive each pass.
   On the log axis the line between two points is straight in log P while the read-out is linear in P, so between points
   they differ slightly (up to about 12 % in Earth's crust); at the solver's points they agree.
+- **When there is no answer**, the page lists every radius (or other closure value) the solver tried, with the solver's own
+  text for each refusal; the solver's outcome carries only one of them (the smallest radius's when none solved). The worker
+  reads the list from `closure.solve_scalar`'s own result and words it with `solve._to_refusal`, changing neither. If the
+  core-side temperature was set, the table of passes stays on the page too.
 - **Gravity and density** are not solver output. The page derives them from the solver's own m and r points:
   g = G m/r² with G from `solver/rhs.py`, and ρ = the mean density of the shell between a point's two neighbours in
   the same layer (one-sided at a layer's ends). So ρ blurs a jump inside a layer over the points next to it. The

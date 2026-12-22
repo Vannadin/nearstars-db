@@ -1,7 +1,7 @@
 # 놀이터 v2 풀이 일꾼 — 천체 하나를 solver.solve 로 풀고 결과를 정규 JSON 으로 파일에 쓴다 (서버가 자식 프로세스로 띄움)
 """Usage: run_one.py SPEC_JSON OUT_JSON. SPEC as bodies.build reads it (preset, quick, layers, body, options).
 OUT = {"type": Answer|Refusal|NoAnswer|error, "outcome": result.plain(outcome), "canonical": result.canonical(outcome),
-"wall_s": float}. The outcome is written as the solver returned it; nothing is rounded or renamed here."""
+"wall_s": float, "trials": every radius tried and its refusal (only when there is no Answer)}. The outcome is written as the solver returned it; nothing is rounded or renamed here."""
 import json
 import os
 import sys
@@ -65,6 +65,39 @@ def live_hook(sv, path, body):
     sv.inward = wrapped
 
 
+def trials_hook(sv):
+    """시도한 자유 변수 값(보통 반지름)과 저마다의 거절 이유: 이 자식 프로세스 안에서만 solve 의 solve_scalar 를 감싸, 원래
+    함수의 결과를 그대로 돌려주며 마지막 호출의 trials 를 적어 둔다. 이유의 글은 solver 자신의 solve._to_refusal 이 만든다."""
+    orig, box = sv.cl.solve_scalar, {}
+
+    def wrapped(F, lo, hi, *a, **k):
+        out = orig(F, lo, hi, *a, **k)
+        box.update(lo=lo, hi=hi, trials=list(out.trials))
+        return out
+    sv.cl.solve_scalar = wrapped
+    return box
+
+
+def _trials(sv, box, body):
+    """trials_hook 이 적어 둔 것을 작은 값부터: {x, F, kind, id, material, p, t, text}. 훑기가 없었으면 None."""
+    if not box:
+        return None
+    rows = []
+    for t in sorted(box["trials"], key=lambda t: t.x):
+        row = {"x": t.x, "F": t.F, "kind": t.kind}
+        if t.stop is not None:
+            try:
+                m = sv._to_refusal(t.stop, f"{body.name}.solve", t.x, body.closure.kind, "scan")
+                ev = m.evidence
+                row.update(id=getattr(m, "id", None) or getattr(m, "reason", None), text=m.text,
+                           material=ev.get("material_id") or ev.get("material"), t=ev.get("t"),
+                           p=ev.get("bound") if ev.get("bound_kind") == "reached_p_outside_table" else ev.get("p"))
+            except Exception as e:                      # 보기용: 글을 못 만들면 멈춘 종류만
+                row.update(id=t.stop.kind, text=f"({type(e).__name__})")
+        rows.append(row)
+    return _clean({"lo": box["lo"], "hi": box["hi"], "closure_kind": body.closure.kind, "rows": rows})
+
+
 #: 핵 쪽 온도를 직접 정할 때: 핵 쪽 경계 온도가 선언값에서 이만큼 안에 들면 멈춤 (K), 풀이는 최대 이만큼
 CORE_T_TOL_K = 0.5
 CORE_T_MAX_SOLVES = 6
@@ -94,33 +127,43 @@ def _pass_rec(out, jump, wall):
 
 
 def solve_spec(spec, live=None):
-    """(outcome, warm, closure, core_t record or None). With spec["core_t"] = {"mode": "jump"|"abs", "value": K} the
-    page asks for a core-side temperature: solve once with no jump (the comparison), then with Body.jumps at the cmb.
+    """(outcome, warm, closure, core_t record or None, trials or None). With spec["core_t"] = {"mode": "jump"|"abs",
+    "value": K} the page asks for a core-side temperature: solve once with no jump (the comparison), then with Body.jumps at the cmb.
     «abs» repeats: jump = declared − mantle-side CMB T of the last solve, until the core side is within CORE_T_TOL_K."""
     import bodies
     from solver import solve as sv
     body, opts = bodies.build(spec)
     from solver import result
     if isinstance(body, result.Refusal):          # 전체 조성 경로: solver.validate 의 거절 그대로 (풀이 전)
-        return body, None, None, None
+        return body, None, None, None, None
     if live:
         live_hook(sv, live, body)
+    box = trials_hook(sv)
+
+    def run(b):
+        box.clear()
+        t0 = time.monotonic()
+        got, w = sv.solve(b, opts)
+        return got, w, None if type(got).__name__ == "Answer" else _trials(sv, box, b), time.monotonic() - t0
     ct = spec.get("core_t") or {}
     if ct.get("mode") not in ("jump", "abs"):
-        out, warm = sv.solve(body, opts)
-        return out, warm, body.closure, None
+        out, warm, tr, _ = run(body)
+        return out, warm, body.closure, None, tr
     want = float(ct["value"])
     passes = []
-    t0 = time.monotonic()
-    out, warm = sv.solve(with_cmb_jump(body, 0.0), opts)          # 턱 없음: 비교용
-    passes.append(_pass_rec(out, 0.0, time.monotonic() - t0))
+
+    def one(b, jump):
+        got, w, tr, wall = run(with_cmb_jump(b, jump))
+        passes.append(_pass_rec(got, jump, wall))
+        passes[-1]["range"] = [b.closure.lo, b.closure.hi] if b.closure.kind == "R" else None
+        passes[-1]["trials"] = tr
+        return got, w, tr
+    out, warm, tr = one(body, 0.0)                               # 턱 없음: 비교용
     if passes[-1]["cmb_t_mantle_side"] is None:
-        return out, warm, body.closure, {"mode": ct["mode"], "value": want, "passes": passes, "stopped": "no CMB T"}
+        return out, warm, body.closure, {"mode": ct["mode"], "value": want, "passes": passes, "stopped": "no CMB T"}, tr
     jump = want if ct["mode"] == "jump" else want - passes[-1]["cmb_t_mantle_side"]
     for _ in range(1 if ct["mode"] == "jump" else CORE_T_MAX_SOLVES - 1):
-        t0 = time.monotonic()
-        out, warm = sv.solve(with_cmb_jump(body, jump), opts)
-        passes.append(_pass_rec(out, jump, time.monotonic() - t0))
+        out, warm, tr = one(body, jump)
         side = passes[-1]["cmb_t_core_side"]
         if ct["mode"] == "jump" or side is None or abs(side - want) <= CORE_T_TOL_K:
             break
@@ -128,7 +171,7 @@ def solve_spec(spec, live=None):
     side = passes[-1]["cmb_t_core_side"]
     rec = {"mode": ct["mode"], "value": want, "tol_k": CORE_T_TOL_K, "passes": passes, "final_jump": passes[-1]["jump"],
            "met": ct["mode"] == "jump" or (side is not None and abs(side - want) <= CORE_T_TOL_K)}
-    return out, warm, body.closure, rec
+    return out, warm, body.closure, rec, tr
 
 
 def old_core_state(out, material, core_cmb_t):
@@ -164,7 +207,7 @@ def main():
             Path(sys.argv[2]).write_text(json.dumps(doc, ensure_ascii=False))
             return
         live = None if os.environ.get("PG2_LIVE", "1") == "0" else sys.argv[2] + ".live"
-        out, warm, clo, core_t = solve_spec(spec, live)
+        out, warm, clo, core_t, trials = solve_spec(spec, live)
         doc = {"type": type(out).__name__, "outcome": result.plain(out), "canonical": result.canonical(out),
                # solve() 의 둘째 반환값(닫힘의 근 x)을 그대로: 반지름을 줄 때 엔진이 찾은 값 (density_factor·S 는 Answer 값에 없음)
                "x_root": warm if isinstance(warm, (int, float)) else None,
@@ -174,6 +217,8 @@ def main():
             doc["grade"] = out.grade
         if core_t is not None:
             doc["core_t"] = core_t
+        if trials is not None:
+            doc["trials"] = trials
         if type(out).__name__ == "Answer" and _q(out, "core_pressure") is not None and _q(out, "cmb_temperature"):
             cl = core_layer_of(spec)
             mat = next((z.material for z in out.zones if z.layer == cl), None)
