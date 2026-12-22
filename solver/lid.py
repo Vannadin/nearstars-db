@@ -60,9 +60,9 @@ class LidResult:
 
 def _table_view(view):
     """The silicate assemblage table a view reads, itself or through a crust, basal or light read; None for any other."""
-    from solver import material_assemblage as ma
+    from solver import material_assemblage as ma, read_view as rv
     while view is not None and not isinstance(view, ma.AssemblageView):
-        view = getattr(view, "overlying", None) or getattr(getattr(view, "read", None), "view", None)
+        view = view.table_view() if rv.is_read_view(view) else getattr(view, "overlying", None)
     return view
 
 
