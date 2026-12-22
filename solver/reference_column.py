@@ -1,5 +1,5 @@
 # 기준 기둥 — 한 물질 뷰의 단열선 T_ad(P; T_p) 를 표면 압력에서 아래로 한 번 적분해 두고, 바다 바닥 압력에서의 시작 온도를 내준다
-"""The reference column of bulk water D2 (rewrite registration bulk-water, blob 4a47e740 and post-freeze notes 1–3).
+"""The reference column of bulk water D2 (rewrite registration bulk-water, blob 4a47e740 and post-freeze notes 1–4).
 
 A layer with its own potential temperature T_p starts, at the pressure P_floor of its top, on its own adiabat:
 T_start = T_ad(P_floor; T_p). dT/dP on an adiabat depends on P and T alone, so T_ad(P) is one curve per view and T_p,
@@ -10,7 +10,8 @@ number there: m starts at LABEL_M body masses, far from 0 at any pressure, and r
 - A run ends at P = P_floor: on the pressure event, or on an accepted node within the event tolerance of P_floor (a table
   seam exactly there, note 3 item 2). A run that reaches its mass end is a stop, never an answer.
 - Checkpoints: a later P_floor restarts at the last checkpoint above it. A checkpoint is an accepted node outside every
-  coexistence segment; landing nodes, duplicate-m nodes, a run's end node and the window of a T jump are not.
+  coexistence segment; landing nodes, duplicate-m nodes, a run's end node, the window of a T jump and the nodes past
+  an exit that are still within MARGIN_K of the curve are not.
 - P_floor inside a coexistence segment, or past its exit with T within MARGIN_K of the curve: T_start is SET MARGIN_K
   off the curve on the side the segment exits on (D2 (b′), note 3 item 3), so rounding never chooses the side.
 - Its reads leave no trace on the view (counts, marks, notes, pins), and its stops carry their own name.
@@ -118,8 +119,7 @@ class ReferenceColumn:
                                             "inner": inner.kind, "why": str(rec)[:300]})
 
     # ── checkpoints ──────────────────────────────────────────────────────────────────────────────────────────────
-    @staticmethod
-    def allowed(res) -> list:
+    def allowed(self, res) -> list:
         """The indices of res.path that may be checkpoints (D2 (b); 55: a restart from a segment's entry node is off by
         −5.8 K, silently)."""
         ms = [n[0] for n in res.path]
@@ -129,7 +129,7 @@ class ReferenceColumn:
             if tok.get("kind") == "tjump":
                 jumps.append((tok["P"], tok["P"] + 2.0 * tok["band_pa"]))
             elif tok.get("entry"):
-                spans.append((tok["entry"][1], tok["exit"][0] if tok.get("exit") else math.inf))
+                spans.append((tok["entry"][1], self._clear_of(tok, res.path) if tok.get("exit") else math.inf))
         out = []
         for i, (m, y, _k) in enumerate(res.path):
             if i == 0 or i == len(ms) - 1 or m in landed or m == ms[i - 1] or m == ms[i + 1]:
@@ -138,6 +138,18 @@ class ReferenceColumn:
                 continue
             out.append(i)
         return out
+
+    def _clear_of(self, tok, path):
+        """The pressure up to which nodes past the segment's exit stay within MARGIN_K of its curve: a restart from
+        such a node would walk the plain adiabat where `_judge` sets the start off the curve."""
+        ev, end = next(e for e in self.events if e.name == tok["curve"]), tok["exit"][0]
+        for _m, y, _k in path:
+            if y[1] > tok["exit"][0]:
+                t_b = self._on_curve(ev, tok, y[1])
+                if t_b is None or abs(y[3] - t_b) >= MARGIN_K:
+                    break
+                end = y[1]
+        return end
 
     def _extend(self, res, base):
         """Appends the run's nodes past the last checkpoint `base` it started from."""
@@ -202,7 +214,11 @@ class ReferenceColumn:
         t_b = t if seg is not None else self._on_curve(ev, tok, p_floor)
         if t_b is None or (seg is None and abs(t - t_b) >= MARGIN_K):
             return Start(t, None, path, n)
-        t_new = t_b + self._side(ev, tok, run, p_floor, t_b) * MARGIN_K
+        side = self._side(ev, tok, run, p_floor, t_b)
+        if side is None:
+            return self._stop(p_floor, st.Stop("no_far_side", f"the curve {ev.name!r} changes sign on neither side"),
+                              run[-1][1])
+        t_new = t_b + side * MARGIN_K
         inside = None if seg is None else {"curve": tok["curve"], "p_floor": p_floor, "t_curve": t_b,
                                            "p_entry": tok["entry"][1], "t_entry": tok["entry"][2]}
         return Start(t_new, inside, path, n)
@@ -216,7 +232,7 @@ class ReferenceColumn:
     @staticmethod
     def _side(ev, tok, run, p, t_b):
         """+1 or −1: the direction in T, off the curve, of the phase the segment exits into; read from the sign of the
-        curve's own event function against its sign on the last node before the entry."""
+        curve's own event function against its sign on the last node before the entry. None when neither side changes it."""
         before = [n for n in run if n[1][1] < tok["entry"][1]]
         g_old = ev.g(before[-1][0], before[-1][1]) if before else None
         for s in (1.0, -1.0):
@@ -224,7 +240,7 @@ class ReferenceColumn:
             g = ev.g(0.0, y)
             if g is not None and g_old is not None and g * g_old < 0.0:
                 return s
-        raise RuntimeError(f"the curve {ev.name!r} has no far side at {p!r} Pa, {t_b!r} K")
+        return None
 
     def unreleased(self, got: Start):
         """The latent warming a start inside a segment leaves out [K]: how far T_start's own adiabat stays below the
