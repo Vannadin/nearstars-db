@@ -519,7 +519,7 @@ function makePlots(el,runs,key){let us=[],zoom=null,hover=null,band=0;
   return {el,same:rs=>sig(rs)===sig(runs),kill(){removeEventListener('resize',onSize);us.forEach(u=>u.destroy());us=[]},relog(){cb.checked=PLOG;build()},
     update(rs){runs=rs;const k=PQ.filter(([c])=>has(c));us.forEach((u,i)=>u.setData(data(k[i][0],k[i][3])));if(hover)showTip(hover)},
     zoom:setX,get us(){return us},get runs(){return runs}}}
-init();hist();
+init().then(hist);
 
 // ── 앞줄 반지름: 엔진이 계산 / 내가 정함 (+ 엔진이 대신 찾을 값) ──
 const CH=[['bm','핵 질량 비','핵의 질량 비를 반지름에 맞춰 찾음 (boundary_mass)'],['density_factor','암석 밀도 보정','맨틀 밀도에 곱할 배율을 찾음'],
