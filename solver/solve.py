@@ -1782,17 +1782,19 @@ def _with_sensitivity(body, views, x, opt, acc, qs, supplied=False, ctx=None, re
 
 
 def _crossed_names(acc) -> list:
-    """What a pass crossed, for the T_pot + δ comparison: its boundaries, its events, and per lid the adiabat its base
-    temperature was read from. That curve and the layer below the lid are one adiabat, so its events (surface to base) and
-    that layer's are one list: a phase line between the two bases is crossed at both temperatures and changes nothing,
-    and one that appears on the stretch at T_pot + δ alone moves T_b by its latent heat (board 2-48)."""
-    below = {d["below"]: lid_ for lid_, d in acc.lids.items() if d["below"] is not None}
+    """What a pass crossed, for the T_pot + δ comparison: its boundaries, its events, and the adiabat that a layer under a
+    lid, or under an ocean without one (bulk water D2), took its first temperature from. That curve and the layer are one
+    adiabat, so its events (surface to the layer's top) and the layer's are one list: a phase line between the two tops is
+    crossed at both temperatures and changes nothing, and one that appears on the stretch at T_pot + δ alone moves that
+    temperature by its latent heat (board 2-48)."""
+    below = {d["below"]: d["base"] for d in acc.lids.values() if d["below"] is not None}
+    below.update({s[0]: s[3] for s in acc.starts})
     names = [b[0] for b in acc.boundaries]
     if not below:
         return names + acc.events
     names += [n for id_, n, _m, _y in acc.events_at if id_ not in below]
-    for id_, lid_ in below.items():
-        names += [f"adiabat:{id_}:{n}" for n in (*getattr(acc.lids[lid_]["base"], "crossed", ()),
+    for id_, start in below.items():
+        names += [f"adiabat:{id_}:{n}" for n in (*getattr(start, "crossed", ()),
                                                  *(e[1] for e in acc.events_at if e[0] == id_))
                   if not n.startswith(SIDE_PREFIX)]
     return names
