@@ -393,8 +393,8 @@ function render(r,spec){
     return head+`<div class="refuse"><div class="ko">${esc(k.s)}</div>${k.f?`<div>${esc(k.f)}</div>`:''}
       <div class="verb">kind: Refusal\nid: ${esc(o.id)}\nwhere: ${esc(o.where)}\ntext: ${esc(o.text)}</div>
       <details><summary>evidence</summary><pre>${esc(JSON.stringify(o.evidence,null,1))}</pre></details>${triesHtml(r.trials,(o.evidence||{}).x,true)}</div>
-      <div class="mut" style="margin-top:6px">${fmtT(r.wall_s)}</div></div>`+ctCard(r)}
-  if(r.type==='NoAnswer')return head+`<div class="refuse"><div class="ko">답 없음: ${esc(o.reason)}</div><div class="verb">${esc(JSON.stringify(o,null,1))}</div>${triesHtml(r.trials,null,true)}</div></div>`+ctCard(r);
+      <div class="mut" style="margin-top:6px">${fmtT(r.wall_s)}</div></div>`+ctCard(r,warn47(spec))}
+  if(r.type==='NoAnswer')return head+`<div class="refuse"><div class="ko">답 없음: ${esc(o.reason)}</div><div class="verb">${esc(JSON.stringify(o,null,1))}</div>${triesHtml(r.trials,null,true)}</div></div>`+ctCard(r,warn47(spec));
   const w47=warn47(spec);let h=head+w47;h+=oldRead(spec);
   const cl=r.closure||{};
   if(cl.kind&&cl.kind!=='R'){const nm=cl.kind==='boundary_mass'?`층 «${cl.layer}» 의 질량 비`:`${D.vocab.closure_names[cl.name]||cl.name} (층 «${cl.layer}»)`;
