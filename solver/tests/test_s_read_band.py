@@ -236,6 +236,7 @@ class BandOnRecord(unittest.TestCase):
 class _Layer:
     def __init__(self, lid):
         self.id = lid
+        self.thermal = "adiabatic"
 
 
 class _Body:
@@ -246,6 +247,7 @@ class _Body:
 class _Acc:
     def __init__(self, profiles):
         self.profiles = profiles
+        self.starts, self.lids = [], {}  # no layer here starts on its own adiabat (bulk water D2) or lies under a lid
 
 
 def _path(p, ts):
@@ -409,13 +411,17 @@ class TrapOnTheAcceptedPass(unittest.TestCase):
 
     def test_lid_local_t_marks_answer_and_mutant_refuses(self):
         """68 B1: the conductive lid's local-T reads (Earth's lid runs from 293 K) are never checked; T_ad starts at
-        1600 K. Mutant: the check also reads y[3]; the planted lid refuses."""
+        1600 K. Mutant: the check also walks the lid's own nodes, at their local T; the planted lid refuses. (Since the
+        automatic lid, the check reads a lid's T_ad on its column, so the mutant puts the lid's own nodes back too.)"""
         out = self._solve(lambda t: t < 1000.0)
         self.assertEqual(type(out).__name__, "Answer", out)
         src = textwrap.dedent(inspect.getsource(sv._band_trap))
         old = "            got = view.state(y[1], y[2], None)\n"
         self.assertEqual(src.count(old), 1)
         mut = src.replace(old, "            got = view.state(y[1], y[3], None)\n")      # the lid's local T where it differs
+        skip = ' for l in body.layers if l.thermal != "conductive"]'
+        self.assertEqual(mut.count(skip), 1)
+        mut = mut.replace(skip, " for l in body.layers]")
         ns = dict(vars(sv))
         exec(mut, ns)
         with mock.patch.object(sv, "_band_trap", ns["_band_trap"]):
