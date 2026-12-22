@@ -531,7 +531,7 @@ class X0Readers(unittest.TestCase):
         ("solver/solve.py", "_record_view"): "6facf0745c5caba2",
         ("solver/solve.py", "_alloy_view"): "4ea75fc8552d75ba",
         ("solver/solve.py", "_silicate_route"): "bd006903bdde33d8",
-        ("solver/solve.py", "_solve_closure"): "f81f43e60379e8de",   # light-grid formal step 3 §2, re-reviewed on 8d2663c4: the
+        ("solver/solve.py", "_solve_closure"): "cd4962510cb84009",   # light-grid formal step 3 §2, re-reviewed on 8d2663c4: the
         #   read_counts note gains «grades» from acc.read_counts, after the solve-entry guard; no read takes a placeholder x₀
         #   re-reviewed 12-13 (T2 test_switchover, 55 H1): the roll-up reads material_notes.range_notes of the pass's made notes (the accepted pass's
         #   range notes, after the guard), not the collected notes; no extent/composition read added
@@ -546,9 +546,11 @@ class X0Readers(unittest.TestCase):
         #   pass's read counters, after the guard); no extent/composition read added
         #   re-reviewed 12-23 (2-51 8726a618): `side` hands _solve's body to _trial_side, the scan's `scan_sides` and the
         #   radius_scan_gap note read trials and gaps, all after the guard; no extent/composition read added here
-        ("solver/solve.py", "_trial_side"): "17ee94b331ee7173",
         #   re-reviewed 12-23 (2-56, s-read note 7): _band_trap also returns the band_departure notes, measured on the accepted
         #   pass's T_ad paths and columns, after the guard; no extent/composition read added
+        #   re-reviewed 12-23 on the joint text (2-51 with the automatic lid): 2-51's `side`, `scan_sides` and _side_gap_notes stand
+        #   beside this branch's accepted-pass notes, which start from them; each read is one of those reviewed above
+        ("solver/solve.py", "_trial_side"): "17ee94b331ee7173",
         ("solver/solve.py", "_held_x0"): "7b72b2f669ccb294",
         ("solver/solve.py", "_top_of"): "cf91e070978cbf70",
         ("solver/solve.py", "_view_for"): "057a44c3ab2f5913",
