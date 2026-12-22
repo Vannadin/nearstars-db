@@ -8,6 +8,9 @@ prereg-c143-compensated-sum-boundaries (b17dcb5c) §1.8: the naive-`sum()` hook 
 - `closure`: as `direct`, plus every step whose script imports (transitively, engine-local modules) a site module.
 Without `--list`, each selected step runs twice (as shipped, and under the hook); the [PASS]/[FAIL] lines must match
 one for one (0 flips). Differing non-verdict lines are counted and printed, not judged.
+Cost: the selected steps run serially, twice (~4.8 h for the 12 `direct` steps at the 2-b gate, 64a1f5bb). The parent
+waits in `subprocess.run` at 0 % CPU while a step runs; each step prints a start line with the clock time, and the
+children get no stdin, so a silent stretch is a running step, not a wait on input.
 
 Post-freeze note 2 (bit-identity rows), with audit e2's condition: rows are classified by an explicit list (`ROWS`,
 step + row text, the note's §3 census as data). A listed «frozen» row (bit identity against a frozen anchor, table or
@@ -24,6 +27,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -94,7 +98,8 @@ def run(step: str, hook: bool, argv: list[str] | None = None) -> list[str]:
     env = dict(os.environ)
     if hook:
         env["PYTHONPATH"] = str(ROOT / "scripts" / "c143_naive_sum") + os.pathsep + env.get("PYTHONPATH", "")
-    r = subprocess.run(argv or [sys.executable, step], cwd=ENGINE, env=env, capture_output=True, text=True)
+    r = subprocess.run(argv or [sys.executable, step], cwd=ENGINE, env=env, stdin=subprocess.DEVNULL,
+                       capture_output=True, text=True)
     return (r.stdout + r.stderr).splitlines()
 
 
@@ -147,13 +152,14 @@ def controls() -> int:
 def main() -> int:
     rule = sys.argv[sys.argv.index("--rule") + 1] if "--rule" in sys.argv else "direct"
     steps = select(rule)
-    print(f"[c143-guard] rule {rule} · {len(steps)} step(s): {', '.join(steps)}")
+    print(f"[c143-guard] rule {rule} · {len(steps)} step(s): {', '.join(steps)}", flush=True)
     if "--list" in sys.argv:
         return 0
     if "--controls" in sys.argv:
         return controls()
     flips = unl = 0
     for step in steps:
+        print(f"  [c143-guard] {time.strftime('%H:%M:%S')} start {step} (shipped, then hooked)", flush=True)
         a, b = run(step, False), run(step, True)
         n_flip, class_b, unlisted, n_diff = compare(step, a, b)
         flips += n_flip
@@ -161,7 +167,7 @@ def main() -> int:
         bad = n_flip or unlisted
         print(f"  [{'FAIL' if bad else 'PASS'}] {step}: verdict lines {sum(1 for l in a if VERDICT.match(l))} · "
               f"flips {n_flip} · class (b) {len(class_b)} · unlisted bit-identity {len(unlisted)} · "
-              f"differing lines {n_diff} (recorded)")
+              f"differing lines {n_diff} (recorded)", flush=True)
         for row in class_b:
             print(f"      class (b): {row}")
         for row in unlisted:
