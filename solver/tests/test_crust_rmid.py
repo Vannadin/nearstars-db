@@ -444,6 +444,8 @@ class X0Readers(unittest.TestCase):
                                                      "views' counters and calls it)"),
         ("solver/solve.py", "_top_of"): POST_GUARD + " (called from _inward)",
         ("solver/solve.py", "_fractions"): POST_GUARD + " (called from _top_of)",
+        ("solver/solve.py", "_trial_side"): POST_GUARD + (" (2-51: called from _solve's scan and outcome steps only, on "
+                                                         "_solve's body; it reads layer tops through _top_of)"),
         ("solver/solve.py", "_held_x0"): POST_GUARD + (" (called from _solve's Answer notes: the crust note's x₀ on the "
                                                     "x₀-set body, by the marker's axis or the core's numeric S)"),
         ("solver/solve.py", "_canonical"): "a helper hashing the body: its callers are listed below",
@@ -515,7 +517,7 @@ class X0Readers(unittest.TestCase):
         ("solver/solve.py", "_record_view"): "2adc445a2a83771e",
         ("solver/solve.py", "_alloy_view"): "b93e4ed2457880ef",
         ("solver/solve.py", "_silicate_route"): "bd006903bdde33d8",
-        ("solver/solve.py", "_solve"): "0c96b2e4fa89921b",   # light-grid formal step 3 §2, re-reviewed on 8d2663c4: the
+        ("solver/solve.py", "_solve"): "5539f8510adb89d4",   # light-grid formal step 3 §2, re-reviewed on 8d2663c4: the
         #   read_counts note gains «grades» from acc.read_counts, after the solve-entry guard; no read takes a placeholder x₀
         #   re-reviewed 12-13 (T2 test_switchover, 55 H1): the roll-up reads material_notes.range_notes of the pass's made notes (the accepted pass's
         #   range notes, after the guard), not the collected notes; no extent/composition read added
@@ -528,6 +530,9 @@ class X0Readers(unittest.TestCase):
         #   re-reviewed 12-22 (item 3 B4 + B4k on f2c02b10, three commits at once): the read_counts note gains
         #   fallback_intervals, low_accuracy_intervals and lower_grade_intervals, all from acc.read_counts (the accepted
         #   pass's read counters, after the guard); no extent/composition read added
+        #   re-reviewed 12-23 (2-51 8726a618): `side` hands _solve's body to _trial_side, the scan's `scan_sides` and the
+        #   radius_scan_gap note read trials and gaps, all after the guard; no extent/composition read added here
+        ("solver/solve.py", "_trial_side"): "17ee94b331ee7173",
         ("solver/solve.py", "_held_x0"): "7b72b2f669ccb294",
         ("solver/solve.py", "_top_of"): "213a28b28dc80094",
         ("solver/solve.py", "_view_for"): "c222ed04a14830fc",
