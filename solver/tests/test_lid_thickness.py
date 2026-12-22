@@ -126,7 +126,7 @@ class Source(unittest.TestCase):
     def test_a_new_source_plugs_in(self):
         self.assertIn("history", lt.RESERVED)
         self.assertNotIn("history", lt.SOURCES)
-        with mock.patch.dict(lt.SOURCES, {"fixed": lambda s: lt.Thickness(3.0e5)}):
+        with mock.patch.object(lt, "SOURCES", {**lt.SOURCES, "fixed": lambda s: lt.Thickness(3.0e5)}):
             self.assertEqual(lt.thickness("fixed", top(EARTH)).m, 3.0e5)
 
 

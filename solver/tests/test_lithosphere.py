@@ -233,7 +233,7 @@ class Dry(unittest.TestCase):
         fixed = dataclasses.replace(b.layers[-1], extent=bd.Extent("derived_thickness", derived=bd.DerivedLid("fixed")))
         by_hand = dataclasses.replace(b.layers[-1], extent=bd.Extent("depth_from_surface", 3.0e5))
         r = []
-        with mock.patch.dict(lt.SOURCES, {"fixed": lambda top: lt.Thickness(3.0e5, {})}):
+        with mock.patch.object(lt, "SOURCES", {**lt.SOURCES, "fixed": lambda top: lt.Thickness(3.0e5, {})}):
             for l in (fixed, by_hand):
                 a = sv.solve(dataclasses.replace(b, layers=(*b.layers[:-1], l)), LEG)[0]
                 self.assertIsInstance(a, result.Answer, getattr(a, "text", a))
@@ -303,6 +303,33 @@ class Dry(unittest.TestCase):
             self.assertIsInstance(got, sv.PassOut, got)
             self.assertLess(abs(got.lids[l.id]["r_base"] - out.lids[l.id]["r_base"]), 1.0)
             self.assertLess(abs(got.F - out.F), 1e-7)
+
+
+class CurvePerView(unittest.TestCase):
+    def test_a_changed_view_gets_its_own_curve(self):
+        """55's plant: on an R closure, whose views never move, a view with dT/dP doubled must not get the old curve. The
+        same view does, and a density factor's trials share one."""
+        import copy
+        b = body(dry())
+        v = sv._views(b, 6.38e6, sv.registry_for(b, LEG), False)["mantle"]
+        w, real = copy.copy(v), v.state
+
+        def doubled(p, t, ph=None):
+            got = real(p, t, ph)
+            return got if isinstance(got, sv.st.Stop) else (got[0], 2.0 * got[1], *got[2:])
+        w.state = doubled
+        m = b.layers[1]
+        token = sv._COLUMNS.set({})
+        try:
+            a, again, c = (sv._column(b, m, x, None, 0.0, LEG) for x in (v, v, w))
+            self.assertIs(a, again)
+            self.assertIsNot(a, c)
+            self.assertGreater(c.start(5.0e9).t - a.start(5.0e9).t, 50.0)
+            k = dataclasses.replace(b, closure=dataclasses.replace(b.closure, kind="composition", layer="mantle",
+                                                                   name=sv.DENSITY_FACTOR))
+            self.assertIs(sv._column(k, m, v, 1.1, 0.0, LEG), c)
+        finally:
+            sv._COLUMNS.reset(token)
 
 
 class UnderAnOcean(unittest.TestCase):
