@@ -98,6 +98,18 @@ def _trials(sv, box, body):
     return _clean({"lo": box["lo"], "hi": box["hi"], "closure_kind": body.closure.kind, "rows": rows})
 
 
+#: 임시 우회 (보드 2-51 이 solver 에서 고쳐지면 지움): 훑기가 답을 건너뛰어, 앞 풀이가 답을 냈는데도 다음 풀이가 천체 자신의
+#: 범위에서 풀리는 반지름을 하나도 못 찾을 때만, 앞 답의 반지름에서 이 비율 안을 다시 훑음. 첫 풀이에는 쓰지 않음
+CORE_T_NEAR = 0.15
+
+
+def _near_range(body, radius):
+    import dataclasses
+    c = body.closure
+    lo, hi = max(c.lo, radius * (1 - CORE_T_NEAR)), min(c.hi, radius * (1 + CORE_T_NEAR))
+    return dataclasses.replace(body, closure=dataclasses.replace(c, lo=lo, hi=hi)) if lo < hi else None
+
+
 #: 핵 쪽 온도를 직접 정할 때: 핵 쪽 경계 온도가 선언값에서 이만큼 안에 들면 멈춤 (K), 풀이는 최대 이만큼
 CORE_T_TOL_K = 0.5
 CORE_T_MAX_SOLVES = 6
@@ -129,7 +141,9 @@ def _pass_rec(out, jump, wall):
 def solve_spec(spec, live=None):
     """(outcome, warm, closure, core_t record or None, trials or None). With spec["core_t"] = {"mode": "jump"|"abs",
     "value": K} the page asks for a core-side temperature: solve once with no jump (the comparison), then with Body.jumps at the cmb.
-    «abs» repeats: jump = declared − mantle-side CMB T of the last solve, until the core side is within CORE_T_TOL_K."""
+    «abs» repeats: jump = declared − mantle-side CMB T of the last solve, until the core side is within CORE_T_TOL_K.
+    Stopgap for board 2-51: a pass after the first whose own range has no solvable radius is solved once more within
+    CORE_T_NEAR of the last answered radius; both solves are in the record («near» marks the second)."""
     import bodies
     from solver import solve as sv
     body, opts = bodies.build(spec)
@@ -163,7 +177,13 @@ def solve_spec(spec, live=None):
         return out, warm, body.closure, {"mode": ct["mode"], "value": want, "passes": passes, "stopped": "no CMB T"}, tr
     jump = want if ct["mode"] == "jump" else want - passes[-1]["cmb_t_mantle_side"]
     for _ in range(1 if ct["mode"] == "jump" else CORE_T_MAX_SOLVES - 1):
+        root = passes[-1]["radius"]
         out, warm, tr = one(body, jump)
+        if body.closure.kind == "R" and tr and tr["rows"] and all(t["F"] is None for t in tr["rows"]):   # 보드 2-51
+            close = _near_range(body, root)
+            if close is not None:
+                out, warm, tr = one(close, jump)
+                passes[-1]["near"] = {"frac": CORE_T_NEAR, "of": root}
         side = passes[-1]["cmb_t_core_side"]
         if ct["mode"] == "jump" or side is None or abs(side - want) <= CORE_T_TOL_K:
             break

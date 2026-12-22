@@ -62,6 +62,11 @@ It uses the gate's Python 3.12 read-only (`PG2_PYTHON` overrides). The old playg
   text for each refusal; the solver's outcome carries only one of them (the smallest radius's when none solved). The worker
   reads the list from `closure.solve_scalar`'s own result and words it with `solve._to_refusal`, changing neither. If the
   core-side temperature was set, the table of passes stays on the page too.
+- **Stopgap for board 2-51** (remove it when the solver's radius scan is fixed): the scan can step over the answer when
+  the radii on both sides of it refuse for different materials. If that happens to a core-temperature pass after an
+  answered one, `run_one.py` solves it once more within 15 % of the last answered radius. The body's own range always
+  goes first, and the first pass is never retried. The page says so and names the limit: a second answer outside the
+  narrow range is not seen.
 - **Gravity and density** are not solver output. The page derives them from the solver's own m and r points:
   g = G m/r² with G from `solver/rhs.py`, and ρ = the mean density of the shell between a point's two neighbours in
   the same layer (one-sided at a layer's ends). So ρ blurs a jump inside a layer over the points next to it. The

@@ -376,8 +376,8 @@ const where=w=>w?[w.kind,w.id,w.side].filter(x=>x!=null).join(' '):'';
 
 // 답이 없을 때: 엔진이 시도한 값(보통 반지름)을 전부, 저마다의 이유(엔진 글 그대로)와 함께. shown = 위에 보인 거절이 나온 값
 const TRY_KO={scan:'훑기',gap:'사이 보기',wall:'벽 찾기',confirm:'벽 확인',isolated:'외딴 거절',brent:'좁히기'};
-function triesHtml(T,shown,open){if(!T||!T.rows||!T.rows.length)return'';const R=T.closure_kind==='R',n=T.rows.length,bad=T.rows.filter(t=>t.F==null),fx=x=>R?(x/1e3).toFixed(0)+' km':String(Number(x.toPrecision(6))),what=R?'반지름':'값';
-  let h=`<div style="margin-top:8px"><b>엔진이 시도한 ${what} ${n}개 중 ${bad.length===n?'풀린 것이 하나도 없음':`${n-bad.length}개는 풀렸지만 답이 되는 ${what}을 못 찾음`}.</b> 찾은 범위 ${fx(T.lo)} – ${fx(T.hi)}.`;
+function triesHtml(T,shown,open,tag=''){if(!T||!T.rows||!T.rows.length)return'';const R=T.closure_kind==='R',n=T.rows.length,bad=T.rows.filter(t=>t.F==null),fx=x=>R?(x/1e3).toFixed(0)+' km':String(Number(x.toPrecision(6))),what=R?'반지름':'값';
+  let h=`<div style="margin-top:8px"><b>${tag}엔진이 시도한 ${what} ${n}개 중 ${bad.length===n?'풀린 것이 하나도 없음':`${n-bad.length}개는 풀렸지만 답이 되는 ${what}을 못 찾음`}.</b> 찾은 범위 ${fx(T.lo)} – ${fx(T.hi)}.`;
   if(shown!=null&&bad.length===n&&n>1)h+=` 위의 거절은 그중 ${fx(shown)} 하나의 이유일 뿐이고, 나머지 이유는 아래 표에 있음.`;
   if(bad.length===n&&n>1)h+=` 엔진은 이 ${what}들만 시험했으므로, 그 사이에 답이 있어도 놓쳤을 수 있음.`;
   h+=`</div><details${open?' open':''}><summary>시도한 ${what}과 거절 이유 (${n}개)</summary><table><tr><th>${what}</th><th>단계</th><th>물질</th><th>거절된 곳</th><th>이유 (엔진 글 그대로)</th></tr>`;
@@ -620,7 +620,10 @@ function ctCard(r,w47=''){const c=r.core_t;if(!c)return'';const P=c.passes,f=P[P
   let h=`<div class="card"><h2>핵 쪽 경계 온도 — ${c.mode==='abs'?`핵 쪽 ${c.value} K 로 정함 · <span style="color:#b45309">놀이터가 ${P.length}번 풀어서 ${c.met?'맞춤':'못 맞춤'}</span>`:`온도 턱 ΔT ${c.value} K`}</h2>${w47}`;
   if(c.mode==='abs')h+=`<div class="${c.met?'mut':'refuse'}">${c.met?`맞춤: 핵 쪽 ${f.cmb_t_core_side.toFixed(3)} K (정한 값과 차이 ${(f.cmb_t_core_side-c.value).toFixed(3)} K, 허용 ±${c.tol_k} K). 마지막 턱 ${c.final_jump.toFixed(3)} K 가 엔진에 들어간 입력임.`:f.type!=='Answer'?`${P.length}번째 풀이에서 답이 안 나와 멈춤. 그 앞의 풀이는 아래 표에 있음.`:'허용 범위 안에 못 맞춤 — 아래 숫자 참고.'}</div>`;
   h+=`<table><tr><th>풀이</th><th>넣은 턱 ΔT</th><th>경계 맨틀 쪽 T</th><th>경계 핵 쪽 T</th><th>중심 T</th><th>반지름</th><th>핵 반지름</th><th>결과</th></tr>`+
-    P.map((p,i)=>`<tr><td>${i===0?'턱 없음(비교)':'#'+i}</td><td class="num">${p.jump.toFixed(1)}</td><td class="num">${fK(p.cmb_t_mantle_side)}</td><td class="num">${fK(p.cmb_t_core_side)}</td><td class="num">${fK(p.core_temperature)}</td><td class="num">${fkm(p.radius)}</td><td class="num">${fkm(p.core_radius)}</td><td>${esc(p.type)}${p.id?' '+esc(p.id):''}</td></tr>`).join('')+'</table>';
+    P.map((p,i)=>`<tr><td>${i===0?'턱 없음(비교)':'#'+i}${p.near?' · 좁은 범위':''}</td><td class="num">${p.jump.toFixed(1)}</td><td class="num">${fK(p.cmb_t_mantle_side)}</td><td class="num">${fK(p.cmb_t_core_side)}</td><td class="num">${fK(p.core_temperature)}</td><td class="num">${fkm(p.radius)}</td><td class="num">${fkm(p.core_radius)}</td><td>${esc(p.type)}${p.id?' '+esc(p.id):''}</td></tr>`).join('')+'</table>';
+  // 임시 우회 표시 (보드 2-51 이 solver 에서 고쳐지면 지움)
+  P.forEach((p,i)=>{if(!p.near)return;const q=P[i-1],km=v=>(v/1e3).toFixed(0)+' km';
+    h+=`<div class="oldread" style="margin-top:6px">#${i}: 처음 범위(${km(q.range[0])} – ${km(q.range[1])})에서 엔진이 시도한 반지름은 모두 거절됨. 그래서 앞 풀이의 반지름 ${km(p.near.of)} 에서 ${p.near.frac*100} % 안(${km(p.range[0])} – ${km(p.range[1])})만 놀이터가 다시 풀게 함. ${p.type==='Answer'?'이 줄의 답은 그 두 번째 풀이에서 나옴. ':'거기서도 답이 안 나옴. '}이 좁은 범위 밖에 다른 답이 있어도 보지 못함.</div>`+triesHtml(q.trials,null,false,`#${i-1}: `)});
   if(f.type!=='Answer')return h+'</div>';
   h+=`<div style="margin-top:6px"><b>턱 없음 대비</b> — 중심 T ${fK(f.core_temperature)}${dK(z.core_temperature,f.core_temperature)} · 경계 핵 쪽 ${fK(f.cmb_t_core_side)}${dK(z.cmb_t_core_side,f.cmb_t_core_side)} · 경계 맨틀 쪽 ${fK(f.cmb_t_mantle_side)}${dK(z.cmb_t_mantle_side,f.cmb_t_mantle_side)} · 반지름 ${fkm(f.radius)} <span class="mut">(${z.radius&&f.radius?((f.radius-z.radius)/1e3>=0?'+':'')+((f.radius-z.radius)/1e3).toFixed(2)+' km':''})</span> · 핵 반지름 ${fkm(f.core_radius)} <span class="mut">(${z.core_radius&&f.core_radius?((f.core_radius-z.core_radius)/1e3>=0?'+':'')+((f.core_radius-z.core_radius)/1e3).toFixed(2)+' km':''})</span></div>
   <div class="mut">위 «결과» 카드와 단면은 마지막 풀이의 엔진 답 그대로임.</div></div>`;return h}
