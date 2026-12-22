@@ -135,10 +135,19 @@ class Surface(unittest.TestCase):
         o = sv.inward(bd, self.views(bd), R, context.Options())
         return next(x for x in o.boundaries if x[0] == "mantle/ocean")[5]
 
+    @staticmethod
+    def heavy_core(bd):
+        """`bd` with half as much core again: a pass at R then reaches the centre. Since board 2-47 these bodies' own
+        radii lie above R = 7600 km, and a pass below its root can stop in the core. The ocean's floor is integrated
+        before the mantle, so it does not see the core (checked below)."""
+        return dataclasses.replace(bd, layers=tuple(dataclasses.replace(
+            l, extent=b.Extent("mass_fraction", 1.5 * l.extent.value)) if l.role == "core" else l for l in bd.layers))
+
     def test_line_7_hot_surfaces_answer(self):
         for t, want in HOT.items():
             with self.subTest(t=t):
-                self.assertLess(abs(self.base(wet(0.3, t)) - want), 0.05)
+                self.assertLess(abs(self.base(self.heavy_core(wet(0.3, t))) - want), 0.05)
+        self.assertEqual(self.base(self.heavy_core(wet(0.3, 300.0))), self.base(wet(0.3, 300.0)))
         self.assertGreater(self.base(wet(0.01, 645.0)), 645.0)
 
     def test_line_9_the_default_and_its_note(self):
