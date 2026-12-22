@@ -448,6 +448,25 @@ class Limits(unittest.TestCase):
         self.assertEqual(sv._to_refusal(out, "x", 8.2e5, "R", "accepted").id, "solve.crust_reaches_core")
 
 
+class RepeatLimit(unittest.TestCase):
+    """Lid note 4: a trial radius may repeat its lid 24 times. A lid held back by the 1 % cap needs more than 8."""
+    def trial(self, r, **options):
+        d = ColdTop.rock(100.0, mass_earth=0.0002, potential_temperature=1600.0)
+        d["layers"][0]["extent"]["mass_fraction"] = 0.02
+        b, opt = body(d), context.Options(sensitivity_dt=0.0, silicate_records=True, **options)
+        return sv.inward(b, sv._views(b, r, sv.registry_for(b, opt), True), r, opt, want_graze=False)
+
+    def test_a_capped_lid_settles_at_the_default_and_not_at_8(self):
+        self.assertIsInstance(self.trial(4.4e5), sv.PassOut)               # 16 repeats
+        got = self.trial(4.4e5, lid_iters=8)
+        self.assertEqual((got.kind, got.record["iters"]), ("lid_unconverged", 8))
+
+    def test_24_is_not_a_guarantee(self):
+        got = self.trial(439725.0)                                         # 42 repeats, near where the cap sets in
+        self.assertEqual((got.kind, got.record["iters"]), ("lid_unconverged", 24))
+        self.assertIsInstance(self.trial(439725.0, lid_iters=64), sv.PassOut)
+
+
 class ColdTop(unittest.TestCase):
     """Post-freeze note 3 (board 2-52): a conductive layer colder than its record's first T row is read at that row, and the
     result says where. Single passes of a rock of about 860 km on the records tables."""

@@ -251,7 +251,7 @@ def _along(curve, p_b):
 
 
 def lid_pass(view, mass: float, radius: float, depth: float, p_s: float, t_s, t_pot: float,
-             r_scale: float, opt: rhs.PassOptions = rhs.PassOptions(), lid_iters: int = 8,
+             r_scale: float, opt: rhs.PassOptions = rhs.PassOptions(), lid_iters: int = 24,
              lid_t_tol: float = 1e-9, t_b_seed: float | None = None, layer_id: str = "lid", events=(),
              h_cap=None, monitor=None, step_check=None, on_accept=None, upper: Upper | None = None, curve=None,
              start: tuple | None = None, m_cap: float | None = None, guess: tuple | None = None):

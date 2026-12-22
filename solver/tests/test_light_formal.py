@@ -1153,6 +1153,7 @@ class B4Fallback(_R3Base):
         out = rv.with_counts(st.Stop("x", {}), {"mantle": v})
         self.assertEqual(out.state["fallback_intervals"], {GRADE_REC: [[1.0e8, p, {"unserved": 1}]]})
 
+
 class LidFloorOnALightRead(B4Fallback):
     """Lid registration, post-freeze note 3 (55 H1 on 504b7db4): a lid colder than its record's first T row is read at that
     row through a light read too. The read itself names no table; the floor is that of the record's fallback table."""
