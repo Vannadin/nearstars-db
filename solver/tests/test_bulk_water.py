@@ -4,26 +4,29 @@ closed solves of §3 and §4 (A1's Answers, A2, A4, A5, N10, N11, N12, N14, R1, 
 
 Run from the worktree root:  PY -B -m unittest solver.tests.test_bulk_water
 """
+import contextlib
 import copy
 import dataclasses
+import io
 import json
 import os
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 import yaml
 
 from solver import body as bd, context, crust_ground as cg, legacy_materials as lm, material_assemblage as ma
-from solver import reference_column as rc, result, solve as sv, stepper as st, validate as vd
+from solver import closure as cl, reference_column as rc, refusals, result, solve as sv, stepper as st, validate as vd
 from solver.tests import test_bulk_validate as tb, test_surface_default as tsd
 
 TWINS = json.loads((Path(__file__).resolve().parent / "fixtures" / "bulk_water_twins.json").read_text(encoding="utf-8"))
 MARS, EARTH = "mars_1pct_measured_radius", "earth_30pct_solved_radius"
 REC, LEG = context.Options(sensitivity_dt=0.0, silicate_records=True), context.Options(sensitivity_dt=0.0)
-#: Post-freeze note 2: the audit seat's own columns, made before the code: P [GPa] → (records, legacy) T_ad at T_p 1600 K
-T_AD = {28.4264: (1937.547, 1982.876), 28.4670: (1937.905, 1983.180), 30.0: (1951.323, 1994.584),
+#: Post-freeze notes 2 and 4: the audit seat's own columns: P [GPa] → (records, legacy) T_ad at T_p 1600 K
+T_AD = {28.0: (1933.777, 1979.670), 28.3: (1936.431, 1981.927), 28.4264: (1937.547, 1982.876), 28.4670: (1937.905, 1983.180), 30.0: (1951.323, 1994.584),
         32.1047: (1969.425, 2009.952)}
 
 
@@ -169,19 +172,38 @@ class Document(unittest.TestCase):
                          "solver.refusals", fromlist=["REGISTRY"]).REGISTRY else "input.provenance_missing")
 
     def test_n13_crust_ground_refuses_an_ocean_on_top(self):
-        """The tool's loader takes v1 files only, so today no bulk document reaches it from disk; the rule is tested on
-        the Body it would hold, at the loader and at the card."""
-        b, doc_ = body(doc(MARS)), {"inputs": {"crust_grounding": {"density_kind": "column_average"}}}
+        """N13, first run (note 4): the tool's own command on a file with Mars's crust declaration. Its loader takes v1
+        files only, so it is the one double: it hands over the Body `validate` makes of the bulk document."""
+        mars = yaml.safe_load((cg.TREE / "engine" / "bodies" / "mars.yaml").read_text(encoding="utf-8"))["inputs"]
+        keep = {k: mars[k] for k in ("crust_thickness_km", "crust_density", "crust_grounding")}
         with tempfile.TemporaryDirectory() as t, mock.patch.object(cg, "walk_rho_m") as walk, \
-                mock.patch.object(cg.from_v1, "load_v1", lambda *_a, **_k: (b, ())):
+                mock.patch.object(cg.sv, "solve") as solve, \
+                mock.patch.object(cg.from_v1, "load_v1", lambda *_a, **_k: (body(doc(MARS)), ())):
             p = Path(t) / "wet_mars.yaml"
-            p.write_text(yaml.safe_dump(doc_), encoding="utf-8")
-            for go in (lambda: cg._load(p, True), lambda: cg.refuse_ocean_top(b)):
-                with self.assertRaises(cg.Refused) as e:
-                    go()
-                self.assertIn("crust_ground.ocean_top", repr(e.exception.args) + str(e.exception))
-            self.assertEqual(walk.call_count, 0)
-            cg.refuse_ocean_top(body(tb.mars_doc()))
+            p.write_text(yaml.safe_dump({"inputs": keep}), encoding="utf-8")
+            said = io.StringIO()
+            with contextlib.redirect_stdout(said):
+                self.assertEqual(cg.main([str(p)]), 2)
+            self.assertIn("REFUSED crust_ground.ocean_top", said.getvalue())
+            self.assertEqual((walk.call_count, solve.call_count), (0, 0))
+        with self.assertRaises(cg.Refused) as e:                         # the card's own check, called directly
+            cg.refuse_ocean_top(body(doc(MARS)))
+        self.assertEqual(e.exception.rid, "crust_ground.ocean_top")
+
+    def test_n13_the_same_document_without_water_walks_as_at_the_base(self):
+        """N13, second run (note 4): the real walk on the dry bulk document's Body, against its output at 68886e15 (the
+        2-47 commit, before this code), on both routes."""
+        d = tb.mars_doc()
+        d["inputs"]["potential_temperature"] = 1600.0
+        b = body(d)
+        cg.refuse_ocean_top(b)
+        for opt, want in ((REC, (3198.0967053332647, 602289486.1444235, 1608.8658561551244)),
+                          (LEG, (3215.253779468172, 605497684.0783277, 1614.9085570767845))):
+            with mock.patch("solver.crust_x0.load_without_crust", lambda *_a: b):
+                got = cg.walk_rho_m({}, 3.39e6, b.mass, 5.0e4, 280.0, None, None, b.surface.t_pot, opt)
+            self.assertEqual((got["layer"], got["thermal"], got["steps"]), ("mantle", "adiabatic", cg.WALK_STEPS))
+            for key, w in zip(("rho_m", "p_at_h_pa", "t_at_h_k"), want):
+                self.assertLess(abs(got[key] / w - 1.0), 1e-12, key)
 
 
 class OwnPotentialTemperature(unittest.TestCase):
@@ -300,6 +322,55 @@ class Column(unittest.TestCase):
                 sv._COLUMNS.reset(token)
         self.assertEqual([(c.full_runs, c.restarts) for c in made], [(1, 2)])
 
+    def counted(self):
+        """Every column made while the patch is on, in order."""
+        made, real = [], rc.ReferenceColumn
+
+        def count(*a, **k):
+            made.append(real(*a, **k))
+            return made[-1]
+        return made, mock.patch.object(rc, "ReferenceColumn", count)
+
+    def test_n17e_one_more_column_for_the_sensitivity_solve(self):
+        """The real `_with_sensitivity`; only the root search is a double (it tries the root twice)."""
+        b, vs, _ = Pass.get(LEG)
+        x, opt = 7.5e6, dataclasses.replace(LEG, sensitivity_dt=10.0)
+
+        def refine(F, x0, lo, hi):
+            F(x0), F(x0)
+            return cl.Outcome("root", roots=[x0])
+        made, patch = self.counted()
+        with patch, mock.patch.object(cl, "refine", refine):
+            token = sv._COLUMNS.set({})
+            try:
+                acc = sv.inward(b, vs, x, opt)
+                qs, note = sv._with_sensitivity(b, vs, x, opt, acc, sv._quantities(b, acc, "", x), supplied=True)
+            finally:
+                sv._COLUMNS.reset(token)
+        self.assertIsNone(note)
+        self.assertTrue([q for q in qs if q.sensitivity is not None])
+        self.assertEqual([(c.t_pot, c.full_runs, c.restarts) for c in made], [(1600.0, 1, 0), (1610.0, 1, 2)])
+
+    def test_n17e_one_column_per_step_of_a_warm_sweep(self):
+        """The real `_warm_root` and `_solve`; the closure solve inside is a double that makes two real passes."""
+        b, vs, _ = Pass.get(LEG)
+        roots = [7.45e6, 7.55e6]
+        two = refusals.make("solve.two_roots", "fixture", x=None, closure_kind="R", pass_kind="scan", roots=roots,
+                            F_scan=[], n_scan=17)
+
+        def closure(body, options, *_a, **_k):
+            for r in (7.50e6, 7.49e6):
+                sv.inward(body, vs, r, options, want_graze=False)
+            warm = sv._reference_t_pot(body) >= 1620.0 or body.closure.hi < roots[1]
+            return (result.Answer((), (), {}, (), ()), roots[0]) if warm else (two, None)
+        made, patch = self.counted()
+        with patch, mock.patch.object(sv, "_solve_closure", closure):
+            ans, root = sv._warm_root(b, dataclasses.replace(LEG, sensitivity_dt=10.0), None, two)
+        self.assertIsInstance(ans, result.Answer)
+        self.assertEqual(root, roots[0])
+        self.assertEqual([(c.t_pot, c.full_runs, c.restarts) for c in made],
+                         [(1610.0, 1, 1), (1620.0, 1, 1), (1600.0, 1, 1)])
+
     def test_n17f_what_may_be_a_checkpoint(self):
         c = column()
         c.start(3.3e10)
@@ -313,6 +384,12 @@ class Column(unittest.TestCase):
         ms = [n[0] for n in res.path]
         self.assertFalse([n for n in ok if n[0] in landed or ms.count(n[0]) > 1 or n[0] == ms[-1]])
         self.assertGreater(len(ok), 100)
+        ev = next(e for e in c.events if e.name == tok["curve"])         # past the exit: none within MARGIN_K
+        near = (1.0, z + 5.0e4, ev.coexist.t_b(z + 5.0e4) + 5e-3)
+        node = (near[0], (c.r0, near[1], near[2], near[2], 0.0, 0.0), None)
+        at = next(i for i, n in enumerate(res.path) if n[1][1] > z)
+        planted = SimpleNamespace(path=(*res.path[:at], node, *res.path[at:]), events=res.events, coexist=res.coexist)
+        self.assertNotIn(at, c.allowed(planted))
         entry = next(n for n in res.path if n[1][1] == a)               # the plant: a restart from the entry node
         bad, _ = c._run(entry[0], entry[1], 1.2e10)
         self.assertGreater(abs(bad.y[3] - c.start(1.2e10).t), 1.0)
@@ -371,9 +448,24 @@ class Column(unittest.TestCase):
         a, b = (self.leg(c, p, t + d) for d in (1e-6, -1e-6))
         self.assertGreater(abs(a - b), 1.0)
 
+    def test_a_curve_without_a_far_side_is_a_named_stop(self):
+        c = copy.copy(column())
+        c.checks, c.path = c.checks[:1], c.path[:1]
+        blind = lambda e: dataclasses.replace(e, g=lambda m, y: None if m == 0.0 else e.g(m, y))    # `_side` asks at m = 0
+        c.events = tuple(blind(e) if e.name.startswith("phase:swap290") else e for e in c.events)
+        got = c.start(1.0084e10)
+        self.assertIsInstance(got, st.Stop)
+        self.assertEqual((got.kind, got.record["inner"]), ("reference_column", "no_far_side"))
+
     def test_note3_a_seam_or_a_checkpoint_at_the_floor(self):
         c = column()
         a, mid, b = (c.start(p).t for p in (19.999e9, 20.0e9, 20.001e9))
+        self.assertAlmostEqual(mid, 0.5 * (a + b), delta=1e-3)
+        res, _ = c._run(*c.checks[0][1:3], 2.1e10)                        # note 1 (h): a crossing without a latent step
+        landed = {e[1] for e in res.events if "edge257" in e[0]}
+        p = next(y[1] for m, y, _k in res.path if m in landed)
+        self.assertAlmostEqual(p / 1e9, 20.614167828, delta=1e-5)   # to the landing tolerance
+        a, mid, b = (c.start(q).t for q in (p - 1e6, p, p + 1e6))
         self.assertAlmostEqual(mid, 0.5 * (a + b), delta=1e-3)
         ck = c.checks[len(c.checks) // 2]
         got = c.start(ck[0])
@@ -384,7 +476,7 @@ class Column(unittest.TestCase):
 class Solved(unittest.TestCase):
     def expected(self, p, i):
         rows = sorted(T_AD.items())
-        self.assertTrue(rows[0][0] <= p <= rows[-1][0], f"P_floor {p} GPa is outside note 2's table: ask the audit seat")
+        self.assertTrue(rows[0][0] <= p <= rows[-1][0], f"P_floor {p} GPa is outside the notes' table: ask the audit seat")
         (p0, a), (p1, b) = next(((r, s) for r, s in zip(rows, rows[1:]) if r[0] <= p <= s[0]))
         return a[i] + (b[i] - a[i]) * (p - p0) / (p1 - p0)
 
