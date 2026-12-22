@@ -586,8 +586,8 @@ class CrustLidBlock(unittest.TestCase):
         # column's), and this block has none: one is planted in each piece, at 1 and 4.2 GPa
         real = sv._lid_wiring
 
-        def wiring(view, want_graze=True):
-            w = real(view, want_graze)
+        def wiring(view, want_graze=True, t_top=None):
+            w = real(view, want_graze, t_top)
             plant = tuple(st.Event(f"planted:{p:g}", lambda m, y, p=p: y[1] - p, scale=p, terminal=False) for p in (1.0e9, 4.2e9))
             return {**w, "events": (*w["events"], *plant)}
         with mock.patch.object(sv, "_lid_wiring", wiring):
