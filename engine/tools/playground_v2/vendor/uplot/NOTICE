@@ -1,4 +1,4 @@
-uPlot — vendored for a chart sample only (not adopted until the owner says so).
+uPlot — vendored for the playground page (owner approved 2026-12-22) and the chart sample. The two files are unmodified.
 Version: 1.6.32 (latest on npm and GitHub releases, published 2025-03-14)
 Fetched 2026-12-21 from jsDelivr (npm package uplot@1.6.32):
   https://cdn.jsdelivr.net/npm/uplot@1.6.32/dist/uPlot.iife.min.js

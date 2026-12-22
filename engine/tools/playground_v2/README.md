@@ -51,6 +51,11 @@ It uses the gate's Python 3.12 read-only (`PG2_PYTHON` overrides). The old playg
   page redraws the cross-section (layers by role and material, radii to scale), P/T profiles and the trial-R trail
   each second. The granularity is per pass, not per step. `PG2_LIVE=0` turns the hook off; selfcheck shows identical
   bytes with it on and off.
+- **P(r) and T(r)** are drawn with uPlot (`vendor/uplot/`, version and sha256 in its NOTICE): one line per run, layers
+  as background bands, dotted phase-zone edges, a hover or arrow-key read-out (linear between the solver's own points,
+  inside the layer that holds that radius), drag to zoom both plots, a log-pressure switch (points at P = 0 cannot be
+  drawn on it), and a table of the solver's points. The two-run compare overlays both runs on the same axes. During a
+  solve the same chart is updated in place, so zoom and read-out survive each pass.
 - **Phase zones** (`Answer.zones`) are drawn as dashed sub-bands inside a layer and listed with Korean names, marked
   as computed results, not inputs. Two stacked silicate layers are accepted by the solver and can be built in the
   editor.

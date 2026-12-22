@@ -128,7 +128,7 @@ def status():
     return d
 
 
-#: the chart sample's static files: a fixed list, no path from the request reaches the disk
+#: static files of the page (uPlot) and the chart sample: a fixed list, no path from the request reaches the disk
 SAMPLE_FILES = {
     "/vendor/uplot/uPlot.iife.min.js": ("vendor/uplot/uPlot.iife.min.js", "text/javascript; charset=utf-8"),
     "/vendor/uplot/uPlot.min.css": ("vendor/uplot/uPlot.min.css", "text/css; charset=utf-8"),
