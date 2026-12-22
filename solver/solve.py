@@ -25,6 +25,7 @@ import math
 from types import MappingProxyType
 from dataclasses import dataclass, field
 
+from solver import band_walk
 from solver import body as bd
 from solver import closure as cl
 from solver import context, events, legacy_materials as lm, lid, material_notes, phase_zones, refusals, result, rhs
@@ -2147,28 +2148,42 @@ def _with_first(outcome, first):
 
 
 def _band_trap(body, views, acc):
-    """s-read post-freeze note 3 §2.4: the first T_ad node of the accepted pass whose read carries a trapping band mark
-    (material_assemblage.BandTrap), as the refusal's evidence, else None. Adiabatic reads only (68 B1): the walk's T_ad
-    and the lid's T_ad pass (y[2] on every node); a conductive lid's local-T reads supply ρ only and are never checked.
-    The view stays stateless and marks; this is the one place a mark becomes a refusal."""
-    from solver import material_assemblage as ma
+    """s-read post-freeze note 3 §2.4 as note 7 changes it: (the refusal's evidence or None, the notes). Every zone of
+    opposite signs on the accepted pass's adiabats is measured (band_walk.crossings), and the departures of the whole body
+    are summed. Up to one table T row the body answers, with one `band_departure` note per layer; above it, it refuses with the
+    largest zone's read as evidence. Adiabatic reads only (68 B1): the walk's T_ad and a lid's reference column; a conductive
+    lid's local-T reads supply ρ only and are never checked. The view stays stateless and marks; this is the one place a mark
+    becomes a refusal."""
     columns = {s[0]: s[3].path for s in acc.starts}       # bulk water D2 (e): the reference column to P_floor
     columns.update({k: v["base"].path for k, v in acc.lids.items()})          # a lid's T_ad is its column's, to P_b
+    found = []
     for layer, path in [(l, acc.profiles.get(l.id)) for l in body.layers if l.thermal != "conductive"] + \
             [(l, columns[l.id]) for l in body.layers if l.id in columns]:
         view = views.get(layer.id)
         if not path or not getattr(view, "s_read", False):
             continue
         with _quiet_views(view):                     # 68 B2 on e2386b42: the re-reads leave no count, mark or note
-            for _m, y, _k in path:
-                got = view.state(y[1], y[2], None)
-                if isinstance(got, st.Stop):
-                    continue
-                for n in got[2]:
-                    if isinstance(n, ma.BandTrap):
-                        return {"layer_id": layer.id, "material_id": n.material_id, "p": n.p, "t": n.t, "w": n.w,
-                                "dtdp_today": n.dtdp_today, "dtdp_s": n.dtdp_s}
-    return None
+            found += [(layer.id, z, n) for z, n in band_walk.crossings(view, [(y[1], y[2]) for _m, y, _k in path])]
+    if not found:
+        return None, ()
+    total, limit = sum(z["departure_k"] for _l, z, _n in found), min(z["row_k"] for _l, z, _n in found)
+    if not total <= limit:
+        layer_id, _z, n = max(found, key=lambda f: f[1]["departure_k"])
+        return {"layer_id": layer_id, "material_id": n.material_id, "p": n.p, "t": n.t, "w": n.w,
+                "dtdp_today": n.dtdp_today, "dtdp_s": n.dtdp_s, "departure_k": total, "limit_k": limit}, ()
+    return None, tuple(band_departure_note(i, [(z, n) for l, z, n in found if l == i], total, limit)
+                       for i in dict.fromkeys(l for l, _z, _n in found))
+
+
+def band_departure_note(layer_id, got, total, limit) -> result.Note:
+    """s-read post-freeze note 7: the zones of one layer where the served adiabat is neither read's, and by how much."""
+    return result.Note("band_departure", "the adiabat crosses a switch band where the table's two reads of dT/dP have opposite "
+                       "signs: the served temperature is a blend of both, a substitute of lower grade", {
+                           "layer": layer_id, "material": got[0][1].material_id,
+                           "departure_k": sum(z["departure_k"] for z, _n in got), "body_departure_k": total,
+                           "limit_k": limit, "zones": tuple(z for z, _n in got), "substitute": "blend of the two reads",
+                           "why": "departure_k is how far the temperature would be from the served one at most, inside the zones, "
+                                  "had either read been used alone from each zone's entry"})
 
 
 class _quiet_views:
@@ -2338,7 +2353,7 @@ def _solve_closure(body, options, warm, views, registry, _first=None, _id_option
                                      pass_kind="accepted", check="residual", F_root=acc.F, tol_F=tol_f,
                                      n_acc=here["n_acc"], rtol=options.rtol,
                                      bracket=bracket["final"], probes=None, first_attempt=_first), x
-        trap = _band_trap(body, views, acc)              # s-read note 3 §2.4: before the Answer is built (68 B2)
+        trap, crossed = _band_trap(body, views, acc)     # s-read note 3 §2.4, note 7: before the Answer is built (68 B2)
         if trap is not None:
             return refusals.make("solve.frozen_band_trapped", where, x=x, closure_kind=kind, pass_kind="accepted",
                                  **trap), x
@@ -2356,6 +2371,7 @@ def _solve_closure(body, options, warm, views, registry, _first=None, _id_option
                                              "layer": lid_, "curve": got.inside["curve"], "p_floor": p_f, "t_start": got.t,
                                              "t_curve": got.inside["t_curve"], "too_cold_by_k": left}))
         notes += [cold_top_note(d["r_top"], c) for d in acc.lids.values() for c in d["cold_top"]]
+        notes += crossed
         for lid_, d in acc.lids.items():                 # the same rule where a lid's base lies inside a segment
             if d["base"].inside is not None and d["ended"] is None:
                 lyr = next(l for l in body.layers if l.id == lid_)

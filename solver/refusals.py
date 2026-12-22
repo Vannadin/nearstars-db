@@ -117,9 +117,11 @@ _SOLVE = (
     Entry("solve.start_below_upper", ("layer_id", "t_start", "t_upper", "p_floor"),
           "층 '{layer_id}' 의 시작 온도 {t_start} K 이(가) 바로 위층 바닥 온도 {t_upper} K 보다 낮다 (경계 압력 {p_floor} Pa) — "
           "안쪽이 더 뜨거워야 한다"),
-    Entry("solve.frozen_band_trapped", ("layer_id", "material_id", "p", "t", "w", "dtdp_today", "dtdp_s"),
+    Entry("solve.frozen_band_trapped", ("layer_id", "material_id", "p", "t", "w", "dtdp_today", "dtdp_s", "departure_k",
+                                        "limit_k"),
           "층 '{layer_id}' 의 받아들인 걸음이 물질 '{material_id}' 의 동결 전환 띠에서 갇힌다 ({p} Pa, {t} K, w {w}) — "
-          "오늘 읽기 dT/dP {dtdp_today} 와 s 읽기 dT/dP {dtdp_s} 의 부호가 반대라 섞은 장이 띠 안에서 0 을 지난다",
+          "오늘 읽기 dT/dP {dtdp_today} 와 s 읽기 dT/dP {dtdp_s} 의 부호가 반대라 섞은 장이 띠 안에서 0 을 지나고, 어느 한 읽기만 썼을 "
+          "때와 온도가 모두 {departure_k} K 벌어져 허용 {limit_k} K 를 넘는다",
           preamble="온도가 물리적인 단열선이 아닌 곳에 붙들려 답을 믿을 수 없다."),
 )
 
