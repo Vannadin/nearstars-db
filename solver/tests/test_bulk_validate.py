@@ -85,8 +85,8 @@ def earth_doc(**inputs):
 
 
 def before_the_lid(body):
-    """A Body's plain form without the two fields the lid registration added, both empty on a body with no derived lid: the
-    digests below were taken before it. A field that is not empty stays, so a derived lid shows."""
+    """A Body's plain form without the two fields the lid registration added: the digests below were taken before it.
+    `no_lid` goes whatever it says (it is text for the note). `derived` goes only when empty, so a derived lid shows."""
     x = rs.plain(body)
     x.pop("no_lid", None)
     for l in x.get("layers", ()):

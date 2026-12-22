@@ -362,13 +362,17 @@ def _lid_layer(body, views, x, opt, out, j, m, y, rs, p_s, want_graze):
                                                "expected": f"base mass {core[1]:.6g} below the top {m:.6g}",
                                                "got_m": m, "got_r": r_t})
         else:                                       # a core given by its radius: the same share of the mantle's volume
+            if not 0.0 <= core[1] < r_t:                                # a trial radius inside the core
+                return st.Stop("layer_order", {"layer_id": layers[i - 1].id, "rule": "end",
+                                               "expected": f"base radius {core[1]:.6g} below the top {r_t:.6g}",
+                                               "got_m": m, "got_r": r_t})
             limit = r_t - (core[1] ** 3 + MANTLE_LEFT * (r_t ** 3 - core[1] ** 3)) ** (1.0 / 3.0)
-            if crust > limit:
+            if upper is not None and crust > limit:
                 return st.Stop("crust_reaches_core", {"layer_id": upper.layer_id, "crust_depth_m": upper.depth,
                                                       "limit_depth_m": limit})
             info["radius_cap"] = depth > limit
             depth = min(depth, limit)
-        if crust >= r_t:
+        if upper is not None and crust >= r_t:
             return st.Stop("crust_reaches_core", {"layer_id": upper.layer_id, "crust_depth_m": upper.depth,
                                                   "limit_depth_m": r_t})
         depth = min(depth, (1.0 - 1e-3) * r_t)      # the mass cap ends the pass long before this
@@ -417,6 +421,7 @@ def _lid_layer(body, views, x, opt, out, j, m, y, rs, p_s, want_graze):
         out.lid_ended = got.ended
     out.lids[lt.id] = {**info, "r_top": r_t, "r_base": y[0], "p_base": y[1], "base": got.base, "ended": got.ended,
                        "capped": got.capped or info.get("radius_cap", False), "under_water": j < len(layers) - 1,
+                       "below": layers[i - 1].id if i > 0 else None,
                        "top_boundary": f"{lt.id}/{layers[j + 1].id}" if j + 1 < len(layers) else None,
                        "base_boundary": f"{layers[i - 1].id}/{lt.id}" if i > 0 else None}
     if i > 0:                                        # 2-38: an early end carries T_melt above, T_ad below (ΔT named)
@@ -1471,11 +1476,14 @@ def lithosphere_note(body, p) -> result.Note:
         return result.Note("lithosphere", "the lithosphere is a declared conductive lid", f)
     f.update(d["evidence"])
     if d["capped"]:
-        f["limited_by"] = ("the lid reaches the core: conductive throughout, its thickness set by the core and not by the law")
+        f["limited_by"] = ("the lid reaches the core: conductive throughout, its thickness set by the core and not by the "
+                           f"law; {MANTLE_LEFT:.0%} of the mantle's {'volume' if d.get('radius_cap') else 'mass'} is left below it")
         f["law_thickness_m"] = d["law_m"]
     elif d["crust_rules"]:
         f["limited_by"] = f"the crust: the lid's base is {CRUST_ROOM:g} times the crust's depth"
         f["law_thickness_m"] = d["law_m"]
+    if "limited_by" in f:                             # the law's rigid part belongs to the law's thickness, not to this one
+        f.pop("rigid_m", None)
     if d["under_water"]:
         f["ocean"] = "the flux law is extrapolated to the floor's pressure"
     return result.Note("lithosphere", "the lithosphere is a conductive lid whose thickness is derived from the state at the "
@@ -1727,8 +1735,7 @@ def _with_sensitivity(body, views, x, opt, acc, qs, supplied=False, ctx=None, re
         if not abs(acc2.F) <= rt2["tol_F"]:
             return qs, result.Note("sensitivity_not_measured", "the T_pot + δ root closed on a jump of F (note 8 (a))",
                                    {"dt": dt, "reason": "closure_discontinuous", "F": acc2.F, "tol_F": rt2["tol_F"]})
-    names1 = [b[0] for b in acc.boundaries] + acc.events + _curve_events(acc)
-    names2 = [b[0] for b in acc2.boundaries] + acc2.events + _curve_events(acc2)
+    names1, names2 = _crossed_names(acc), _crossed_names(acc2)
     if names1 != names2 or (acc.graze is None) != (acc2.graze is None):
         return qs, result.Note("sensitivity_across_boundary_change", "the located-boundary set differs at T_pot + δ",
                                {"dt": dt, "at": names1, "at_plus": names2})
@@ -1757,11 +1764,21 @@ def _with_sensitivity(body, views, x, opt, acc, qs, supplied=False, ctx=None, re
     return tuple(new), (notes or None)
 
 
-def _curve_events(acc) -> list:
-    """The events of the adiabat each lid's base temperature was read from, from the surface to the base. The pass does not
-    cross them, but a phase line that appears on that stretch at T_pot + δ moves T_b by its latent heat (board 2-48)."""
-    return [f"reference_column:{lid_}:{n}" for lid_, d in acc.lids.items() for n in getattr(d["base"], "crossed", ())
-            if not n.startswith(SIDE_PREFIX)]
+def _crossed_names(acc) -> list:
+    """What a pass crossed, for the T_pot + δ comparison: its boundaries, its events, and per lid the adiabat its base
+    temperature was read from. That curve and the layer below the lid are one adiabat, so its events (surface to base) and
+    that layer's are one list: a phase line between the two bases is crossed at both temperatures and changes nothing,
+    and one that appears on the stretch at T_pot + δ alone moves T_b by its latent heat (board 2-48)."""
+    below = {d["below"]: lid_ for lid_, d in acc.lids.items() if d["below"] is not None}
+    names = [b[0] for b in acc.boundaries]
+    if not below:
+        return names + acc.events
+    names += [n for id_, n, _m, _y in acc.events_at if id_ not in below]
+    for id_, lid_ in below.items():
+        names += [f"adiabat:{id_}:{n}" for n in (*getattr(acc.lids[lid_]["base"], "crossed", ()),
+                                                 *(e[1] for e in acc.events_at if e[0] == id_))
+                  if not n.startswith(SIDE_PREFIX)]
+    return names
 
 
 def _sensitivity_resolution(b2, x2, acc2, q2, new, dt, rt2, trials, sides, kept):
