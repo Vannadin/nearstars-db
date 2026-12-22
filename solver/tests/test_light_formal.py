@@ -11,13 +11,14 @@ import os
 import shutil
 import subprocess
 import tempfile
+import types
 import unittest
 from pathlib import Path
 from unittest import mock
 
 import numpy as np
 
-from solver import light_contract, light_read as L
+from solver import context, light_contract, light_read as L
 from solver import material_assemblage as ma
 from solver import phase_zones as pz
 from solver import read_view as rv
@@ -1592,6 +1593,87 @@ class N14Melt(B4Fallback):
                           "d['rho'] + d['phi'] / 2900.0)}")):
             with self.assertRaises((AssertionError, KeyError)):
                 self.check_mix(variant(rv.ReadView.props, old, new))
+
+    def test_mutant_k_before_the_mix_is_red(self):
+        """§3.2's order: k on the solid's ρ, the melt mixed in after it."""
+        solid = rv.ReadView._props
+
+        def k_first(view, p, t):
+            with mock.patch.object(rv.ReadView, "_props",
+                                   lambda s, *a: {**solid(s, *a), "rho": s.density_factor * solid(s, *a)["rho"]}):
+                return view._melted(p, t)
+        with self.assertRaises(AssertionError):
+            self.check_mix(k_first)
+
+    def check_clamp(self, phi=None, melted=None):
+        v, tv = self.view()
+        with mock.patch.object(rv.ReadView, "melt_phi", phi or rv.ReadView.melt_phi), \
+                mock.patch.object(rv.ReadView, "_melted", melted or rv.ReadView._melted):
+            for p_stop, p in ((0.0, 0.0), (0.0, -1.0e6), (5.0e7, 1.0e6), (5.0e7, 0.0)):
+                v.p_stop = tv.p_stop = p_stop
+                d, ref = v.props(p, 2150.0), tv.state(p, 2150.0)
+                self.assertNotIsInstance(d, st.Stop)
+                self.assertEqual((d["grade"], d["rho"], d["dtdp"]), ("liquid", ref[0], ref[1]), (p_stop, p))
+
+    def test_the_melt_terms_read_the_table_views_clamped_pressure(self):
+        self.check_clamp(variant(rv.ReadView.melt_phi), variant(rv.ReadView._melted))
+        clamp = "pe = max(p, self.p_stop) if p > 0.0 else max(1.0e5, self.p_stop)"
+        for phi, melted in ((variant(rv.ReadView.melt_phi, "lm.silicate_melt_phi(pe,", "lm.silicate_melt_phi(p,"), None),
+                            (variant(rv.ReadView.melt_phi, clamp, "pe = p"), None),
+                            (None, variant(rv.ReadView._melted, "lm.silicate_melt_mix(pe,", "lm.silicate_melt_mix(p,"))):
+            with self.assertRaises((AssertionError, KeyError, ValueError, ZeroDivisionError, _lm().eos.PhaseGap)):
+                self.check_clamp(phi, melted)
+
+    def check_gap(self, melted=None):
+        v, tv = self.view()
+        gap = mock.Mock(side_effect=_lm().eos.PhaseGap("silicate", 5.0e7, "planted"))
+        with mock.patch.object(_lm(), "silicate_melt_mix", gap), \
+                mock.patch.object(rv.ReadView, "_melted", melted or rv.ReadView._melted):
+            for p, t in ((5.0e7, 2150.0), (self.P, _t_phi(self.P, 0.5))):
+                d, ref = v.props(p, t), tv.state(p, t)
+                self.assertIsInstance(ref, st.Stop)
+                self.assertIsInstance(d, st.Stop)
+                self.assertEqual((d.kind, d.record.refusal, d.record.why), (ref.kind, ref.record.refusal, ref.record.why))
+                self.assertIn("planted", d.record.why)
+
+    def test_the_liquids_own_refusal_is_the_table_views(self):
+        self.check_gap(variant(rv.ReadView._melted))
+        with self.assertRaises(_lm().eos.PhaseGap):
+            self.check_gap(variant(rv.ReadView._melted, "except lm.eos.PhaseGap as e:", "except ZeroDivisionError as e:"))
+
+    def check_hand_on(self, inward):
+        """Earth's crust, lid and mantle on one light read, the lid pass and the segment planted: the mantle's segment
+        gets the lid's own graze monitor, reading T, y[3]."""
+        from solver import from_v1
+        b = from_v1.load_v1("engine/bodies/earth.yaml", silicate_records=True)
+        b = b[0] if isinstance(b, tuple) else b
+        v, _ = self.view()
+        made, seen, Reached = [], [], type("Reached", (Exception,), {})
+
+        def lid_pass(*a, monitor, **k):
+            made.append(monitor())
+            return types.SimpleNamespace(m=0.9 * a[1], y=(0.9 * a[2], 1.0e9, 1600.0, 1600.0, 0.0, 0.0), path=(),
+                                         events=(), graze=None, moho=(a[1], (a[2], 0.0, 1600.0, 1600.0, 0.0, 0.0)),
+                                         upper_path=(), upper_events=(), band_grazes=(), counters={},
+                                         discarded=None, ended=None, monitor=made[-1])
+
+        def segment(view, M, m, y, end, rs, opt, mon=None, *a):
+            seen.append((view, mon))
+            raise Reached
+        with mock.patch.object(sv.lid, "lid_pass", lid_pass), mock.patch.object(sv, "_segment", segment), \
+                self.assertRaises(Reached):
+            inward(b, {l.id: v for l in b.layers}, b.closure.lo, context.Options(silicate_records=True))
+        (view, mon), = seen
+        self.assertIs(view, v)
+        self.assertIsNotNone(made[0].graze)
+        self.assertIs(mon, made[0].graze)
+        self.assertEqual(mon.t_index, 3)
+
+    def test_the_mantle_continues_the_lids_graze_monitor(self):
+        self.check_hand_on(variant(sv._inward))
+        for new in ("lid_mon = None", "pass"):
+            with self.assertRaises(AssertionError):
+                self.check_hand_on(variant(sv._inward, "lid_mon = lid_mon.graze", new))
 
     def check_liquid(self, melted=None):
         v, tv = self.view()
