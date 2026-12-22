@@ -95,6 +95,10 @@ _SOLVE = (
           "물질 기록 '{material_id}' 의 녹는 경계 {boundary} 에 닿았다 ({p} Pa, {t} K) — 위상 2 는 녹음을 건너지 않는다 (D-P3)"),
     Entry("solve.lid_unconverged", ("layer_id", "trail", "iters", "tol"),
           "전도층 '{layer_id}' 바닥 온도가 {iters} 번 안에 {tol} 로 닫히지 않았다 — 자취 {trail}"),
+    # the automatic lithosphere (lid registration §2): the crust leaves no room for a lid above the core
+    Entry("solve.crust_reaches_core", ("layer_id", "crust_depth_m", "limit_depth_m"),
+          "지각 '{layer_id}' 이(가) 너무 깊다 — 암석권 바닥은 지각 깊이 {crust_depth_m} m 의 1.01 배보다 깊어야 하는데, 맨틀 질량의 "
+          "1 % 를 남기는 깊이는 {limit_depth_m} m 다"),
     Entry("solve.basal_unconverged", ("layer_id", "trail", "iters", "tol"),
           "기저층 '{layer_id}' 의 반지름 고정점이 {iters} 번 안에 {tol} 로 닫히지 않았다 — 자취 {trail}"),
     Entry("solve.basal_not_attached", ("layer_id", "crossings", "n_crossings"),
@@ -201,6 +205,8 @@ _INPUT = (
           "맨틀 경로 파일 '{path}' 을(를) 쓸 수 없다 — {why} (보드 M: 값은 legacy|records, 키는 있는 engine/bodies 파일)"),
     Entry("input.composition_undeclared", ("body_class", "looked_for"),
           "조성이 선언되지 않았다 — {looked_for} 가 없고, '{body_class}' 는 반지름으로 조성을 역산할 수 있는 무리가 아니다. 선언이 필요하다"),
+    Entry("input.lid_source_not_built", ("source", "built"),
+          "암석권 두께의 출처 '{source}' 는 아직 만들지 않았다 — 지금 있는 것 {built}"),
     Entry("input.class_out_of_scope", ("body_class", "why"), "'{body_class}' 는 이 내부구조 솔버 밖이다 — {why}"),
     Entry("input.no_table_for_composition", ("layer_id", "composition_key", "built_keys"),
           "층 '{layer_id}' 의 조성 지문 {composition_key} 에 맞는 광물 집합 표가 없다 — 지어진 표 {built_keys} "

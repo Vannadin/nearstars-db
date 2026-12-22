@@ -14,7 +14,8 @@ from typing import Mapping
 from solver.result import Note, check_finite, check_in, freeze
 from solver.yamlio import load_data
 
-EXTENT_KINDS = ("mass_fraction", "radius_from_centre", "depth_from_surface", "phase", "thickness_above")  # §A1.3
+EXTENT_KINDS = ("mass_fraction", "radius_from_centre", "depth_from_surface", "phase", "thickness_above",
+                "derived_thickness")  # §A1.3
 THERMAL_KINDS = ("adiabatic", "conductive", "isothermal")      # D-A2-2
 CLOSURE_KINDS = ("R", "boundary_mass", "composition")          # D-A2-8, §A1.2
 P_S_SOURCES = ("material_floor", "declared")                   # §A1.2 (r2 H2)
@@ -86,6 +87,15 @@ class Declared:
 
 
 @dataclass(frozen=True)
+class DerivedLid:
+    """What a derived lid's thickness is read from (lid registration §2): the source's name, and the age and regime it uses,
+    None where the body declares none (the source then assumes, and the Answer says so)."""
+    source: str
+    age_gyr: float | None = None
+    regime: str | None = None
+
+
+@dataclass(frozen=True)
 class Extent:
     """A layer's boundary rule (§A1.3). `value` is a mass fraction or a radius/depth in m; `ref` is the event name
     for `phase` and the lower layer's id for `thickness_above`."""
@@ -93,10 +103,16 @@ class Extent:
     value: float | None = None
     ref: str | None = None
     declared: "Declared | None" = None    # the declaration the value came from, with its provenance (e.g. R-LITHO-1)
+    derived: "DerivedLid | None" = None   # `derived_thickness` only: the thickness is a result, so `value` stays None
 
     def __post_init__(self):
         check_in("Extent.kind", self.kind, EXTENT_KINDS)
-        if self.kind == "phase":
+        if (self.kind == "derived_thickness") != (self.derived is not None):
+            raise ValueError("Extent.derived goes with kind 'derived_thickness' and only with it")
+        if self.kind == "derived_thickness":
+            if self.value is not None:
+                raise ValueError("Extent(derived_thickness) holds no number")
+        elif self.kind == "phase":
             if not self.ref:
                 raise ValueError("Extent(phase) needs the event name in ref")
         else:
@@ -255,6 +271,7 @@ class Body:
     later_tools: Mapping = field(default_factory=dict)    # carried through, never read by the solver (D-A2-7)
     surface_declared: Mapping = field(default_factory=dict)   # the declarations behind `surface`/`radius`, with grades
     notes: tuple = ()                               # typed notes, e.g. from_v1 normalisations
+    no_lid: str | None = None                       # why validate gave this body no lid (lid registration §3); not in solve_id
     boundaries: tuple = field(init=False)
 
     def __post_init__(self):

@@ -82,13 +82,14 @@ def seam_events(mat) -> list:
             for p_b in sorted(_material_seams(mat) | curve_seams(mat))]
 
 
-def ammonia_events(mat) -> list:
+def ammonia_events(mat, t_index: int = 2) -> list:
     if not _has_ammonia(mat):
         return []
     from solver.legacy_materials import ammonia_isotherms
-    # the integrand reads the material at T_ad (rhs.make_rhs), so the isotherm is crossed in T_ad (y[2])
-    return [st.Event(f"nh3_isotherm:{t_k:g}", (lambda m, y, t_k=t_k: y[2] - t_k), scale=t_k, terminal=False,
-                     seam=True, component=2) for t_k in ammonia_isotherms()]
+    # a segment's integrand reads the material at T_ad (rhs.make_rhs), so the isotherm is crossed in T_ad (y[2]); a lid's
+    # density reads its own T, y[3]
+    return [st.Event(f"nh3_isotherm:{t_k:g}", (lambda m, y, t_k=t_k: y[t_index] - t_k), scale=t_k, terminal=False,
+                     seam=True, component=t_index) for t_k in ammonia_isotherms()]
 
 
 #: Onset-event landing scale [K]: |g| ≤ event_tol · ONSET_SCALE = 1e-9 K, well above T's ulp (~5e-13 K at 4000 K);
@@ -152,11 +153,12 @@ def layer_events(src, p_stop: float = 0.0, t_index: int = 2) -> list:
     """The events of one layer, from its view (switch-over registration §2): a phase-2 record view builds them from its
     own declarations (record_events); any other view, or a bare legacy material, from the legacy material as before.
     `t_index`: the state component a record view's curves are read at (record_events): T_ad, y[2], in a segment; the
-    lid's own T, y[3], where its density reads (review 2 S-C-02). Onset events watch T_ad either way."""
+    lid's own T, y[3], where its density reads (review 2 S-C-02). Onset events watch T_ad, so a lid has none (lid
+    registration §2: they are the reference column's)."""
     if hasattr(src, "record") and hasattr(src, "transitions"):
         return record_events(src, t_index)
     mat = getattr(src, "mat", None) or src
-    return seam_events(mat) + ammonia_events(mat) + onset_events(mat, p_stop)
+    return seam_events(mat) + ammonia_events(mat, t_index) + (onset_events(mat, p_stop) if t_index == 2 else [])
 
 
 def melting_events(view) -> dict:
@@ -255,7 +257,7 @@ def record_events(view, t_index: int = 2) -> list:
       that declares `onset_curve_names` (the assemblage kind: legacy silicate's solidus, registration §3.1) gets
       phase 1's solidus seam and onset events, as legacy silicate does.
     `t_index`: the T the field boundaries and source seams are read at (y[2] in a segment, y[3] in the lid: review 2
-    S-C-02); onset events watch T_ad, y[2], as legacy's lid does."""
+    S-C-02); onset events watch T_ad, y[2], which a lid does not step (lid registration §2), so it has none."""
     out = [st.Event(f"seam:{p_b:.9g}", (lambda m, y, p_b=p_b: y[1] - p_b), scale=p_b, terminal=False, seam=True,
                     component=1) for p_b in view.seams()]
     by_id = {ph.id: ph for ph in view.phases}
@@ -327,7 +329,7 @@ def record_events(view, t_index: int = 2) -> list:
                             scale=t_s, terminal=False, seam=True, component=t_index))
     if getattr(view, "onset_curve_names", ()):     # a record view declaring legacy onset curves (the assemblage kind,
         out += seam_events_of_curves(view)          # silicate registration §3.1): phase 1's solidus seams and onsets
-        out += onset_events(view, getattr(view, "p_stop", 0.0))
+        out += onset_events(view, getattr(view, "p_stop", 0.0)) if t_index == 2 else []
     return out
 
 

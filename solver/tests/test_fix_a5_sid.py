@@ -33,7 +33,14 @@ class SolveIdBindsWhatTheSolveReads(unittest.TestCase):
         self.assertEqual(a, b)
 
     def test_unread_field_keeps_the_id(self):
-        self.assertEqual(sid(doc(age_gyr=4.5)), sid(doc(age_gyr=4.6)))
+        self.assertEqual(sid(doc(eccentricity=0.01)), sid(doc(eccentricity=0.02)))
+        none = {"lithosphere": {"source": "none"}}              # the age is unread where no lid is derived from it
+        self.assertEqual(sid({**doc(age_gyr=4.5), **none}), sid({**doc(age_gyr=4.6), **none}))
+
+    def test_a_derived_lid_reads_the_age_and_the_regime(self):
+        """Lid registration §4: the thickness is a result, so what it is derived from is in the id."""
+        self.assertNotEqual(sid(doc(age_gyr=4.5)), sid(doc(age_gyr=4.6)))
+        self.assertNotEqual(sid(doc()), sid({**doc(), "lithosphere": {"source": "none"}}))
 
     def test_int_or_float_spelling_keeps_the_id(self):
         self.assertEqual(sid(doc(mass_earth=1)), sid(doc(mass_earth=1.0)))
