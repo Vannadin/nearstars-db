@@ -476,6 +476,19 @@ class SidesInTheOutcome(unittest.TestCase):
         self.assertEqual(dict(got.evidence["scan_sides"]), {"one_refusal": "solve.material_record"})
         self.assertIn("전부 같은 이유", got.text)
 
+    def test_a_refusal_that_carries_no_scan_is_left_as_it_is(self):
+        """Every registered id either takes `scan_sides` or passes through untouched (an input refusal: test_s10's
+        crust deeper than the lid raised here before)."""
+        sides, plain = {"one_refusal": "input.extent_invalid"}, 0
+        for id, e in refusals.REGISTRY.items():
+            if "scan_sides" not in e.optional:
+                ref = NS(id=id, evidence={})
+                self.assertIs(sv._with_sides(ref, sides), ref, id)
+                plain += 1
+            else:
+                self.assertTrue(id.startswith("solve."), id)
+        self.assertGreater(plain, 10)
+
     def test_a_root_from_the_pair_carries_a_note(self):
         x = (7.8e6, 11.6e6)
         out = cl.Outcome("root", roots=[8.07e6], trials=[cl.Trial(q, None, self._stop("rock", 1.0e10), "scan") for q in x],

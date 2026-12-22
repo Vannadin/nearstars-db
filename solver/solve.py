@@ -1797,6 +1797,8 @@ def _with_sides(ref, sides):
         if "scan_sides" not in refusals.NO_ANSWER_REGISTRY[ref.reason].optional:
             return ref
         return refusals.no_answer(ref.reason, ref.where, ref.at, **ev)
+    if "scan_sides" not in refusals.REGISTRY[ref.id].optional:
+        return ref                                           # an input refusal carries no scan evidence (as for `scan`)
     return refusals.make(ref.id, ref.where, ref.at, **ev)
 
 
