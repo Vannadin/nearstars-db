@@ -59,8 +59,9 @@ It uses the gate's Python 3.12 read-only (`PG2_PYTHON` overrides). The old playg
   On the log axis the line between two points is straight in log P while the read-out is linear in P, so between points
   they differ slightly (up to about 12 % in Earth's crust); at the solver's points they agree.
 - **When there is no answer**, the page lists every radius (or other closure value) the solver tried, with the solver's own
-  text for each refusal; the solver's outcome carries only one of them (the smallest radius's when none solved). The worker
-  reads the list from `closure.solve_scalar`'s own result and words it with `solve._to_refusal`, changing neither. If the
+  text for each refusal; the solver's outcome carries only one of them (when none solved, the smallest radius's or that of a shot between two radii). The worker
+  reads the list from `closure.solve_scalar`'s own result and words it with `solve._to_refusal`, changing neither. A solve
+  can scan more than once, so the list is shown only when it matches the outcome's own evidence; `solve.two_roots` gets none. If the
   core-side temperature was set, the table of passes stays on the page too.
 - **Stopgap for board 2-51** (remove it when the solver's radius scan is fixed): the scan can step over the answer when
   the radii on both sides of it refuse for different materials. If that happens to a core-temperature pass after an

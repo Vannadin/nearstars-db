@@ -78,9 +78,22 @@ def trials_hook(sv):
     return box
 
 
-def _trials(sv, box, body):
-    """trials_hook 이 적어 둔 것을 작은 값부터: {x, F, kind, id, material, p, t, text}. 훑기가 없었으면 None."""
-    if not box:
+def _own_scan(out, box):
+    """적어 둔 마지막 훑기가 이 결과의 것인가. solve 는 한 번에 여러 번 훑을 수 있고(근이 둘이면 더 따뜻한 T_pot 풀이들이 뒤따른
+    뒤 처음 거절 solve.two_roots 를 돌려줌) 그때 마지막 훑기는 남의 것이라, 결과 자신의 evidence 와 맞을 때만 쓴다."""
+    ev, xs = out.evidence, {t.x for t in box["trials"]}
+    if getattr(out, "id", None) == "solve.two_roots":
+        return False
+    if ev.get("scan") is not None:
+        return {row[0] for row in ev["scan"]} == xs
+    if getattr(out, "id", None) == "solve.no_bracket":
+        return (ev["x_lo"], ev["x_hi"]) == (box["lo"], box["hi"])
+    return ev.get("x") in xs if ev.get("x") is not None else type(out).__name__ == "NoAnswer"
+
+
+def _trials(sv, box, body, out):
+    """trials_hook 이 적어 둔 것을 작은 값부터: {x, F, kind, id, material, p, t, text}. 이 결과의 훑기가 없었으면 None."""
+    if not box or not _own_scan(out, box):
         return None
     rows = []
     for t in sorted(box["trials"], key=lambda t: t.x):
@@ -158,7 +171,7 @@ def solve_spec(spec, live=None):
         box.clear()
         t0 = time.monotonic()
         got, w = sv.solve(b, opts)
-        return got, w, None if type(got).__name__ == "Answer" else _trials(sv, box, b), time.monotonic() - t0
+        return got, w, None if type(got).__name__ == "Answer" else _trials(sv, box, b, got), time.monotonic() - t0
     ct = spec.get("core_t") or {}
     if ct.get("mode") not in ("jump", "abs"):
         out, warm, tr, _ = run(body)

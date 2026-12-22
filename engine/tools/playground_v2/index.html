@@ -377,7 +377,7 @@ const where=w=>w?[w.kind,w.id,w.side].filter(x=>x!=null).join(' '):'';
 // 답이 없을 때: 엔진이 시도한 값(보통 반지름)을 전부, 저마다의 이유(엔진 글 그대로)와 함께. shown = 위에 보인 거절이 나온 값
 const TRY_KO={scan:'훑기',gap:'사이 보기',wall:'벽 찾기',confirm:'벽 확인',isolated:'외딴 거절',brent:'좁히기'};
 function triesHtml(T,shown,open,tag=''){if(!T||!T.rows||!T.rows.length)return'';const R=T.closure_kind==='R',n=T.rows.length,bad=T.rows.filter(t=>t.F==null),fx=x=>R?(x/1e3).toFixed(0)+' km':String(Number(x.toPrecision(6))),what=R?'반지름':'값';
-  let h=`<div style="margin-top:8px"><b>${tag}엔진이 시도한 ${what} ${n}개 중 ${bad.length===n?'풀린 것이 하나도 없음':`${n-bad.length}개는 풀렸지만 답이 되는 ${what}을 못 찾음`}.</b> 찾은 범위 ${fx(T.lo)} – ${fx(T.hi)}.`;
+  let h=`<div style="margin-top:8px"><b>${tag}엔진이 시도한 ${what} ${n}개 중 ${bad.length===n?'풀린 것이 하나도 없음':`${n-bad.length}개는 풀리고 ${bad.length}개는 거절됨. 답으로 쓸 ${what}은 못 정함`}.</b> 찾은 범위 ${fx(T.lo)} – ${fx(T.hi)}.`;
   if(shown!=null&&bad.length===n&&n>1)h+=` 위의 거절은 그중 ${fx(shown)} 하나의 이유일 뿐이고, 나머지 이유는 아래 표에 있음.`;
   if(bad.length===n&&n>1)h+=` 엔진은 이 ${what}들만 시험했으므로, 그 사이에 답이 있어도 놓쳤을 수 있음.`;
   h+=`</div><details${open?' open':''}><summary>시도한 ${what}과 거절 이유 (${n}개)</summary><table><tr><th>${what}</th><th>단계</th><th>물질</th><th>거절된 곳</th><th>이유 (엔진 글 그대로)</th></tr>`;
