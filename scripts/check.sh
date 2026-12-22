@@ -1442,6 +1442,7 @@ step "test_liquid_join.py" bash -c 'exec python3 -m unittest solver/tests/test_l
 step "test_iapws95.py" bash -c 'exec python3 -m unittest solver/tests/test_iapws95.py'
 step "test_gas_density.py" bash -c 'exec python3 -m unittest solver/tests/test_gas_density.py'
 step "test_layer_t_pot.py" bash -c 'exec python3 -m unittest solver/tests/test_layer_t_pot.py'
+step "test_bulk_water.py" bash -c 'exec python3 -m unittest solver/tests/test_bulk_water.py'
 step "test_surface_default.py" bash -c 'exec python3 -m unittest solver/tests/test_surface_default.py'
 step "test_assemblage_boundaries.py" bash -c 'exec python3 -m unittest solver/tests/test_assemblage_boundaries.py'
 step "test_p1fix_l2.py" bash -c 'exec python3 -m unittest solver/tests/test_p1fix_l2.py'

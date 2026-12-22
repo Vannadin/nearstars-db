@@ -45,6 +45,8 @@ def _mutable(v) -> bool:
 CONTEXTVARS = {
     ("solve.py", "_RESOLVED"): "R-mid (68 H1): solve() sets a fresh list for its one call and resets it in finally; "
                                "_solve's recompute appends the x₀-set body between the two",
+    ("solve.py", "_COLUMNS"): "bulk water D2 (b): _solve() sets a fresh dict for its one call and resets it in finally; the "
+                              "passes of that call share their reference columns through it",
 }
 
 

@@ -107,6 +107,13 @@ _SOLVE = (
     Entry("solve.event_undefined", ("event_name",),
           "경계 사건 '{event_name}' 의 함수가 착지 탐색 중 정의되지 않았다 (곡선이 그 자리에 없다)"),
     # s-read post-freeze note 3 §2.4 (r2 B1, directing): an accepted pass whose T_ad reads a trapping switch band
+    # bulk water D2: a layer on its own adiabat starts at T_ad(P_floor; T_p), read off a reference column
+    Entry("solve.reference_column", ("layer_id", "p_floor", "p", "t", "inner", "why"),
+          "층 '{layer_id}' 의 시작 온도를 주는 기준 단열선이 바닥 압력 {p_floor} Pa 에 닿지 못했다 — {p} Pa · {t} K 에서 "
+          "{inner} ({why})"),
+    Entry("solve.start_below_upper", ("layer_id", "t_start", "t_upper", "p_floor"),
+          "층 '{layer_id}' 의 시작 온도 {t_start} K 이(가) 바로 위층 바닥 온도 {t_upper} K 보다 낮다 (경계 압력 {p_floor} Pa) — "
+          "안쪽이 더 뜨거워야 한다"),
     Entry("solve.frozen_band_trapped", ("layer_id", "material_id", "p", "t", "w", "dtdp_today", "dtdp_s"),
           "층 '{layer_id}' 의 받아들인 걸음이 물질 '{material_id}' 의 동결 전환 띠에서 갇힌다 ({p} Pa, {t} K, w {w}) — "
           "오늘 읽기 dT/dP {dtdp_today} 와 s 읽기 dT/dP {dtdp_s} 의 부호가 반대라 섞은 장이 띠 안에서 0 을 지난다",
@@ -219,8 +226,8 @@ _INPUT = (
     # core_light refuse (registration 71a1e719, owner 12-12 «전부 권고» (나)): core_light declared on a non-alloy core
     Entry("input.bulk_core_light_not_alloy", ("material", "key"),
           "핵 물질 '{material}' 은(는) 가벼운 원소를 받지 않는다 — core_light 는 합금 기록 핵에만"),
-    Entry("input.bulk_volatile_layer", ("h2o",),
-          "bulk 의 H2O {h2o} 는 얼음·바다 층이 된다 — 이 솔버는 아직 그 층을 적분하지 못한다 (설계 §4.4)"),
+    Entry("input.bulk_water_needs_temperatures", ("key", "h2o"),
+          "bulk 의 H2O {h2o} 는 맨 위 바다 층이 된다 — 바다 꼭대기와 맨틀의 온도를 정하려면 '{key}' 가 있어야 한다"),
     # S1 division audit (68 B1 on 9c4ea96b; directing 11-07): the core draw leaves no CFMASNa cation for a mantle
     Entry("input.bulk_no_mantle", ("core_mass", "mantle_mass", "missing"),
           "핵이 가져간 뒤 맨틀에 CFMASNa 산화물이 하나도 남지 않는다 (핵 질량 {core_mass}, 남은 맨틀 질량 {mantle_mass}, 없는 것 "
