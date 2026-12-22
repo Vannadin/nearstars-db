@@ -44,6 +44,7 @@ pre{white-space:pre-wrap;font-size:11.5px;margin:2px 0}
 .edited{background:#fff7d6}
 input.rng{width:90px;vertical-align:middle;margin:0 4px}.f input.rng{width:100%;margin:2px 0}
 .bad47{border-left:4px solid var(--red);background:#fff5f4;color:#8e2219;font-weight:600;font-size:13px;padding:7px 10px;border-radius:6px;margin:6px 0}
+.oldread{color:#8a4b08;font-size:13px;margin:0 0 8px}
 .radbox{border:1px solid #cfdcf5;background:#f7faff;border-radius:8px;padding:8px 10px;margin:6px 0 12px}
 .ch{display:block;margin:3px 0}.ch.off{color:#9aa1ad}.ch .why{display:block;font-size:11.5px;color:#9a6b1b;margin-left:20px}
 .elrow{display:grid;grid-template-columns:34px 1fr 98px 78px;gap:6px;align-items:center;font-size:12.5px;margin:2px 0}
@@ -113,6 +114,11 @@ function msg47(s){const ls=(s&&(s.layers||s.meta))||[],o=(s&&s.options)||{};
   if(!(o.silicate_records===true&&(o.materials??'registry')==='registry'&&ls.filter(l=>ROCK47.test(l.material||'')).every(l=>NEW47.test(l.material))))return MSG47;
   const J=((s.body||{}).jumps||{})['mantle/ocean'];return s.preset==='water'&&J!=null&&Math.abs(J-(1600-((s.quick||{}).t_top??300)))<1e-6?MSG47B:''}
 const warn47=s=>{const m=msg47(s);return m?`<div class="bad47">${m}</div>`:''};
+// ── 옛 읽기 표시: 출하 경로가 새 암석 읽기(solver/data/silicate_routes.yaml: records)인데 여기서는 빠른 옛 읽기로 푸는 천체.
+//    값 = 출하 반지름 (solver/cards/crust/earth.crust-card.yaml 의 radius_m; 판도라는 카드가 없어 숫자 없음). 보드 3번에서 경로를 바꾸면 지움 ──
+const SHIPPED={earth:'6374.2 km',pandora:null};
+const oldRead=s=>{const o=s.options||{};if(!(s.preset in SHIPPED)||(o.silicate_records===true&&o.materials!=='legacy')||!(s.layers||s.meta||[]).some(l=>l.material==='silicate'))return'';
+  const R=SHIPPED[s.preset];return `<div class="oldread">빠른 옛 읽기로 푼 값, 출하 값과 다름.${R?` 기본 입력의 출하 반지름은 ${R}.`:''}</div>`};
 const MAJ=['Fe','O','Si','Mg','Al','Ca','Na','S','Ni'];
 let RAD={mine:false,choice:'bm',km:null,pre:{}};
 let MODE='bulk',BSTART=null,BMETA=null,D={},PRESET=null,HIST=[],PICK=new Set(),shown=0,timer=null,BASE=null;
@@ -144,7 +150,7 @@ const KEYS=[['radius','반지름',v=>(v/1e3).toFixed(1)+' km'],['core_radius','�
 const qv=(o,k)=>{const q=(o.quantities||[]).find(q=>q.key===k);return q?q.point:null};
 
 async function init(){D=await j('/api/bodies');
-  $('bodies').innerHTML=Object.entries(D.presets).map(([k,c])=>`<button data-k="${k}">${esc(c.label)}<br><small>${esc(c.slow)}</small></button>`).join('');
+  $('bodies').innerHTML=Object.entries(D.presets).map(([k,c])=>`<button data-k="${k}">${esc(c.label)}<br><small>${esc(c.slow)}${k in SHIPPED?`<br>빠른 옛 읽기로 풂, 출하 값과 다름${SHIPPED[k]?` (출하 반지름 ${SHIPPED[k]})`:''}`:''}</small></button>`).join('');
   document.querySelectorAll('.bodies button').forEach(b=>b.onclick=()=>pick(b.dataset.k));
   $('notoffered').innerHTML='아직 없는 천체 — '+Object.values(D.not_offered).map(esc).join(' · ');
   pick(Object.keys(D.presets)[0]);
@@ -379,7 +385,7 @@ function render(r,spec){
       <details><summary>evidence</summary><pre>${esc(JSON.stringify(o.evidence,null,1))}</pre></details></div>
       <div class="mut" style="margin-top:6px">${fmtT(r.wall_s)}</div></div>`}
   if(r.type==='NoAnswer')return head+`<div class="refuse"><div class="ko">답 없음: ${esc(o.reason)}</div><div class="verb">${esc(JSON.stringify(o,null,1))}</div></div></div>`;
-  const w47=warn47(spec);let h=head+w47;
+  const w47=warn47(spec);let h=head+w47;h+=oldRead(spec);
   const cl=r.closure||{};
   if(cl.kind&&cl.kind!=='R'){const nm=cl.kind==='boundary_mass'?`층 «${cl.layer}» 의 질량 비`:`${D.vocab.closure_names[cl.name]||cl.name} (층 «${cl.layer}»)`;
     h+=`<div class="kpi" style="border:2px solid var(--acc);background:#eef3fd;margin-bottom:12px"><div class="l">반지름을 주고 엔진이 찾은 값 — ${esc(nm)}</div><div class="v" style="font-size:26px">${r.x_root==null?'—':Number(r.x_root).toPrecision(6)}</div>
