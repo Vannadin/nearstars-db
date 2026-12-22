@@ -531,12 +531,14 @@ class X0Readers(unittest.TestCase):
         ("solver/solve.py", "_held_x0"): "7b72b2f669ccb294",
         ("solver/solve.py", "_top_of"): "213a28b28dc80094",
         ("solver/solve.py", "_view_for"): "c222ed04a14830fc",
-        ("solver/solve.py", "_inward"): "1ece318ec265aa81",   # re-reviewed 12-17 (2-24 S3 81bd9e3b, 2-34 6d5f948c): p_s
+        ("solver/solve.py", "_inward"): "7d91d83924a61d59",   # re-reviewed 12-17 (2-24 S3 81bd9e3b, 2-34 6d5f948c): p_s
         #   from surface_start (body.surface and the top view, not an extent) and the coexist_reentered guard over the
         #   pass's tokens; no extent/composition read added
         #   re-reviewed 12-20 (2-38 71c23178): out.lid_ended = got.ended (lid.run's result) and the lid/layer boundary's
         #   upper T (T_melt when the lid ended early) from that result; no extent/composition read added (the reads:
         #   ct.extent and lt.extent, unchanged, inside _solve's integration after the guard)
+        #   re-reviewed 12-23 (item 3 note 14 cd3cd262): the layer below takes the graze monitor out of a read lid's step
+        #   counter (lid_mon.graze, the lid pass's own monitor); no extent/composition read added
         ("solver/solve.py", "solve"): "a1cf352d62128289",
         ("solver/validate.py", "_closure"): "8d1684376e556ea8",
         ("solver/validate.py", "_crust_card_rules"): "a6630576a34a3d3c",
