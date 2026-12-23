@@ -586,6 +586,11 @@ class R11OverTableView(unittest.TestCase):
 
 
 # ── R12: the read's side events leave the run's events and are counted ────────────────────────────────────────
+def lid_result(**k):
+    from solver import lid
+    return lid.LidResult(1.0, (0.0,) * 6, 1.0, 0.0, 1.0, 1.0, (), (), {}, **k)
+
+
 class R12SideEvents(unittest.TestCase):
     def res(self):
         return st.Result(1.0, (0.0,) * 6, st.Stop("end"), events=(("lgside:c3", 1.0, ()), ("phase:x", 2.0, ()),
@@ -627,8 +632,46 @@ class R12SideEvents(unittest.TestCase):
         g = _grid(field_check=9, frozen_fill="held")
         v = rv.ReadView(g, 0.0, "r_x", "s")
         self.assertEqual(len(v.events(t_index=2, conductive=True)), 0)
-        self.assertEqual(len(v.events(t_index=3)), 0)
         self.assertEqual(len(v.events()), len(g.events(2)))
+
+    def test_the_lids_own_t_gets_the_lines(self):
+        """Item 3's lid-edge registration: t_index 3 has the mantle's lines at y[3], and the frozen cells' edges with them."""
+        g = _grid(field_check=9, frozen_fill="held")
+        two, three = {e.name: e for e in g.events(2)}, {e.name: e for e in g.events(3)}
+        self.assertTrue(two and set(two) <= set(three))
+        self.assertEqual({e.component for e in three.values()}, {1, 3})
+        j = len(g.x) // 2
+        t, p = 0.5 * float(g.T[3] + g.T[4]), math.exp(float(g.x[j]))
+        name = f"lgside:c{j}"
+        self.assertEqual(two[name].g(0.0, (0.0, 1.5 * p, t, -1.0)), three[name].g(0.0, (0.0, 1.5 * p, -1.0, t)))
+        g2 = _grid(field_check=9, frozen_fill="held")
+        g2.status = g2.status.copy(); g2.status[:2, :] = 5                   # two cold rows held: every column line has an edge there
+        cold = 0.5 * float(g2.T[0] + g2.T[1])
+        want = {f"lgside:c{k}" for k in range(1, len(g2.x) - 1)}
+        self.assertTrue(want <= {e.name for e in g2.events(3)})
+        self.assertFalse(want <= {e.name for e in g2.events(2)})
+        ev = next(e for e in g2.events(3) if e.name == "lgside:c1")
+        self.assertLess(ev.g(0.0, (0.0, 0.5 * ev.tag["line"], -1.0, cold)), 0.0)
+
+    def test_a_piece_keeps_the_lines_it_can_meet(self):
+        from solver import lid
+        evs = tuple(rv.ReadView(_grid(field_check=9, frozen_fill="held"), 0.0, "r_x", "s").events(t_index=3))
+        other = st.Event("moho", lambda m, y: 1.0)
+        ps, ts = (sorted(e.tag["line"] for e in evs if (e.component == 1) == c) for c in (True, False))
+        self.assertTrue(len(ps) > 1 or len(ts) > 1)
+        p0, t0, t1 = ps[0], ts[0] if ts else 0.0, ts[-1] if ts else 1.0
+        got = lid.near_lines((*evs, other), p0, t0, t1)
+        self.assertEqual(got[-1].name, "moho")
+        self.assertEqual(sorted(e.tag["line"] for e in got[:-1] if e.component == 1), ps[1:])
+        self.assertEqual(sorted(e.tag["line"] for e in got[:-1] if e.component == 3), ts[1:-1])
+        self.assertEqual([e.name for e in lid.near_lines(got, p0, t1, t0)], [e.name for e in got])     # T may fall inward
+
+    def test_the_lids_landed_lines_leave_its_events(self):
+        v = rv.ReadView(FakeRead(), 0.0, "r_x", "s")
+        got = lid_result(events=self.res().events, upper_events=self.res().events)
+        out = sv._drop_side_events(v, sv._drop_side_events(v, got), "upper_events")
+        self.assertEqual([[e[0] for e in x] for x in (out.events, out.upper_events)], [["phase:x"], ["phase:x"]])
+        self.assertEqual(v.side_events_landed, 4)
 
 
 

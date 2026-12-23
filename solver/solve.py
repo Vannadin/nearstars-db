@@ -220,18 +220,18 @@ def _band(view):
 SIDE_PREFIX = "lgside:"     # light-grid formal step 2 (d): the light read's band-cell edge seam events
 
 
-def _drop_side_events(view, res):
+def _drop_side_events(view, res, field="events"):
     """Light-grid formal step 2 (d): a read view's landed «lgside:» seam events are removed from the run's events and
     counted on the view (its read counts), as c8's lg_solve_side did under LG_SIDE=1 (block 6), so the boundary sets,
     the T_pot + δ compare and the output see what they see without them."""
-    evs = getattr(res, "events", None)
+    evs = getattr(res, field, None)
     if not evs or not rv.is_read_view(view):
         return res
     keep = tuple(e for e in evs if not str(e[0]).startswith(SIDE_PREFIX))   # x3-ok: an event name, not a refusal
     if len(keep) == len(evs):
         return res
     view.side_events_landed += len(evs) - len(keep)
-    return dataclasses.replace(res, events=keep)
+    return dataclasses.replace(res, **{field: keep})
 
 
 def _segment(view, mass, m0, y0, end, r_scale, opt, monitor, extra_events=()):
@@ -432,6 +432,9 @@ def _lid_layer(body, views, x, opt, out, j, m, y, rs, p_s, want_graze):
     if got.capped and upper is not None and r_t - got.y[0] < CRUST_ROOM * upper.depth:
         return st.Stop("crust_reaches_core", {"layer_id": upper.layer_id, "crust_depth_m": upper.depth,
                                               "limit_depth_m": r_t - got.y[0]})
+    got = _drop_side_events(lv_, got)               # the lid's own grid lines, as the mantle's
+    if upper is not None:
+        got = _drop_side_events(upper.view, got, "upper_events")
     if cols is not None:
         cols[memo] = got.guess
     m, y = got.m, got.y

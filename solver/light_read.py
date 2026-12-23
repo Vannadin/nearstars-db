@@ -494,21 +494,23 @@ class GridRead:
 
     def events(self, t_index=2, conductive=False):
         """Formal step 2 (input item 5): the band-cell edge seam events of c8's lg_solve_side under LG_SIDE=1 with its
-        defaults, block 6's setting (LG_SIDE_SWMASK 1: the field_check-9 switched cells are in the mask; LG_SIDE_HOLD off;
-        LG_SIDE_LID off, so a lid run's t_index 3 gets none). One «lgside:c<j>» per ln-P column line with a band cell on
-        either side (g = P − P_j, component 1) and one «lgside:r<i>» per T row line (g = y[2] − T_i, component 2); g is None
+        defaults, block 6's setting (LG_SIDE_SWMASK 1: the field_check-9 switched cells are in the mask; LG_SIDE_HOLD off).
+        t_index 3 (a lid's own T; item 3's lid-edge registration, 2026-12-24): the same lines at y[3], and the edges of the
+        frozen cells with them, since a cold lid reads those and its step control meets their kinks too. One «lgside:c<j>» per ln-P column line with a band cell on
+        either side (g = P − P_j, component 1) and one «lgside:r<i>» per T row line (g = y[t_index] − T_i, that component); g is None
         where the line is not a band edge at the state's own row / column. Only the adopted read has them (the driver
-        refused any other); built once per read. `conductive` (the lid's T_ad set, read_view passes it): none, as
-        block 6's lid runs had none (LG_SIDE_LID off)."""
-        if t_index != 2 or conductive:
+        refused any other); built once per read. `conductive` (the lid's T_ad set, read_view passes it): none, no
+        density is read at that T."""
+        if t_index not in (2, 3) or conductive:
             return ()
         if self.band_mode != "bilin-sall" or self.min_frag or (self.field_check and not self.fchk_band):
             raise ValueError("side events are defined for the adopted read only (bilin-sall, min_frag 0, field_check 9 or 0)")
-        if getattr(self, "_side_evs", None) is None:
-            self._side_evs = self._side_events()
-        return self._side_evs
+        got = self.__dict__.setdefault("_side_evs", {})
+        if t_index not in got:
+            got[t_index] = self._side_events(t_index)
+        return got[t_index]
 
-    def _side_events(self):
+    def _side_events(self, tc=2):
         from solver import stepper as st
         XL, TL = [float(v) for v in self.x], [float(v) for v in self.T]; PL = [math.exp(v) for v in XL]
         f_ = self.fid; nT_, nP_ = f_.shape
@@ -519,6 +521,9 @@ class GridRead:
             for i_, j_ in zip(*np.nonzero(one)):
                 swc[i_, j_] = self._wrong_sign(int(c_[0][i_, j_]), int(i_), int(j_))
             bandc = bandc | swc
+        if tc == 3 and self.frozen_fill:                                    # the frozen cells: any corner of a frozen status
+            fz = np.isin(self.status, FROZEN)
+            bandc = bandc | fz[:-1, :-1] | fz[1:, :-1] | fz[:-1, 1:] | fz[1:, 1:]
         cole = np.zeros((nT_ - 1, nP_), bool); cole[:, 1:-1] = bandc[:, :-1] | bandc[:, 1:]   # column line j at row i
         rowe = np.zeros((nT_, nP_ - 1), bool); rowe[1:-1, :] = bandc[:-1, :] | bandc[1:, :]   # row line i at column j
 
@@ -535,18 +540,18 @@ class GridRead:
         def _gcol(j):
             pj, ce = PL[j], cole[:, j].tolist()
             def g(m, y):
-                i = _row(y[2]); return None if i is None or not ce[i] else y[1] - pj
+                i = _row(y[tc]); return None if i is None or not ce[i] else y[1] - pj
             return g
 
         def _grow(i):
             ti, re_ = TL[i], rowe[i, :].tolist()
             def g(m, y):
-                j = _col(y[1]); return None if j is None or not re_[j] else y[2] - ti
+                j = _col(y[1]); return None if j is None or not re_[j] else y[tc] - ti
             return g
-        side = {"side": True}                       # not a curve: read_view.note_step (§4.8 curve ends) skips it
-        return tuple([st.Event(f"lgside:c{j}", _gcol(j), scale=PL[j], terminal=False, seam=True, component=1, tag=side)
+        side = lambda v: {"side": True, "line": v}  # not a curve: read_view.note_step (§4.8 curve ends) skips it
+        return tuple([st.Event(f"lgside:c{j}", _gcol(j), scale=PL[j], terminal=False, seam=True, component=1, tag=side(PL[j]))
                       for j in range(1, nP_ - 1) if cole[:, j].any()] +
-                     [st.Event(f"lgside:r{i}", _grow(i), scale=TL[i], terminal=False, seam=True, component=2, tag=side)
+                     [st.Event(f"lgside:r{i}", _grow(i), scale=TL[i], terminal=False, seam=True, component=tc, tag=side(TL[i]))
                       for i in range(1, nT_ - 1) if rowe[i, :].any()])
 
 
