@@ -671,6 +671,23 @@ class S3ARecordRoute(_R3Base):
         self.assertFalse(a.read == b.read)
         self.assertTrue(sv._same_read(a, b))
 
+    def test_1b_the_x0_stamp_names_the_read(self):
+        """Board 2-49: views_stamp of the real builder's read view carries the read's stamp behind the table's part, and
+        one changed byte in a stamped file, declared anew, changes it; the table view of the same record has no such part."""
+        def stamp(reg):
+            v, fail = self.view(reg)
+            self.assertIsNone(fail)
+            return v, sv.views_stamp({"mantle": v})["mantle"]
+        reg = self.registry()
+        v, one = stamp(reg)
+        tab, fail = sv._assemblage_view(_body(), _body().layers[1], GRADE_REC, 0.0, reg, table_only=True)
+        self.assertIsNone(fail)
+        self.assertEqual(one, sv.views_stamp({"mantle": tab})["mantle"] + f"+read@{v.stamp}")
+        self.assertEqual(v.stamp, rv.stamp_of(self.files, self.root))
+        with open(self.root / "solver" / "light_read.py", "a", encoding="utf-8") as f:
+            f.write("# one more line\n")
+        self.assertNotEqual(stamp(self.registry())[1], one)
+
     def test_1a_schema_refuses_bad_grades_by_name(self):
         for grades in ("[field, delegated]", "[field, bnad]", "[]", None):
             with self.subTest(grades=grades):

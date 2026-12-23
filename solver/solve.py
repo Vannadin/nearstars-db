@@ -1198,7 +1198,10 @@ def views_stamp(views) -> dict:
     """The record-family views' identity, {layer id: stamp} (crust record-route §1.1, note 1 B; one function for the
     `crust_x0 --route records` block and the solve's entry guard, r2 R2/R3): an assemblage record is «id@its table
     sha256», with «+handover id@its table sha256» when the view holds one; any other record view is «id@sha256 of the
-    record's canonical JSON» (as _material_bytes hashes it). The crust card is left out: solve (i) has no crust.
+    record's canonical JSON» (as _material_bytes hashes it). A view that serves the record's named read adds «+read@»
+    and the read's stamp, the hash of its files (loader, grid, options): the table's hash is the same on both reads, so
+    without it an x₀ solved on one read passed on the other (board 2-49). A table view's stamp is unchanged.
+    The crust card is left out: solve (i) has no crust.
     Legacy views carry no record and are left out (solver-code drift is G6's --check)."""
     import hashlib
     import json
@@ -1217,6 +1220,8 @@ def views_stamp(views) -> dict:
         ho = getattr(v, "handover", None)
         if ho is not None:
             stamp += f"+{ho.record['id']}@{ho.record['handover_table']['sha256']}"
+        if rv.is_read_view(v):                     # 2-49: the same table read another way gives another x₀
+            stamp += f"+read@{v.stamp}"
         out[lid] = stamp
     return out
 

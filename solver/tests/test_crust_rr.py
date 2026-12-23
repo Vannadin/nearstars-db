@@ -731,6 +731,34 @@ class X0Route(unittest.TestCase):
                 self.assertIsInstance(out, result.Refusal)
                 self.assertEqual(out.evidence["rule"], "crust_x0_stale")
 
+    def test_a_change_of_read_is_stale(self):
+        """Board 2-49: an x₀ block solved on the record's table refuses crust_x0_stale once the mantle is served by a
+        named read of the same table, the other way round too, and between two reads; the same read passes. The real
+        guard on the real views; only the read behind the view is a stand-in, and nothing is solved."""
+        from solver import read_view as rv
+        opt = context.Options(silicate_records=True)
+
+        def serve(views, stamp):
+            m = views["mantle"]
+            return {**views, "mantle": rv.ReadView(object(), 0.0, m.material_id, stamp, handover=m.handover,
+                                                   p_dataset=m.p_dataset, record=m.record)}
+
+        for name in ("venus", "mars"):
+            base = self._load_doc(self._doc(name), True)
+            table = sv._views(base, registry=sv.registry_for(base, opt), silicate=True)
+            served = {"table": table, "read a": serve(table, "a" * 64), "read b": serve(table, "b" * 64)}
+            stamps = {k: sv.views_stamp(v) for k, v in served.items()}
+            self.assertEqual(stamps["table"], self._doc(name)["inputs"]["crust_inversion_x0_records"]["views"])
+            for solved in served:
+                body = self._load_doc(self._records_doc(name, stamps[solved]), True)
+                for now in served:
+                    with self.subTest(body=name, solved_on=solved, now=now):
+                        case, stop = sv._x0_guard(body, opt, served[now])
+                        if solved == now:
+                            self.assertEqual((case, stop), (None, None))
+                        else:
+                            self.assertEqual((case, stop and stop.evidence["rule"]), ("stale", "crust_x0_stale"))
+
     def test_marker_must_be_exact(self):
         """r2 R1 on code note 1: a marker whose route is not «records», or whose views are empty or not str → str,
         refuses crust_x0_marker at validation."""
