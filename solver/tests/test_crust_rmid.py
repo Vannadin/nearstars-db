@@ -576,7 +576,7 @@ class X0Readers(unittest.TestCase):
         ("solver/validate.py", "_fits"): "cef77799b85edcd9",
         ("solver/validate.py", "_remainders"): "577ca4b65198ed4e",
         ("solver/validate.py", "_lithosphere"): "1fac36662af50bc7",
-        ("solver/solve.py", "_lid_layer"): "d37358ea4ec25f20",   # re-reviewed 12-23 (lid note 5): it also keeps the pressure of the block's top
+        ("solver/solve.py", "_lid_layer"): "c03ca7935f69f4ca",   # re-reviewed 12-24 (lid edges, audit 64): it also drops the landed grid lines of the lid and the crust; 12-23 (lid note 5): it keeps the pressure of the block's top
         #   (p_t, the state it was given); no extent/composition read added
         ("solver/solve.py", "_lid_thickness_m"): "35c3ebab29375199",
         ("solver/solve.py", "lithosphere_note"): "9bd937e6144dbcd5",
