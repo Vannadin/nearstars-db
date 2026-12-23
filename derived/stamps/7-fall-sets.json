@@ -67,7 +67,7 @@
   "solver/__init__.py": "450d86193d33f37e",
   "solver/alloy_hp.py": "298344bb4963cd99",
   "solver/alloy_mix.py": "8b6cdb73e98704fa",
-  "solver/body.py": "107f8567bb36ca69",
+  "solver/body.py": "cd86d17da835a9ff",
   "solver/coexist.py": "7609dcb062021c88",
   "solver/fall_sets.py": "e61d884fde69d350",
   "solver/from_v1.py": "3839d418d0c93cc4",
@@ -81,8 +81,8 @@
   "solver/material_library.py": "dc04d3c2ae1c1ff6",
   "solver/material_registry.py": "26f328ca5536c8d1",
   "solver/material_view.py": "53985951196c2ccb",
-  "solver/partition.py": "674e1e29ea65ad56",
-  "solver/refusals.py": "bf55eef81080f8b7",
+  "solver/partition.py": "6e32d364cc0794bc",
+  "solver/refusals.py": "1841a2cfa5a05682",
   "solver/result.py": "2c9e1315c55b1a92",
   "solver/rho_fall_build.py": "3462a13b470820b9",
   "solver/rhs.py": "5f8a3521d39314a1",
@@ -90,7 +90,7 @@
   "solver/served_state.py": "f794c5f2eb6db0f4",
   "solver/signs.py": "90724af70e9b8350",
   "solver/stepper.py": "511bfbfb0fb4949c",
-  "solver/validate.py": "74ea792d0f750668",
+  "solver/validate.py": "4687881a530c190f",
   "solver/yamlio.py": "7aa0bff0e93c4f9e"
  },
  "data": {
@@ -98,7 +98,7 @@
   "solver/data/bse_ms95.yaml": "a069a6049a982a44490ade15114d596c32db7651",
   "solver/data/presets.yaml": "c2c366ccb236941452fcf93a13fc14f17007f8ef",
   "solver/data/roles.yaml": "d5166b1cd22562b3398e7d574de207223379da8d",
-  "solver/data/schema.yaml": "a5c2eaad8fc9a6280a485d75d9f8745dc8953c87",
+  "solver/data/schema.yaml": "e079756cf6736c4157b3439989ab0aa716726594",
   "solver/materials/schema.yaml": "5547520e16f2a8449c669d8b0800a46585a8742e",
   "solver/materials/silicate_basal_const.yaml": "b36472669f2ff71a2e1b315267e85408252d1815",
   "solver/materials/silicate_crust_const.yaml": "559d576aea5147d672528ebd11b962f9f249fd50",
@@ -207,5 +207,5 @@
   "solver/yamlio.py": "b6bcd2f5a5eae8dad29c9cf238ffbf906b643f48"
  },
  "stamp_rule": "source-v1",
- "why": "check:34634c883c3882cc54a92514b260f1673d292701"
+ "why": "check:4016a55e5a723902e2566ef930c27102beeec52c"
 }
