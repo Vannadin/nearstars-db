@@ -92,6 +92,11 @@ def e_wet_step(step, core_step=None):
     return f_
 
 
+def d_range(tsd, ts):
+    from solver import body as b
+    return dataclasses.replace(ts.earth(), closure=b.Closure("R", 3.0e5, 2.4e6))
+
+
 def d_bmass(tsd, ts):
     from solver import body as b
     e = _no_lid(ts.earth(), ts)
@@ -284,6 +289,8 @@ CASES = [
     ("water, answer between two scanned radii (board 2-51)", d_wet_step(0.5, 455.0, 1145.0, GAP_JUMP), None,
      lambda: page_spec("water", {"f_ocean": 0.5, "t_top": 455.0, "lid": 0}, e_wet_step(1145.0, GAP_JUMP)), False),
     ("earth.yaml as declared", lambda tsd, ts: ts.earth(), None, lambda: page_spec("earth"), False),
+    ("every tried radius refused (earth, range too small)", d_range, None,
+     lambda: page_spec("earth", edit=lambda d: d["body"].update(closure_lo=3.0e5, closure_hi=2.4e6)), False),
     ("water boils (refuses)", d_wet(0.3, 450.0, p_s=1.0e5), None,
      lambda: page_spec("water", {"f_ocean": 0.3, "t_top": 450.0}, lambda d: d["body"].update(p_s=1.0e5)), False),
     ("alloy core composition", d_alloy, None, lambda: page_spec("pandora", edit=e_alloy), False),
@@ -478,6 +485,8 @@ def main():
             verb = got.get("outcome", {}).get("text") == direct.text and got["outcome"].get("id") == direct.id
             line += f" | refusal {direct.id!r}, text verbatim: {verb}"
             same = same and verb
+            if "every tried radius" in name:
+                same = same and "scan" in direct.evidence and "scan_sides" in direct.evidence
             if "scan" in direct.evidence and got["stage"] != "validate":       # every tried radius is shown, worded by the solver
                 rows = (got.get("trials") or {}).get("rows") or []
                 listed = bool(rows) and all(t["F"] is not None or t["id"] for t in rows)
