@@ -3,7 +3,7 @@
 - A.3: kview / crust_view are outside the fall-set closure; the B2 table pin (material_assemblage.py's blob) is unmoved;
 - A.4: KView at k = 1.0 is bit-equal to a plain AssemblageView, and at k = 1.01 scales the ρ family once and nothing else;
 - A.5: kview's bytes enter solver_code_bytes;
-- A.6: every record-route assemblage view is a KView; `fresh` carries k; HandOver is shareable; the ρ hand-out sites;
+- A.6: every record-route assemblage view that reads its table is a KView; `fresh` carries k; HandOver is shareable; the ρ hand-out sites;
 - (a1): the crust view's ρ, dT/dP and transitions; N1 (density_factor_material); N2 (member_axis).
 Every record load needs the committed fall sets of the code tip (G7); the view tests are zero-solve."""
 import ast
@@ -24,6 +24,7 @@ from solver import body as bd
 from solver import coexist, context, crust_view, fall_sets, from_v1, kview, member, result
 from solver import material_assemblage as ma
 from solver import material_registry as mr
+from solver import read_view as rv
 from solver import solve as sv
 from solver import stepper as st
 
@@ -43,6 +44,13 @@ def _registry():
             raise AssertionError(f"registry STOP: {reg.id} {dict(reg.evidence)}")
         _REG["reg"] = reg
     return _REG["reg"]
+
+
+def _table_route():
+    """The record route with every silicate view on its record's table, as before the records named a read: the KView
+    tests' route. The basal and crust views, which read the table on both routes, are as shipped."""
+    real = sv._assemblage_view
+    return unittest.mock.patch.object(sv, "_assemblage_view", lambda *a, **kw: real(*a, **{**kw, "table_only": True}))
 
 
 def _pair(rid, k):
@@ -230,7 +238,10 @@ class Construction(unittest.TestCase):
     def test_record_route_builds_kview(self):
         for name in ("earth", "mars", "venus", "pandora"):
             body, views = self._views(name)
-            self.assertIsInstance(views, dict, name)
+            self.assertIsInstance(views["mantle"], rv.ReadView, name)          # as shipped: the record's read
+            with _table_route():
+                body, views = self._views(name)
+            self.assertIsInstance(views["mantle"], kview.KView, name)
             for lid, v in views.items():
                 if isinstance(v, ma.AssemblageView):
                     self.assertIsInstance(v, kview.KView, f"{name}.{lid}")
@@ -250,7 +261,15 @@ class Construction(unittest.TestCase):
         self.assertEqual(got.t_pot, kv.t_pot)
 
     def test_views_at_rebuilds_fresh_and_refuses_a_bare_view(self):
-        body, views = self._views("venus")
+        body, views = self._views("venus")                                        # as shipped: the read's own fresh view
+        views["mantle"]._s1_plan = object()
+        got = sv._views_at(body, views, K)
+        self.assertIsInstance(got["mantle"], rv.ReadView)
+        self.assertFalse(hasattr(got["mantle"], "_s1_plan"))
+        self.assertEqual(got["mantle"].density_factor, K)
+        self.assertIs(got["crust"], views["crust"])                               # the crust reads the table view, not the trial
+        with _table_route():
+            body, views = self._views("venus")
         views["mantle"]._s1_plan, views["mantle"]._a4_band = object(), object()   # a used view (N12)
         got = sv._views_at(body, views, K)
         self.assertFalse(hasattr(got["mantle"], "_s1_plan") or hasattr(got["mantle"], "_a4_band"))
@@ -385,30 +404,38 @@ def _rho_read_callers():
 
 
 class RoutePurity(unittest.TestCase):
-    """N2 / N19 (r2 H10): every mantle trial view, on the main closure and on the warm T_pot + δ solve, is a KView with
-    the trial k and the state's own T_pot (the warm solve's views are unsupplied, so T_pot + δ)."""
+    """N2 / N19 (r2 H10): every mantle trial view, on the main closure and on the warm T_pot + δ solve, is of the route's own
+    class with the trial k; a KView also has the state's own T_pot (the warm solve's views are unsupplied, so T_pot + δ). A
+    ReadView holds no T_pot."""
 
     def test_main_and_warm_trial_views(self):
+        with _table_route():
+            self._trial_views(kview.KView)
+        self._trial_views(rv.ReadView)
+
+    def _trial_views(self, kind):
         body, _ = from_v1.load_v1("engine/bodies/venus.yaml")
         opt = context.Options(silicate_records=True)
         reg = sv.registry_for(body, opt)
         views = sv._views(body, registry=reg, silicate=True)
         for x in (0.97, 1.02):
             v = sv._views_at(body, views, x)["mantle"]
-            self.assertIsInstance(v, kview.KView)
-            self.assertEqual((v.density_factor, v.t_pot), (x, body.surface.t_pot))
+            self.assertIsInstance(v, kind)
+            self.assertEqual(v.density_factor, x)
+            if kind is kview.KView:
+                self.assertEqual(v.t_pot, body.surface.t_pot)
         seen = []
 
         def stub(b, vx, xx, o, want_graze=True):
-            seen.append((type(vx["mantle"]), vx["mantle"].density_factor, vx["mantle"].t_pot, xx))
+            seen.append((type(vx["mantle"]), vx["mantle"].density_factor, getattr(vx["mantle"], "t_pot", None), xx))
             return st.Stop("planted", None)
         with unittest.mock.patch.object(sv, "inward", stub):
             sv._with_sensitivity(body, views, 1.0, opt, None, (), supplied=False, ctx=None, registry=reg)
         self.assertTrue(seen)
         for cls, k, t_pot, xx in seen:
-            self.assertIs(cls, kview.KView)
+            self.assertIs(cls, kind)
             self.assertEqual(k, xx)
-            self.assertEqual(t_pot, body.surface.t_pot + opt.sensitivity_dt)
+            self.assertEqual(t_pot, body.surface.t_pot + opt.sensitivity_dt if kind is kview.KView else None)
 
 
 #: the profile-mass line (post-result note to 6508139b, r2's check): |∫ k·ρ_KView(1) dV / Δm_profile − 1| ≤ PMASS_TOL. The
@@ -479,7 +506,8 @@ class Provenance(unittest.TestCase):
 
 
 class CrustCard(unittest.TestCase):
-    """§1 (a1): the crust view reads ρ declared and dT/dP from the next layer inward; no solid–solid transition."""
+    """§1 (a1): the crust view reads ρ declared and dT/dP from the next layer inward, from its record's table view when that
+    layer is served by a read (light-grid formal step 2, §1.3 (c)); no solid–solid transition."""
 
     def _crust(self, name):
         body, _ = from_v1.load_v1(f"engine/bodies/{name}.yaml")
@@ -491,7 +519,10 @@ class CrustCard(unittest.TestCase):
             body, views = self._crust(name)
             cv, iv = views["crust"], views[inward]
             self.assertIsInstance(cv, crust_view.CrustView)
-            self.assertIs(cv.overlying, iv)
+            self.assertIsInstance(iv, rv.ReadView)
+            iv = cv.overlying
+            self.assertIsInstance(iv, kview.KView)
+            self.assertEqual((iv.material_id, iv.density_factor), (views[inward].material_id, 1.0))
             rho = sv._param(next(l for l in body.layers if l.id == "crust"), "density")
             for p in (1.0e7, 1.0e8, 3.0e8):
                 for t in (300.0, 1000.0, 1600.0):
@@ -505,7 +536,7 @@ class CrustCard(unittest.TestCase):
     def test_no_solid_solid_transition(self):
         for name in ("mars", "venus"):
             _body, views = self._crust(name)
-            self.assertTrue(any(c[1] == "solid_solid" for c in views["mantle"].transitions()), name)
+            self.assertTrue(any(c[1] == "solid_solid" for c in views["crust"].overlying.transitions()), name)
             self.assertEqual(views["crust"].transitions(), ())
 
     def test_formula_check_identity(self):
@@ -699,7 +730,9 @@ class X0Route(unittest.TestCase):
             views = crust_x0.views_of(self._doc(name))
             self.assertEqual(set(views), keys, name)
             ho = reg.get("silicate_prem_zeng2016")
-            self.assertTrue(views["mantle"].endswith(f"+silicate_prem_zeng2016@{ho['handover_table']['sha256']}"), name)
+            asm = reg.get("silicate_slb_default_bse" if name == "venus" else "silicate_slb_mars_khan2022")["assemblage"]
+            self.assertRegex(views["mantle"], rf"^silicate_slb_\w+@{asm['sha256']}\+values@[0-9a-f]{{64}}"
+                                              rf"\+silicate_prem_zeng2016@{ho['handover_table']['sha256']}\+read@{asm['read']['stamp']}$", name)
             other = "core" if name == "venus" else "basal"
             rid = "fe_prem" if name == "venus" else "silicate_basal_const"
             canon = json.dumps(result.plain(reg.get(rid)), sort_keys=True, separators=(",", ":")).encode()
@@ -709,21 +742,22 @@ class X0Route(unittest.TestCase):
                 self.assertEqual(views["core"], f"fe_alloy_2a@{hashlib.sha256(canon).hexdigest()}", name)
 
     def test_each_stamp_part_is_guarded(self):
-        """68 H1: one digit changed in the hand-over part, and in the core (Venus) / basal and core (Mars) part, each
-        refuses crust_x0_stale with zero solves. Mars's core part since Mars to the record (item 2)."""
+        """68 H1: one digit changed in the hand-over, value-key or read part, and in the core (Venus) / basal and core (Mars)
+        part, each refuses crust_x0_stale with zero solves. Mars's core part since Mars to the record (item 2)."""
         from solver import crust_x0
-        for name, part in (("venus", "core"), ("mars", "basal"), ("mars", "core"), ("venus", "handover"),
-                           ("mars", "handover")):
+        inside = {"handover": "+silicate_prem_zeng2016@", "values": "+values@", "read": "+read@"}
+        for name, part in (("venus", "core"), ("mars", "basal"), ("mars", "core"),
+                           *((n, x) for n in ("venus", "mars") for x in inside)):
             views = crust_x0.views_of(self._doc(name))
             bad = dict(views)
-            if part == "handover":
+            if part in inside:
                 s0 = bad["mantle"]
-                i = s0.rindex("@") + 1
+                i = s0.index(inside[part]) + len(inside[part])
             else:
                 s0 = bad[part]
                 i = s0.index("@") + 1
             changed = s0[:i] + ("0" if s0[i] != "0" else "1") + s0[i + 1:]
-            bad["mantle" if part == "handover" else part] = changed
+            bad["mantle" if part in inside else part] = changed
             body = self._load_doc(self._records_doc(name, bad), True)
             p1, p2 = self._no_solve()
             with p1, p2, self.subTest(body=name, part=part):
@@ -735,7 +769,6 @@ class X0Route(unittest.TestCase):
         """Board 2-49: an x₀ block solved on the record's table refuses crust_x0_stale once the mantle is served by a
         named read of the same table, the other way round too, and between two reads; the same read passes. The real
         guard on the real views; only the read behind the view is a stand-in, and nothing is solved."""
-        from solver import read_view as rv
         opt = context.Options(silicate_records=True)
 
         def serve(views, stamp):
@@ -745,10 +778,13 @@ class X0Route(unittest.TestCase):
 
         for name in ("venus", "mars"):
             base = self._load_doc(self._doc(name), True)
-            table = sv._views(base, registry=sv.registry_for(base, opt), silicate=True)
-            served = {"table": table, "read a": serve(table, "a" * 64), "read b": serve(table, "b" * 64)}
+            shipped = sv._views(base, registry=sv.registry_for(base, opt), silicate=True)
+            with _table_route():
+                table = sv._views(base, registry=sv.registry_for(base, opt), silicate=True)
+            self.assertNotIsInstance(table["mantle"], rv.ReadView)
+            served = {"table": table, "shipped": shipped, "read a": serve(table, "a" * 64), "read b": serve(table, "b" * 64)}
             stamps = {k: sv.views_stamp(v) for k, v in served.items()}
-            self.assertEqual(stamps["table"], self._doc(name)["inputs"]["crust_inversion_x0_records"]["views"])
+            self.assertEqual(stamps["shipped"], self._doc(name)["inputs"]["crust_inversion_x0_records"]["views"])
             for solved in served:
                 body = self._load_doc(self._records_doc(name, stamps[solved]), True)
                 for now in served:
