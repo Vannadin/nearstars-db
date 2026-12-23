@@ -480,20 +480,25 @@ class ScanAndLidStops(unittest.TestCase):
         return sv.solve(body(d), context.Options(sensitivity_dt=0.0, silicate_records=True, **options))[0]
 
     def test_a_scan_ended_by_lid_stops(self):
-        true = q(self.small(), "radius")
-        got = self.small(lid_iters=8)
+        """Radii solve on both sides of the stretch that the lid refuses, so F gives the direction and no scan_sides is due:
+        the refusal is the lid's own, at a radius of the stretch that holds the true one."""
+        true, asked, ask = q(self.small(), "radius"), [], sv._trial_side
+
+        def spy(b, views, x, stop):
+            asked.append((x, ask(b, views, x, stop)))
+            return asked[-1][1]
+        with mock.patch.object(sv, "_trial_side", spy):
+            got = self.small(lid_iters=8)
+        self.assertEqual([a for a in asked if a[1] == ("low" if a[0] > true else "high")], [], true)
         if isinstance(got, result.Answer):
             self.assertAlmostEqual(q(got, "radius") / true, 1.0, delta=1e-6)
             return
-        s = got.evidence.get("scan_sides")
-        self.assertIsNotNone(s, got.text)
-        for key, right in (("too_large_from", lambda r: r > true), ("too_small_to", lambda r: r < true)):
-            if key in s:
-                self.assertTrue(right(s[key]), (s, true))
-        if "hi" in s:
-            self.assertGreater(s["hi"], true)
-            if s["lo_side"] == "low":
-                self.assertLess(s["lo"], true)
+        self.assertEqual(got.id, "solve.lid_unconverged", got.text)
+        solved = [(row[0], row[1]) for row in got.evidence["scan"] if row[1] is not None]
+        lo, hi = max(t for t in solved if t[0] < true), min(t for t in solved if t[0] > true)
+        self.assertLess(lo[1] * hi[1], 0.0, (lo, hi))
+        self.assertTrue(lo[0] < got.evidence["x"] < hi[0], (lo, got.evidence["x"], hi))
+        self.assertNotIn("scan_sides", got.evidence)
 
     def test_the_direction_reads_the_last_good_node_only(self):
         from solver import stepper
