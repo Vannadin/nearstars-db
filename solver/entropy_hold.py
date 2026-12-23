@@ -6,11 +6,14 @@ at the stretch's first node. At every landed cell-edge event inside it, T is set
 cell holds no such T, T stays and the difference is made up at the next edge that has one. s0 is never replaced at an edge.
 
 A stretch ends with the first accepted step that rests on a read which is no isentrope of the read (melt, frozen, delegated, fallback,
-hand-over and fade, a pinned field), inner stages included; the next one starts at the end of the next step without any."""
+hand-over and fade, a pinned field), inner stages included. The next one starts at once, at the end of that same step, when the node
+itself is a held read. Starting a step later makes s0 depend on whether that step lands on a cell edge or ends short of it, so T, and the
+closure with it, jumps under a tiny change of the start."""
 from __future__ import annotations
 
 HELD_GRADES = ("field", "band", "lower")      # the read's own spline and straight cells («lower»: the same cells, K trace zero)
-SPAN_PAD = 0.01                               # a stage's P may sit past the step's end by the step's curvature; far below one step
+NODE_ULPS = 1e-12                             # a landed node's new-side read sits a few ulps past the node (stepper._new_side_k1)
+SPAN_ULPS = 1e-12                             # rounding of a step's span; a read beyond it belongs to the next step, which passes there
 
 
 def held(d) -> bool:
@@ -31,6 +34,7 @@ class EntropyHold:
         self._node = None                     # [m, |s − s0|·T/c_p] of the last accepted node, booked at the next one
         self._open = False                    # an edge without a solution was passed since the last one with
         self._began = None                    # m of the node the stretch began at
+        self._behind = False                  # it began behind a step of the path, not at the layer's first node
         self._ask = None
         self.stretches = self.moves = self.no_solution = self.blocked = 0
         self.max_move = self.sum_move = self.max_closed = self.max_open = 0.0
@@ -55,24 +59,27 @@ class EntropyHold:
         """The step y0 → y1 was accepted. Of the reads since y0, those whose P lies in the step's span are ones the path passes through:
         its own stages, or an earlier trial's at the same place; a rejected or landing trial's beyond the span is dropped."""
         lo, hi = sorted((y0[1], y1[1]))
-        pad = SPAN_PAD * (hi - lo) + 1e-12 * hi
+        pad = SPAN_ULPS * hi
         no, self._no = any(lo - pad <= p <= hi + pad for p in self._no), []
         self._book()
         if no:
             self.end()
             self.carry = None                 # a carry waits for the stretch's first node, and only a step like this drops it
+            self._begin(m, y1, behind=True)
         elif self.s0 is None:
-            self._begin(m, y1)
+            self._begin(m, y1, behind=True)
         elif self._last is not None and self._last[:2] == (y1[1], y1[2]):
             self._node = [m, abs(self._last[2] - self.s0) * y1[2] / self._last[3]]
 
     def end(self):
         self._book()
-        self.s0, self._began, self._open, self._ask = None, None, False, None
+        self.s0, self._began, self._behind, self._open, self._ask = None, None, False, False, None
 
-    def _begin(self, m, y):
+    def _begin(self, m, y, behind=False):
+        """`behind`: after a step of the path; the node's read may then sit a few ulps past it."""
         got, s0 = self._last, self.carry
-        if got is None or got[:2] != (y[1], y[2]):
+        tol = NODE_ULPS if behind else 0.0
+        if got is None or abs(got[0] - y[1]) > tol * y[1] or abs(got[1] - y[2]) > tol * y[2]:
             return                            # no held read of the node itself: the next step's end is tried
         s = got[2]
         if got[4] < 0.0:                      # T on a grid line and falling with depth: the row below is the one entered
@@ -80,7 +87,7 @@ class EntropyHold:
             if i > 0 and y[2] == float(self.read.T[i]):
                 below = self.read.cell_entropy(i - 1, j, y[1], y[2])
                 s = s if below is None else below[0]
-        self.s0, self._began, self.carry = (s if s0 is None else s0), m, None
+        self.s0, self._began, self._behind, self.carry = (s if s0 is None else s0), m, behind and s0 is None, None
         self._open, self._node = s0 is not None and self.carry_open, [m, abs(s - self.s0) * y[2] / got[3]]
         self.stretches += 1
 
@@ -109,8 +116,9 @@ class EntropyHold:
         if here is None:                      # entering a cell with no isentrope of its own: the next step ends the stretch
             self._node = None
             return None
-        if self._began == m:                  # the stretch begins on this very edge: its s0 is the entered cell's
-            self.s0 = here[0]
+        if self._began == m:                  # the stretch begins on this very edge: its s0 is the entered cell's, but behind a step
+            left = self._left(i, j, edge, g0, y) if self._behind else None      # through the cell it leaves that cell's, as if the step
+            self.s0 = here[0] if left is None else left[0]                      # had ended short of the edge
         gap = abs(here[0] - self.s0) * y[2] / here[1]
         t = self.read.t_of_entropy(i, j, y[1], self.s0, y[2])
         self._ask = (m, y[2], t, gap)
@@ -118,6 +126,11 @@ class EntropyHold:
             self.no_solution += 1
             self._stay()
         return t
+
+    def _left(self, i, j, edge, g0, y):
+        """(s, c_p) of the cell the path leaves at `edge`, entering (i, j); None where it has no isentrope of its own."""
+        back = -1 if g0 < 0.0 else 1
+        return self.read.cell_entropy(*((i, j + back) if edge[0] == "c" else (i + back, j)), y[1], y[2])
 
     def _stay(self):
         self._open, self._node = True, [self._ask[0], self._ask[3]]

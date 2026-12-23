@@ -226,12 +226,20 @@ class Stretch(unittest.TestCase):
         y0 = self.start()
         self.bad(2.5e9)
         y1 = self.node(3e9, 1610.0)
-        self.h.step(8.0, y0, y1)
+        self.h.step(8.0, y0, y1)                               # ended, and begun again at once: a new s0 at this very node
+        s1 = float(self.g.state(3e9, 1610.0)["s"])
+        self.assertEqual((self.h.s0, self.h.stretches), (s1, 2))
+        self.h.step(7.0, y1, self.node(4e9, 1620.0))
+        self.assertEqual((self.h.s0, self.h.stretches), (s1, 2))
+
+    def test_a_node_that_is_itself_no_isentrope_begins_nothing(self):
+        y0 = self.start()
+        self.bad(3e9, 1610.0)
+        self.h.step(8.0, y0, (R, 3e9, 1610.0, 1610.0))
         self.assertIsNone(self.h.s0)
-        y2 = self.node(4e9, 1620.0)
-        self.h.step(7.0, y1, y2)                               # the first step without one: a new s0 at its end
-        self.assertEqual(self.h.s0, float(self.g.state(4e9, 1620.0)["s"]))
-        self.assertEqual(self.h.stretches, 2)
+        self.h.saw(3e9 * (1 + 4e-16), 1610.0, dict(self.g.state(3e9, 1610.0)))      # a landed node's new side, an ulp past it
+        self.h.step(7.0, y0, (R, 3e9, 1610.0, 1610.0))
+        self.assertIsNotNone(self.h.s0)
 
     def test_a_rejected_trials_reads_beyond_the_step_do_not_end_it(self):
         y0 = self.start()
@@ -251,12 +259,22 @@ class Stretch(unittest.TestCase):
             y0 = self.start()
             self.bad(2.5e9, **d)
             self.h.step(8.0, y0, self.node(3e9, 1610.0))
-            self.assertIsNone(self.h.s0, d)
+            self.assertEqual((self.h.s0, self.h.stretches), (float(self.g.state(3e9, 1610.0)["s"]), 2), d)
         self.h = eh.EntropyHold(self.g)
         y0 = self.start()
         self.h.saw(2.5e9, 1600.0, dict(self.g.state(2.5e9, 1600.0)), pinned=True)
         self.h.step(8.0, y0, self.node(3e9, 1610.0))
-        self.assertIsNone(self.h.s0)
+        self.assertEqual(self.h.stretches, 2)
+
+    def test_a_read_just_past_the_steps_end_belongs_to_the_next_step(self):
+        """The landing trials of an edge read a hair past it. Melt that begins there must not end the stretch at the edge."""
+        for far in (1e-9, 1e-7, 1e-5):
+            self.h = eh.EntropyHold(self.g)
+            y0 = self.start()
+            s0 = self.h.s0
+            self.bad(3e9 * (1.0 + far), phi=0.02, grade="field")
+            self.h.step(8.0, y0, self.node(3e9, 1610.0))
+            self.assertEqual((self.h.s0, self.h.stretches), (s0, 1), far)
 
     def test_a_refusal_served_nothing(self):
         y0 = self.start()
@@ -281,6 +299,66 @@ class Held(unittest.TestCase):
         rep = v.hold.report()
         self.assertEqual(rep["stretches"], 2)
         self.assertLess(rep["max_left_K"], 0.02)
+
+
+MELT = {"record": {"assemblage": {"melt_variant": "peridotitic"}}}
+
+
+def upright(col, step=30.0):
+    """Two fields split along the pressure columns col and col + 1: col is an edge, met at one pressure whatever T is."""
+    x, T = np.linspace(math.log(1e9), math.log(2.0e11), 41), np.linspace(1000.0, 3000.0, 41)
+    X, TT = np.meshgrid(x, T)
+    key = np.broadcast_to((np.arange(41) > col).astype(int), TT.shape).copy()
+    return L.GridRead(x, T, key, np.zeros_like(key), 1200.0 * np.log(TT) - 60.0 * (X - x[0]) + step * key,
+                      3.0e-4 * np.exp(-0.05 * (X - x[0])) * (1.0 + 2.0e-5 * TT) * (1.0 - 0.01 * key), band_mode="bilin-sall",
+                      field_check=9, frozen_fill="held", labels={0: "lo", 1: "hi"})
+
+
+class Interrupted(unittest.TestCase):
+    """A path that leaves or meets melt close to a cell edge, by the record's own solidus and the engine's own steps. T at the end is a
+    continuous function of the start: nothing hangs on where a step happens to end. Red at 225b4605, by the edge's 0.15 K."""
+
+    def setUp(self):
+        self.g, self.edge = upright(13), math.exp(upright(13).x[13])
+
+    def go(self, t0):
+        v, res = walk(self.g, t0=t0, frac=0.9, v=rv.ReadView(self.g, 0.0, "toy", "stamp", **MELT))
+        self.assertEqual(res.stop.kind, "end")
+        return v, res
+
+    def test_melt_that_ends_just_before_an_edge(self):
+        t0, out = np.arange(1921.413, 1921.713, 0.02), []
+        for t in t0:
+            v, res = self.go(t)
+            left = [y[1] for n, _x, y in res.events if n.startswith("onset")]
+            self.assertEqual((len(left), v.hold.stretches), (1, 1))
+            self.assertTrue(0.0 < self.edge - left[0] < 3.2e7)                  # the melt ends less than 32 MPa above the edge
+            out.append(res.y[2])
+        d = np.diff(out)
+        self.assertLess(np.abs(d - np.median(d)).max(), 1e-3)                   # K; the edge is worth 0.15 K
+
+    def test_melt_that_begins_just_behind_an_edge(self):
+        for eps in (1e-10, 1e-9, 1e-8, 1e-6, 1e-4):
+            with mock.patch.object(rv.ReadView, "melt_phi", lambda _v, p, t: (0.02 if self.edge * (1.0 + eps) < p < 1.2 * self.edge else 0.0, p)):
+                for t in np.arange(1500.0, 1505.0, 1.0):
+                    v, res = self.go(t)
+                    here = [y[2] for _m, y, _k in res.path if abs(y[1] / self.edge - 1.0) < 1e-12]
+                    self.assertEqual(len(here), 2, (eps, t))                    # the edge's own move: a second node at its pressure
+                    self.assertGreater(abs(here[1] - here[0]), 0.1)
+
+    def test_a_step_that_ends_on_the_edge_or_short_of_it_gives_one_s0(self):
+        p, t = self.edge, 1810.0
+        (i, j), h = self.g.cell_of(p, t), eh.EntropyHold(self.g)
+        near, far = self.g.cell_entropy(i, j - 1, p, t), self.g.cell_entropy(i, j, p, t)
+        self.assertGreater(abs(near[0] - far[0]) * t / far[1], 0.1)
+        for g0, want in ((-1.0, near), (1.0, far)):                              # going down, and up
+            h = eh.EntropyHold(self.g)
+            h.first(9.0, (R, 0.9 * p, t, t))
+            h.saw(0.95 * p, t, {"grade": "frozen"})
+            h.saw(p, t, dict(self.g.state(p, t)))
+            h.step(8.0, (R, 0.9 * p, t, t), (R, p, t, t))
+            h.t_new(8.0, (R, p, t, t), ("c", 13), g0)
+            self.assertEqual(h.s0, want[0])
 
 
 class Column(unittest.TestCase):
@@ -481,7 +559,7 @@ class FromColumn(unittest.TestCase):
             h.saw(2.2e9, 1602.0, {"grade": "frozen"} if drop else g.state(2.2e9, 1602.0))
             h.saw(2.3e9, 1603.0, g.state(2.3e9, 1603.0))
             h.step(8.0, (R, 2.1e9, 1601.0), (R, 2.3e9, 1603.0))
-            self.assertEqual((h.s0, h.carry), (None, None) if drop else (8800.0, None))
+            self.assertEqual((h.s0, h.carry), (float(g.state(2.3e9, 1603.0)["s"]) if drop else 8800.0, None))      # dropped: the node's own
 
     def test_c9_no_jump_where_the_start_passes_a_column_line(self):
         g = grid()
