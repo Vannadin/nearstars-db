@@ -31,6 +31,12 @@ T_AD = {28.0: (1933.777, 1979.670), 28.3: (1936.431, 1981.927), 28.4264: (1937.5
         32.1047: (1969.425, 2009.952)}
 
 
+def table_route():
+    """The record route with every silicate view on its record's table, as before the records named a read."""
+    real = sv._assemblage_view
+    return mock.patch.object(sv, "_assemblage_view", lambda *a, **kw: real(*a, **{**kw, "table_only": True}))
+
+
 def doc(which, form="bulk"):
     return copy.deepcopy(TWINS[which][form])
 
@@ -54,15 +60,17 @@ def a4_body(h=0.3, t_top=300.0, t_p=1600.0):
 
 
 class Pass:
-    """The A4 body's views and one inward pass at a fixed radius, per route, built once."""
+    """The A4 body's views and one inward pass at a fixed radius, per route, built once. The records route reads the
+    record's table: the column tests below stand on its curves and its s-read band (the shipped read has its own test)."""
     kept = {}
 
     @classmethod
     def get(cls, opt):
         if opt.silicate_records not in cls.kept:
             b = a4_body()
-            vs = sv._views(b, registry=sv.registry_for(b, opt), silicate=opt.silicate_records)
-            cls.kept[opt.silicate_records] = (b, vs, sv.inward(b, vs, 7.5e6, opt, want_graze=False))
+            with table_route():
+                vs = sv._views(b, registry=sv.registry_for(b, opt), silicate=opt.silicate_records)
+                cls.kept[opt.silicate_records] = (b, vs, sv.inward(b, vs, 7.5e6, opt, want_graze=False))
         return cls.kept[opt.silicate_records]
 
 
@@ -204,14 +212,14 @@ class Document(unittest.TestCase):
 
     def test_n13_the_same_document_without_water_walks_as_at_the_base(self):
         """N13, second run (note 4): the real walk on the dry bulk document's Body, against its output at 68886e15 (the
-        2-47 commit, before this code), on both routes."""
+        2-47 commit, before this code), on both routes (the records' on the record's table, which that commit read)."""
         d = tb.mars_doc()
         d["inputs"]["potential_temperature"] = 1600.0
         b = body(d)
         cg.refuse_ocean_top(b)
         for opt, want in ((REC, (3198.0967053332647, 602289486.1444235, 1608.8658561551244)),
                           (LEG, (3215.253779468172, 605497684.0783277, 1614.9085570767845))):
-            with mock.patch("solver.crust_x0.load_without_crust", lambda *_a: b):
+            with mock.patch("solver.crust_x0.load_without_crust", lambda *_a: b), table_route():
                 got = cg.walk_rho_m({}, 3.39e6, b.mass, 5.0e4, 280.0, None, None, b.surface.t_pot, opt)
             self.assertEqual((got["layer"], got["thermal"], got["steps"]), ("mantle", "adiabatic", cg.WALK_STEPS))
             for key, w in zip(("rho_m", "p_at_h_pa", "t_at_h_k"), want):
@@ -255,6 +263,20 @@ class Column(unittest.TestCase):
         for i, opt in enumerate((REC, LEG)):
             for p, want in T_AD.items():
                 self.assertAlmostEqual(column(opt).start(p * 1e9).t, want[i], delta=0.01)
+
+    def test_the_shipped_read_s_column(self):
+        """The column on the shipped ReadView: it ends on pressure, a second start agrees to 1e-6 K, and it lies within 0.5 K of the
+        table's (measured 0.08 K at 28 GPa)."""
+        b = a4_body()
+        v = sv._views(b, registry=sv.registry_for(b, REC), silicate=True)["mantle"]
+        self.assertEqual(type(v).__name__, "ReadView")
+        c = sv._column(b, next(l for l in b.layers if l.id == "mantle"), v, None, 1.0e5, REC)
+        for p, want in T_AD.items():
+            got = c.start(p * 1e9)
+            self.assertIsInstance(got, rc.Start)
+            self.assertLessEqual(abs(got.path[-1][1][1] - p * 1e9), 1e-12 * p * 1e9)
+            self.assertAlmostEqual(got.t, c.start(p * 1e9).t, delta=1e-6)     # the second start leaves from a kept checkpoint
+            self.assertLess(abs(got.t - want[0]), 0.5)
 
     def test_one_pass_starts_the_mantle_there(self):
         """A4's rule on one pass: the mantle's first node is T_ad at the floor the pass reached; the old rule (a jump

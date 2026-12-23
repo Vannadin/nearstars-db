@@ -7,9 +7,10 @@ Run from the worktree root:  PY -B -m unittest solver.tests.test_layer_t_pot
 import dataclasses
 import os
 import unittest
+from unittest import mock
 
 from solver import alloy_mix, body as bd, context, crust_view, kview, legacy_materials as lm
-from solver import material_assemblage as ma, material_registry as mr, material_view as mv, result
+from solver import material_assemblage as ma, material_registry as mr, material_view as mv, read_view, result
 from solver import solve as sv
 from solver.tests import test_silicate_routes as tr, test_solve as ts, test_surface_default as tsd
 
@@ -19,6 +20,12 @@ SHELL = bd.Layer(id="shell", role="ocean", material="h2o", extent=bd.Extent("mas
 #: §5's corrected column (PC return commit 17ba458e, t0002): the base code with both rock views' t_pot set to 1600 K
 A5 = {"radius": 7454201.264934484, "cmb_temperature": 2935.770905413378}
 A5_P_FLOOR = 28466974951.213634
+
+
+def table_route():
+    """The record route with every silicate view on its record's table, as before the records named a read."""
+    real = sv._assemblage_view
+    return mock.patch.object(sv, "_assemblage_view", lambda *a, **kw: real(*a, **{**kw, "table_only": True}))
 
 
 def pair(layers, lid):
@@ -143,27 +150,34 @@ class Builders(unittest.TestCase):
         return dataclasses.replace(b, layers=ls + (SHELL,), surface=dataclasses.replace(b.surface, t_pot=T_TOP),
                                    jumps={f"{ls[-1].id}/shell": 1300.0, f"{ls[0].id}/{ls[1].id}": 200.0}, **over)
 
+    def on_both_routes(self, b, make, kinds):
+        """The mantle's KView on the record's table takes the number; the shipped ReadView in its place keeps none."""
+        with table_route():
+            self.check(b, make(), {"mantle": kview.KView, **kinds})
+        views = make()
+        self.assertIsInstance(views["mantle"], read_view.ReadView)
+        self.check(b, views, kinds)
+
     def test_legacy_and_record_and_kview(self):
         b = self.under_ocean()
         off = sv._views(b, 6.4e6, self.reg, False)
         self.check(b, off, {"mantle": lm.LegacyView, "core": mv.RecordView})
-        on = sv._views(b, 6.4e6, self.reg, True)
-        self.check(b, on, {"mantle": kview.KView, "core": mv.RecordView})
+        self.on_both_routes(b, lambda: sv._views(b, 6.4e6, self.reg, True), {"core": mv.RecordView})
 
     def test_basal_and_alloy_and_their_rebuilds(self):
         b = self.under_ocean("mars")
         basal = next(l.id for l in b.layers if l.material == lm.BASAL_CONST)
-        kinds = {"mantle": kview.KView, basal: ma.BasalView, "core": alloy_mix.AlloyMixView}
-        views = sv._views(b, b.closure.lo, self.reg, True)
-        self.assertIsInstance(views, dict, views)
-        self.check(b, views, kinds)
-        self.check(b, sv._views_at(b, views, 0.5 * (b.closure.lo + b.closure.hi)), kinds)        # the core's S rebuilt
+        kinds = {basal: ma.BasalView, "core": alloy_mix.AlloyMixView}
+        views = lambda: sv._views(b, b.closure.lo, self.reg, True)
+        self.assertIsInstance(views(), dict, views())
+        self.on_both_routes(b, views, kinds)
+        self.on_both_routes(b, lambda: sv._views_at(b, views(), 0.5 * (b.closure.lo + b.closure.hi)), kinds)     # the core's S rebuilt
         core = layer_of(b, "core")
         core = dataclasses.replace(core, composition=dataclasses.replace(
             core.composition, value={**dict(core.composition.value), "S": 0.15}))
         k = closed_on(dataclasses.replace(b, layers=tuple(core if l.id == "core" else l for l in b.layers)), "mantle",
                       sv.DENSITY_FACTOR, 0.9, 1.1)
-        self.check(k, sv._views_at(k, sv._views(k, 0.9, self.reg, True), 1.01), kinds)            # the mantle's k rebuilt
+        self.on_both_routes(k, lambda: sv._views_at(k, sv._views(k, 0.9, self.reg, True), 1.01), kinds)          # the mantle's k rebuilt
 
     def test_crust_card(self):
         b = self.under_ocean()
@@ -171,7 +185,7 @@ class Builders(unittest.TestCase):
                          params={"density": bd.Declared(2900.0, "kg/m3")})
         b = dataclasses.replace(b, layers=(*b.layers[:-1], crust, b.layers[-1]), jumps={"crust/shell": 1300.0})
         self.check(b, sv._views(b, 6.4e6, self.reg, False), {"crust": lm.LegacyView, "mantle": lm.LegacyView})
-        self.check(b, sv._views(b, 6.4e6, self.reg, True), {"crust": crust_view.CrustView, "mantle": kview.KView})
+        self.on_both_routes(b, lambda: sv._views(b, 6.4e6, self.reg, True), {"crust": crust_view.CrustView})
 
 
 @unittest.skipUnless(os.environ.get("NS_SLOW_TESTS"), "one 30 % water solve, about 4 minutes (NS_SLOW_TESTS)")

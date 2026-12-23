@@ -6,11 +6,18 @@ Run from the worktree root:  python -m unittest solver.tests.test_lid_served_sta
 """
 import dataclasses
 import unittest
+from unittest import mock
 
 from solver import from_v1, legacy_materials as lm, material_registry as mr, solve as sv
 from solver import stepper as st
 
 REG = None
+
+
+def table_route():
+    """The record route with every silicate view on its record's table, as before the records named a read."""
+    real = sv._assemblage_view
+    return mock.patch.object(sv, "_assemblage_view", lambda *a, **kw: real(*a, **{**kw, "table_only": True}))
 
 
 def reg():
@@ -44,9 +51,13 @@ class EachClass(unittest.TestCase):
         self.assertEqual(v.served_state(30.0e6, 280.0), "liquid")    # water1
 
     def test_silicate_route_classes(self):
-        """KView (inherits AssemblageView's answer), CrustView (its own record: solid), on Earth's silicate route."""
-        _, vs = views("engine/bodies/earth.yaml", registry=reg(), silicate=True)
+        """ReadView (the shipped read), KView on the record's table (inherits AssemblageView's answer), CrustView (its own
+        record: solid), on Earth's silicate route."""
+        with table_route():
+            _, vs = views("engine/bodies/earth.yaml", registry=reg(), silicate=True)
         self.check(vs["mantle"], "KView", "solid")
+        _, vs = views("engine/bodies/earth.yaml", registry=reg(), silicate=True)
+        self.check(vs["mantle"], "ReadView", "solid")
         self.check(vs["crust"], "CrustView", "solid")
 
     def test_basal_view_is_mixed(self):
@@ -109,8 +120,9 @@ class Caches(unittest.TestCase):
         from solver import material_assemblage as ma
         rid = "silicate_slb_default_bse"
         av = ma.AssemblageView(reg().get(rid), reg().tables[rid], 1600.0, 0.0)
-        _, vs = views("engine/bodies/earth.yaml", registry=reg(), silicate=True)
-        _, vm = views("engine/bodies/mars.yaml", registry=reg(), silicate=True)
+        with table_route():                         # the caches are the table views' own; a ReadView has none
+            _, vs = views("engine/bodies/earth.yaml", registry=reg(), silicate=True)
+            _, vm = views("engine/bodies/mars.yaml", registry=reg(), silicate=True)
         return [av, vs["mantle"], vm["basal"], vs["crust"]]
 
     def test_each_class_has_its_own_caches(self):
