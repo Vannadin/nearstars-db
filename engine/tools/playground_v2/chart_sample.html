@@ -8,7 +8,6 @@ header{background:#fff;border-bottom:1px solid #e2e5ea;padding:10px 22px}header 
 .mut{color:#6b7280;font-size:12px}main{display:grid;grid-template-columns:1fr 1fr;gap:18px;padding:18px 22px}
 .card{background:#fff;border:1px solid #e2e5ea;border-radius:10px;padding:14px 16px;margin-bottom:14px}.card h2{font-size:15px;margin:0 0 8px}
 .plots{display:flex;gap:12px;flex-wrap:wrap}svg{background:#fff}.ctl label{margin-right:14px;font-size:13px}
-.bad47{border-left:4px solid #c0392b;background:#fff5f4;color:#8e2219;font-weight:600;font-size:13px;padding:7px 10px;border-radius:6px;margin:6px 0}
 </style></head><body>
 <header><h1>도표 견본 <span class="mut">· 같은 저장 결과를 두 방식으로 · 채택 전 (오너가 고를 때까지)</span></h1>
 <div class="mut">결과: 지구 (earth.yaml 그대로) · 물 천체 (바다 30 %, 표면 300 K). 둘 다 selfcheck 가 저장한 놀이터 출력이고, 직접 solve() 와 바이트가 같음. 왼쪽은 지금 놀이터의 그림 코드 그대로(index.html 에서 복사), 오른쪽은 uPlot 1.6.32.</div></header>
@@ -19,7 +18,6 @@ header{background:#fff;border-bottom:1px solid #e2e5ea;padding:10px 22px}header 
 <label><input type="checkbox" id="c_log" checked> 압력 로그 축</label>
 <label>띠 표시 <select id="c_band"><option value="earth">지구</option><option value="water">물 천체</option><option value="">없음</option></select></label></div>
 <div class="mut">마우스를 올리면 아래 범례에 그 반지름의 값이 나옴(각 층 자기 점 사이 선형 보간, 층 밖이면 —). 가로로 끌면 확대, 두 번 누르면 원래대로. 띠 = 층 경계와 층 안의 상 구역(계산 결과, solver 의 zones). 실선 = 지구, 점선 = 물 천체.</div>
-<div class="bad47" id="w47">물 천체(점선): 엔진 결함(2-47)으로 이 천체의 반지름·밀도·맨틀 온도는 틀린 값입니다. 고치는 중입니다.</div>
 <div id="u_P"></div><div id="u_T"></div></div></div>
 </main>
 <script src="/vendor/uplot/uPlot.iife.min.js"></script>
@@ -78,7 +76,7 @@ function series(col,sc,log){const tabs=[],ser=[{label:'반지름 (km)',value:(u,
       const role=(meta.find(l=>l.id===id)||{}).role||id;
       // 마우스 읽기: 이 층 자기 점들 사이를 선형 보간한 값, 층 범위 밖이면 «—» (가까운 다른 점의 값을 끌어오지 않음)
       const itp=x=>{if(x==null||x<xs[0]||x>xs[xs.length-1])return null;let i=1;while(i<xs.length&&xs[i]<x)i++;if(i>=xs.length)return ys[ys.length-1];const f=(x-xs[i-1])/((xs[i]-xs[i-1])||1);return ys[i-1]+f*(ys[i]-ys[i-1])};
-      ser.push({label:`${NAME[k]}${k==='water'?' (틀린 값, 결함 2-47)':''} · ${ROLE_KO[role]||id}`,stroke:LCOL[role]||LCOL[id]||'#555',width:1.8,dash:k==='water'?[6,4]:undefined,spanGaps:true,
+      ser.push({label:`${NAME[k]} · ${ROLE_KO[role]||id}`,stroke:LCOL[role]||LCOL[id]||'#555',width:1.8,dash:k==='water'?[6,4]:undefined,spanGaps:true,
         value:(u,v,si,idx)=>{const y=itp(idx==null?null:u.posToVal(u.cursor.left,'x'));return y==null?'—':y.toPrecision(4)}})}}
   return [uPlot.join(tabs),ser]}
 function bands(){const k=document.getElementById('c_band').value;if(!k||!RUNS[k])return[];const o=RUNS[k].outcome,out=[];
@@ -88,14 +86,14 @@ const bandPlugin={hooks:{drawClear:[u=>{const c=u.ctx,b=bands();c.save();b.forEa
   c.strokeStyle='rgba(80,90,110,0.35)';c.setLineDash([4,3]);c.beginPath();c.moveTo(x1,u.bbox.top);c.lineTo(x1,u.bbox.top+u.bbox.height);c.stroke();
   if(x1-x0>40*devicePixelRatio){c.setLineDash([]);c.fillStyle='#555';c.font=`${10*devicePixelRatio}px sans-serif`;c.save();c.translate(x0+4*devicePixelRatio,u.bbox.top+12*devicePixelRatio);c.fillText(z.lab,0,0);c.restore()}});c.restore()}]}};
 let PL=[];
-function draw(){document.getElementById('w47').style.display=document.getElementById('c_water').checked||document.getElementById('c_band').value==='water'?'':'none';PL.forEach(p=>p.destroy());PL=[];const log=document.getElementById('c_log').checked;const W=Math.min(640,document.getElementById('u_P').clientWidth||600);
+function draw(){PL.forEach(p=>p.destroy());PL=[];const log=document.getElementById('c_log').checked;const W=Math.min(640,document.getElementById('u_P').clientWidth||600);
   for(const [col,sc,lab,el,lg] of [['P',1e-9,'압력 (GPa)','u_P',log],['T',1,'온도 (K)','u_T',false]]){const [data,ser]=series(col,sc,lg);if(ser.length<2)continue;
     PL.push(new uPlot({width:W,height:300,title:lab,series:ser,plugins:[bandPlugin],cursor:{drag:{x:true,y:false},points:{show:false}},
       scales:{x:{time:false},y:{distr:lg?3:1,log:10}},axes:[{label:'반지름 (km)'},{label:lab+(lg?' · 로그':''),size:70,grid:{stroke:'rgba(0,0,0,0.08)',width:1},
         splits:lg?(u,ai,mn,mx)=>{const o=[];for(let e=Math.floor(Math.log10(mn));e<=Math.ceil(Math.log10(mx));e++)o.push(10**e);return o}:undefined}]},data,document.getElementById(el)))}}
 (async()=>{for(const k of ['earth','water'])RUNS[k]=await (await fetch('/samples/'+k+'.json')).json();
   let h='';for(const k of ['earth','water']){const o=RUNS[k].outcome;const R=(o.quantities||[]).find(q=>q.key==='radius');
-    h+=`<h3 style="font-size:14px;margin:12px 0 4px">${NAME[k]}</h3>${k==='water'?'<div class="bad47">엔진 결함(2-47)으로 이 천체의 반지름·밀도·맨틀 온도는 틀린 값입니다. 고치는 중입니다.</div>':''}<div class="plots">${section(o.profiles,RUNS[k].spec.meta,R&&R.point,NAME[k],o.zones)}${plot(o.profiles,'P','압력 (GPa)',1e-9)}${Object.values(o.profiles).some(p=>p.T)?plot(o.profiles,'T','온도 (K)',1):''}</div>`}
+    h+=`<h3 style="font-size:14px;margin:12px 0 4px">${NAME[k]}</h3><div class="plots">${section(o.profiles,RUNS[k].spec.meta,R&&R.point,NAME[k],o.zones)}${plot(o.profiles,'P','압력 (GPa)',1e-9)}${Object.values(o.profiles).some(p=>p.T)?plot(o.profiles,'T','온도 (K)',1):''}</div>`}
   document.getElementById('today').innerHTML=h;draw();
   for(const id of ['c_earth','c_water','c_log','c_band'])document.getElementById(id).onchange=draw})();
 </script></body></html>
