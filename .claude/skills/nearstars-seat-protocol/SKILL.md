@@ -87,6 +87,19 @@ One place for what runs between a landing tip and the push. Each step names its 
    - **After an account switch, read every seat's pane** (`tmux capture-pane -p -t <session> | tail`). A seat can sit
      at an account dialog with Exit as the default and never read its inbox (12-23: both audit seats, 2 h 15 min). A
      key press in that dialog is the owner's choice.
+   - **The run of every solver test file with the gate's read hook ends before a tip is called final and before a
+     gate text is sent** (note 5, stack landing 12-24: the gate was launched at 114 of 131 files, the run then found
+     an input that `gate_step_inputs.yaml` did not declare, and the gate was stopped and sent again). A measuring
+     block may carry that run itself; no tip is called final from it before the list is whole and read by the audit.
+   - **A stop order for a gate names every process group it opened.** `scripts/check.sh` runs in a session of its
+     own, so SIGTERM to the chain's group leaves it and its pythons (12-24: seven). Stop the chain's group, then the
+     rest by pid, checked by working folder.
+   - **A tool that compares two gates line by line masks clock fields** (`start HH:MM:SS`, `wall N s`), with a control
+     that a changed trigger name or rc in such a line is still seen. A printed «NOT THE SAME» is not waved through on
+     a side reading: mend the tool, rerun it on both gates' own logs, and cite both verdicts and the cause.
+   - **The directing seat counts what runs before it grants a run** (12-24: two grants made seven, then eight heavy
+     processes against the Mac's six). Count by working folder across all seats, and say in the grant how many
+     processes it covers.
 2. **Full gate** (`scripts/check.sh`). It now includes the slow and heavy tiers: one `test_tier slow <id>` / `test_tier heavy <id>`
    step per env_tiers.yaml id, under gate env ∪ paths env ∪ that tier's env, in the pool.
    - The preflight prints the tiers, «heavy: RUN — every landing», and any TIER_OUTSIDE ids. A TIER_OUTSIDE id is a
