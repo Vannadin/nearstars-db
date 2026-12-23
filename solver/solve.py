@@ -1194,13 +1194,32 @@ def _requires_switch(registry, rid) -> bool:
     return isinstance(rec, Mapping) and rec.get("requires_switch") == "silicate_records"
 
 
+#: the keys of a record's assemblage block that no solve reads for a value: texts that go into notes (disclosures, dataset,
+#: floor_band, dtdp.band_origin), what the load checks read (b3, pins, dtdp.band_floor, dtdp.refused_count), what only a test or
+#: nothing reads (transition_check, frozen_classes, dtdp.sidecar). Every other key, one nobody thought of included, is in the x₀ stamp
+STAMP_LEAVES_OUT = MappingProxyType({"": ("b3", "dataset", "disclosures", "floor_band", "frozen_classes", "pins", "transition_check"),
+                                     "dtdp": ("band_floor", "band_origin", "refused_count", "sidecar")})
+
+
+def _assemblage_stamp(asm, served) -> str:
+    """sha256 of the canonical JSON of the block's value keys (board 2-49). `served`: the view reads the block's named read; a
+    table view does not, so `read` is left out of its stamp."""
+    import hashlib
+    import json
+    kept = {k: v for k, v in result.plain(asm).items() if k not in STAMP_LEAVES_OUT[""] and (served or k != "read")}
+    if isinstance(kept.get("dtdp"), dict):
+        kept["dtdp"] = {k: v for k, v in kept["dtdp"].items() if k not in STAMP_LEAVES_OUT["dtdp"]}
+    return hashlib.sha256(json.dumps(kept, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
 def views_stamp(views) -> dict:
     """The record-family views' identity, {layer id: stamp} (crust record-route §1.1, note 1 B; one function for the
     `crust_x0 --route records` block and the solve's entry guard, r2 R2/R3): an assemblage record is «id@its table
-    sha256», with «+handover id@its table sha256» when the view holds one; any other record view is «id@sha256 of the
+    sha256», with «+values@» and the hash of the block's other value keys (_assemblage_stamp: melt variant, dataset top, the
+    grades served, …) and «+handover id@its table sha256» when the view holds one; any other record view is «id@sha256 of the
     record's canonical JSON» (as _material_bytes hashes it). A view that serves the record's named read adds «+read@»
     and the read's stamp, the hash of its files (loader, grid, options): the table's hash is the same on both reads, so
-    without it an x₀ solved on one read passed on the other (board 2-49). A table view's stamp is unchanged.
+    without it an x₀ solved on one read passed on the other (board 2-49).
     The crust card is left out: solve (i) has no crust.
     Legacy views carry no record and are left out (solver-code drift is G6's --check)."""
     import hashlib
@@ -1213,7 +1232,7 @@ def views_stamp(views) -> dict:
             continue
         asm = rec.get("assemblage") if hasattr(rec, "get") else None
         if asm is not None:
-            stamp = f"{rec['id']}@{asm['sha256']}"
+            stamp = f"{rec['id']}@{asm['sha256']}+values@{_assemblage_stamp(asm, rv.is_read_view(v))}"
         else:
             canon = json.dumps(result.plain(rec), sort_keys=True, separators=(",", ":")).encode()
             stamp = f"{rec['id']}@{hashlib.sha256(canon).hexdigest()}"

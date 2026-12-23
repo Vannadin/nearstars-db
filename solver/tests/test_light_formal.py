@@ -4,9 +4,11 @@ lines: R2, R3, R5, R6, R7, R8, R10, R11, R12. R1 and R4 (the six block-6 grids a
 175eb84f) run in the artifacts tool step2_read_identity.py, because the grids and the old read live outside the repo.
 Every mutant is preceded by its identity copy (tests/_mutants.variant). No solve."""
 import ast
+import copy
 import json
 import inspect
 import math
+import re
 import os
 import shutil
 import subprocess
@@ -22,6 +24,7 @@ from solver import context, light_contract, light_read as L
 from solver import material_assemblage as ma
 from solver import phase_zones as pz
 from solver import read_view as rv
+from solver import result
 from solver import solve as sv
 from solver import stepper as st
 from solver.tests._mutants import variant
@@ -517,7 +520,15 @@ class R8PhaseZones(unittest.TestCase):
         self.assertFalse(mut(v))
 
 
-# ── R10: no record carries a read at this landing ───────────────────────────────────────────────────────────────
+# ── R10: which records carry a read ─────────────────────────────────────────────────────────────────────────────
+def without_read(text: str) -> str:
+    """A shipped record's text without the read block it names, for the tests that plant their own."""
+    out, n = re.subn(r"^  read:\n(?:    .*\n)+", "", text, flags=re.M)
+    if n != 1:
+        raise AssertionError(f"the record names {n} reads, not one")
+    return out
+
+
 def records_with_read(mdir) -> list:
     from solver import yamlio
     out = []
@@ -529,16 +540,19 @@ def records_with_read(mdir) -> list:
     return out
 
 
-class R10NoRecordReads(unittest.TestCase):
-    def test_no_shipped_record_names_a_read(self):
-        self.assertEqual(records_with_read(ROOT / "solver" / "materials"), [])
+class R10RecordReads(unittest.TestCase):
+    def test_the_three_silicate_records_name_a_read(self):
+        self.assertEqual(records_with_read(ROOT / "solver" / "materials"),
+                         [f"silicate_slb_{r}.yaml" for r in ("default_bse", "earth_dmm_wh2005", "mars_khan2022")])
 
     def test_a_planted_read_is_caught(self):
         d = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, d, True)
         src = ROOT / "solver" / "materials" / "silicate_slb_default_bse.yaml"
-        text = src.read_text(encoding="utf-8")
+        text = without_read(src.read_text(encoding="utf-8"))
         self.assertIn("\nassemblage:\n", text)
+        (d / src.name).write_text(text)
+        self.assertEqual(records_with_read(d), [])
         (d / src.name).write_text(text.replace("\nassemblage:\n", "\nassemblage:\n  read: {files: [x.py], stamp: s}\n", 1))
         self.assertEqual(records_with_read(d), [src.name])
 
@@ -635,7 +649,7 @@ class S3ARecordRoute(_R3Base):
         self.mdir = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.mdir, True)
         copy_shipped(self.mdir)
-        self.src = (self.mdir / f"{GRADE_REC}.yaml").read_text(encoding="utf-8")
+        self.src = without_read((self.mdir / f"{GRADE_REC}.yaml").read_text(encoding="utf-8"))
         self.assertEqual(self.src.count("\nassemblage:\n"), 1)
 
     def plant(self, grades='[field, band, frozen]', files=None, stamp=None):
@@ -682,11 +696,46 @@ class S3ARecordRoute(_R3Base):
         v, one = stamp(reg)
         tab, fail = sv._assemblage_view(_body(), _body().layers[1], GRADE_REC, 0.0, reg, table_only=True)
         self.assertIsNone(fail)
-        self.assertEqual(one, sv.views_stamp({"mantle": tab})["mantle"] + f"+read@{v.stamp}")
+        two = sv.views_stamp({"mantle": tab})["mantle"]
+        self.assertEqual(one.split("+values@")[0], two.split("+values@")[0])      # the same table
+        self.assertTrue(one.endswith(f"+read@{v.stamp}"))
+        self.assertNotIn("+read@", two)
         self.assertEqual(v.stamp, rv.stamp_of(self.files, self.root))
         with open(self.root / "solver" / "light_read.py", "a", encoding="utf-8") as f:
             f.write("# one more line\n")
         self.assertNotEqual(stamp(self.registry())[1], one)
+
+    def test_1c_the_x0_stamp_sees_every_value_key_of_the_block(self):
+        """Board 2-49 (64's form): each key a solve can read for a value moves the x₀ stamp, each named text or check key does not, and a
+        key on no list does. The real builder's views; only the record's block is changed. `read` moves the read view's stamp alone."""
+        reg = self.registry()
+        v, fail = self.view(reg)
+        self.assertIsNone(fail)
+        tab, fail = sv._assemblage_view(_body(), _body().layers[1], GRADE_REC, 0.0, reg, table_only=True)
+        self.assertIsNone(fail)
+        plain = result.plain(v.record)
+
+        def stamp(view, *path, value):
+            rec = copy.deepcopy(plain)
+            at = rec["assemblage"]
+            for k in path[:-1]:
+                at = at[k]
+            at[path[-1]] = value
+            with mock.patch.object(view, "record", rec):
+                return sv.views_stamp({"m": view})["m"]
+        for view, served in ((v, True), (tab, False)):
+            base = sv.views_stamp({"m": view})["m"]
+            self.assertEqual(stamp(view, "melt_variant", value=plain["assemblage"]["melt_variant"]), base)   # the plain copy itself
+            for path, value in ((("melt_variant",), "chondritic"), (("p_dataset",), 1.0e11), (("dtdp", "read"), "other"),
+                                (("dtdp", "field"), "other"), (("interpolation",), "other"), (("nobody_thought_of",), 1),
+                                (("dtdp", "nobody_thought_of"), 1)):
+                with self.subTest(served=served, moves=path):
+                    self.assertNotEqual(stamp(view, *path, value=value), base)
+            for path in [(k,) for k in sv.STAMP_LEAVES_OUT[""]] + [("dtdp", k) for k in sv.STAMP_LEAVES_OUT["dtdp"]]:
+                with self.subTest(served=served, stays=path):
+                    self.assertEqual(stamp(view, *path, value=["another text"]), base)
+            with self.subTest(served=served, grades=True):
+                self.assertEqual(stamp(view, "read", "grades", value=["field"]) != base, served)
 
     def test_1a_schema_refuses_bad_grades_by_name(self):
         for grades in ("[field, delegated]", "[field, bnad]", "[]", None):
@@ -1000,7 +1049,7 @@ class B4Fallback(_R3Base):
         self.mdir = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.mdir, True)
         copy_shipped(self.mdir)
-        self.src = (self.mdir / f"{GRADE_REC}.yaml").read_text(encoding="utf-8")
+        self.src = without_read((self.mdir / f"{GRADE_REC}.yaml").read_text(encoding="utf-8"))
 
     def plant_status(self, code):
         z = dict(np.load(self.gd / "grid.npz"))
