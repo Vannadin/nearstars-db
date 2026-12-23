@@ -1,0 +1,1269 @@
+{
+ "contract": "lg-grid-2",
+ "tier": "production (owner 12-21, item 3 option B)",
+ "record": "earth_dmm_wh2005",
+ "grid": {
+  "dlnP": 0.025,
+  "dT": 25.0,
+  "nP": 582,
+  "nT": 185,
+  "rows": [
+   0,
+   185
+  ],
+  "lnP0": 11.512925464970229,
+  "T0": 200.0,
+  "p_range_pa": [
+   100000.0,
+   204000000000.0
+  ],
+  "t_range_k": [
+   200.0,
+   4800.0
+  ]
+ },
+ "units": {
+  "P": "Pa",
+  "T": "K",
+  "dtdp": "K/Pa, held nodes only (status 5); NaN at status 0, where the read derives it",
+  "G": "J/kg",
+  "s": "J/kg/K",
+  "V": "m3/kg",
+  "c_p": "J/kg/K, fixed assemblage (no reaction terms)",
+  "alpha": "1/K, fixed assemblage (no reaction terms), split.props composite (2.1.0 Composite, VRH; note 54)",
+  "K_T": "Pa, as alpha; alpha\u00b7K_T is the record MODEL alpha_k_t",
+  "minflag": "J/mol-atom, NaN where the node has no flag"
+ },
+ "status_codes": {
+  "0": "ok",
+  "1": "frozen",
+  "2": "node.node raised",
+  "3": "fixed re-solve or props failed",
+  "4": "certified, frozen by note 28 (e) \u00aboutside the S3 list\u00bb: node.node's pre-orphan record, MEASUREMENT ONLY, never served (directing 11-30 ruling (i)); written only with --frozen-state",
+  "5": "held (--held only): the shipped table's cold construction, the column's last good state unsolved at this node (m3_table.frozen_eval); a declared lower grade, read as \u00abfrozen\u00bb",
+  "6": "no node to hold (--held only): at or below a column's first frozen node, with no status-0 node above it in the column, or where the held props failed; no value (key \u22121, own 0/4 values in pre_*)"
+ },
+ "frozen_state": true,
+ "bulk": null,
+ "skip": {
+  "mask": [
+   "/home/pylon/b5-b735277f/out/pool/default_bse-0.025-25-A",
+   "/home/pylon/b5-b735277f/out/pool/mars_khan2022-0.025-25-A"
+  ],
+  "level": 1,
+  "skips_reference_status": [
+   2
+  ],
+  "rule": "skipped where every reference's status is in skips_reference_status, except the frontier",
+  "ref_grid_npz_sha256": [
+   "f5c7db8de40768c050fab1364c89e2c43464114e1529381d898407d0cd2a3f77",
+   "c16ef6e0622728b8fc60f2701dcea33c24407a53a1d48ffe0d02611ef0b5e6f6"
+  ],
+  "references": [
+   {
+    "record": "default_bse",
+    "dir": "/home/pylon/b5-b735277f/out/pool/default_bse-0.025-25-A",
+    "grid_npz_sha256": "f5c7db8de40768c050fab1364c89e2c43464114e1529381d898407d0cd2a3f77",
+    "dlnP": 0.025,
+    "dT": 25.0,
+    "nP": 582,
+    "T_range": [
+     200.0,
+     4800.0
+    ],
+    "nT": 185,
+    "tool_sha256": "34ec4170210532049ed0d27f70ed36d1b3908acca3c46f8b23831c5e0a15bb3a",
+    "stamps": {
+     "burnman_cpp": "0.21.0",
+     "platform": "linux-x86_64",
+     "record_digest": "009248225487ccdcd5ae03b59a47986372533b35c1868e2c81fd02544a82d5ed",
+     "files": 140,
+     "files_bad": [],
+     "kernel": "bmcpp-kernel 2 (owner 11-27: own NM, V12, V1, V2, V3, V7, V10, D5, D9 over c7e6e4d88)"
+    },
+    "kernel": "bmcpp-kernel 2 (owner 11-27: own NM, V12, V1, V2, V3, V7, V10, D5, D9 over c7e6e4d88)",
+    "c2_sha256": "054d3a3b12193f2e7b813c82c7968f725c6112f0137f60f521ef8ba40ec72530",
+    "held": true,
+    "column_sweep": false
+   },
+   {
+    "record": "mars_khan2022",
+    "dir": "/home/pylon/b5-b735277f/out/pool/mars_khan2022-0.025-25-A",
+    "grid_npz_sha256": "c16ef6e0622728b8fc60f2701dcea33c24407a53a1d48ffe0d02611ef0b5e6f6",
+    "dlnP": 0.025,
+    "dT": 25.0,
+    "nP": 582,
+    "T_range": [
+     200.0,
+     4800.0
+    ],
+    "nT": 185,
+    "tool_sha256": "671cd6b4dda7d19e34ca8ef3567c9f312859044fe6ca373579c93e39f357cab2",
+    "stamps": {
+     "burnman_cpp": "0.21.0",
+     "platform": "linux-x86_64",
+     "record_digest": "009248225487ccdcd5ae03b59a47986372533b35c1868e2c81fd02544a82d5ed",
+     "files": 140,
+     "files_bad": [],
+     "kernel": "bmcpp-kernel 2 (owner 11-27: own NM, V12, V1, V2, V3, V7, V10, D5, D9 over c7e6e4d88)"
+    },
+    "kernel": "bmcpp-kernel 2 (owner 11-27: own NM, V12, V1, V2, V3, V7, V10, D5, D9 over c7e6e4d88)",
+    "c2_sha256": "054d3a3b12193f2e7b813c82c7968f725c6112f0137f60f521ef8ba40ec72530",
+    "held": true,
+    "column_sweep": false
+   }
+  ],
+  "frontier_solved": 653,
+  "frontier_rule": "a node every reference skips with a kept node among its 8 neighbours is solved; the build STOPs if its status is not in skips_reference_status",
+  "nodes_skipped": 42735,
+  "own_stamps": {
+   "burnman_cpp": "0.21.0",
+   "platform": "linux-x86_64",
+   "record_digest": "009248225487ccdcd5ae03b59a47986372533b35c1868e2c81fd02544a82d5ed",
+   "files": 140,
+   "files_bad": [],
+   "kernel": "bmcpp-kernel 2 (owner 11-27: own NM, V12, V1, V2, V3, V7, V10, D5, D9 over c7e6e4d88)",
+   "c2": {
+    "sha256": "7db01fe36f04d5689c1326f5ba5cda2e92d1a47c0b2d8c837831acffdd9a874a",
+    "toolchain": {
+     "compiler": "g++ (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+     "flags": "-std=c++17 -O2 -fPIC -ffp-contract=off -fno-fast-math -shared -l:_core.cpython-312-x86_64-linux-gnu.so -Wl,-rpath,/home/pylon/ea-venvs/bmcpp-0.21.0/lib/python3.12/site-packages/burnman_cpp",
+     "pybind11": "3.1.0",
+     "pybind11_internals": "v12_system_libstdcpp_gxx_abi_1xxx_use_cxx11_abi_1",
+     "eigen": "3.4.0",
+     "sdist_sha256": "aaf1269dd830c7e7f58782526441bd47efb2abcb4492a4e41e86164ee255c73e"
+    },
+    "source_blobs": {
+     "nskernel.cpp": "2616904f2301e46397dcf53061bd835717d00f93",
+     "nm_core.hpp": "f2ce49ec3e6795022bff1203c87cb78d880a4854",
+     "build.sh": "ce0944abcc6ee9cd7e44549ae7d58b4f69d8e8ea"
+    }
+   }
+  },
+  "auto": {
+   "pool": "/home/pylon/b5-b735277f/out/pool",
+   "records": [
+    "default_bse",
+    "mars_khan2022"
+   ],
+   "considered": [
+    {
+     "dir": "/home/pylon/b5-b735277f/out/pool/default_bse-0.025-25",
+     "record": "default_bse",
+     "not_used": "a skipped build (42735 nodes; its status 2 is partly declared)"
+    },
+    {
+     "dir": "/home/pylon/b5-b735277f/out/pool/default_bse-0.025-25-A",
+     "record": "default_bse",
+     "used": true
+    },
+    {
+     "dir": "/home/pylon/b5-b735277f/out/pool/earth_dmm_wh2005-0.025-25",
+     "not_used": "this build's OUT_DIR"
+    },
+    {
+     "dir": "/home/pylon/b5-b735277f/out/pool/earth_dmm_wh2005-0.025-25-A",
+     "record": "earth_dmm_wh2005",
+     "not_used": "this build's record"
+    },
+    {
+     "dir": "/home/pylon/b5-b735277f/out/pool/mars_khan2022-0.025-25-A",
+     "record": "mars_khan2022",
+     "used": true
+    }
+   ]
+  }
+ },
+ "held": {
+  "rule": "m3_table.frozen_eval: the lowest status-0 node above the column's first status-1/4 node (T < 1600 K, sweeping down), its state unsolved, split.props at every node at or below that node",
+  "columns": 470,
+  "columns_without_source": 0,
+  "nodes": 13710,
+  "props_failed": 0,
+  "wall_s": 0.4573066234588623,
+  "corner_props": {
+   "corners": 692,
+   "failed": 0,
+   "failed_why": {},
+   "rule": "status-0 nodes that are a corner of a cell with a status-5 corner (directing 12-02 ruling (b)): eq_* = the shipped sidecar's equilibrium values by dtdp_eq.one (seven equilibrate_fixed tight solves of the node's assemblage), eq_alpha / eq_K_T from that stencil's V; fix_* = split.props on the node's own state unsolved, NOT read by default",
+   "eq_sides": {
+    "rule": "owner 12-03 night: (b) one-sided from the side that solved, (c) the stencil at \u03b4/10 only where (b) has no solved side on an axis",
+    "arrays": "eq_side_T, eq_side_P: 0 central, +1 forward, -1 backward, 9 none (eq_* NaN), 127 not a held-cell corner; eq_step: 1, 10 (the \u03b4/10 retry), 0 none",
+    "central": 690,
+    "one_sided": 2,
+    "retry_step_10": 0,
+    "none": 0
+   }
+  },
+  "from_status": {
+   "4": 439,
+   "unsolved": 13240,
+   "1": 31
+  },
+  "status6_nodes": 0
+ },
+ "orphan_census": {
+  "rule": "owner 12-03 \u00ab\uc548 1\ub85c\u00bb (option (b2)): outside every ORPHAN_BOUNDS box an orphan freezes below orphan.T_OUT and the certified minimum is served at or above it. \u00abserved\u00bb: status-0 nodes whose rock holds a phase outside the old S3 list, or corundum (grid.npz orphan_served 1); \u00abheld\u00bb: status-5 cells whose hold source is such a node, carrying its assemblage down the column (orphan_served 2; r2 H1 on 3841a67e1). A phase named \u00abunread: \u2026\u00bb is a node whose orphan read raised; it is counted, not skipped",
+  "nodes": 0,
+  "by_phase": {},
+  "held_from_orphan_source": {
+   "cells": 0,
+   "columns": 0,
+   "by_phase": {}
+  }
+ },
+ "column_sweep": {
+  "on": true,
+  "switch": "default (on with --held)",
+  "default": "on with --held, opt out with --no-column-sweep (owner 12-03; adoption-note.md, waived alpha spot: alpha-spot-reach.md)",
+  "unsolved_nodes": 13240,
+  "cpu_tasks": "columns"
+ },
+ "status_counts": {
+  "0": 50572,
+  "1": 0,
+  "2": 43388,
+  "3": 0,
+  "4": 0,
+  "5": 13710,
+  "6": 0
+ },
+ "lower_grade": {
+  "count": 3,
+  "cells": [
+   [
+    2559110220.6689706,
+    450.0
+   ],
+   [
+    4902080113.638167,
+    350.0
+   ],
+   [
+    6138986282.901482,
+    325.0
+   ]
+  ],
+  "grade": "zero-pinned trace (D9 relaxed)",
+  "codes": {
+   "1": "a served node certified by K's trace waiver",
+   "2": "a held cell whose source node is"
+  }
+ },
+ "why_codes": {
+  "1": "skipped by the declared mask",
+  "2": "BandNotEvaluable",
+  "3": "NodeStop",
+  "9": "another exception, named in errors.jsonl"
+ },
+ "why_counts": {
+  "1": 42735,
+  "2": 653,
+  "3": 0,
+  "9": 0
+ },
+ "keys": [
+  {
+   "key": [
+    4,
+    4,
+    6,
+    9,
+    10
+   ],
+   "label": "cpx+cpx2+gt+ol+opx"
+  },
+  {
+   "key": [
+    1,
+    4,
+    4,
+    6,
+    9
+   ],
+   "label": "c2c+cpx+cpx2+gt+ol"
+  },
+  {
+   "key": [
+    1,
+    4,
+    4,
+    6,
+    9,
+    13
+   ],
+   "label": "c2c+cpx+cpx2+gt+ol+ri"
+  },
+  {
+   "key": [
+    1,
+    4,
+    4,
+    6,
+    13,
+    16
+   ],
+   "label": "c2c+cpx+cpx2+gt+ri+wa"
+  },
+  {
+   "key": [
+    4,
+    6,
+    13,
+    15,
+    16
+   ],
+   "label": "wa+ri+cpx+gt+st"
+  },
+  {
+   "key": [
+    4,
+    6,
+    13,
+    15
+   ],
+   "label": "ri+cpx+gt+st"
+  },
+  {
+   "key": [
+    0,
+    2,
+    3,
+    5,
+    5,
+    8
+   ],
+   "label": "bg+capv+cf+fp+fp2+nal"
+  },
+  {
+   "key": [
+    0,
+    2,
+    3,
+    5,
+    5
+   ],
+   "label": "bg+fp+capv+cf"
+  },
+  {
+   "key": [
+    2,
+    3,
+    5,
+    5,
+    12
+   ],
+   "label": "ppv+fp+capv+cf"
+  },
+  {
+   "key": [
+    1,
+    4,
+    6,
+    13,
+    16
+   ],
+   "label": "c2c+cpx+gt+ri+wa"
+  },
+  {
+   "key": [
+    4,
+    6,
+    6,
+    13,
+    15
+   ],
+   "label": "cpx+gt+gt2+ri+st"
+  },
+  {
+   "key": [
+    0,
+    2,
+    3,
+    5,
+    5,
+    12
+   ],
+   "label": "bg+capv+cf+fp+ppv"
+  },
+  {
+   "key": [
+    4,
+    6,
+    6,
+    13,
+    15,
+    16
+   ],
+   "label": "cpx+gt+gt2+ri+st+wa"
+  },
+  {
+   "key": [
+    1,
+    4,
+    4,
+    6,
+    9,
+    10
+   ],
+   "label": "c2c+cpx+cpx2+gt+ol+opx"
+  },
+  {
+   "key": [
+    4,
+    6,
+    9,
+    10
+   ],
+   "label": "ol+opx+cpx+gt"
+  },
+  {
+   "key": [
+    1,
+    4,
+    6,
+    9
+   ],
+   "label": "ol+c2c+cpx+gt"
+  },
+  {
+   "key": [
+    1,
+    4,
+    6,
+    9,
+    13
+   ],
+   "label": "ol+c2c+cpx+gt+ri"
+  },
+  {
+   "key": [
+    4,
+    4,
+    6,
+    13,
+    15,
+    16
+   ],
+   "label": "cpx+cpx2+gt+ri+st+wa"
+  },
+  {
+   "key": [
+    4,
+    9,
+    10,
+    11
+   ],
+   "label": "plg+ol+opx+cpx"
+  },
+  {
+   "key": [
+    4,
+    6,
+    8,
+    13,
+    15
+   ],
+   "label": "cpx+gt+nal+ri+st"
+  },
+  {
+   "key": [
+    6,
+    8,
+    13,
+    15
+   ],
+   "label": "gt+nal+ri+st"
+  },
+  {
+   "key": [
+    4,
+    4,
+    6,
+    13,
+    15
+   ],
+   "label": "cpx+cpx2+gt+ri+st"
+  },
+  {
+   "key": [
+    6,
+    13,
+    15
+   ],
+   "label": "gt+ri+st"
+  },
+  {
+   "key": [
+    1,
+    4,
+    6,
+    9,
+    16
+   ],
+   "label": "ol+wa+c2c+cpx+gt"
+  },
+  {
+   "key": [
+    0,
+    2,
+    3,
+    5,
+    8
+   ],
+   "label": "bg+fp+capv+cf+nal"
+  },
+  {
+   "key": [
+    2,
+    6,
+    8,
+    13,
+    15
+   ],
+   "label": "ri+gt+capv+st+nal"
+  },
+  {
+   "key": [
+    1,
+    4,
+    6,
+    16
+   ],
+   "label": "wa+c2c+cpx+gt"
+  },
+  {
+   "key": [
+    2,
+    6,
+    13,
+    15
+   ],
+   "label": "ri+gt+capv+st"
+  },
+  {
+   "key": [
+    4,
+    9,
+    10,
+    14
+   ],
+   "label": "sp+ol+opx+cpx"
+  },
+  {
+   "key": [
+    4,
+    6,
+    9,
+    10,
+    14
+   ],
+   "label": "sp+ol+opx+cpx+gt"
+  },
+  {
+   "key": [
+    0,
+    2,
+    3,
+    5
+   ],
+   "label": "bg+fp+capv+cf"
+  },
+  {
+   "key": [
+    2,
+    5,
+    6,
+    7,
+    8,
+    15
+   ],
+   "label": "capv+fp+gt+il+st+nal"
+  },
+  {
+   "key": [
+    4,
+    9,
+    10,
+    11,
+    14
+   ],
+   "label": "plg+sp+ol+opx+cpx"
+  },
+  {
+   "key": [
+    2,
+    6,
+    7,
+    8,
+    13,
+    15
+   ],
+   "label": "capv+gt+il+nal+ri+st"
+  },
+  {
+   "key": [
+    0,
+    2,
+    3,
+    5,
+    12
+   ],
+   "label": "bg+capv+cf+fp+ppv"
+  },
+  {
+   "key": [
+    2,
+    3,
+    5,
+    12
+   ],
+   "label": "ppv+fp+capv+cf"
+  },
+  {
+   "key": [
+    2,
+    6,
+    7,
+    13,
+    15
+   ],
+   "label": "ri+gt+capv+st+il"
+  },
+  {
+   "key": [
+    2,
+    5,
+    6,
+    7,
+    8
+   ],
+   "label": "capv+fp+gt+il+nal"
+  },
+  {
+   "key": [
+    2,
+    5,
+    6,
+    7
+   ],
+   "label": "il+gt+capv+fp"
+  },
+  {
+   "key": [
+    2,
+    6,
+    7,
+    13
+   ],
+   "label": "ri+il+gt+capv"
+  },
+  {
+   "key": [
+    2,
+    5,
+    6,
+    7,
+    15
+   ],
+   "label": "capv+fp+gt+il+st"
+  },
+  {
+   "key": [
+    2,
+    5,
+    6,
+    7,
+    13
+   ],
+   "label": "capv+fp+gt+il+ri"
+  },
+  {
+   "key": [
+    0,
+    2,
+    5,
+    6
+   ],
+   "label": "bg+fp+gt+capv"
+  },
+  {
+   "key": [
+    0,
+    2,
+    5
+   ],
+   "label": "bg+fp+capv"
+  },
+  {
+   "key": [
+    0,
+    2,
+    5,
+    12
+   ],
+   "label": "bg+ppv+fp+capv"
+  },
+  {
+   "key": [
+    2,
+    5,
+    12
+   ],
+   "label": "ppv+fp+capv"
+  },
+  {
+   "key": [
+    0,
+    2,
+    5,
+    8
+   ],
+   "label": "bg+fp+capv+nal"
+  },
+  {
+   "key": [
+    0,
+    2,
+    6,
+    13
+   ],
+   "label": "ri+bg+gt+capv"
+  },
+  {
+   "key": [
+    0,
+    2,
+    5,
+    6,
+    13
+   ],
+   "label": "bg+fp+gt+capv+ri"
+  },
+  {
+   "key": [
+    4,
+    6,
+    13,
+    16
+   ],
+   "label": "cpx+gt+ri+wa"
+  },
+  {
+   "key": [
+    4,
+    6,
+    16
+   ],
+   "label": "wa+cpx+gt"
+  },
+  {
+   "key": [
+    6,
+    13,
+    16
+   ],
+   "label": "wa+ri+gt"
+  },
+  {
+   "key": [
+    6,
+    13
+   ],
+   "label": "ri+gt"
+  },
+  {
+   "key": [
+    6,
+    16
+   ],
+   "label": "wa+gt"
+  },
+  {
+   "key": [
+    4,
+    9,
+    10
+   ],
+   "label": "cpx+ol+opx"
+  },
+  {
+   "key": [
+    2,
+    6,
+    13
+   ],
+   "label": "ri+gt+capv"
+  },
+  {
+   "key": [
+    4,
+    6,
+    9,
+    16
+   ],
+   "label": "ol+wa+cpx+gt"
+  },
+  {
+   "key": [
+    4,
+    6,
+    9
+   ],
+   "label": "ol+cpx+gt"
+  },
+  {
+   "key": [
+    5,
+    6,
+    16
+   ],
+   "label": "wa+gt+fp"
+  },
+  {
+   "key": [
+    5,
+    6,
+    13,
+    16
+   ],
+   "label": "fp+gt+ri+wa"
+  },
+  {
+   "key": [
+    5,
+    6,
+    13
+   ],
+   "label": "ri+gt+fp"
+  },
+  {
+   "key": [
+    2,
+    5,
+    6,
+    13
+   ],
+   "label": "ri+gt+fp+capv"
+  },
+  {
+   "key": [
+    6,
+    9,
+    16
+   ],
+   "label": "ol+wa+gt"
+  },
+  {
+   "key": [
+    9,
+    10,
+    11
+   ],
+   "label": "ol+opx+plg"
+  },
+  {
+   "key": [
+    6,
+    9
+   ],
+   "label": "gt+ol"
+  },
+  {
+   "key": [
+    5,
+    6,
+    9,
+    16
+   ],
+   "label": "fp+gt+ol+wa"
+  },
+  {
+   "key": [
+    0,
+    5,
+    6
+   ],
+   "label": "bg+fp+gt"
+  },
+  {
+   "key": [
+    5,
+    6
+   ],
+   "label": "gt+fp"
+  },
+  {
+   "key": [
+    5,
+    6,
+    9
+   ],
+   "label": "fp+gt+ol"
+  },
+  {
+   "key": [
+    4,
+    9
+   ],
+   "label": "cpx+ol"
+  },
+  {
+   "key": [
+    4,
+    5,
+    6,
+    9
+   ],
+   "label": "cpx+fp+gt+ol"
+  },
+  {
+   "key": [
+    5,
+    6,
+    9,
+    10
+   ],
+   "label": "fp+gt+ol+opx"
+  },
+  {
+   "key": [
+    4,
+    5,
+    6,
+    9,
+    10
+   ],
+   "label": "cpx+fp+gt+ol+opx"
+  },
+  {
+   "key": [
+    5,
+    6,
+    10
+   ],
+   "label": "fp+gt+opx"
+  },
+  {
+   "key": [
+    4,
+    5,
+    9
+   ],
+   "label": "cpx+fp+ol"
+  },
+  {
+   "key": [
+    4,
+    5,
+    6,
+    10
+   ],
+   "label": "cpx+fp+gt+opx"
+  },
+  {
+   "key": [
+    4,
+    5
+   ],
+   "label": "cpx+fp"
+  },
+  {
+   "key": [
+    4,
+    5,
+    6
+   ],
+   "label": "cpx+fp+gt"
+  },
+  {
+   "key": [
+    4,
+    6,
+    7,
+    13,
+    15
+   ],
+   "label": "cpx+gt+il+ri+st",
+   "status4_only": true
+  },
+  {
+   "key": [
+    4,
+    4,
+    6,
+    9,
+    10,
+    46
+   ],
+   "label": "cpx+cpx2+gt+ol+opx+pool:ky",
+   "status4_only": true
+  },
+  {
+   "key": [
+    0,
+    2,
+    5,
+    5,
+    7,
+    8
+   ],
+   "label": "bg+capv+fp+fp2+il+nal",
+   "status4_only": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    9,
+    10,
+    46
+   ],
+   "label": "cpx+gt+ol+opx+pool:ky",
+   "status4_only": true
+  },
+  {
+   "key": [
+    4,
+    9,
+    11,
+    46,
+    64
+   ],
+   "label": "cpx+ol+plg+pool:ky+pool:qtz",
+   "status4_only": true
+  },
+  {
+   "key": [
+    4,
+    9,
+    11,
+    64
+   ],
+   "label": "cpx+ol+plg+pool:qtz",
+   "status4_only": true
+  },
+  {
+   "key": [
+    4,
+    9,
+    10,
+    11,
+    46
+   ],
+   "label": "cpx+ol+opx+plg+pool:ky",
+   "status4_only": true
+  },
+  {
+   "key": [
+    6,
+    7,
+    8,
+    13,
+    15
+   ],
+   "label": "gt+il+nal+ri+st",
+   "status4_only": true
+  },
+  {
+   "key": [
+    4,
+    9,
+    10,
+    11,
+    64
+   ],
+   "label": "cpx+ol+opx+plg+pool:qtz",
+   "status4_only": true
+  },
+  {
+   "key": [
+    4,
+    9,
+    10,
+    46
+   ],
+   "label": "cpx+ol+opx+pool:ky",
+   "status4_only": true
+  },
+  {
+   "key": [
+    4,
+    7,
+    9,
+    10,
+    11
+   ],
+   "label": "cpx+il+ol+opx+plg",
+   "status4_only": true
+  },
+  {
+   "key": [
+    4,
+    7,
+    9,
+    10
+   ],
+   "label": "cpx+il+ol+opx",
+   "status4_only": true
+  },
+  {
+   "key": [
+    4,
+    6,
+    7,
+    9,
+    10
+   ],
+   "label": "cpx+gt+il+ol+opx",
+   "status4_only": true
+  },
+  {
+   "key": [
+    2,
+    7,
+    8,
+    13,
+    15
+   ],
+   "label": "capv+il+nal+ri+st",
+   "status4_only": true
+  },
+  {
+   "key": [
+    0,
+    2,
+    3,
+    5,
+    7,
+    8
+   ],
+   "label": "bg+capv+cf+fp+il+nal",
+   "status4_only": true
+  },
+  {
+   "key": [
+    4,
+    7,
+    9,
+    10,
+    14
+   ],
+   "label": "cpx+il+ol+opx+sp",
+   "status4_only": true
+  },
+  {
+   "key": [
+    2,
+    5,
+    7,
+    7,
+    8,
+    15
+   ],
+   "label": "capv+fp+il+il2+nal+st",
+   "status4_only": true
+  },
+  {
+   "key": [
+    0,
+    2,
+    5,
+    7,
+    8
+   ],
+   "label": "bg+capv+fp+il+nal",
+   "status4_only": true
+  },
+  {
+   "key": [
+    0,
+    2,
+    5,
+    6,
+    7
+   ],
+   "label": "bg+capv+fp+gt+il",
+   "status4_only": true
+  },
+  {
+   "key": [
+    0,
+    2,
+    5,
+    7
+   ],
+   "label": "bg+capv+fp+il",
+   "status4_only": true
+  }
+ ],
+ "dropped": [
+  "affinity capture: per-node absent-phase affinities with positive values (strip_build's capture dump \u00abnodes\u00bb)",
+  "per-node second copies (affinity_capture.second_copies)",
+  "eps_A (the record's affinity repeatability)",
+  "everything reading them: affinity_flag, hidden_field_affinity routing, assembly gates.affinity / gates.affinity_route"
+ ],
+ "kept": [
+  "node.node's own affinity check: flags (\u0394 < \u2212FLAG_BOUND) and the near set, per node"
+ ],
+ "halo_depth": 3,
+ "halo_entries": 26699,
+ "halo_failed": 12867,
+ "engine": {
+  "bmcpp": "/home/pylon/b5-b735277f/root/rewrite/phase2-records/bmcpp",
+  "kernel": "bmcpp-kernel 2 (owner 11-27: own NM, V12, V1, V2, V3, V7, V10, D5, D9 over c7e6e4d88)",
+  "c2": {
+   "module": "/home/pylon/ea-c2/out/pin1/_nskernel.cpython-312-x86_64-linux-gnu.so",
+   "suffix": ".cpython-312-x86_64-linux-gnu.so",
+   "loader": "ExtensionFileLoader",
+   "sha256": "7db01fe36f04d5689c1326f5ba5cda2e92d1a47c0b2d8c837831acffdd9a874a",
+   "fallbacks": 0,
+   "calls": 772135,
+   "nodes_with_count": 51695,
+   "nodes_with_calls": 51695,
+   "nodes_called": 51695
+  },
+  "stamps": {
+   "burnman_cpp": "0.21.0",
+   "platform": "linux-x86_64",
+   "record_digest": "009248225487ccdcd5ae03b59a47986372533b35c1868e2c81fd02544a82d5ed",
+   "files": 140,
+   "files_bad": [],
+   "kernel": "bmcpp-kernel 2 (owner 11-27: own NM, V12, V1, V2, V3, V7, V10, D5, D9 over c7e6e4d88)",
+   "c2": {
+    "sha256": "7db01fe36f04d5689c1326f5ba5cda2e92d1a47c0b2d8c837831acffdd9a874a",
+    "toolchain": {
+     "compiler": "g++ (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+     "flags": "-std=c++17 -O2 -fPIC -ffp-contract=off -fno-fast-math -shared -l:_core.cpython-312-x86_64-linux-gnu.so -Wl,-rpath,/home/pylon/ea-venvs/bmcpp-0.21.0/lib/python3.12/site-packages/burnman_cpp",
+     "pybind11": "3.1.0",
+     "pybind11_internals": "v12_system_libstdcpp_gxx_abi_1xxx_use_cxx11_abi_1",
+     "eigen": "3.4.0",
+     "sdist_sha256": "aaf1269dd830c7e7f58782526441bd47efb2abcb4492a4e41e86164ee255c73e"
+    },
+    "source_blobs": {
+     "nskernel.cpp": "2616904f2301e46397dcf53061bd835717d00f93",
+     "nm_core.hpp": "f2ce49ec3e6795022bff1203c87cb78d880a4854",
+     "build.sh": "ce0944abcc6ee9cd7e44549ae7d58b4f69d8e8ea"
+    }
+   }
+  },
+  "proto": "-"
+ },
+ "tool_sha256": "07af535039de9e15b43302417135d7b74fa8c4254daf8e691b803f5bdd36c7cc",
+ "contract_sha256": "a4d1cc77c63075ad535e6e8fa4708d1e9b1187e9cf292b40777d792a7cf9c02a",
+ "workers": 10,
+ "wall_s": {
+  "nodes": 554.5482776165009,
+  "halo": 10.15641975402832,
+  "total": 569.1164200305939
+ },
+ "cpu_s": {
+  "rows_sum": 5473.724022976,
+  "parent": 3.294107238
+ },
+ "env": {
+  "BMCPP_KERNEL_C2": "/home/pylon/ea-c2/out/pin1",
+  "OPENBLAS_NUM_THREADS": "1",
+  "BMCPP_KERNEL_MEASURE": "1"
+ }
+}
