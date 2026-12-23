@@ -77,6 +77,16 @@ One place for what runs between a landing tip and the push. Each step names its 
    - **The launcher is a copy of the last landed gate's `gate.sh`** with only the tree and output changed. Never build a
      venv for a gate (an outside install needs the owner's word, and a venv inside the tree gets scanned by tests).
      Launch the moment the pre-steps end.
+   - **Every test that reads the solver's source runs before a tip is reported or cleared** (note 4, melt landing
+     12-23: two gates for one landing, 4 h 47 min lost). A function pin (`test_crust_rmid.X0Readers`) and a by-name
+     range grade (`test_range_flag`) were both outside the «affected» set the seat ran. On a code tip run every
+     `solver/tests/test_*.py` once before the audit, not a hand-picked subset; the audit seat names any file it did not
+     see run.
+   - **«None of mine runs» is checked by working folder,** not by process name (`lsof -a -d cwd -c python` against your
+     worktree, or `ps` with the cwd column). A name pattern misses children started by a pool or a shell wrapper.
+   - **After an account switch, read every seat's pane** (`tmux capture-pane -p -t <session> | tail`). A seat can sit
+     at an account dialog with Exit as the default and never read its inbox (12-23: both audit seats, 2 h 15 min). A
+     key press in that dialog is the owner's choice.
 2. **Full gate** (`scripts/check.sh`). It now includes the slow and heavy tiers: one `test_tier slow <id>` / `test_tier heavy <id>`
    step per env_tiers.yaml id, under gate env ∪ paths env ∪ that tier's env, in the pool.
    - The preflight prints the tiers, «heavy: RUN — every landing», and any TIER_OUTSIDE ids. A TIER_OUTSIDE id is a
