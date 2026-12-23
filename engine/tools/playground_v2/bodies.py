@@ -181,6 +181,8 @@ def _layer(row, orig):
     if row.get("extent_kind") in (None, "", "rest"):
         want_ext = None
     elif row["extent_kind"] == "derived_thickness":            # 자동 뚜껑: 두께는 결과라 숫자가 없음. 원래 층이면 그 근거를 그대로
+        if not (row.get("role") == "lid" and row.get("thermal") == "conductive"):
+            raise ValueError(f"층 '{row.get('id')}': derived_thickness 는 전도(conductive) 뚜껑(lid) 층에만 쓸 수 있음 (놀이터 검사)")
         old = orig.extent if orig is not None else None
         want_ext = old if old is not None and old.kind == "derived_thickness" else \
             b.Extent("derived_thickness", derived=b.DerivedLid("age_law"))
