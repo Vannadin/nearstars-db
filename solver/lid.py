@@ -426,7 +426,7 @@ def lid_pass(view, mass: float, radius: float, depth: float, p_s: float, t_s, t_
     mon = None if monitor is None else monitor()
     if mon is not None:                          # the curve's nodes to the base, in the order it was walked
         for m, y, _k in base.path:
-            if y[1] <= y_b[1]:
+            if p_s <= y[1] <= y_b[1]:            # from the rock's top: above it the body has no rock (lid note 5)
                 mon(_mass_at(path, extra.get("upper_path", ()), y[1]), y)
     r_moho = y_b[0] if upper is None else radius - upper.depth
     cold = [] if upper is None else [_cold_top(upper.view, upper.layer_id, a, b, radius, r_moho)]

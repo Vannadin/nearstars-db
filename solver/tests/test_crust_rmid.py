@@ -532,7 +532,7 @@ class X0Readers(unittest.TestCase):
         ("solver/solve.py", "_record_view"): "6facf0745c5caba2",
         ("solver/solve.py", "_alloy_view"): "4ea75fc8552d75ba",
         ("solver/solve.py", "_silicate_route"): "bd006903bdde33d8",
-        ("solver/solve.py", "_solve_closure"): "cd4962510cb84009",   # light-grid formal step 3 §2, re-reviewed on 8d2663c4: the
+        ("solver/solve.py", "_solve_closure"): "d7ccd020fe2c3c0e",   # light-grid formal step 3 §2, re-reviewed on 8d2663c4: the
         #   read_counts note gains «grades» from acc.read_counts, after the solve-entry guard; no read takes a placeholder x₀
         #   re-reviewed 12-13 (T2 test_switchover, 55 H1): the roll-up reads material_notes.range_notes of the pass's made notes (the accepted pass's
         #   range notes, after the guard), not the collected notes; no extent/composition read added
@@ -551,6 +551,8 @@ class X0Readers(unittest.TestCase):
         #   pass's T_ad paths and columns, after the guard; no extent/composition read added
         #   re-reviewed 12-23 on the joint text (2-51 with the automatic lid): 2-51's `side`, `scan_sides` and _side_gap_notes stand
         #   beside this branch's accepted-pass notes, which start from them; each read is one of those reviewed above
+        #   re-reviewed 12-23 (lid note 5): the melt_on_adiabat notes and read_counts' `columns` come from the accepted pass's reference
+        #   columns, after the guard; no extent/composition read added
         ("solver/solve.py", "_layers_ahead"): "dc129d50758acd13",
         ("solver/solve.py", "_held_x0"): "7b72b2f669ccb294",
         ("solver/solve.py", "_top_of"): "cf91e070978cbf70",
@@ -570,7 +572,8 @@ class X0Readers(unittest.TestCase):
         ("solver/validate.py", "_fits"): "cef77799b85edcd9",
         ("solver/validate.py", "_remainders"): "577ca4b65198ed4e",
         ("solver/validate.py", "_lithosphere"): "1fac36662af50bc7",
-        ("solver/solve.py", "_lid_layer"): "2129f5298891fa23",
+        ("solver/solve.py", "_lid_layer"): "fad9c047186ac8d1",   # re-reviewed 12-23 (lid note 5): it also keeps the pressure of the block's top
+        #   (p_t, the state it was given); no extent/composition read added
         ("solver/solve.py", "_lid_thickness_m"): "35c3ebab29375199",
         ("solver/solve.py", "lithosphere_note"): "9bd937e6144dbcd5",
         ("solver/crust_ground.py", "refuse_derived_lid"): "903492f0f49de978",

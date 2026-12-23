@@ -6,11 +6,13 @@ Run from the worktree root:  python -m unittest solver.tests.test_solver_lithosp
 """
 import copy
 import dataclasses
+import types
 import unittest
 from unittest import mock
 
-from solver import body as bd, context, crust_ground as cg, lid, lid_thickness as lt, result, rhs, solve as sv
-from solver import stepper as st, validate as vd
+from solver import body as bd, context, crust_ground as cg, legacy_materials as lm, lid, lid_thickness as lt
+from solver import reference_column as rc, result, rhs, solve as sv, stepper as st, validate as vd
+from solver.tests._mutants import variant
 
 LEG = context.Options(sensitivity_dt=0.0)                 # the silicate on the legacy read, water on its record
 DECL = {"grade": "declared", "source": "test", "note": "test"}
@@ -465,6 +467,144 @@ class RepeatLimit(unittest.TestCase):
         got = self.trial(439725.0)                                         # 42 repeats, near where the cap sets in
         self.assertEqual((got.kind, got.record["iters"]), ("lid_unconverged", 24))
         self.assertIsInstance(self.trial(439725.0, lid_iters=64), sv.PassOut)
+
+
+class ScanAndLidStops(unittest.TestCase):
+    """2-51 on this branch's own stops: a scan that a lid stop ends answers with its note or refuses in a true direction, and
+    the direction is read from the last good node alone."""
+
+    @staticmethod
+    def small(**options):
+        d = ColdTop.rock(100.0, mass_earth=0.0002, potential_temperature=1600.0)
+        d["layers"][0]["extent"]["mass_fraction"] = 0.01
+        return sv.solve(body(d), context.Options(sensitivity_dt=0.0, silicate_records=True, **options))[0]
+
+    def test_a_scan_ended_by_lid_stops(self):
+        true = q(self.small(), "radius")
+        got = self.small(lid_iters=8)
+        if isinstance(got, result.Answer):
+            self.assertAlmostEqual(q(got, "radius") / true, 1.0, delta=1e-6)
+            return
+        s = got.evidence.get("scan_sides")
+        self.assertIsNotNone(s, got.text)
+        for key, right in (("too_large_from", lambda r: r > true), ("too_small_to", lambda r: r < true)):
+            if key in s:
+                self.assertTrue(right(s[key]), (s, true))
+        if "hi" in s:
+            self.assertGreater(s["hi"], true)
+            if s["lo_side"] == "low":
+                self.assertLess(s["lo"], true)
+
+    def test_the_direction_reads_the_last_good_node_only(self):
+        from solver import stepper
+        plant = lambda *a, **k: stepper.Stop("reference_column", {"layer_id": "mantle", "p_floor": 1.0, "p": 1.0, "t": 1.0,
+                                                                   "inner": "planted", "why": "planted"})
+        cases = []
+        d = ColdTop.rock(100.0, mass_earth=0.0002, potential_temperature=1600.0)
+        d["layers"][0]["extent"]["mass_fraction"] = 0.02
+        cases.append(("lid_unconverged", one_pass(d, 4.4e5, context.Options(sensitivity_dt=0.0, silicate_records=True, lid_iters=8)), 4.4e5))
+        d = crusted(790.0)
+        d["inputs"]["mass_earth"] = 0.0013
+        d["layers"][0]["extent"]["mass_fraction"] = 0.04
+        cases.append(("crust_reaches_core", one_pass(d, 8.2e5), 8.2e5))
+        with mock.patch.object(rc.ReferenceColumn, "start", plant):
+            cases.append(("reference_column", one_pass(wet(), 7.4e6), 7.4e6))
+        for kind, (b, vs, stop), r in cases:
+            self.assertEqual(stop.kind, kind)
+            self.assertEqual(set("mrPT") - set(stop.state or {}), set(), kind)
+            other = st.Stop("planted", None, stop.state)
+            self.assertEqual(sv._trial_side(b, vs, r, stop), sv._trial_side(b, vs, r, other), kind)
+            self.assertIsNone(sv._trial_side(b, vs, r, st.Stop(kind, stop.record)), kind)
+
+
+class MeltOnTheColumn(unittest.TestCase):
+    """Lid note 5: melt read on the reference column is stated, and the near-miss check starts at the rock's top."""
+    VIEW = types.SimpleNamespace(melt_variant="peridotitic", p_stop=0.0,
+                                 onset_curves=lambda p, t: lm.silicate_solidus_onset(p, t, "peridotitic"))
+
+    def path(self, off):
+        """An adiabat of 1773 K at the surface that lands on the solidus at 2 GPa, `off` (relative) beside it."""
+        sol = lambda p: lm.silicate_solidus_onset(p, 1.0, "peridotitic")[0][1]
+        ts = [(0.0, 1773.0), (1.0e9, sol(1.0e9) + 30.0), (2.0e9, sol(2.0e9) * (1.0 + off)), (3.0e9, sol(3.0e9) - 60.0)]
+        return [(0.0, (1.0, p, t, t, 0.0, 0.0), None) for p, t in ts]
+
+    def test_the_range_ends_on_the_landed_onset_whichever_side_it_fell(self):
+        for off in (-1e-13, 0.0, 1e-13):
+            got = rc.melt(self.VIEW, self.path(off), 3.0e9)
+            self.assertEqual(got["intervals"], ((0.0, 2.0e9),), off)      # P = 0 counts: the curve is read at 1 bar there
+            self.assertTrue(0.0 < got["phi_max"] < 1.0 and got["above_solidus_k"] > 100.0, got)
+        with mock.patch.object(rc, "ON_CURVE", 0.0):                       # plant: the bare sign test
+            self.assertEqual(rc.melt(self.VIEW, self.path(-1e-13), 3.0e9)["intervals"], ((0.0, 1.0e9),))
+
+    def test_a_range_begins_on_the_landed_onset_too(self):
+        sol = lambda p: lm.silicate_solidus_onset(p, 1.0, "peridotitic")[0][1]
+        for off in (-1e-13, 0.0, 1e-13):
+            ts = [(1.0e9, sol(1.0e9) - 40.0), (2.0e9, sol(2.0e9) * (1.0 + off)), (3.0e9, sol(3.0e9) + 20.0), (4.0e9, sol(4.0e9) + 5.0)]
+            path = [(0.0, (1.0, p, t, t, 0.0, 0.0), None) for p, t in ts]
+            self.assertEqual(rc.melt(self.VIEW, path, 4.0e9)["intervals"], ((2.0e9, 4.0e9),), off)
+
+    def test_a_legacy_mixture_names_its_silicate_part(self):
+        water = types.SimpleNamespace(phase_at=lambda p: types.SimpleNamespace(melt="water"))
+        rock = types.SimpleNamespace(phase_at=lambda p: types.SimpleNamespace(melt="silicate", melt_variant="chondritic"))
+        mix = types.SimpleNamespace(parts=((water, 0.2), (rock, 0.8)),
+                                    onset_curves=lambda p, t: lm.silicate_solidus_onset(p, t, "chondritic"))
+        g, phi = rc._melt_at(types.SimpleNamespace(mat=mix), 1.0e9, 2000.0)
+        self.assertGreater(g, 0.0)
+        self.assertEqual(phi, lm.silicate_melt_phi(1.0e9, 2000.0, "chondritic"))
+
+    def test_it_is_cut_at_the_layers_start(self):
+        self.assertEqual(rc.melt(self.VIEW, self.path(0.0), 1.5e9)["intervals"], ((0.0, 1.5e9),))
+
+    def test_a_touch_or_another_curve_is_none(self):
+        self.assertIsNone(rc.melt(self.VIEW, self.path(0.0)[2:], 3.0e9))
+        other = types.SimpleNamespace(onset_curves=lambda p, t: [("fluid-ice", 300.0)], p_stop=0.0)
+        self.assertIsNone(rc.melt(other, self.path(0.0), 3.0e9))
+        self.assertIsNone(rc.melt(types.SimpleNamespace(), self.path(0.0), 3.0e9))
+
+    def test_a_warm_mantle_says_so_and_a_cool_one_does_not(self):
+        for d, layer in ((dry(potential_temperature=1773.0), "lithosphere"), (dry(), None),
+                         ({**wet(), "lithosphere": {"source": "none"}}, None)):
+            if d["name"] == "wet":
+                d["layers"][1]["params"]["potential_temperature"], layer = 1773.0, "mantle"
+            _b, vs, out = one_pass(d, 6.45e6 if d["name"] == "dry" else 7.6e6)
+            self.assertIsInstance(out, sv.PassOut, out)
+            got = sv.column_melt_notes(out, vs)
+            self.assertEqual([n.fields["layer"] for n in got], [] if layer is None else [layer])
+            for n in got:
+                (lo, hi), = n.fields["intervals"]
+                self.assertEqual(lo, 2317.669544124445 if d["name"] == "wet" else 0.0)      # the surface pressure: water's own
+                self.assertTrue(0.0 < hi <= n.fields["p_start"], n.fields)
+
+    def nodes(self, lid_pass):
+        """The pressures the graze monitor sees in one pass of the ocean body, and the rock's top."""
+        seen, wiring = [], sv._lid_wiring
+
+        def wired(*a, **k):
+            return {**wiring(*a, **k), "monitor": lambda: _Seen(seen)}
+        b = body(wet())
+        vs = sv._views(b, 7.6e6, sv.registry_for(b, LEG), False)
+        with mock.patch.object(sv, "_lid_wiring", wired), mock.patch.object(lid, "lid_pass", lid_pass):
+            out = sv.inward(b, vs, 7.6e6, LEG)
+        self.assertIsInstance(out, sv.PassOut, out)
+        return seen, out.lids["lithosphere"]
+
+    def test_the_near_miss_check_starts_at_the_rocks_top(self):
+        seen, d = self.nodes(variant(lid.lid_pass))
+        self.assertGreater(d["p_top"], 1.0e10)
+        self.assertTrue(seen and min(seen) >= d["p_top"] and max(seen) <= d["p_base"] * (1.0 + 1e-9), (d["p_top"], seen[:3]))
+        seen, d = self.nodes(variant(lid.lid_pass, "if p_s <= y[1] <= y_b[1]:", "if y[1] <= y_b[1]:"))
+        self.assertLess(min(seen), d["p_top"])                             # the plant: water pressures
+
+
+class _Seen:
+    """A graze monitor that only writes down the pressures it is given."""
+    best, mat, t_index = None, None, 3
+
+    def __init__(self, seen):
+        self.seen = seen
+
+    def __call__(self, m, y):
+        self.seen.append(y[1])
 
 
 class ColdTop(unittest.TestCase):

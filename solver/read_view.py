@@ -251,6 +251,15 @@ class ReadView:
         self.low_accuracy_intervals = []
         self._la_open = None
 
+    @classmethod
+    def pass_state(cls) -> tuple:
+        """The names of the per-pass state: whatever reset_pass sets, so a new counter cannot be left out of a caller that puts
+        the state back (reference_column.quiet; 64's HOLD of 12-23 on the lid's column)."""
+        import types
+        probe = types.SimpleNamespace()
+        cls.reset_pass(probe)
+        return tuple(vars(probe))
+
     def counts(self) -> dict:
         return {"read_retried": dict(self.read_retried), "curve_end_steps": list(self.curve_end_steps),
                 "pinned_reads": self.pinned_reads, "pinned_continued": self.pinned_continued,

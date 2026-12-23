@@ -14,7 +14,8 @@ number there: m starts at LABEL_M body masses, far from 0 at any pressure, and r
   an exit that are still within MARGIN_K of the curve are not.
 - P_floor inside a coexistence segment, or past its exit with T within MARGIN_K of the curve: T_start is SET MARGIN_K
   off the curve on the side the segment exits on (D2 (b′), note 3 item 3), so rounding never chooses the side.
-- Its reads leave no trace on the view (counts, marks, notes, pins), and its stops carry their own name.
+- Its reads leave no trace on the view (counts, marks, notes, pins), and its stops carry their own name. What the Answer must
+  say about them is stated under the column's own name, for the accepted pass: `melt` and `disclosed` (lid note 5).
 """
 from __future__ import annotations
 
@@ -39,23 +40,37 @@ PAST_FRAC, PAST_PA = 2e-2, 1.0e6
 #: The unreleased heat of a start inside a segment is read off a run this far past P_floor (accepted pass only).
 EXIT_REACH = 0.05
 
+#: The silicate solidus among a material's onset curves (engine/eos.py, legacy_materials.silicate_solidus_onset).
+SOLIDUS = "고상선"
+#: A node this close to the solidus (relative, in T) stands on it: far above an event's landing, far below a kelvin.
+ON_CURVE = 1e-9
+
 _TRACE = ("s_counts", "cut_counts", "_marks", "notes", "surface_fallbacks", "read_retried", "curve_end_steps",
           "pinned_reads", "pinned_continued", "side_events_landed", "grades", "pins")
 
 
 class quiet:
-    """Saves the per-pass read state of a view (and of a basal view's overlying view) and puts it back on exit."""
+    """Saves the per-pass read state of a view (and of a basal view's overlying view) and puts it back on exit. A light read
+    names its own state (pass_state) and starts from a fresh one inside: its lists point into one another (an open run is an
+    element of its intervals), so the objects themselves are put back, not copies."""
 
     def __init__(self, view):
         self.views = [v for v in (view, getattr(view, "overlying", None)) if v is not None]
 
     def __enter__(self):
+        self.whole = [(v, {f: getattr(v, f) for f in v.pass_state()}) for v in self.views if hasattr(v, "pass_state")]
         self.saved = [(v, {f: copy.copy(getattr(v, f)) if f != "_marks" else
                            {k: copy.copy(x) for k, x in getattr(v, f).items()}
-                           for f in _TRACE if hasattr(v, f)}) for v in self.views]
+                           for f in _TRACE if hasattr(v, f) and not (hasattr(v, "pass_state") and f in v.pass_state())})
+                      for v in self.views]
+        for v, _got in self.whole:
+            v.reset_pass()
         return self
 
     def __exit__(self, *exc):
+        for v, got in self.whole:
+            for f, old in got.items():
+                setattr(v, f, old)
         for v, got in self.saved:
             for f, old in got.items():
                 cur = getattr(v, f)
@@ -79,6 +94,62 @@ class Start:
     path: tuple
     accepted: int
     crossed: tuple = ()
+
+
+def _silicate_variant(src, p):
+    """The solidus variant of a material: a record view's own, or that of the legacy phase at P; of a legacy mixture, its first
+    silicate part, whose curve is the one eos.Mixture.onset_curves gives."""
+    got = getattr(src, "melt_variant", None) or getattr(src, "variant", None)
+    if got is not None:
+        return got
+    for m in [m for m, w in getattr(src, "parts", ()) if w > 0.0] or [src]:
+        ph = m.phase_at(p)
+        if getattr(ph, "melt", None) == "silicate":
+            return ph.melt_variant
+    return None
+
+
+def _melt_at(view, p, t):
+    """(T − T of the silicate solidus or None, φ) at (P, T). The curve is read by the onset events' own reader (their pressure at
+    a surface, their guard for a material that ends there), φ as the melt terms do. Only the silicate's curve: the legacy water's
+    fluid–ice line is no melt of this kind, and a record view without melt terms gives none."""
+    from solver import events, legacy_materials as lm
+    src, stop = getattr(view, "mat", None) or view, getattr(view, "p_stop", 0.0)
+    g = events._curve_at(src, SOLIDUS, p, t, stop)
+    if g is None:
+        return None, 0.0
+    pe = max(p, stop) if p > 0.0 else max(1.0e5, stop)
+    variant = _silicate_variant(src, pe)
+    return g, 0.0 if variant is None else lm.silicate_melt_phi(pe, t, variant)
+
+
+def melt(view, path, p_start):
+    """Lid note 5: where the column lies above the solidus on its way to the layer's start at `p_start`, or None. The onset is a
+    landed event, on the solidus to rounding: a node within ON_CURVE of it begins or ends a range, whichever side it fell on; it
+    ends one only if the range already holds a node clearly above the curve. A range still open at the start ends there. One that
+    only touches the curve is none. The range ends do not depend on the solve's history, since they are landed;
+    `above_solidus_k` and `phi_max` are the largest over the nodes, and the nodes do, so those two can shift a little."""
+    runs, open_, top, phi_max = [], None, 0.0, 0.0       # open_ = [P_from, P_to, a node clearly above the curve is in it]
+    for _m, y, _k in path:
+        if y[1] > p_start:                           # a lid that ended early starts its mantle above the column's end
+            if open_ is not None:
+                open_[1] = p_start
+            break
+        g, phi = _melt_at(view, y[1], y[3])
+        if g is None or g < -ON_CURVE * y[3]:
+            open_ = None
+            continue
+        if open_ is None:
+            open_ = [y[1], y[1], False]
+            runs.append(open_)
+        open_[1] = y[1]
+        if g > ON_CURVE * y[3]:
+            open_[2] = True
+            top, phi_max = max(top, g), max(phi_max, phi)
+        elif open_[2]:                               # on the curve, coming from above: the range ends here
+            open_ = None
+    runs = tuple((a, b) for a, b, above in runs if above and b > a)
+    return {"intervals": runs, "above_solidus_k": top, "phi_max": phi_max} if runs and phi_max > 0.0 else None
 
 
 def plain(layer_id, view, p_s, t_pot, mass, opt):
@@ -119,6 +190,43 @@ class ReferenceColumn:
         return (0.0, self.k, d, d, 0.0, 0.0)
 
     def _run(self, m0, y0, p_floor):
+        with quiet(self.view):
+            return self._walk(m0, y0, p_floor), st.Options.event_tol * abs(p_floor)
+
+    def disclosed(self, p_floor):
+        """Lid note 5: the light read's own counts on the way from the surface pressure to P_floor (its fallback, low-accuracy
+        and lower-grade runs among them), or None for another view. The column is walked once more for it, whole and with the
+        view's step marks, since the solve's own nodes come from several runs. Called on the accepted pass only. It enters no
+        counter of the solve and leaves this column's own path as it was. If the walk itself stops, its counts are not given:
+        {"walk_stopped": why, "p": where} says so instead."""
+        if not hasattr(self.view, "pass_state") or not p_floor > self.p_s:
+            return None
+        _p, m0, y0, _n, _k = self.checks[0]
+        p_floor = float(p_floor)
+        tol, prev, said = st.Options.event_tol * p_floor, [], []
+
+        def close():
+            self.view.end_pass()                        # as with_counts: it closes the open runs before they are read
+            said.append(self.view.counts())
+
+        def seen(x, y):
+            if said:                                    # a seam landed on P_floor itself: the run goes on past it, unread here
+                return
+            if prev:
+                self.view.note_step(self.events, *prev.pop(), x, y)
+            prev.append((x, y))
+            if y[1] >= p_floor - tol:
+                close()
+        with quiet(self.view):
+            got = self._walk(m0, y0, p_floor, seen)
+            inner = got.stop
+            while isinstance(inner.record, st.Stop):
+                inner = inner.record
+            if not said and inner.kind == "coexist_unfinished" and abs(inner.record["P"] - p_floor) <= tol:
+                close()                                 # P_floor inside a coexistence segment, as in _start
+            return said[0] if said else {"walk_stopped": inner.kind, "p": got.y[1], "p_start": p_floor}
+
+    def _walk(self, m0, y0, p_floor, on_accept=None):
         o, M = self.opt, self.mass
         tol_ev = st.Event("p_floor", lambda m, y: y[1] - p_floor, scale=abs(p_floor))
         so = st.Options(rtol=o.rtol, floors=rhs.floors(M, self.r0), h0=1e-3 * M, h_min=H_MIN * M, h_max=M / 20.0,
@@ -127,8 +235,7 @@ class ReferenceColumn:
                         event_rewalks=o.event_rewalks, h_cap=self.h_cap,
                         step_check=None if self.band is None else self.band())
         m_end = m0 + (p_floor * (1.0 + PAST_FRAC) + PAST_PA - y0[1]) / self.k
-        with quiet(self.view):
-            return st.run(self._rhs, m0, y0, m_end, so, [*self.events, tol_ev]), so.event_tol * abs(p_floor)
+        return st.run(self._rhs, m0, y0, m_end, so, [*self.events, tol_ev], on_accept=on_accept)
 
     def _stop(self, p_floor, inner, y):
         rec = getattr(inner, "record", None)

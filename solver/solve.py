@@ -425,7 +425,7 @@ def _lid_layer(body, views, x, opt, out, j, m, y, rs, p_s, want_graze):
         + (got.discarded or {}).get("accepted", 0)                                      # cost, not tol_F
     if got.ended is not None:
         out.lid_ended = got.ended
-    out.lids[lt.id] = {**info, "r_top": r_t, "r_base": y[0], "p_base": y[1], "base": got.base, "ended": got.ended,
+    out.lids[lt.id] = {**info, "p_top": p_t, "r_top": r_t, "r_base": y[0], "p_base": y[1], "base": got.base, "ended": got.ended,
                        "capped": got.capped or info.get("radius_cap", False), "under_water": j < len(layers) - 1,
                        "below": layers[i - 1].id if i > 0 else None, "cold_top": got.cold_top,
                        "top_boundary": f"{lt.id}/{layers[j + 1].id}" if j + 1 < len(layers) else None,
@@ -1488,6 +1488,42 @@ def cold_top_note(r_top, c) -> result.Note:
                            "density_low_by_at_most": c["density_low_by_at_most"]})
 
 
+def _column_starts(acc) -> list:
+    """(layer id, its Start, the pressure of the rock's top, the pressure where the layer below starts) of every reference column
+    the accepted pass rests on: a lid's, by the lid's id, and that of a mantle under an ocean without a lid, by its own."""
+    return [(i, d["base"], d["p_top"], d["p_base"]) for i, d in acc.lids.items()] + \
+        [(i, got, p, p) for i, p, _t, got in acc.starts]
+
+
+def column_melt_notes(acc, views) -> list:
+    """Lid registration, post-freeze note 5: melt that the solve read on a reference column only, where no layer's own notes and
+    counts show it, though it sets the temperature the mantle starts at."""
+    out = []
+    for id_, got, p_top, p_start in _column_starts(acc):
+        d = rc.melt(views[id_], got.path, p_start)
+        if d is not None:
+            out.append(result.Note("melt_on_adiabat", "the adiabat that gives the mantle its first temperature lies above the "
+                                   "solidus on part of its way there: melt was read in that temperature", {
+                                       "layer": id_, "material": views[id_].material_id, "curve": rc.SOLIDUS, **d,
+                                       "p_rock_top": p_top, "p_start": p_start,
+                                       "why": "a range at lower pressure than p_rock_top lies on the adiabat's extension above the "
+                                              "rock, not in the body; phi_max is the largest melt fraction read (1: the liquid "
+                                              "alone)"}))
+    return out
+
+
+def column_read_counts(body, acc, views, x, p_s, options) -> dict:
+    """Lid registration, post-freeze note 5: {"columns": {layer id: the light read's counts on its reference column}}, or {} when
+    no column of the accepted pass reads one. They stay apart from the counts along the body's own profile."""
+    out = {}
+    for id_, _got, _p_top, p_start in _column_starts(acc):
+        layer = next(l for l in body.layers if l.id == id_)
+        d = _column(body, layer, views[id_], x, p_s, options).disclosed(p_start)
+        if d is not None:
+            out[id_] = d
+    return {"columns": out} if out else {}
+
+
 def lithosphere_note(body, p) -> result.Note:
     """Lid registration §3: one note per Answer, what the lithosphere is and where its thickness comes from, or why the body
     has none."""
@@ -2532,6 +2568,7 @@ def _solve_closure(body, options, warm, views, registry, _first=None, _id_option
                                              "t_curve": got.inside["t_curve"], "too_cold_by_k": left}))
         notes += [cold_top_note(d["r_top"], c) for d in acc.lids.values() for c in d["cold_top"]]
         notes += crossed
+        notes += column_melt_notes(acc, views)
         for lid_, d in acc.lids.items():                 # the same rule where a lid's base lies inside a segment
             if d["base"].inside is not None and d["ended"] is None:
                 lyr = next(l for l in body.layers if l.id == lid_)
@@ -2658,7 +2695,10 @@ def _solve_closure(body, options, warm, views, registry, _first=None, _id_option
                                                        # a cell with a K-graded corner (K's lower grade, f450dc53)
                                                        "lower_grade_intervals": {
                                                            k: [list(r) for r in v] for k, v in
-                                                           acc.read_counts.get("lower_grade_intervals", {}).items()}}))
+                                                           acc.read_counts.get("lower_grade_intervals", {}).items()},
+                                                       # lid note 5: the same counts of each reference column the
+                                                       # accepted pass rests on; absent without one
+                                                       **column_read_counts(body, acc, views, x, start[0], options)}))
         for lid_, v_ in views.items():                   # light-grid formal step 2 (c), (f): a basal layer or crust card
             src = getattr(v_, "over_table_view", None)    # reading a read-served layer's table view (recorded limit)
             if src is not None:

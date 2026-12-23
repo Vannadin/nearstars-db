@@ -1199,6 +1199,133 @@ class LidFloorOnALightRead(B4Fallback):
             self.assertIsInstance(self.lid_pass(self.view()[0], 100.0), st.Stop)
 
 
+class ColumnOnALightRead(B4Fallback):
+    """Lid registration, post-freeze note 5: a reference column on a light read puts back the view's whole per-pass state, and
+    what it read below the record's own grade is stated under its own name (64's and 55's HOLDs of 12-23)."""
+    for _n in [n for n in dir(B4Fallback) if n.startswith("test_")]:     # B4Fallback's own lines run once, there
+        locals()[_n] = None
+    del _n
+
+    P_START = 5.0e9
+
+    def column(self, v):
+        from solver import reference_column as rc, rhs
+        return rc.plain("mantle", v, 0.0, 1500.0, 5.972e24, rhs.PassOptions())
+
+    def used(self):
+        """A view in the middle of a pass: every counter and list holds something, and a run is open."""
+        self.plant_status(3)
+        v, _tv = self.view()
+        p, t = self.centre(v)[0], self.centre(v)[1]
+        v.props(p, t)
+        y = (1.0, p, t, t, 0.0, 0.0)
+        v.note_step((), 0.0, y, 1.0, (1.0, 1.01 * p, t, t, 0.0, 0.0))
+        self.assertIsNotNone(v._fb_open)
+        v._fb_pending.append((p, "kept"))
+        v._lg_pending, v._la_pending = [(p, "lower")], [(p, "low_accuracy")]
+        for name in ("lower_grade_intervals", "low_accuracy_intervals"):
+            getattr(v, name).append([p, 2.0 * p, {"kept": 1}])
+        v._lg_open, v._la_open = v.lower_grade_intervals[-1], v.low_accuracy_intervals[-1]
+        v.read_retried, v.curve_end_steps, v.pins = {"kept": 1}, [("kept", p)], {}
+        v.pinned_reads = v.pinned_continued = v.side_events_landed = 7
+        return v
+
+    def check_state(self, walk):
+        import copy
+        v = self.used()
+        probe = types.SimpleNamespace()
+        rv.ReadView.reset_pass(probe)                                    # not from pass_state: a mutant shortens that
+        names = list(vars(probe))
+        before = {k: copy.deepcopy(getattr(v, k)) for k in names}
+        walk(self.column(v))
+        self.assertEqual({k: getattr(v, k) for k in names}, before)
+        for open_, runs in (("_fb_open", "fallback_intervals"), ("_lg_open", "lower_grade_intervals"),
+                            ("_la_open", "low_accuracy_intervals")):
+            self.assertIs(getattr(v, open_), getattr(v, runs)[-1])        # an open run is still the list's own element
+
+    def test_a_walk_leaves_the_views_state_as_it_was(self):
+        for walk in (lambda c: c.start(self.P_START), lambda c: c.disclosed(self.P_START)):
+            self.check_state(walk)
+        real = rv.ReadView.pass_state()
+        for name in ("_fb_pending", "fallback_intervals", "_lg_open", "_la_pending"):      # a name left out is seen
+            with mock.patch.object(rv.ReadView, "pass_state", lambda *a, name=name: tuple(n for n in real if n != name)), \
+                    self.assertRaises(AssertionError):
+                self.check_state(lambda c: c.start(self.P_START))
+
+    def test_pass_state_is_whatever_reset_pass_sets(self):
+        class More(rv.ReadView):
+            def reset_pass(self):
+                super().reset_pass() if isinstance(self, rv.ReadView) else rv.ReadView.reset_pass(self)
+                self.new_counter = 0
+        self.assertIn("new_counter", More.pass_state())
+        self.assertIn("_la_open", rv.ReadView.pass_state())
+
+    def test_a_walk_changes_nothing_outside_the_named_state_but_caches(self):
+        """64: a counter that somebody makes outside reset_pass is seen here."""
+        import copy
+        self.plant_status(3)
+        v = self.view()[0]
+        caches = {"_fallback_view", "_rise_rows", "_s1_plan"}
+        mine = set(rv.ReadView.pass_state())
+        plain = lambda: {k: copy.copy(x) if isinstance(x, (dict, list, set)) else x
+                         for k, x in vars(v).items() if k not in mine | caches}
+        c = self.column(v)
+        before = plain()
+        c.start(self.P_START), c.disclosed(self.P_START)
+        after = plain()
+        self.assertEqual(sorted(after), sorted(before))
+        self.assertEqual([k for k in before if after[k] is not before[k] and after[k] != before[k]], [])
+
+    def test_a_walk_that_stops_gives_no_counts(self):
+        v, _tv = self.view()
+        c, real = self.column(v), v.state
+        with mock.patch.object(v, "state", lambda p, t, g=None: real(p, t, g) if p < 2.0e9 else st.Stop("planted", {})):
+            got = c.disclosed(self.P_START)
+        self.assertEqual(sorted(got), ["p", "p_start", "walk_stopped"])
+        self.assertLess(got["p"], self.P_START)
+
+    def test_the_columns_fallback_reads_are_stated_whatever_was_walked_before(self):
+        self.plant_status(3)                                             # the 1500 K column passes this cell
+        v, _tv = self.view()
+        first, again = self.column(v), self.column(v)
+        want = first.disclosed(self.P_START)
+        self.assertTrue(want["fallback_intervals"], want)
+        self.assertTrue(all(b <= self.P_START * (1.0 + 1e-9) for _a, b, _n in want["fallback_intervals"]))
+        inside = first.disclosed(5.0e8)["fallback_intervals"]              # a layer's start inside the cell
+        self.assertAlmostEqual(inside[-1][1] / 5.0e8, 1.0, delta=1e-9)     # the walk ends there, not a step deeper
+        self.assertGreater(want["fallback_intervals"][-1][1], 8.0e8)
+        path, checks = list(first.path), list(first.checks)
+        first.disclosed(self.P_START)
+        self.assertEqual((first.path, first.checks, first.full_runs, first.restarts), (path, checks, 0, 0))
+        for p in (1.0e9, 7.0e9, self.P_START):                           # restarts and longer runs first
+            again.start(p)
+        self.assertEqual(again.disclosed(self.P_START), want)
+        self.assertEqual(again.disclosed(self.P_START), want)
+        self.assertEqual(v.counts()["fallback_intervals"], [])
+
+    def test_the_answer_carries_them_and_no_step_is_marked_for_them(self):
+        """The 860 km rock, its lid on the light view: solved, the note holds the column's counts by the lid's id."""
+        from solver import context
+        from solver.tests import test_solver_lithosphere as tl
+        self.plant_status(3)
+        opt = context.Options(sensitivity_dt=0.0)                         # the mantle on the legacy read: this is about the lid's
+        b, real, light = tl.body(tl.ColdTop.rock(250.0, potential_temperature=1500.0)), sv._views, self.view()[0]
+
+        def views(*a, **k):
+            got = real(*a, **k)
+            return {**got, "lithosphere": light} if isinstance(got, dict) else got
+        with mock.patch.object(sv, "_views", views):
+            a = sv.solve(b, opt)[0]
+        self.assertEqual(type(a).__name__, "Answer", getattr(a, "text", ""))
+        f = next(n for n in a.notes if n.kind == "read_counts").fields
+        self.assertEqual(list(f["columns"]), ["lithosphere"])
+        lid_ = next(b_ for b_ in a.boundaries if b_.name == "mantle/lithosphere")
+        ranges = f["columns"]["lithosphere"]["fallback_intervals"]
+        self.assertTrue(ranges and 2.0e7 < ranges[0][0] < 5.0e7, ranges)
+        self.assertLessEqual(ranges[-1][1], lid_.p * (1.0 + 1e-9))
+        self.assertNotEqual(f["columns"]["lithosphere"]["grades"], f["grades"])
+
+
 class _OkRead:
     """A read serving one fixed state everywhere (B4k's ρ sites)."""
     folds = []
