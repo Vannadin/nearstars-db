@@ -391,7 +391,9 @@ function render(r,spec){
       <details><summary>evidence</summary><pre>${esc(JSON.stringify(o.evidence,null,1))}</pre></details>${triesHtml(r.trials,(o.evidence||{}).x,true,(o.evidence||{}).scan_sides&&{...o.evidence.scan_sides,bulk:spec.mode==='bulk'})}</div>
       <div class="mut" style="margin-top:6px">${fmtT(r.wall_s)}</div></div>`+ctCard(r)}
   if(r.type==='NoAnswer')return head+`<div class="refuse"><div class="ko">답 없음: ${esc(o.reason)}</div><div class="verb">${esc(JSON.stringify(o,null,1))}</div>${triesHtml(r.trials,null,true,(o.evidence||{}).scan_sides&&{...o.evidence.scan_sides,bulk:spec.mode==='bulk'})}</div></div>`+ctCard(r);
-  let h=head+oldRead(spec);{const g=(o.notes.find(n=>n.kind==='radius_scan_gap')||{}).fields;if(g)h+=`<div class="oldread">처음 훑은 반지름들로는 답을 못 찾아서, 거절된 ${(g.lo/1e3).toFixed(0)} km 와 ${(g.hi/1e3).toFixed(0)} km 사이를 엔진이 ${g.shots}번 더 시험해 찾은 답임. 답이 이것 하나뿐이라고 증명된 것은 아님.</div>`}
+  let h=head+oldRead(spec);
+  // 옛 읽기의 하부 맨틀(mgsio3_prem) 밀도는 온도를 안 읽음 → 바다 밑 암석권이 전부 그 상이면 뚜껑이 반지름을 거의 안 바꿈 (바다 50 % 켬·끔 풀이: 차이 2 mm)
+  {const z=o.zones.filter(z=>z.layer==='lithosphere');if(z.length&&z.every(z=>z.label==='mgsio3_prem'))h+='<div class="oldread">빠른 옛 읽기는 이 깊이의 암석 밀도를 온도와 상관없이 읽음. 그래서 차가운 암석권은 온도 그래프에는 나오지만 반지름은 거의 바꾸지 않음.</div>'}{const g=(o.notes.find(n=>n.kind==='radius_scan_gap')||{}).fields;if(g)h+=`<div class="oldread">처음 훑은 반지름들로는 답을 못 찾아서, 거절된 ${(g.lo/1e3).toFixed(0)} km 와 ${(g.hi/1e3).toFixed(0)} km 사이를 엔진이 ${g.shots}번 더 시험해 찾은 답임. 답이 이것 하나뿐이라고 증명된 것은 아님.</div>`}
   const cl=r.closure||{};
   if(cl.kind&&cl.kind!=='R'){const nm=cl.kind==='boundary_mass'?`층 «${cl.layer}» 의 질량 비`:`${D.vocab.closure_names[cl.name]||cl.name} (층 «${cl.layer}»)`;
     h+=`<div class="kpi" style="border:2px solid var(--acc);background:#eef3fd;margin-bottom:12px"><div class="l">반지름을 주고 엔진이 찾은 값 — ${esc(nm)}</div><div class="v" style="font-size:26px">${r.x_root==null?'—':Number(r.x_root).toPrecision(6)}</div>
