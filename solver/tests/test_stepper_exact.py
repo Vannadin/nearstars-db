@@ -152,6 +152,34 @@ class RootWithinAnUlp(unittest.TestCase):
             with self.assertRaisesRegex(AssertionError, "max_steps"):
                 self.impassable()
 
+    def failed_first(self, h_min=256.0, after=3.0):
+        """The first replacement of length 0 refuses in its stages (once), so it is not taken."""
+        real, left = st._stepper, [1]
+
+        def stepper(opt, *a):
+            if a == (None,) and left[0]:                 # run() builds only the replacement's step this way
+                left[0] = 0
+                return lambda *_: st.Stop("planted", {})
+            return real(opt, *a)
+        with mock.patch.object(st, "_stepper", stepper):
+            r = self.go(1.0, h_min, after)
+        self.assertEqual(left, [0])
+        return r
+
+    def test_a_failed_one_does_not_count(self):
+        """One that failed leaves the next trial free to take its own: a run that ends is the same as without the rule."""
+        key = lambda r: (r.stop.kind, r.path, r.y, r.events, r.counters)
+        got = self.failed_first()
+        self.assertEqual((got.stop.kind, got.counters.exact_failed), ("end", 1))
+        self.assertEqual(self.failed_first(1.0e4, 100.0).stop.kind, "h_min")
+        with mock.patch.object(st, "run", variant(st.run, "best_l[1] == x and x == still:", "False:")):
+            want = self.failed_first()
+            self.assertEqual(self.failed_first(1.0e4, 100.0).stop.kind, "max_steps")
+        self.assertEqual(key(got), key(want))
+        with mock.patch.object(st, "run", variant(st.run, "                ev, x_e = best_l\n",
+                                                  "                ev, x_e = best_l\n                still = x if x_e == x else None\n")):
+            self.assertNotEqual(key(self.failed_first()), key(want))
+
 
 # ── E1 and N1, N2 on the kink (dP/dx 1 → 3 at the seam) ───────────────────────────────────────────────────────────
 class Kink(unittest.TestCase):

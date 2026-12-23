@@ -379,7 +379,7 @@ def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] 
     live = list(events)                             # note 4 S2: the events in force (a segment swaps its curve's out)
     seg = None                                      # (curve event, token, material f, exit name, old-side g sign)
     h_restart = None                                # A1 impl note 9: the rejected trial's h, used after the landing
-    still = None                                    # the x of a replacement of length 0, until the run lands or moves
+    still = None                                    # the x of a replacement of length 0 that was taken, until the run lands or moves
     retired = {}                                    # note 6: name → (event, P_m, band_pa, hook, new-side sign of g)
     for ev in events:                               # note 6 step 5: one stepper run = one mantle pass; no pin carries
         rs_ = getattr(ev.coexist, "run_start", None)
@@ -491,7 +491,6 @@ def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] 
                 cnt.exact_failed += 1
             elif best_l is not None:
                 ev, x_e = best_l
-                still = x if x_e == x else None
                 g0e = g_prev[ev.name]                   # every stage, k7 included, on the old side (note 9 §1),
                 fo = _old_side(f, ev, g0e) if ev.component is not None and g0e else f    # under _land's guard (68 n1)
                 o2 = _stepper(opt, None)(fo, x, y, x_e - x, k1)
@@ -500,6 +499,7 @@ def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] 
                     cnt.exact_failed += 1
                 else:
                     cnt.exact_replaced += 1
+                    still = x if x_e == x else None     # only one that was taken: a failed one left h and k1 as they were
                     cnt.rejected += 1                   # the replaced trial
                     h_restart = h
                     k7n = f(x_e, o2[0])                 # the FSAL k7 re-read unclamped at the root
