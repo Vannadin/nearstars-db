@@ -2,7 +2,7 @@
 """A solve spec is {"preset": name, "quick": {...}, "layers": [...], "body": {...}, "options": {...}}.
 
 - The preset gives a Body exactly as the solver's own loaders give it (earth.yaml / pandora.yaml / dante_fixture.yaml
-  via from_v1; the water body as solver/tests/test_surface_default.wet builds it).
+  via from_v1; the water body as solver.validate reads the document _water writes).
 - "quick" holds the front-page fields (mass, T, core / ocean fraction, lid); they act on the preset first.
 - "layers" (optional) is the full layer list from the editor. A row with "from": <preset layer id> keeps that layer
   object and replaces only the fields whose value differs from it, so an untouched row is the preset's own object
@@ -31,7 +31,7 @@ PRESETS = {
     "earth": {"label": "지구형 암석 천체 (earth.yaml)", "slow": "수 초–수십 초",
               "quick": {"mass_earth": 1.0, "t_pot": 1600.0, "core_mf": 0.325, "lid": 1}},
     "water": {"label": "물 천체 (지구 핵·맨틀 + 바다)", "slow": "30 % 바다는 약 3–4분",
-              "quick": {"mass_earth": 1.0, "f_ocean": 0.3, "t_top": 300.0}},
+              "quick": {"mass_earth": 1.0, "f_ocean": 0.3, "t_top": 300.0, "t_pot": 1600.0, "lid": 1}},
     "pandora": {"label": "판도라 (pandora.yaml, 핵 + 맨틀)", "slow": "수 초–수십 초",
                 "quick": {"mass_earth": None, "t_pot": 1600.0, "core_mf": 0.325}},
     "dante": {"label": "단테 (dante_fixture.yaml, 다공성 암석 한 층)", "slow": "수 초",
@@ -78,25 +78,24 @@ def _v1(name):
 
 
 def _water(q):
-    """Same construction as solver/tests/test_surface_default.wet (copied, so the tool does not import tests)."""
-    from solver import body as b
-    f = _num(q.get("f_ocean"), 0.3)
-    t_top = _num(q.get("t_top"), 300.0)
-    e = _v1("earth")
-    e = dataclasses.replace(e, layers=tuple(l for l in e.layers if l.thermal != "conductive"))
-    ls = []
-    for lay in e.layers:
-        if lay.extent is not None and lay.extent.kind == "mass_fraction":
-            lay = dataclasses.replace(lay, extent=b.Extent("mass_fraction", lay.extent.value * (1 - f)))
-        elif lay.role == "mantle":
-            lay = dataclasses.replace(lay, extent=b.Extent("mass_fraction", 0.675 * (1 - f)))
-        ls.append(lay)
-    ls = [lay for lay in ls if lay.role in ("core", "mantle")]
-    ls[-1] = dataclasses.replace(ls[-1], extent=None)
-    ls.append(b.Layer(id="ocean", role="ocean", material="h2o", extent=b.Extent("mass_fraction", f)))
-    surface = dataclasses.replace(e.surface, t_pot=t_top)
-    return dataclasses.replace(e, name=f"wet{f}", layers=tuple(ls), surface=surface,
-                               jumps={**(e.jumps or {}), "mantle/ocean": 1600.0 - t_top})
+    """A water world as a body document, read by the solver's own validate: Earth's core and mantle with an ocean on top,
+    the mantle on its own potential temperature (no hand-written temperature step), so it gets the automatic lid."""
+    from solver import body as b, validate as vd
+    f, t_top = _num(q.get("f_ocean"), 0.3), _num(q.get("t_top"), 300.0)
+    doc = {"name": f"wet{f}", "kind": "planet",
+           "inputs": {"mass_earth": _num(q.get("mass_earth"), 1.0), "potential_temperature": t_top,
+                      "surface_temperature_k": t_top},
+           "layers": [{"id": "core", "role": "core", "material": "fe_prem", "extent": {"mass_fraction": 0.325 * (1.0 - f)}},
+                      {"id": "mantle", "role": "mantle", "material": "silicate",
+                       "params": {"potential_temperature": _num(q.get("t_pot"), 1600.0)}},
+                      {"id": "ocean", "role": "ocean", "material": "h2o", "extent": {"mass_fraction": f}}],
+           "closure": {"kind": "R"}}
+    if q.get("lid") not in (None, "") and not int(q["lid"]):
+        doc["lithosphere"] = {"source": "none"}
+    got = vd.validate(doc, "playground", vd.production_materials(vd.PRODUCTION))
+    if not isinstance(got, b.Body):
+        raise ValueError(f"{got.id}: {got.text}")
+    return got
 
 
 def _num(v, default):
@@ -109,8 +108,8 @@ def preset(name: str, q: dict):
     """The preset Body with the quick fields applied (a quick field left empty keeps the preset's value)."""
     from solver import body as b
     if name == "water":
-        body = _water(q)
-    elif name == "earth":
+        return _water(q)
+    if name == "earth":
         body = _v1("earth")
     elif name == "pandora":
         body = _v1("pandora")
@@ -120,7 +119,7 @@ def preset(name: str, q: dict):
         raise ValueError(f"preset {name!r} is not offered: {NOT_OFFERED.get(name, 'unknown')}")
     lay = []
     for l in body.layers:
-        if name != "water" and l.role == "core" and q.get("core_mf") not in (None, "") \
+        if l.role == "core" and q.get("core_mf") not in (None, "") \
                 and l.extent is not None and l.extent.kind == "mass_fraction" \
                 and float(q["core_mf"]) != l.extent.value:
             l = dataclasses.replace(l, extent=b.Extent("mass_fraction", float(q["core_mf"])))
@@ -128,7 +127,7 @@ def preset(name: str, q: dict):
             continue
         lay.append(l)
     surface = body.surface
-    if name != "water" and q.get("t_pot") not in (None, ""):
+    if q.get("t_pot") not in (None, ""):
         surface = dataclasses.replace(surface, t_pot=float(q["t_pot"]))
     if q.get("mass_earth") not in (None, ""):
         surface = dataclasses.replace(surface, m=float(q["mass_earth"]) * M_EARTH)
@@ -179,9 +178,15 @@ def _decl(orig, value):
 
 def _layer(row, orig):
     from solver import body as b
-    want_ext = None if row.get("extent_kind") in (None, "", "rest") else \
-        b.Extent(row["extent_kind"], None if row.get("extent_value") in (None, "") else float(row["extent_value"]),
-                 row.get("extent_ref") or None)
+    if row.get("extent_kind") in (None, "", "rest"):
+        want_ext = None
+    elif row["extent_kind"] == "derived_thickness":            # 자동 뚜껑: 두께는 결과라 숫자가 없음. 원래 층이면 그 근거를 그대로
+        old = orig.extent if orig is not None else None
+        want_ext = old if old is not None and old.kind == "derived_thickness" else \
+            b.Extent("derived_thickness", derived=b.DerivedLid("age_law"))
+    else:
+        want_ext = b.Extent(row["extent_kind"], None if row.get("extent_value") in (None, "") else float(row["extent_value"]),
+                            row.get("extent_ref") or None)
     if orig is None:
         comp = row.get("composition")
         return b.Layer(id=row["id"], role=row["role"], material=row["material"], extent=want_ext,
@@ -214,6 +219,26 @@ def _layer(row, orig):
 
 def _f(v):
     return None if v in (None, "") else float(v)
+
+
+LID_OFF = "the lid was switched off or removed in the playground"      # the reason the Answer's lithosphere note gives
+
+
+def _own_t_pot_check(body):
+    """validate's own rule for a layer with its own potential temperature, on the edited body. The page edits a Body after
+    validate ran, and the solve does not repeat the rule: a step typed above such a layer would be ignored in silence."""
+    from solver import body as b, validate as vd
+    for j, bd in enumerate(b.derive_boundaries(body.layers)):      # validate's rule skips a layer under its own lid; the solve ignores the step there too
+        k = next((k for k in (bd.name, bd.interface) if k in body.jumps), None)
+        if k and "potential_temperature" in body.layers[j].params:
+            raise ValueError(f"층 '{body.layers[j].id}' 은(는) 자기 포텐셜 온도로 시작하므로 그 위 경계의 온도 차이({k})는 쓰이지 않음. "
+                             "둘 중 하나만 적어야 함 (놀이터 검사)")
+    got = {} if body.surface.t_pot is None else {"potential_temperature": body.surface.t_pot}
+    try:
+        vd._own_t_pot_rules(body.layers, body.jumps, got, body.name)
+    except vd._Refuse as e:
+        raise ValueError("자기 포텐셜 온도(potential_temperature)를 가진 층은 바로 위 경계에 온도 차이를 함께 적을 수 없고, "
+                         f"그 위의 전도 뚜껑은 같은 온도를 적어야 함. solver 원문: {e.refusal.text}") from e
 
 
 def build(spec: dict):
@@ -264,6 +289,9 @@ def build(spec: dict):
         if jumps != {k: _val(v) for k, v in body.jumps.items()}:
             body = dataclasses.replace(body, jumps={k: (body.jumps[k] if k in body.jumps and _val(body.jumps[k]) == v
                                                         else v) for k, v in jumps.items()})
+    if body.no_lid is None and not any(l.thermal == "conductive" for l in body.layers):
+        body = dataclasses.replace(body, no_lid=LID_OFF)
+    _own_t_pot_check(body)
     opts = context.Options()
     o = {k: v for k, v in (spec.get("options") or {}).items() if k in OPTIONS and v not in (None, "")}
     o = {k: (float(v) if k in ("sensitivity_dt", "fixed_dr") else v) for k, v in o.items()}
@@ -282,7 +310,7 @@ BULK_STARTS = {
 OWNER_TRIO = {"grade": "authored", "source": "playground v2 (owner input)",
               "counter_evidence_searched": "none: owner play input"}
 BULK_MISSING = [
-    ["물·얼음 층", "H2O 를 넣으면 solver 가 거절함 (input.bulk_volatile_layer: 얼음·바다 적분 없음)"],
+    ["얼음 층", "H2O 는 전부 맨 위 바다 층 하나가 됨 (맨틀에 녹아드는 물은 없음)"],
     ["기체 외피", "전체 조성 경로에 외피가 없음"],
     ["프리셋 iron · silicate · water · gas_giant", "presets.yaml 에 이름만 있고 층으로 펼쳐지지 않음 (거절)"],
     ["반지름으로 «핵이냐 얼음이냐» 고르기 (옛 infer_composition)", "새 경로는 반지름이 측정값이면 핵 질량만 찾음"],

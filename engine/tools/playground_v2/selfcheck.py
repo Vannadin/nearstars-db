@@ -6,7 +6,7 @@
     selfcheck.py NAME…        only the named cases (substring match)
 
 The direct side builds each Body by hand from the solver's own loaders and test helpers (from_v1, test_solve.earth,
-test_surface_default.wet) with dataclasses.replace, NOT through this tool's bodies.py. The adapter side is what the
+test_solver_lithosphere.wet, test_surface_default.wet) with dataclasses.replace, NOT through this tool's bodies.py. The adapter side is what the
 page sends: the editor rows from /api/describe, edited, posted as a spec to run_one.py in a child process. The two
 must give identical canonical bytes (result.canonical); a refusal's id and text must match verbatim."""
 import dataclasses
@@ -54,9 +54,47 @@ def d_oxide(tsd, ts):
     return _lay(_v1("pandora"), "mantle", material="silicate_decl", system="silicate", composition=_d(OXIDE))
 
 
+LID_OFF = "the lid was switched off or removed in the playground"      # bodies.LID_OFF, spelled out
+GAP_JUMP = 904.25                           # core/mantle step [K] of the body of board 2-51
+
+
+def _no_lid(body, ts):
+    return dataclasses.replace(ts.no_lid(body), no_lid=LID_OFF)
+
+
+def d_wet(f, t_top, p_s=None):
+    """The solver's own test document of a wet body (test_solver_lithosphere.wet), read by validate."""
+    def f_(tsd, ts):
+        from solver.tests import test_solver_lithosphere as tl
+        d = dict(tl.wet(f), name=f"wet{f}")
+        d["inputs"] = dict(d["inputs"], potential_temperature=t_top, surface_temperature_k=t_top)
+        body = tl.body(d)
+        return body if p_s is None else dataclasses.replace(
+            body, surface=dataclasses.replace(body.surface, p_s=p_s, p_s_source="declared"))
+    return f_
+
+
+def d_wet_step(f, t_top, step, core_step=None):
+    """The older shape: no lid and a hand-written step on the mantle's top (test_surface_default.wet)."""
+    def f_(tsd, ts):
+        body = tsd.wet(f, t_top)
+        jumps = {"mantle/ocean": step, **({} if core_step is None else {"core/mantle": core_step})}
+        return dataclasses.replace(body, jumps=jumps, radius=None, no_lid="declared: lithosphere.source none",
+                                   surface=dataclasses.replace(body.surface, t_s=None))   # the helper keeps Earth's own R and T_s
+    return f_
+
+
+def e_wet_step(step, core_step=None):
+    def f_(d):
+        d["layers"][1]["params"] = {}
+        d["body"]["t_s"] = None
+        d["body"]["jumps"] = {"mantle/ocean": step, **({} if core_step is None else {"core/mantle": core_step})}
+    return f_
+
+
 def d_bmass(tsd, ts):
     from solver import body as b
-    e = ts.no_lid(ts.earth())
+    e = _no_lid(ts.earth(), ts)
     e = _lay(_lay(e, "mantle", extent=b.Extent("mass_fraction", 0.675)), "core", extent=None)   # mantle first: one rest
     return dataclasses.replace(e, closure=b.Closure("boundary_mass", 0.1, 0.6, "core", None))
 
@@ -156,7 +194,7 @@ def d_close(preset, kind, layer, name, lo, hi, r, edit=None):
     """Direct side of a radius-given closure: the preset, its layer edit, the new radius and the Closure."""
     def f(tsd, ts):
         from solver import body as b
-        body = ts.no_lid(ts.earth()) if preset == "earth" else ts.earth() if preset == "earth_lid" else _v1(preset)
+        body = _no_lid(ts.earth(), ts) if preset == "earth" else ts.earth() if preset == "earth_lid" else _v1(preset)
         if edit:
             body = edit(body)
         return dataclasses.replace(_rad(body, r), closure=b.Closure(kind, lo, hi, layer, name))
@@ -211,10 +249,10 @@ def d_bulk_mars(tsd, ts):
     return vd.validate(d)
 
 
-def d_bulk_water(tsd, ts):
+def d_bulk_water(tsd, ts, **inputs):
     from solver import validate as vd
     from solver.tests import test_bulk_validate as tb
-    d = {**tb.earth_doc(potential_temperature=1600.0), "name": BULK_NAME}
+    d = {**tb.earth_doc(potential_temperature=1600.0, **inputs), "name": BULK_NAME}
     el = {k: 0.99 * (v["value"] if isinstance(v, dict) else v) for k, v in d["bulk"]["elements"].items()}
     el["H2O"] = 0.01
     d["bulk"] = {"elements": el, "source_kind": "measured", "grade": "authored",
@@ -226,11 +264,11 @@ def bulk_spec(start, **kw):
     return {"mode": "bulk", "bulk": {"start": start, "potential_temperature": 1600.0, **kw}, "options": {}}
 
 
-def _bulk_water_spec():
+def _bulk_water_spec(**kw):
     import bodies
     el = {k: 0.99 * v for k, v in bodies.bulk_start("earth_wang")["elements"].items()}
     el["H2O"] = 0.01
-    return bulk_spec("earth_wang", elements=el, params={})
+    return bulk_spec("earth_wang", elements=el, params={}, **kw)
 
 
 def _opts(**kw):
@@ -240,10 +278,13 @@ def _opts(**kw):
 
 # (name, direct body builder, direct Options or None, page spec builder, slow)
 CASES = [
-    ("water f0.3 T300", lambda tsd, ts: tsd.wet(0.3, 300.0), None,
-     lambda: page_spec("water", {"f_ocean": 0.3, "t_top": 300.0}), False),
+    ("water f0.3 T300", d_wet(0.3, 300.0), None, lambda: page_spec("water", {"f_ocean": 0.3, "t_top": 300.0}), False),
+    ("water, step declared by hand", d_wet_step(0.3, 300.0, 1300.0), None,
+     lambda: page_spec("water", {"f_ocean": 0.3, "t_top": 300.0, "lid": 0}, e_wet_step(1300.0)), False),
+    ("water, answer between two scanned radii (board 2-51)", d_wet_step(0.5, 455.0, 1145.0, GAP_JUMP), None,
+     lambda: page_spec("water", {"f_ocean": 0.5, "t_top": 455.0, "lid": 0}, e_wet_step(1145.0, GAP_JUMP)), False),
     ("earth.yaml as declared", lambda tsd, ts: ts.earth(), None, lambda: page_spec("earth"), False),
-    ("water boils (refuses)", lambda tsd, ts: tsd.wet(0.3, 450.0, p_s=1.0e5), None,
+    ("water boils (refuses)", d_wet(0.3, 450.0, p_s=1.0e5), None,
      lambda: page_spec("water", {"f_ocean": 0.3, "t_top": 450.0}, lambda d: d["body"].update(p_s=1.0e5)), False),
     ("alloy core composition", d_alloy, None, lambda: page_spec("pandora", edit=e_alloy), False),
     ("oxide mantle composition", d_oxide, None, lambda: page_spec("pandora", edit=e_oxide), False),
@@ -296,7 +337,9 @@ BULK_BODY = [
     ("bulk body: Earth + measured radius → boundary_mass", d_bulk_earth(radius_earth=RADIUS_BLOCK),
      lambda: bulk_spec("earth_wang", radius_km=6371.0)),
     ("bulk body: Mars-like (Khan) alloy core", d_bulk_mars, lambda: bulk_spec("mars_khan")),
-    ("bulk body: H2O refuses (validate)", d_bulk_water, _bulk_water_spec),
+    ("bulk body: 1 % H2O without a surface temperature refuses (validate)", d_bulk_water, _bulk_water_spec),
+    ("bulk body: 1 % H2O becomes an ocean layer over a lid",
+     lambda tsd, ts: d_bulk_water(tsd, ts, surface_temperature_k=300.0), lambda: _bulk_water_spec(surface_temperature_k=300.0)),
 ]
 
 
@@ -427,15 +470,25 @@ def main():
             hook_same = got_off.get("canonical") == got.get("canonical")
             same = same and hook_same and not Path(str(off) + ".live").exists()
             print(f"  [{name}] hook off vs on: canonical bytes identical: {hook_same}", flush=True)
+        hook_err = live.exists() and "hook_error" in live.read_text()
+        same = same and not hook_err
         line = f"[{name}] direct {type(direct).__name__} ({t1 - t0:.0f} s) | adapter {got['type']} " \
-               f"({got['wall_s']:.0f} s, live hook on, {passes} passes logged) | canonical bytes identical: {same}"
+               f"({got['wall_s']:.0f} s, live hook on, {passes} passes logged{', HOOK ERROR' if hook_err else ''}) | canonical bytes identical: {same}"
         if isinstance(direct, result.Refusal):
             verb = got.get("outcome", {}).get("text") == direct.text and got["outcome"].get("id") == direct.id
             line += f" | refusal {direct.id!r}, text verbatim: {verb}"
             same = same and verb
+            if "scan" in direct.evidence and got["stage"] != "validate":       # every tried radius is shown, worded by the solver
+                rows = (got.get("trials") or {}).get("rows") or []
+                listed = bool(rows) and all(t["F"] is not None or t["id"] for t in rows)
+                line += f" | tried values listed: {len(rows)}, each refusal with an id: {listed}"
+                same = same and listed
         elif isinstance(direct, result.Answer):
             R = next(q.point for q in direct.quantities if q.key == "radius")
-            line += f" | R {R!r}"
+            gap = [n.fields for n in direct.notes if n.kind == "radius_scan_gap"]
+            line += f" | R {R!r}" + (f" | found between two scanned radii: {gap[0]}" if gap else "")
+            if "2-51" in name:
+                same = same and bool(gap)
             if dbody.closure.kind != "R" and dbody.radius is not None:            # radius given: R must be the declared one; the root is shown on the page
                 r0 = float(dbody.radius.value)
                 root_same = got.get("x_root") == _w

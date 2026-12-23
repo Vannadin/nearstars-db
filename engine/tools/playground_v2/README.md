@@ -16,8 +16,9 @@ It uses the gate's Python 3.12 read-only (`PG2_PYTHON` overrides). The old playg
 
 ## What works
 
-- **Presets** (bodies as the solver's own loaders give them): Earth-type (`earth.yaml`), water body (the construction of
-  `solver/tests/test_surface_default.wet`), Pandora (`pandora.yaml`), Dante (`dante_fixture.yaml`).
+- **Presets** (bodies as the solver's own loaders give them): Earth-type (`earth.yaml`), water body (a body document
+  with an ocean on top and the mantle on its own potential temperature, read by `solver.validate`, which adds the
+  lithosphere under the ocean), Pandora (`pandora.yaml`), Dante (`dante_fixture.yaml`).
 - **Quick fields** up front: mass, mantle potential T or ocean surface T, core mass fraction, ocean fraction, lid on/off.
 - **Radius on the front row**, under mass: «엔진이 계산» (closure R) or «내가 정함» (slider + km). With «내가 정함» the
   page offers what the engine finds instead (core mass fraction, density_factor, S on an fe_alloy_hp core, initial
@@ -63,11 +64,13 @@ It uses the gate's Python 3.12 read-only (`PG2_PYTHON` overrides). The old playg
   reads the list from `closure.solve_scalar`'s own result and words it with `solve._to_refusal`, changing neither. A solve
   can scan more than once, so the list is shown only when it matches the outcome's own evidence; `solve.two_roots` gets none. If the
   core-side temperature was set, the table of passes stays on the page too.
-- **Stopgap for board 2-51** (remove it when the solver's radius scan is fixed): the scan can step over the answer when
-  the radii on both sides of it refuse for different materials. If that happens to a core-temperature pass after an
-  answered one, `run_one.py` solves it once more within 15 % of the last answered radius. The body's own range always
-  goes first, and the first pass is never retried. The page says so and names the limit: a second answer outside the
-  narrow range is not seen.
+- **What the scan says**: when the solver knows on which side of the tried radii the answer would lie (`scan_sides` in the
+  refusal's evidence), the page says which end of the range to move. When the answer was found between two refused
+  radii (note `radius_scan_gap`), the page says so, and that it is not proven to be the only one.
+- **Lid**: a layer whose size kind is `derived_thickness` has no number; the solver finds its thickness
+  (`lithosphere_thickness` in the answer). The solver decides on the lid when it reads the body, before the «고급»
+  edits, so an edit does not add one. A step typed above a layer with its own potential temperature is refused by the
+  solver's own rule (`bodies._own_t_pot_check`).
 - **Gravity and density** are not solver output. The page derives them from the solver's own m and r points:
   g = G m/r² with G from `solver/rhs.py`, and ρ = the mean density of the shell between a point's two neighbours in
   the same layer (one-sided at a layer's ends). So ρ blurs a jump inside a layer over the points next to it. The

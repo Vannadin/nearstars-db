@@ -38,7 +38,7 @@ seems to allow it, but no run checked it).
 ## B. Outputs the old page showed that the new Answer does not carry
 
 The new Answer's quantities (Earth and water samples): radius, nmoi, core_pressure, core_temperature, core_radius,
-cmb_pressure, core_mass_fraction, core_radius_fraction, cmb_temperature (`samples/earth.json`, `samples/water.json`).
+cmb_pressure, core_mass_fraction, core_radius_fraction, cmb_temperature, and lithosphere_thickness where the body has a lid (`samples/earth.json`, `samples/water.json`).
 
 | # | Old output (`interior.py : solve` values, or `_from_state`) | New Answer | Evidence |
 |---|---|---|---|
