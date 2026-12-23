@@ -336,8 +336,8 @@ def sides_text(s: dict) -> str:
     if "too_small_below" in s:
         a, b = s["too_small_below"] / 1e3, s["next"] / 1e3
         return (f"(반지름 {a:.1f} km 까지는 너무 작음[{s['low_refusal']}]: 답이 있다면 그보다 큰 반지름에 있다. 그다음으로 시험한 "
-                f"{b:.1f} km 는 거절됐으나[{s['next_refusal']}] 방향을 알 수 없고, 그 사이는 시험하지 않았다. 닫힘 범위의 아래 끝을 "
-                f"{a:.1f} km 로 올려 다시 풀어 볼 수 있다)")
+                f"{b:.1f} km 는 거절됐으나[{s['next_refusal']}] 방향을 알 수 없고, 그 사이는 시험하지 않았다. 답은 닫힘 범위의 "
+                f"위 끝보다 위에 있을 수도 있다. 위 끝을 높이거나, 아래 끝이 {a:.1f} km 보다 낮으면 그 값으로 올려 다시 풀어 볼 수 있다)")
     known = s["lo_side"] == "low"
     seen = f"그 사이를 {s['shots']} 번 더 시험했으나 근이 없다" if s["shots"] else "그 사이는 시험하지 않았다"
     todo = "닫힘 범위를 이 사이로 좁혀" if known else f"답이 있다면 {s['hi'] / 1e3:.1f} km 보다 작은 반지름에 있다. 닫힘 범위의 위 끝을 그 아래로 낮춰"

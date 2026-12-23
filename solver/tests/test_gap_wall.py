@@ -597,7 +597,8 @@ class SidesInTheOutcome(unittest.TestCase):
                     self.assertEqual((s["too_small_below"], s["next"], got.evidence["x"]), (low, nxt, nxt))
                     for x in (low, nxt):
                         self.assertIn(f"{x / 1e3:.1f} km", got.text)
-                    self.assertIn("그 사이는 시험하지 않았다", got.text); self.assertIn("아래 끝을 " + f"{low / 1e3:.1f} km 로 올려", got.text)
+                    self.assertIn("그 사이는 시험하지 않았다", got.text); self.assertIn(f"아래 끝이 {low / 1e3:.1f} km 보다 낮으면 그 값으로 올려", got.text)
+                    self.assertIn("위 끝보다 위에 있을 수도 있다. 위 끝을 높이거나", got.text)          # nothing was «too large»: the answer can lie above the range
                     self.assertNotIn("이 사이로 좁혀", got.text)
                 else:
                     told["none"] += 1
