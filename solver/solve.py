@@ -289,11 +289,17 @@ def _curve_end_monitor(view, evs, inner):
     return mon
 
 
+def _same_read(a, b) -> bool:
+    """Two views of one record's one read. The engine loads the read once per layer, so its objects differ; the record and the read's
+    stamp, the hash of its files, say what it is. A view without a stamp is the same only as itself."""
+    return a is b or (rv.is_read_view(a) and rv.is_read_view(b) and a.material_id == b.material_id and a.stamp is not None and a.stamp == b.stamp)
+
+
 def _carry_entropy(above, below):
     """Item 3 note 16 §3: across a layer boundary with T continuous and the same material, the held stretch's s0 carries on, so what
     is still open there is not lost. Another material, or another read, starts anew."""
     if above is not below and rv.is_read_view(above) and rv.is_read_view(below) and above.hold is not None and below.hold is not None \
-            and above.material_id == below.material_id and above.read == below.read:
+            and _same_read(above, below):
         below.hold.carry, below.hold.carry_open = above.hold.s0, above.hold._open
 
 
@@ -302,7 +308,7 @@ def _start_entropy(col_view, below, got, m, y, opt):
     column read through `col_view`). The column's s0 goes on by `_carry_entropy`'s door, T equal to the column's, and the first T is set
     to it. Else y as it is, and the layer's stretch starts anew. Fixed steps move no T."""
     if got is None or got.s0 is None or got.t != y[2] or opt.fixed_dr > 0.0 or not (rv.is_read_view(col_view) and rv.is_read_view(below)) \
-            or below.hold is None or col_view.material_id != below.material_id or col_view.read != below.read:
+            or below.hold is None or not _same_read(col_view, below):
         return y
     return below.hold.from_column(_plan(below)[0], m, y, got.s0)
 

@@ -433,11 +433,13 @@ class FromColumn(unittest.TestCase):
             self.assertIsNone(out.s0)
 
         def other(**k):
-            return rv.ReadView(k.pop("read", g), 0.0, k.pop("rid", "toy"), "stamp")
-        for name, kw in (("another record", {"above": other(rid="else")}), ("another read", {"above": other(read=grid(step=29.0))}),
+            return rv.ReadView(grid(), 0.0, k.pop("rid", "toy"), k.pop("stamp", "stamp"))
+        for name, kw in (("another record", {"above": other(rid="else")}), ("another read", {"above": other(stamp="another")}),
                          ("fixed steps", {"opt": context.Options(fixed_dr=20000.0)})):
             v, y = below(g, got, 3.0, **kw)
             self.assertEqual((y[2], v.hold.carry, v.hold.start), (got.t + 3.0, None, None), name)
+        v, y = below(g, got, 3.0, above=other())                           # the same read, loaded a second time: handed over
+        self.assertIsNotNone(v.hold.start)
         v = view(g)
         v.reset_pass()
         y = (R, 2.4e10, got.t + 1e-9, got.t + 1e-9, 0.0, 0.0)
@@ -540,7 +542,7 @@ class Pass(unittest.TestCase):
             b = dataclasses.replace(b, layers=tuple(l for l in b.layers if l.role != "lid"))
         vs = sv._views(b, r, sv.registry_for(b, opt), opt.silicate_records)
         for k in {"mantle", "lithosphere"} & set(vs):
-            vs[k] = view(g)
+            vs[k] = view(self.read())                                  # each layer its own load of the read, as the engine builds them
             vs[k].served_state = state
         out = sv.inward(b, vs, r, opt, want_graze=False)
         self.assertIsInstance(out, sv.PassOut, out)
@@ -562,6 +564,23 @@ class Pass(unittest.TestCase):
         g, out = self.go(False, 6.0e6)
         base = out.lids["lithosphere"]["base"]
         self.assertEqual(self.held(g, out, base)[5], base.t)               # the lid's own base keeps the column's T
+
+    def test_reads_compared_as_objects_hand_nothing_over(self):
+        """The form of d7ad657f (64, 12-23): two loads of one read are two objects, and the mantle under a lid started anew, silently."""
+        with mock.patch.object(sv, "_same_read", lambda a, b: a.material_id == b.material_id and a.read == b.read):
+            _g, out = self.go(False, 6.0e6)
+        self.assertNotIn("start", out.read_counts["entropy_hold"]["mantle"])
+
+    def test_the_carry_between_two_layers_of_one_read(self):
+        a, b, c = view(self.read()), view(self.read()), rv.ReadView(self.read(), 0.0, "toy", "another")
+        for v in (a, b, c):
+            v.reset_pass()
+        a.hold.s0 = 8800.0
+        sv._carry_entropy(a, b)
+        sv._carry_entropy(a, c)
+        self.assertEqual((b.hold.carry, c.hold.carry), (8800.0, None))
+        n = rv.ReadView(self.read(), 0.0, "toy")                            # no stamp: the same only as itself
+        self.assertEqual((sv._same_read(n, n), sv._same_read(n, rv.ReadView(n.read, 0.0, "toy"))), (True, False))
 
     def test_under_a_lid_that_ends_early(self):
         g, out = self.go(False, 6.0e6, lambda p, t: "solid" if p < 2.5e9 else "liquid")

@@ -663,6 +663,14 @@ class S3ARecordRoute(_R3Base):
         self.assertEqual(v.material_id, GRADE_REC)
         self.assertEqual(v.record["assemblage"]["read"]["grades"], ["field", "band", "frozen"])
 
+    def test_1d_two_layers_of_one_record_have_the_same_read(self):
+        """Item 3 note 20: the real builder loads the read once per layer. The two objects differ, solve._same_read knows them as one."""
+        reg = self.registry()
+        (a, fa), (b, fb) = self.view(reg), self.view(reg)
+        self.assertEqual((fa, fb), (None, None))
+        self.assertFalse(a.read == b.read)
+        self.assertTrue(sv._same_read(a, b))
+
     def test_1a_schema_refuses_bad_grades_by_name(self):
         for grades in ("[field, delegated]", "[field, bnad]", "[]", None):
             with self.subTest(grades=grades):
@@ -1833,7 +1841,7 @@ class N14Melt(B4Fallback):
                                          events=(), graze=None, moho=(a[1], (a[2], 0.0, 1600.0, 1600.0, 0.0, 0.0)),
                                          upper_path=(), upper_events=(), band_grazes=(), counters={},
                                          discarded=None, ended=None, monitor=made[-1], capped=False, curve_accepted=0,
-                                         guess=None, base=None, cold_top=())
+                                         guess=None, base=None, below=None, cold_top=())
 
         def segment(view, M, m, y, end, rs, opt, mon=None, *a):
             seen.append((view, mon))
