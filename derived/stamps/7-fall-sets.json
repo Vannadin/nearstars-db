@@ -82,7 +82,7 @@
   "solver/material_registry.py": "26f328ca5536c8d1",
   "solver/material_view.py": "53985951196c2ccb",
   "solver/partition.py": "6e32d364cc0794bc",
-  "solver/refusals.py": "1841a2cfa5a05682",
+  "solver/refusals.py": "77232f0060ec0292",
   "solver/result.py": "2c9e1315c55b1a92",
   "solver/rho_fall_build.py": "3462a13b470820b9",
   "solver/rhs.py": "5f8a3521d39314a1",
@@ -207,5 +207,5 @@
   "solver/yamlio.py": "b6bcd2f5a5eae8dad29c9cf238ffbf906b643f48"
  },
  "stamp_rule": "source-v1",
- "why": "rebuild:PC n16 sets at fe3356b2, return ae97681898c22ce5e611953d8f909b412e312033, G7 PASS (compare rc 0, contents equal, canon rc 0, tests 92 OK)"
+ "why": "check:8aa76d6a18a5f5d8c3222b1ad030b930c93d8d4d"
 }
