@@ -2,7 +2,7 @@
 """Run from the worktree root with the gate 3.12 python and PYTHONPATH=.:engine.
     selfcheck.py              every case except the slow ones
     selfcheck.py --slow       also the slow cases (silicate_records: can take 10+ min)
-    selfcheck.py --map-only   only the refusal-map check
+    selfcheck.py --map-only   only the checks without a solve (refusal map, scan_sides wording, bulk bodies)
     selfcheck.py NAME…        only the named cases (substring match)
 
 The direct side builds each Body by hand from the solver's own loaders and test helpers (from_v1, test_solve.earth,
@@ -411,6 +411,48 @@ def check_core_t(tmp):
     return ok
 
 
+#: every form of the evidence `scan_sides`, with what the page must say; the form with `too_small_below` comes with board 2-60
+SIDES = [
+    ("one refusal", {"one_refusal": "x"}, "모두 같은 이유로 거절됨", None),
+    ("too large from", {"too_large_from": 3.0e5, "end_refusal": "x"}, "300 km 도 너무 큼", "아래 끝을 낮춰"),
+    ("too small to", {"too_small_to": 2.4e6, "end_refusal": "x"}, "2400 km 도 너무 작음", "위 끝을 높여"),
+    ("too small below, next has no direction (2-60)",
+     {"too_small_below": 7.8e6, "next": 1.16e7, "low_refusal": "x", "next_refusal": "y"},
+     "그다음 11600 km 는 거절됐지만 너무 큰지 작은지", "아래 끝을 7800 km 로 올려"),
+    ("between", {"lo": 5.0e6, "hi": 7.0e6, "lo_side": "low", "hi_side": "high", "shots": 6, "lo_refusal": "x", "hi_refusal": "y"},
+     "사이를 6번 더 시험했지만", "양 끝을 이 둘로"),
+    ("between, not tried", {"lo": 5.0e6, "hi": 7.0e6, "lo_side": "low", "hi_side": "high", "shots": 0, "lo_refusal": "x",
+                            "hi_refusal": "y"}, "그 사이는 시험하지 않음", "양 끝을 이 둘로"),
+    ("under", {"lo": 5.0e6, "hi": 7.0e6, "lo_side": None, "hi_side": "high", "shots": 0, "lo_refusal": "x", "hi_refusal": "y"},
+     "7000 km 는 너무 큼", "7000 km 아래로 낮춰"),
+    ("unknown form", {"some_new_key": 1.0e6}, "엔진 설명: ENGINE &lt;TEXT&gt;", None),
+]
+
+
+def check_sides():
+    """The page's own sidesHtml, run in node on one evidence per form: the right words, the range advice only outside the
+    bulk mode, and the solver's text without advice for a form the page does not know."""
+    import shutil
+    node = shutil.which("node")
+    if node is None:
+        print("[scan sides] node not found: the page's wording was NOT checked", flush=True)
+        return False
+    page = (HERE / "index.html").read_text(encoding="utf-8")
+    esc = next(ln for ln in page.splitlines() if ln.startswith("const esc="))
+    fn = "function sidesHtml(" + page.split("function sidesHtml(", 1)[1].split("function triesHtml(", 1)[0]
+    cases = [dict(s, bulk=b, text="ENGINE <TEXT>") for _n, s, _w, _a in SIDES for b in (False, True)]
+    got = json.loads(subprocess.run([node, "-e", f"{esc}\n{fn}\nconsole.log(JSON.stringify({json.dumps(cases)}.map(sidesHtml)))"],
+                                    check=True, capture_output=True, text=True).stdout)
+    ok = True
+    for i, (name, _s, words, advice) in enumerate(SIDES):
+        one, bulk = got[2 * i], got[2 * i + 1]
+        good = (words in one and words in bulk and "«찾는 범위»" not in bulk and "NaN" not in one + bulk
+                and "undefined" not in one + bulk and (advice in one if advice else "«찾는 범위»" not in one))
+        print(f"[scan sides: {name}] page words as expected: {good}{'' if good else ' ' + one}", flush=True)
+        ok = ok and good
+    return ok
+
+
 def check_ref_map():
     """Every REF_KO key in index.html is a real refusal id (solver.refusals.REGISTRY), and every PREFIX_KO key is the
     prefix of at least one; a key that names no id would never show (audit 64)."""
@@ -428,6 +470,9 @@ def check_ref_map():
 
 def main():
     if not check_ref_map():
+        print("SELFCHECK FAIL")
+        sys.exit(1)
+    if not check_sides():
         print("SELFCHECK FAIL")
         sys.exit(1)
     if not check_bulk_bodies():
