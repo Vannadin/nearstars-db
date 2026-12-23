@@ -1979,14 +1979,16 @@ def _regions(out) -> list:
 
 def _straddled_wall(out):
     """G2-R-04: the located wall between two solved neighbours whose F have opposite signs, else None. The root then lies
-    inside the refusing stretch, so that wall's refusal is the outcome, not «F does not change sign»."""
+    inside the refusing stretch, so that wall's refusal is the outcome, not «F does not change sign». A stretch can refuse for
+    another reason at each end: the wall named is the one nearer to where the line between the two solved F is zero."""
     order = sorted((t for t in out.trials if t.kind != "isolated"), key=lambda t: t.x)
     solved = [t for t in order if t.F is not None]
     for a, b in zip(solved, solved[1:]):
         if a.F * b.F < 0.0 and any(a.x < t.x < b.x and t.F is None for t in order):
             inside = [w for w in out.walls if a.x <= w.x <= b.x]
             if inside:
-                return min(inside, key=lambda w: w.x)
+                zero = a.x - a.F * (b.x - a.x) / (b.F - a.F)
+                return min(inside, key=lambda w: (abs(w.x - zero), w.x))
     return None
 
 
