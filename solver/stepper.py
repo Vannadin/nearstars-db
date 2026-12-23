@@ -379,6 +379,7 @@ def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] 
     live = list(events)                             # note 4 S2: the events in force (a segment swaps its curve's out)
     seg = None                                      # (curve event, token, material f, exit name, old-side g sign)
     h_restart = None                                # A1 impl note 9: the rejected trial's h, used after the landing
+    still = None                                    # the x of a replacement of length 0, until the run lands or moves
     retired = {}                                    # note 6: name → (event, P_m, band_pa, hook, new-side sign of g)
     for ev in events:                               # note 6 step 5: one stepper run = one mantle pass; no pin carries
         rs_ = getattr(ev.coexist, "run_start", None)
@@ -483,8 +484,14 @@ def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] 
                 cnt.exact_tried += 1
                 if best_l is None:
                     cnt.exact_unlanded += 1
-            if best_l is not None:
+            # a root nearer than one ulp of x makes a replacement of length 0: x and y stay, k1 is read again, and h_min is
+            # tried next. If that trial is rejected with its root at x again, the state is the one already tried, so
+            # replacing it would come back for ever: it is rejected as any other trial, and h_min gives its named stop
+            if best_l is not None and best_l[1] == x and x == still:
+                cnt.exact_failed += 1
+            elif best_l is not None:
                 ev, x_e = best_l
+                still = x if x_e == x else None
                 g0e = g_prev[ev.name]                   # every stage, k7 included, on the old side (note 9 §1),
                 fo = _old_side(f, ev, g0e) if ev.component is not None and g0e else f    # under _land's guard (68 n1)
                 o2 = _stepper(opt, None)(fo, x, y, x_e - x, k1)
@@ -612,6 +619,7 @@ def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] 
                 if got is not None:
                     grazes.append(got)
             x, y, k1 = x_e, y_e, k_e
+            still = None
             # impl note 10 item 5: a melting curve's kink, landed as a row of its segment; the hook takes the next branch
             # (before k1 is read) and says whether φ passed 1 in the kink's step, which ends the segment at this node
             seg_over = seg is not None and fired.name.startswith("coexist-row:") and hasattr(seg[0].coexist, "row_exit") \

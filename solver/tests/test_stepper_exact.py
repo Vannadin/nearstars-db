@@ -99,6 +99,60 @@ class FalsePositive(unittest.TestCase):
                 self.planted_case()
 
 
+# ── a root nearer than one ulp of x ────────────────────────────────────────────────────────────────────────────────
+class RootWithinAnUlp(unittest.TestCase):
+    """x at 2^60 (ulp 256 above it, 128 below) and a seam in y[1] 10 units ahead: the root rounds to x itself, in either
+    direction, so the trial's replacement has length 0. Any seam event does this, whatever its curve."""
+    X, P, AHEAD, SPAN = 2.0 ** 60, 1.0e10, 10.0, 1.0e8
+
+    def go(self, way, h_min, after):
+        pc = self.P + self.AHEAD
+        f = lambda x, y: (0.0, way * (1.0 if y[1] < pc else after), 0.0, 0.0, 0.0, 0.0)
+        o = st.Options(rtol=1e-8, floors=(1.0,) * 6, h0=1.0e6, h_min=h_min, h_max=1.0e9, max_steps=2000, event_tol=1e-12,
+                       event_rewalks=32, event_min_progress=0.0)
+        ev = st.Event("seam", lambda x, y: y[1] - pc, scale=self.P, terminal=False, seam=True, component=1)
+        r = st.run(f, self.X, (1.0, self.P, 1.0, 1.0, 0.0, 0.0), self.X + way * self.SPAN, o, [ev])
+        c = r.counters
+        self.assertEqual(c.exact_tried, c.exact_unlanded + c.exact_failed + c.exact_replaced)
+        return r
+
+    def passable(self, way=1.0):
+        """h_min passes the error test across the seam: one replacement of length 0, then the seam lands, and nothing up to
+        the end is left out. The new rule does not act."""
+        r = self.go(way, 256.0, 3.0)
+        self.assertEqual((r.stop.kind, [e[0] for e in r.events], r.counters.exact_failed), ("end", ["seam"], 0))
+        self.assertEqual([x for x, _y, _k in r.path][:2], [self.X, self.X])
+        self.assertEqual((r.path[0][0], r.x), (self.X, self.X + way * self.SPAN))
+        want = self.P + self.AHEAD + 3.0 * (self.SPAN - self.AHEAD)
+        self.assertLess(abs(r.y[1] - want), 3e-8 * self.P)
+        return r
+
+    def impassable(self, way=1.0):
+        """h_min does not pass: the named stop where the run is, after one replacement of length 0, not the whole budget."""
+        r = self.go(way, 1.0e4, 100.0)
+        self.assertEqual((r.stop.kind, r.x, r.y[1], r.counters.exact_failed), ("h_min", self.X, self.P, 1))
+        self.assertEqual(len(r.path), 2)
+        self.assertLess(r.counters.accepted + r.counters.rejected, 10)
+
+    def test_both_ways(self):
+        for way in (1.0, -1.0):
+            with self.subTest(way=way):
+                self.passable(way)
+                self.impassable(way)
+
+    def test_identity_passes_mutant_fails(self):
+        """Without the rule: the run that ends is the same to the last bit, the other spends every step."""
+        want = self.passable()
+        with mock.patch.object(st, "run", variant(st.run)):
+            self.passable()
+            self.impassable()
+        with mock.patch.object(st, "run", variant(st.run, "best_l[1] == x and x == still:", "False:")):
+            got = self.passable()
+            self.assertEqual((got.path, got.y, got.events), (want.path, want.y, want.events))
+            with self.assertRaisesRegex(AssertionError, "max_steps"):
+                self.impassable()
+
+
 # ── E1 and N1, N2 on the kink (dP/dx 1 → 3 at the seam) ───────────────────────────────────────────────────────────
 class Kink(unittest.TestCase):
     def kink_case(self):
