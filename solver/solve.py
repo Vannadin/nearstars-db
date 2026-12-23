@@ -251,6 +251,8 @@ def _segment_run(view, mass, m0, y0, end, r_scale, opt, monitor, extra_events=()
     layer_evs, h_cap = _plan(view)
     evs += list(layer_evs) + list(extra_events)
     if rv.is_read_view(view):                           # §4.8: steps with a curve's g None at one end, counted per pass
+        if view.hold is not None and opt.fixed_dr > 0.0:
+            view.hold.off = "fixed steps"                  # item 3 note 16: fixed_grid moves no T; said in the read counts
         monitor = _curve_end_monitor(view, layer_evs, monitor)
     if opt.fixed_dr > 0.0:
         r_end, name = (end[1], "layer_end") if end is not None and end[0] == "r" else \
@@ -277,10 +279,38 @@ def _curve_end_monitor(view, evs, inner):
     def mon(x, y):
         if "xy" in prev:
             view.note_step(evs, *prev["xy"], x, y)
+            if view.hold is not None:                       # item 3 note 16: does the held stretch go on past this step
+                view.hold.step(x, prev["xy"][1], y)
+        elif view.hold is not None:
+            view.hold.first(x, y)
         prev["xy"] = (x, y)
         if inner is not None:
             inner(x, y)
     return mon
+
+
+def _same_read(a, b) -> bool:
+    """Two views of one record's one read. The engine loads the read once per layer, so its objects differ; the record and the read's
+    stamp, the hash of its files, say what it is. A view without a stamp is the same only as itself."""
+    return a is b or (rv.is_read_view(a) and rv.is_read_view(b) and a.material_id == b.material_id and a.stamp is not None and a.stamp == b.stamp)
+
+
+def _carry_entropy(above, below):
+    """Item 3 note 16 §3: across a layer boundary with T continuous and the same material, the held stretch's s0 carries on, so what
+    is still open there is not lost. Another material, or another read, starts anew."""
+    if above is not below and rv.is_read_view(above) and rv.is_read_view(below) and above.hold is not None and below.hold is not None \
+            and _same_read(above, below):
+        below.hold.carry, below.hold.carry_open = above.hold.s0, above.hold._open
+
+
+def _start_entropy(col_view, below, got, m, y, opt):
+    """Item 3 note 20: the state a layer starts at below a lid or an ocean, whose top T is the reference column's `got` (a Start of a
+    column read through `col_view`). The column's s0 goes on by `_carry_entropy`'s door, T equal to the column's, and the first T is set
+    to it. Else y as it is, and the layer's stretch starts anew. Fixed steps move no T."""
+    if got is None or got.s0 is None or got.t != y[2] or opt.fixed_dr > 0.0 or not (rv.is_read_view(col_view) and rv.is_read_view(below)) \
+            or below.hold is None or not _same_read(col_view, below):
+        return y
+    return below.hold.from_column(_plan(below)[0], m, y, got.s0)
 
 
 class _LidCurveEnds:
@@ -350,8 +380,9 @@ def _lid_layer(body, views, x, opt, out, j, m, y, rs, p_s, want_graze):
         if not got.t > t_t:                         # the rock's top is as hot as its adiabat: no lid here, and the accepted
             out.entered.append(lt.id)               # pass refuses the step as any layer on its own adiabat (R-IJ-3)
             out.starts.append((lt.id, p_t, t_t, got))
-            out.boundaries.append((f"{layers[i - 1].id}/{lt.id}", "layer", m, r_t, p_t, t_t, got.t))
-            return m, (r_t, p_t, got.t, got.t, *y[4:]), i - 1, None
+            y = _start_entropy(lv_, views[layers[i - 1].id], got, m, (r_t, p_t, got.t, got.t, *y[4:]), opt)     # item 3 note 20
+            out.boundaries.append((f"{layers[i - 1].id}/{lt.id}", "layer", m, r_t, p_t, t_t, y[3]))
+            return m, y, i - 1, None
         top = lid_thickness.RockTop(r_t, rhs.G * m / r_t ** 2, t_t, got.t, t_p, d.age_gyr, d.regime)
         law = lid_thickness.thickness(d.source, top)
         crust = 0.0 if upper is None else CRUST_ROOM * upper.depth
@@ -432,6 +463,7 @@ def _lid_layer(body, views, x, opt, out, j, m, y, rs, p_s, want_graze):
                        "base_boundary": f"{layers[i - 1].id}/{lt.id}" if i > 0 else None}
     if i > 0:                                        # 2-38: an early end carries T_melt above, T_ad below (ΔT named)
         t_up = y[3] if got.ended is None else got.ended["t_melt"]
+        y = _start_entropy(lv_, views[layers[i - 1].id], got.below, m, y, opt)       # item 3 note 20: the mantle's own first T
         out.boundaries.append((f"{layers[i - 1].id}/{lt.id}", "layer", m, y[0], y[1], t_up, y[3]))
     return m, y, i - 1, got.monitor
 
@@ -635,13 +667,16 @@ def _inward(body, views, x, opt: context.Options, want_graze: bool = True) -> Pa
                     return _at(got, y, m)
                 out.starts.append((below.id, y[1], y[3], got))
                 out.counters["accepted"] = out.counters.get("accepted", 0) + got.accepted      # D2 (d): in N_acc once
-                out.boundaries.append((f"{below.id}/{layer.id}", "layer", m, y[0], y[1], y[3], got.t))
-                y = (y[0], y[1], got.t, got.t, *y[4:])
+                t_up = y[3]
+                y = _start_entropy(views[below.id], views[below.id], got, m, (y[0], y[1], got.t, got.t, *y[4:]), opt)  # item 3 note 20
+                out.boundaries.append((f"{below.id}/{layer.id}", "layer", m, y[0], y[1], t_up, y[3]))
                 continue
             jump = _jump(body, below, layer)
             out.boundaries.append((f"{below.id}/{layer.id}", "layer", m, y[0], y[1], y[3], y[3] + jump))
             if jump:
                 y = (y[0], y[1], y[2] + jump, y[3] + jump, *y[4:])
+            else:
+                _carry_entropy(view, views[below.id])
     # F's end density (design §A1.5, rhs.residual): one material for every end point, the bottom layer's, so F stays
     # continuous in x where the end switches layer. P1R-G2-C-11 is accepted under that convention (directing ruling R1,
     # 10-13): where the bottom material refuses the end state of a trial that stopped above the bottom layer, the trial
@@ -1163,7 +1198,10 @@ def views_stamp(views) -> dict:
     """The record-family views' identity, {layer id: stamp} (crust record-route §1.1, note 1 B; one function for the
     `crust_x0 --route records` block and the solve's entry guard, r2 R2/R3): an assemblage record is «id@its table
     sha256», with «+handover id@its table sha256» when the view holds one; any other record view is «id@sha256 of the
-    record's canonical JSON» (as _material_bytes hashes it). The crust card is left out: solve (i) has no crust.
+    record's canonical JSON» (as _material_bytes hashes it). A view that serves the record's named read adds «+read@»
+    and the read's stamp, the hash of its files (loader, grid, options): the table's hash is the same on both reads, so
+    without it an x₀ solved on one read passed on the other (board 2-49). A table view's stamp is unchanged.
+    The crust card is left out: solve (i) has no crust.
     Legacy views carry no record and are left out (solver-code drift is G6's --check)."""
     import hashlib
     import json
@@ -1182,6 +1220,8 @@ def views_stamp(views) -> dict:
         ho = getattr(v, "handover", None)
         if ho is not None:
             stamp += f"+{ho.record['id']}@{ho.record['handover_table']['sha256']}"
+        if rv.is_read_view(v):                     # 2-49: the same table read another way gives another x₀
+            stamp += f"+read@{v.stamp}"
         out[lid] = stamp
     return out
 
@@ -2072,11 +2112,19 @@ def _refusal_name(stop, where, x, kind):
     return got.reason if isinstance(got, result.NoAnswer) else got.id
 
 
+def _takes_sides(name) -> bool:
+    """Whether the refusal id (or NoAnswer reason) carries `scan_sides`; an input refusal does not."""
+    e = refusals.NO_ANSWER_REGISTRY.get(name) or refusals.REGISTRY[name]
+    return "scan_sides" in e.optional
+
+
 def _scan_sides(out, side, where, kind):
     """2-51, for a scan without a root: (evidence, the trial it is named by), or (None, None). The pair is the first
     refused trial «too large» and its refused neighbour below. When the lowest radius is too large already, or the highest
-    still too small, the answer, if any, is outside the range and that end is named instead. With no direction at all: the
-    reason all scan trials share, if any."""
+    still too small, the answer, if any, is outside the range and that end is named instead. 2-60: with no «too large» and a
+    «too small» below refusals that give no direction, the pair is the highest «too small» and the next radius; that every
+    radius up to it is too small is expected, not proven. The next radius names the refusal, or the «too small» one where
+    the next one's id takes no evidence of the scan. With no direction at all: the reason all scan trials share, if any."""
     order = sorted((t for t in out.trials if t.kind != "isolated"), key=lambda t: t.x)
     none_solved = all(t.stop is not None for t in order)    # else F at the solved radii gives the direction
     if order and order[0].stop is not None and side(order[0].x, order[0].stop) == "high":
@@ -2093,6 +2141,13 @@ def _scan_sides(out, side, where, kind):
                     "hi_refusal": _refusal_name(b.stop, where, b.x, kind)}, a
     if order and none_solved and side(order[-1].x, order[-1].stop) == "low":
         return {"too_small_to": order[-1].x, "end_refusal": _refusal_name(order[-1].stop, where, order[-1].x, kind)}, None
+    low = max((i for i, t in enumerate(order) if side(t.x, t.stop) == "low"), default=None) if none_solved else None
+    if low is not None:                                  # 2-60: order[low + 1] exists, or the branch above took it
+        a, b = order[low], order[low + 1]
+        names = [_refusal_name(t.stop, where, t.x, kind) for t in (a, b)]
+        turn = next((t for t, n in ((b, names[1]), (a, names[0])) if _takes_sides(n)), None)
+        if turn is not None:
+            return {"too_small_below": a.x, "next": b.x, "low_refusal": names[0], "next_refusal": names[1]}, turn
     scan = [t for t in order if t.kind == "scan"]
     if len(scan) > 1 and all(t.stop is not None for t in scan):
         ids = {_refusal_name(t.stop, where, t.x, kind) for t in scan}
@@ -2700,7 +2755,11 @@ def _solve_closure(body, options, warm, views, registry, _first=None, _id_option
                                                            acc.read_counts.get("lower_grade_intervals", {}).items()},
                                                        # lid note 5: the same counts of each reference column the
                                                        # accepted pass rests on; absent without one
-                                                       **column_read_counts(body, acc, views, x, start[0], options)}))
+                                                       **column_read_counts(body, acc, views, x, start[0], options),
+                                                       # item 3 note 16: per layer, what the entropy rule did
+                                                       **({"entropy_hold": {k: dict(v) for k, v in
+                                                                            acc.read_counts["entropy_hold"].items()}}
+                                                          if "entropy_hold" in acc.read_counts else {})}))
         for lid_, v_ in views.items():                   # light-grid formal step 2 (c), (f): a basal layer or crust card
             src = getattr(v_, "over_table_view", None)    # reading a read-served layer's table view (recorded limit)
             if src is not None:

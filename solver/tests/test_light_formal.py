@@ -663,6 +663,31 @@ class S3ARecordRoute(_R3Base):
         self.assertEqual(v.material_id, GRADE_REC)
         self.assertEqual(v.record["assemblage"]["read"]["grades"], ["field", "band", "frozen"])
 
+    def test_1d_two_layers_of_one_record_have_the_same_read(self):
+        """Item 3 note 20: the real builder loads the read once per layer. The two objects differ, solve._same_read knows them as one."""
+        reg = self.registry()
+        (a, fa), (b, fb) = self.view(reg), self.view(reg)
+        self.assertEqual((fa, fb), (None, None))
+        self.assertFalse(a.read == b.read)
+        self.assertTrue(sv._same_read(a, b))
+
+    def test_1b_the_x0_stamp_names_the_read(self):
+        """Board 2-49: views_stamp of the real builder's read view carries the read's stamp behind the table's part, and
+        one changed byte in a stamped file, declared anew, changes it; the table view of the same record has no such part."""
+        def stamp(reg):
+            v, fail = self.view(reg)
+            self.assertIsNone(fail)
+            return v, sv.views_stamp({"mantle": v})["mantle"]
+        reg = self.registry()
+        v, one = stamp(reg)
+        tab, fail = sv._assemblage_view(_body(), _body().layers[1], GRADE_REC, 0.0, reg, table_only=True)
+        self.assertIsNone(fail)
+        self.assertEqual(one, sv.views_stamp({"mantle": tab})["mantle"] + f"+read@{v.stamp}")
+        self.assertEqual(v.stamp, rv.stamp_of(self.files, self.root))
+        with open(self.root / "solver" / "light_read.py", "a", encoding="utf-8") as f:
+            f.write("# one more line\n")
+        self.assertNotEqual(stamp(self.registry())[1], one)
+
     def test_1a_schema_refuses_bad_grades_by_name(self):
         for grades in ("[field, delegated]", "[field, bnad]", "[]", None):
             with self.subTest(grades=grades):
@@ -1235,9 +1260,12 @@ class ColumnOnALightRead(B4Fallback):
         v = self.used()
         probe = types.SimpleNamespace()
         rv.ReadView.reset_pass(probe)                                    # not from pass_state: a mutant shortens that
-        names = list(vars(probe))
+        names = [n for n in vars(probe) if n != "hold"]                   # item 3 note 16: the hold is an object of its own
         before = {k: copy.deepcopy(getattr(v, k)) for k in names}
+        hold, inside = v.hold, {k: copy.copy(x) for k, x in vars(v.hold).items()}
         walk(self.column(v))
+        self.assertIs(v.hold, hold)
+        self.assertEqual(vars(v.hold), inside)
         self.assertEqual({k: getattr(v, k) for k in names}, before)
         for open_, runs in (("_fb_open", "fallback_intervals"), ("_lg_open", "lower_grade_intervals"),
                             ("_la_open", "low_accuracy_intervals")):
@@ -1830,7 +1858,7 @@ class N14Melt(B4Fallback):
                                          events=(), graze=None, moho=(a[1], (a[2], 0.0, 1600.0, 1600.0, 0.0, 0.0)),
                                          upper_path=(), upper_events=(), band_grazes=(), counters={},
                                          discarded=None, ended=None, monitor=made[-1], capped=False, curve_accepted=0,
-                                         guess=None, base=None, cold_top=())
+                                         guess=None, base=None, below=None, cold_top=())
 
         def segment(view, M, m, y, end, rs, opt, mon=None, *a):
             seen.append((view, mon))

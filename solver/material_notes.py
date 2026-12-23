@@ -13,6 +13,7 @@ Kinds (compare.NOTE_KINDS, comparator note 15):
   without them, the read's |ρ| and |dT/dP|), where, and the edges summed (directing 10-17: separate error sources add,
   the sum is the conservative band; registration reg-interp-term §4, §7.4);
 - `material_declared_note`: one per (layer, material, phase, text), with the P range met;
+  plus one per stretch the accepted path read without the density repair, with its count of `steps` (board 2-59);
   a view that is not a record view contributes it through `typed_notes(p, t)` when it has one (LegacyView: the melt
   window's seam note only; melt-window registration B4);
 - `material_source_seam`: one per source seam the layer's temperature crossed (from below t to t or above; the
@@ -35,7 +36,7 @@ Bands are maxima over the accepted nodes, not between them; seams and window edg
 at the edges.
 Wording comes from the record's fields only.
 """
-from solver import material_joins as mj, material_registry as mr, material_view as mv, result, stepper as st
+from solver import material_assemblage as ma, material_joins as mj, material_registry as mr, material_view as mv, result, stepper as st
 from solver import range_sites
 
 
@@ -196,6 +197,11 @@ def collect(body, views, acc) -> tuple:
             out.append(result.Note("material_declared_note", f"{mid} {phase}: {text}", {
                 "layer": layer.id, "material": mid, "phase": phase, "text": text, "p_min": d["p_min"],
                 "p_max": d["p_max"], "range": d["range"]}))
+        spans = getattr(view, "unrepaired_spans", None)  # board 2-59: where the accepted path met a stretch read without the
+        for d in (spans(path) if spans is not None else ()):    # ρ repair; from the path, so a rejected trial leaves nothing
+            out.append(result.Note("material_declared_note", f"{mid} {ma.PHASE_ID}: {d['text']}", {
+                "layer": layer.id, "material": mid, "phase": ma.PHASE_ID, "text": d["text"], "p_min": d["p_min"],
+                "p_max": d["p_max"], "steps": d["steps"], "range": mv.IN_DATA}))
         if ts:
             t_lo, t_hi = min(ts), max(ts)
             for sm in view.record.get("source_seams", ()):

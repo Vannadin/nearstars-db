@@ -139,6 +139,7 @@ def run_r(f, m0: float, y0: tuple, m_end: float, r_end: float, r_end_name: str, 
             return st.Stop("refused", {"reason": "dr/dm = 0", "m": z[0], "r": r})
         return (1.0 / k[0], *(c / k[0] for c in k[1:]))
 
+    events = [dataclasses.replace(ev, move=None) for ev in events]      # item 3 note 16: fixed steps move no T
     evs = [dataclasses.replace(ev, g=(lambda r, z, g=ev.g: g(z[0], _y_of(r, z))), coexist=_r_hook(ev.coexist, f))
            for ev in events]                          # t_index and tag carried (note 6 step 1b; C3 class sweep)
     evs.append(st.Event("_m_end", lambda r, z: z[0] - m_end, scale=m_scale))

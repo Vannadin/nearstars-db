@@ -30,7 +30,7 @@ import inspect
 import sys
 from pathlib import Path
 
-from solver import stepper as st
+from solver import entropy_hold as eh, stepper as st
 
 Q_MAX = 0.9                                                 # reg-coexistence note 6 step 3 (68 GO, 5b9dfac53)
 RETRYABLE = frozenset({"extent", "past_deepest", "pin_unserved",    # §4.4 + note 3 §2: a trial stage outside what is built
@@ -234,6 +234,8 @@ class ReadView:
 
     # ── per pass (§1 solve.inward row; r2 B3, B6) ─────────────────────────────────────────────────────────────────
     def reset_pass(self):
+        read = getattr(self, "read", None)    # pass_state runs this on a bare object, which has no read
+        self.hold = eh.EntropyHold(read) if getattr(read, "cell_entropy", None) is not None else None   # item 3 note 16
         self.read_retried = {}              # kind → count of refusals returned for a stage (retried or surfaced)
         self.curve_end_steps = []           # (curve, P) of accepted steps with g None at exactly one end (§4.8)
         self.pinned_reads = 0               # note 3/4: forced-field reads served (every stage, trial ones included)
@@ -337,6 +339,8 @@ class ReadView:
         through here: plain, pinned, fallback, hand-over alone, fade), so k is applied once, only when ≠ 1.0, on the
         ρ that already holds the melt (item 3 note 14 §3.2, the table view's and KView's order)."""
         d = self._melted(p, t)
+        if self.hold is not None:
+            self.hold.saw(p, t, d, pinned=bool(self.pins))
         if self.density_factor != 1.0 and not isinstance(d, st.Stop):
             return {**d, "rho": self.density_factor * d["rho"]}
         return d
@@ -556,6 +560,8 @@ class ReadView:
         for ev in evs:
             ev = dataclasses.replace(ev, t_index=t_index)
             tag = ev.tag or {}
+            if tag.get("side") and self.hold is not None and t_index == 2 and not conductive:     # item 3 note 16
+                ev = dataclasses.replace(ev, move=eh.EdgeMove(self, ev.name.split(":", 1)[1]))
             if tag.get("tagged"):
                 ev = dataclasses.replace(ev, coexist=TJumpHook(self, tag.get("zone"), tag.get("curve"), conductive))
             out.append(ev)
@@ -658,6 +664,9 @@ def with_counts(out_or_stop, views):
         return out_or_stop
     tot = {"read_retried": {}, "curve_end_steps": [], "pinned_reads": 0, "pinned_continued": 0, "side_events_landed": 0,
            "grades": {}, "fallback_intervals": {}, "low_accuracy_intervals": {}, "lower_grade_intervals": {}}
+    hold = {k: h for k, v in views.items() if isinstance(v, ReadView) and v.hold is not None and (h := v.hold.report())}
+    if hold:                                    # item 3 note 16: per layer, what the entropy rule did
+        tot["entropy_hold"] = hold
     for v in rvs:
         v.end_pass()                            # item 3 B4: reads after the last accepted step (F's end density)
         for k, n in v.grades.items():           # light-grid formal step 3 §2: the Answer's read_counts note (r2 H1)

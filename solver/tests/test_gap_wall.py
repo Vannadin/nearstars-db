@@ -539,10 +539,14 @@ class SidesInTheOutcome(unittest.TestCase):
         return st.Stop("refused", mv.RecordRefusal(mid, p, 2000.0, "input.material_out_of_data", "planted"),
                        _node(5.0e24, 6.0e6, p, 2000.0))
 
-    def _solve(self, sides, gaps=(), mids=("rock", "rock", "iron")):
+    @staticmethod
+    def _input_stop():
+        """A stop that maps to an input refusal, whose id takes no `scan_sides`."""
+        return st.Stop("lid_input", {"layer_id": "lid", "field": "depth", "value": 7.0e6}, _node(5.0e24, 6.0e6, 1.0e10, 2000.0))
+
+    def _solve(self, sides, gaps=(), mids=("rock", "rock", "iron"), xs=(5.0e6, 7.8e6, 11.6e6)):
         body, _aside = from_v1.load_v1("engine/bodies/earth.yaml")
-        xs = (5.0e6, 7.8e6, 11.6e6)
-        trials = [cl.Trial(x, None, self._stop(mid, 1.0e10), "scan") for x, mid in zip(xs, mids)]
+        trials = [cl.Trial(x, None, self._input_stop() if mid == "input" else self._stop(mid, 1.0e10), "scan") for x, mid in zip(xs, mids)]
         out = cl.Outcome("no_solved", walls=[], trials=trials, detail={"gaps": list(gaps)})
         with mock.patch.object(cl, "solve_scalar", return_value=out), \
                 mock.patch.object(sv, "_trial_side", lambda b, v, x, stop: sides[xs.index(x)]):
@@ -587,10 +591,30 @@ class SidesInTheOutcome(unittest.TestCase):
                     told["above"] += 1
                     self.assertEqual((s["too_small_to"], got.evidence["x"]), (low, xs[0]))
                     self.assertIn("위 끝을 높여", got.text)
+                elif low is not None:
+                    told["beyond"] += 1
+                    nxt = xs[xs.index(low) + 1]
+                    self.assertEqual((s["too_small_below"], s["next"], got.evidence["x"]), (low, nxt, nxt))
+                    for x in (low, nxt):
+                        self.assertIn(f"{x / 1e3:.1f} km", got.text)
+                    self.assertIn("그 사이는 시험하지 않았다", got.text); self.assertIn("아래 끝을 " + f"{low / 1e3:.1f} km 로 올려", got.text)
+                    self.assertNotIn("이 사이로 좁혀", got.text)
                 else:
                     told["none"] += 1
                     self.assertEqual(dict(s), {"one_refusal": "solve.material_record"})
-        self.assertEqual(told, {"below": 9, "between": 5, "under": 5, "above": 4, "none": 4})
+        self.assertEqual(told, {"below": 9, "between": 5, "under": 5, "above": 4, "beyond": 3, "none": 1})
+
+    def test_too_small_up_to_here_survives_an_input_refusal(self):
+        """2-60: the next radius names the refusal only if its id takes the evidence; else the «too small» one does; with
+        neither, the refusal is today's, untouched."""
+        got = self._solve(("low", "low", None), mids=("rock", "rock", "input"))
+        s = got.evidence["scan_sides"]
+        self.assertEqual((got.id, got.evidence["x"], s["too_small_below"], s["next"]), ("solve.material_record", 7.8e6, 7.8e6, 11.6e6))
+        self.assertEqual(s["next_refusal"], "input.extent_invalid")
+        got = self._solve(("low", None, None), mids=("input", "rock", "rock"))
+        self.assertEqual((got.id, got.evidence["x"]), ("solve.material_record", 7.8e6))
+        got = self._solve(("low", None, None), mids=("input", "input", "rock"))
+        self.assertEqual(got.id, "input.extent_invalid"); self.assertNotIn("scan_sides", got.evidence)
 
     def _no_bracket(self, solved_at, sides):
         """Four radii, one of them solved, with the refused ones' walls in the evidence."""
@@ -611,7 +635,8 @@ class SidesInTheOutcome(unittest.TestCase):
         self.assertIn("이 사이로 좁혀", got.text)
 
     def test_a_solved_radius_speaks_for_itself_at_the_ends(self):
-        for solved_at, sides in ((1.5e7, ("high", None, "high", None)), (5.0e6, (None, None, None, "low"))):
+        for solved_at, sides in ((1.5e7, ("high", None, "high", None)), (5.0e6, (None, None, None, "low")),
+                                (1.5e7, ("low", "low", None, None))):
             got = self._no_bracket(solved_at, sides)
             self.assertEqual(got.id, "solve.no_bracket"); self.assertNotIn("scan_sides", got.evidence)
 

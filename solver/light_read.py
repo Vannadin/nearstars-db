@@ -259,7 +259,53 @@ class GridRead:
                     d.update(grade_base=d["grade"], field_base=d["field"], grade="lower", field=LOWER_FIELD)
         return d
 
-    def _state(self, p, t, field=None, pin=None, _delegate=None):
+    # ── item 3 note 16: entropy in a named cell ────────────────────────────────────────────────────────────────
+    def cell_of(self, p, t):
+        """(i, j): the T row and P column the read's own lookup gives, as `_state`."""
+        x = math.log(max(p, math.exp(self.x[0])))
+        return (max(min(int(np.searchsorted(self.T, t, "right")) - 1, len(self.T) - 2), 0),
+                max(min(int(np.searchsorted(self.x, x, "right")) - 1, len(self.x) - 2), 0))
+
+    def cell_entropy(self, i, j, p, t):
+        """(s, c_p) of cell (i, j)'s own form at (p, t), held inside the cell; None where the cell has no isentrope of its own (frozen,
+        delegated, unserved, refused) or does not exist. The same code as every read (`_state`), and no count is left behind."""
+        if not (0 <= i < len(self.T) - 1 and 0 <= j < len(self.x) - 1):
+            return None
+        kept = dict(self.counts)
+        try:
+            d = self._state(p, t, cell=(i, j))
+        except ReadRefusal:
+            return None
+        finally:
+            self.counts.clear(); self.counts.update(kept)
+        return (float(d["s"]), float(d["c_p"])) if d.get("grade") in ("field", "band") else None
+
+    def t_of_entropy(self, i, j, p, s0, t):
+        """The T strictly inside cell (i, j) where its own s(p, T) = s0, or None. s rises with T inside a cell (c_p > 0, or the read
+        refuses), so there is at most one. Newton from `t`, kept in the bracket; ends at a step below 4 ulp of T."""
+        a, b = float(self.T[i]), float(self.T[i + 1])
+        ends = self.cell_entropy(i, j, p, a), self.cell_entropy(i, j, p, b)
+        if None in ends or not ends[0][0] < s0 < ends[1][0]:
+            return None
+        lo, hi, t = a, b, (t if a < t < b else a + (b - a) * (s0 - ends[0][0]) / (ends[1][0] - ends[0][0]))
+        for _ in range(60):
+            got = self.cell_entropy(i, j, p, t)
+            if got is None:
+                return None
+            ds = s0 - got[0]
+            if ds == 0.0:
+                break
+            lo, hi = (t, hi) if ds > 0.0 else (lo, t)
+            new = t + ds * t / got[1]
+            if not lo < new < hi:
+                new = 0.5 * (lo + hi)
+            if abs(new - t) <= 4.0 * math.ulp(t):
+                t = new
+                break
+            t = new
+        return min(max(t, math.nextafter(a, math.inf)), math.nextafter(b, -math.inf))
+
+    def _state(self, p, t, field=None, pin=None, _delegate=None, cell=None):
         if field is not None or pin is not None: raise ReadRefusal("field_unknown", "the trial read serves no forced field")
         if p < 0 or p != p: raise ReadRefusal("p_negative", f"p {p!r}")
         clamped = p < math.exp(self.x[0])                 # below the grid's first P (the surface, P = 0): served at it, flagged
@@ -268,6 +314,8 @@ class GridRead:
         if not (self.x[0] <= x <= self.x[-1] and self.T[0] <= t <= self.T[-1]):
             raise ReadRefusal("extent", f"({p:.6g} Pa, {t:.3f} K) outside the grid")
         i = min(int(np.searchsorted(self.T, t, "right")) - 1, len(self.T) - 2); j = min(int(np.searchsorted(self.x, x, "right")) - 1, len(self.x) - 2)
+        if cell is not None:                              # note 16: the caller names the cell; the state is held inside it
+            i, j = cell; t = min(max(t, float(self.T[i])), float(self.T[i + 1])); x = min(max(x, float(self.x[j])), float(self.x[j + 1]))
         cf = (self.fid[i, j], self.fid[i + 1, j], self.fid[i, j + 1], self.fid[i + 1, j + 1])   # (T, x) corners: 00, 10, 01, 11
         if self.frozen_fill and min(cf) < 0:
             st_ = [int(self.status[a, b]) for a, b in ((i, j), (i + 1, j), (i, j + 1), (i + 1, j + 1))]
