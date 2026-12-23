@@ -20,13 +20,29 @@ no forwarding. It adds:
   alone.
 The third ρ site is coexist.side_rho (a closure module; ×v.density_factor). dT/dP, g, c_P, s, the s path, phase and band
 decisions, transitions and the hand-over are the base's, unscaled. The internal `_read`, its memo, the ρ repair and the
-fall-set intervals are the base's and stay unscaled: they see what the sets were built on."""
+fall-set intervals are the base's and stay unscaled: they see what the sets were built on.
+
+Board 2-59: one more override, `_read`, which changes nothing where the base's read answers. Where the ρ repair cannot decide
+(two row steps in transition in one piece: TableStop, check «fall bridge»), a point in a listed region of this very table is
+read without the repair, and an accepted path that meets the region says so (`unrepaired_spans`, material_notes); any other
+such point is a named refusal. Every other TableStop still raises."""
 from __future__ import annotations
 
 import dataclasses
+from types import MappingProxyType
 
 from solver import material_assemblage as ma
 from solver import stepper as st
+
+
+#: 2-59: record sha256 → (P from, P to, T from, T to) in Pa and K, the regions where the repair cannot decide and the unrepaired
+#: ρ was measured to stand in for it: it never falls with P there, and it is within 1e-4 (1/100 of the 1 % value line) of the
+#: repaired ρ at the region's edges (1.74e-5 measured; tests/test_unrepaired_rho.py holds both). A table with another sha has none.
+UNREPAIRED = MappingProxyType({
+    "1a23c137a9e9aa937a64d1786e35005e22c0d5894e9b89a59658bff6d4366a78": ((10.20e9, 10.38e9, 450.6, 457.1),),   # earth_dmm_wh2005
+})
+UNREPAIRED_WHY = "two density steps of this table overlap here, so its correction for density falling with pressure cannot be decided"
+UNREPAIRED_NOTE = "density read without the table's correction for falls with pressure: two of its density steps overlap here"
 
 
 class KView(ma.AssemblageView):
@@ -51,6 +67,55 @@ class KView(ma.AssemblageView):
         """2-38 note 1: this view's own single-phase record's declared state."""
         from solver import served_state as ss
         return ss.single(self, self.record)
+
+    def _unrepaired_boxes(self) -> tuple:
+        return UNREPAIRED.get(((self.record or {}).get("assemblage") or {}).get("sha256"), ())
+
+    def _read(self, p, t, pr, x, ia, ib, fields=None, force=None):
+        """2-59: the base's read; where its ρ repair cannot decide, the same read without the repair (in a listed region) or
+        a named refusal."""
+        n = len(self.notes)
+        try:
+            return super()._read(p, t, pr, x, ia, ib, fields, force)
+        except ma.TableStop as e:
+            if e.check != "fall bridge":
+                raise
+            why = f"{UNREPAIRED_WHY} ({e})"
+        del self.notes[n:]
+        t_ = getattr(t, "v", t)
+        if not any(p0 <= pr <= p1 and t0 <= t_ <= t1 for p0, p1, t0, t1 in self._unrepaired_boxes()):
+            self._close_marks()
+            return self._refuse(p, t_, "input.material_out_of_data", why)
+        held, self._in_bridge = self._in_bridge, True    # the base's own switch: no repair in this read (as coexist.side_rho)
+        try:
+            return super()._read(p, t, pr, x, ia, ib, fields, force)
+        finally:
+            self._in_bridge = held
+
+    def unrepaired_spans(self, path) -> list:
+        """2-59: per listed region, {text, p_min, p_max, steps} over the accepted steps of `path` that meet it, from node to
+        node in (P, the T the density is read at: y[3], the lid's local one); a region no step meets gives none. A step can
+        cross a region with no node inside, so steps are counted, not nodes; one that only meets the box beside the raising
+        points counts too (too much rather than too little)."""
+        out = []
+        for p0, p1, t0, t1 in self._unrepaired_boxes():
+            hit = None
+            nodes = [(y[1], y[3]) for _m, y, _k in path]
+            for (pa, ta), (pb, tb) in zip(nodes, nodes[1:]):
+                a, b = 0.0, 1.0                          # the part of the step inside the box (Liang–Barsky)
+                for q0, dq, lo, hi in ((pa, pb - pa, p0, p1), (ta, tb - ta, t0, t1)):
+                    if dq == 0.0:
+                        a, b = (a, b) if lo <= q0 <= hi else (1.0, 0.0)
+                        continue
+                    u, v = sorted(((lo - q0) / dq, (hi - q0) / dq))
+                    a, b = max(a, u), min(b, v)
+                if a <= b:
+                    ps = (pa + a * (pb - pa), pa + b * (pb - pa))
+                    hit = hit or {"text": UNREPAIRED_NOTE, "p_min": min(ps), "p_max": max(ps), "steps": 0}
+                    hit.update(p_min=min(hit["p_min"], *ps), p_max=max(hit["p_max"], *ps), steps=hit["steps"] + 1)
+            if hit is not None:
+                out.append(hit)
+        return out
 
     def state(self, p: float, t: float, guess_rho=None):
         got = super().state(p, t, guess_rho)
