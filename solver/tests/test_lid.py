@@ -4,6 +4,7 @@ pins one piece of physics, and each names the wrong implementation it catches.
 
 Run from the worktree root:  solver/.venv/bin/python -m unittest solver.tests.test_lid
 """
+import inspect
 import unittest
 
 from solver import lid, rhs, legacy_materials as lm
@@ -63,6 +64,55 @@ class DensityTemperature(unittest.TestCase):
         lid_reads = [t for p, t in toy.reads if 0.0 < p < res.y[1]]
         self.assertTrue(any(t < T_POT - 500.0 for t in lid_reads))    # cold near the surface, far below T_pot
         self.assertTrue(all(T_S - 1e-6 <= t <= res.t_b + 1.0 or t >= T_POT for t in lid_reads))
+
+
+class MassCap(unittest.TestCase):
+    """Lid registration §2: with `m_cap` every pass ends at the law's radius or at that mass, whichever comes first, the
+    profile takes r_b from where the pass before ended, and r_b converges together with T_b."""
+    CAP, DEEP = 0.55 * M_E, 2.5e6
+
+    def run_with(self, fn, seed):
+        """(mass left past the cap, relative to M; |profile's T − T_ad| at the base), or None for a stop."""
+        got = fn(Toy(alpha=6e-5), M_E, R_E, self.DEEP, 0.0, T_S, T_POT, RS, m_cap=self.CAP, t_b_seed=seed,
+                 lid_iters=12, lid_t_tol=1e-7)                       # the solver's own tolerance; far seeds, so more turns
+        if isinstance(got, st.Stop):
+            return None
+        self.assertTrue(got.capped)
+        return (got.m - self.CAP) / M_E, abs(got.a / got.y[0] + got.b - got.t_b)
+
+    def mutant(self, *edits):
+        src = inspect.getsource(lid.lid_pass)
+        for old, new in edits:
+            self.assertEqual(src.count(old), 1, old)
+            src = src.replace(old, new)
+        ns = dict(lid.__dict__)
+        exec(compile(src, "<mutant>", "exec"), ns)        # noqa: S102
+        return ns["lid_pass"]
+
+    SAME, TOP = 'r_new = res.y[0] if last["capped"] else r_law', "        trail, r_b = [t_b], r_law\n"
+
+    def test_it_ends_at_the_mass_from_either_side(self):
+        for fn in (lid.lid_pass, self.mutant((self.SAME, self.SAME))):         # and the identity copy
+            for seed in (900.0, 4000.0):
+                past, gap = self.run_with(fn, seed)
+                self.assertLess(abs(past), 1e-12)
+                self.assertLess(gap, 3e-7 * 2000.0)
+
+    def test_not_reached_it_does_nothing(self):
+        a, b = (_lid(Toy(), m_cap=c) for c in (None, 0.5 * M_E))
+        self.assertEqual((a.y, a.m, b.capped), (b.y, b.m, False))
+
+    def test_plant_the_radius_of_the_first_pass(self):
+        fn = self.mutant((self.SAME, 'r_new = (res.y[0] if r_b == r_law else r_b) if last["capped"] else r_law'))
+        got = self.run_with(fn, 4000.0)
+        self.assertTrue(got is None or got[1] > 1e-2, got)
+
+    def test_plant_the_end_radius_of_the_last_pass(self):
+        """The base can then only move outward: from a cold start it stays too shallow."""
+        fn = self.mutant((self.TOP, "        nonlocal r_law\n" + self.TOP), (self.SAME, "r_new = r_law = res.y[0]"))
+        got = fn(Toy(alpha=6e-5), M_E, R_E, self.DEEP, 0.0, T_S, T_POT, RS, m_cap=self.CAP, t_b_seed=900.0,
+                 lid_iters=12, lid_t_tol=1e-7)
+        self.assertTrue(isinstance(got, st.Stop) or (got.m - self.CAP) / M_E > 1e-4, got)
 
 
 class FixedPoint(unittest.TestCase):

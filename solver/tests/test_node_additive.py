@@ -117,7 +117,11 @@ ADDED_AFTER_C1 = {"input.no_table_for_composition": "silicate step 4 aa48d1bf",
                   "input.bulk_oxygen_short": "layers S1 §3 (engine/layers-s1-c8 9c4ea96b)",
                   "input.bulk_oxygen_excess": "layers S1 §3 (engine/layers-s1-c8 9c4ea96b)",
                   "input.bulk_core_light": "layers S1 §3, LAYERS-S1-NOTES n2 (engine/layers-s1-c8 9c4ea96b)",
-                  "input.bulk_volatile_layer": "layers S1 §3 (engine/layers-s1-c8 9c4ea96b)",
+                  "input.bulk_water_needs_temperatures": "bulk water D2 (engine/ea-bulk-water)",
+                  "solve.reference_column": "bulk water D2 (engine/ea-bulk-water)",
+                  "solve.start_below_upper": "bulk water D2 (engine/ea-bulk-water)",
+                  "solve.crust_reaches_core": "automatic lid, lid registration 77b2e963 §2 (engine/ea-bulk-water-r2)",
+                  "input.lid_source_not_built": "automatic lid, lid registration 77b2e963 §2 (engine/ea-bulk-water-r2)",
                   "input.bulk_needs_silicate_records": "layers S1 §3 / design §3 (engine/layers-s1-c8 9c4ea96b)",
                   "input.bulk_no_mantle": "layers S1 note 1 §7, 68 B1 on 9c4ea96b (engine/layers-s1-c8 42c1edfd)",
                   "input.bulk_core_light_shape": "Mars to the record follow-up 1 F1 (engine/fu1-core-light)",
@@ -187,7 +191,9 @@ class N2Registry(unittest.TestCase):
         self.assertFalse(parent & node or parent & added or node & added)
         self.assertEqual(sorted(rf.NO_ANSWER_REGISTRY), sorted(PARENT_NO_ANSWER_IDS + list(ADDED_NO_ANSWER_AFTER_C1)))
         self.assertEqual(list(rf.NO_ANSWER_BUDGETS), PARENT_BUDGETS + ["NODE_ITERATE_PASSES"])
-        parent_only = {k: v for k, v in rf.REGISTRY.items() if k in PARENT_IDS}
+        # 2-51 added one optional field to them; without it the parent's own hash must still come out
+        parent_only = {k: dataclasses.replace(v, optional=tuple(f for f in v.optional if f != "scan_sides"))
+                       for k, v in rf.REGISTRY.items() if k in PARENT_IDS}
         render = hashlib.sha256(repr(sorted(_render_all(parent_only).items())).encode()).hexdigest()
         self.assertEqual(render, PARENT_RENDER)
 

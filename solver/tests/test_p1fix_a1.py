@@ -4,6 +4,7 @@ G4-R-01, G2-R-02 = G4-R-02, G2-C-07, G2-R-04. Each test fails on dc8d69ad.
 
 Run from the worktree root:  solver/.venv/bin/python -m unittest solver.tests.test_p1fix_a1
 """
+import dataclasses
 import unittest
 from types import SimpleNamespace as NS
 from unittest import mock
@@ -163,7 +164,9 @@ class NearestWall(unittest.TestCase):
         two = NS(trials=[ref(1.0, 1.31e11, "silicate_basal_const"), ref(2.0, 3.5e11)])     # two materials, both deep
         self.assertIsNone(sv._gap_trial(two))                                           # (mars 2850 K): not a gap
         rec = mv.RecordRefusal("fe_core_planted", 3.5e11, 6000.0, "input.material_out_of_data", "planted")
-        trials = [ref(1.0, 3.0e11), cl.Trial(3.0, None, st.Stop("refused", rec, {"m": 1.0}), "scan"), ref(3.5, 1.4e10)]
+        def real(x, p):                              # 2-51: solve() names every refused radius, so a stop a pass can give
+            return cl.Trial(x, None, st.Stop("refused", dataclasses.replace(rec, p=p), {"m": 1.0}), "scan")
+        trials = [real(1.0, 3.0e11), real(3.0, 3.5e11), real(3.5, 1.4e10)]
         no = NS(kind="no_solved", trials=trials, walls=[], roots=[], detail={})
         with mock.patch.object(cl, "solve_scalar", return_value=no):             # and solve() reports it
             got, _w = sv.solve(_earth(), context.Options(sensitivity_dt=0.0))

@@ -26,7 +26,8 @@ class Options:
     n_scan: int = 17
     wall_tol: float = 1e-6
     wall_shots: int = 24
-    lid_iters: int = 8
+    lid_iters: int = 24                # repeats of one trial radius (lid note 4: 8 stopped capped lids that settle in 9 to
+                                       # 16). Not a guarantee: near the radius where the cap sets in a trial can need more
     lid_t_tol: float = 1e-7            # × T_b (registration note 3: the fixed-point map jitters at ~1e-8 in the melt window)
     basal_iters: int = 8
     basal_tol: float = 1e-9            # × R

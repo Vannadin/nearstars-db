@@ -1,0 +1,709 @@
+# 자동 암석권 시험 — 누가 덮개를 받는지, 바다 밑 덮개의 이음·합·질량, 핵·지각 한계, 선언과 파생의 일치, 심은 오류 (등록 lid 77b2e963)
+"""The automatic lithosphere, end to end on the legacy read (lid registration pc/ea-kernel/lid/registration.frozen.md, blob
+77b2e963: A4–A8's shapes; the registered runs themselves are on records and on the PC). The law is test_lid_thickness.py's.
+
+Run from the worktree root:  python -m unittest solver.tests.test_solver_lithosphere
+"""
+import copy
+import dataclasses
+import types
+import unittest
+from unittest import mock
+
+from solver import body as bd, context, crust_ground as cg, legacy_materials as lm, lid, lid_thickness as lt
+from solver import reference_column as rc, result, rhs, solve as sv, stepper as st, validate as vd
+from solver.tests._mutants import variant
+
+LEG = context.Options(sensitivity_dt=0.0)                 # the silicate on the legacy read, water on its record
+DECL = {"grade": "declared", "source": "test", "note": "test"}
+
+
+def dry(**inputs):
+    return {"name": "dry", "kind": "planet",
+            "inputs": {"mass_earth": 1.0, "potential_temperature": 1600.0, "surface_temperature_k": 293.0, **inputs},
+            "layers": [{"id": "core", "role": "core", "material": "fe_prem", "extent": {"mass_fraction": 0.325}},
+                       {"id": "mantle", "role": "mantle", "material": "silicate"}], "closure": {"kind": "R"}}
+
+
+def wet(h=0.3, **inputs):
+    d = dry(potential_temperature=293.0, **inputs)
+    d["name"] = "wet"
+    d["layers"][0]["extent"]["mass_fraction"] = 0.325 * (1.0 - h)
+    d["layers"][1]["params"] = {"potential_temperature": 1600.0}
+    d["layers"].append({"id": "ocean", "role": "ocean", "material": "h2o", "extent": {"mass_fraction": h}})
+    return d
+
+
+def crusted(km=24.4):
+    d = dry()
+    d["layers"].append({"id": "crust", "role": "crust", "material": "silicate",
+                        "extent": {"depth_from_surface": {"value": km, **DECL}}})
+    return d
+
+
+def body(d):
+    b = vd.validate(d, "x", vd.production_materials(vd.PRODUCTION))
+    assert isinstance(b, bd.Body), b.text
+    return b
+
+
+def refused(d):
+    b = vd.validate(d, "x", vd.production_materials(vd.PRODUCTION))
+    assert isinstance(b, result.Refusal), type(b)
+    return b
+
+
+SOLVED = {}
+
+
+def solved(key, make):
+    if key not in SOLVED:
+        b = body(make())
+        SOLVED[key] = (b, sv.solve(b, LEG)[0])
+    b, a = SOLVED[key]
+    assert isinstance(a, result.Answer), getattr(a, "text", a)
+    return b, a
+
+
+def note(a):
+    got = [n for n in a.notes if n.kind == "lithosphere"]
+    assert len(got) == 1, got
+    return got[0].fields
+
+
+def q(a, key):
+    got = [x.point for x in a.quantities if x.key == key]
+    return got[0] if got else None
+
+
+def one_pass(d, r, opt=LEG):
+    b = body(d)
+    vs = sv._views(b, r, sv.registry_for(b, opt), opt.silicate_records)
+    return b, vs, sv.inward(b, vs, r, opt, want_graze=False)
+
+
+class WhoGetsALid(unittest.TestCase):
+    """A6: one row per reason, by name."""
+
+    def test_given(self):
+        for name, d, want in (("dry", dry(), ["core", "mantle", "lithosphere"]),
+                              ("wet", wet(), ["core", "mantle", "lithosphere", "ocean"]),
+                              ("crust", crusted(), ["core", "mantle", "lithosphere", "crust"])):
+            with self.subTest(name):
+                b = body(d)
+                self.assertEqual([l.id for l in b.layers], want)
+                l, m = b.layers[2], b.layers[1]
+                self.assertEqual((l.role, l.thermal, l.material, l.composition, dict(l.params)),
+                                 ("lid", "conductive", m.material, m.composition, dict(m.params)))
+                self.assertEqual(l.extent, bd.Extent("derived_thickness", derived=bd.DerivedLid("age_law")))
+                self.assertIsNone(b.no_lid)
+                self.assertIsNone(sv._not_yet(b))
+        self.assertEqual(body(crusted()).layers[-1].thermal, "conductive")
+
+    def test_the_age_and_regime_it_reads(self):
+        d = dry(age_gyr=2.0, tectonic_regime={"value": "mobile", **DECL})
+        self.assertEqual(body(d).layers[-1].extent.derived, bd.DerivedLid("age_law", 2.0, "mobile"))
+
+    def test_not_given_and_why(self):
+        jump = wet()
+        del jump["layers"][1]["params"]
+        jump["jumps"] = {"mantle/ocean": 1300.0}
+        own = wet()
+        del own["layers"][1]["params"]
+        two = dry()
+        two["layers"].insert(1, {"id": "low", "role": "mantle", "material": "silicate", "extent": {"mass_fraction": 0.1}})
+        meas = dry(radius_earth={"value": 1.0, "grade": "measured", "source": "t", "counter_evidence_searched": "t"})
+        meas["layers"][0].pop("extent")
+        meas["closure"] = {"kind": "boundary_mass", "layer": "core"}
+        no_ts, no_tp = dry(), dry()
+        del no_ts["inputs"]["surface_temperature_k"], no_tp["inputs"]["potential_temperature"]
+        for name, d, word in (("none", {**dry(), "lithosphere": {"source": "none"}}, "source none"),
+                              ("measured", meas, "the radius is measured"), ("two", two, "more than one mantle"),
+                              ("jump", jump, "temperature jump"), ("own", own, "mantle.params.potential_temperature"),
+                              ("no T_s", no_ts, "surface_temperature_k"), ("no T_p", no_tp, "potential_temperature"),
+                              ("hot surface", dry(surface_temperature_k=1600.0), "not colder"),
+                              ("molten", dry(potential_temperature=1990.0), "liquidus"),
+                              ("heat pipe", dry(tectonic_regime={"value": "heat_pipe", **DECL}), "heat_pipe")):
+            with self.subTest(name):
+                b = body(d)
+                self.assertFalse(any(l.role == "lid" for l in b.layers))
+                self.assertIn(word, b.no_lid)
+                self.assertEqual([n for n in [sv.lithosphere_note(b, sv.PassOut(None, 1.0, (), 0.0, None))]][0].fields["why"], b.no_lid)
+
+    def test_a_mantle_that_is_not_silicate(self):
+        d = dry()
+        d["layers"][1]["material"] = "fe_prem"
+        b = vd.validate(d, "x", vd.production_materials(vd.PRODUCTION))
+        if isinstance(b, bd.Body):
+            self.assertIn("not a silicate mantle", b.no_lid)
+
+    def test_transitional_is_read_as_stagnant_and_says_so(self):
+        d = dry(tectonic_regime={"value": "transitional", **DECL})
+        b, _vs, out = one_pass(d, 6.39e6)
+        f = sv.lithosphere_note(b, out).fields
+        self.assertEqual((f["regime"], f["regime_read_as"]), ("transitional", "stagnant"))
+        self.assertGreater(f["thickness_m"], 4.0e5)
+
+    def test_an_ice_shell_over_the_ocean_keeps_both_lids(self):
+        d = wet()
+        d["inputs"].update(surface_temperature_k=100.0, potential_temperature=275.0)
+        d["layers"][1]["extent"] = {"mass_fraction": 0.7 - d["layers"][0]["extent"]["mass_fraction"]}
+        d["layers"][2].pop("extent")
+        d["layers"].append({"id": "ice", "role": "ice", "material": "h2o", "thermal": "conductive",
+                            "extent": {"depth_from_surface": {"value": 10.0, **DECL}}})
+        b, _vs, out = one_pass(d, 7.6e6)
+        self.assertEqual([l.id for l in b.layers], ["core", "mantle", "lithosphere", "ocean", "ice"])
+        self.assertIsNone(sv._not_yet(b))
+        self.assertIsInstance(out, sv.PassOut, out)
+        self.assertEqual(sorted(out.lids), ["ice", "lithosphere"])
+        ice = out.lids["ice"]                       # its base would be liquid at 275 K, so it ends at the melting line (2-38)
+        self.assertEqual((ice["source"], ice["ended"]["layer_id"]), ("declared", "ice"))
+        self.assertTrue(9.0e3 < ice["r_top"] - ice["r_base"] < 1.0e4)
+        self.assertEqual(sv.lithosphere_note(b, out).fields["base_boundary"], "mantle/lithosphere")
+
+    def test_a_floor_as_hot_as_the_adiabat(self):
+        """No lid in that pass, and the step is there for the solve to refuse by name (solve.start_below_upper)."""
+        with mock.patch.object(sv, "_layer_t_pot", lambda b, l: 200.0 if l.id != "ocean" else b.surface.t_pot):
+            b, _vs, out = one_pass(wet(), 7.6e6)
+        if isinstance(out, sv.PassOut):
+            self.assertEqual(out.lids, {})
+            self.assertEqual([s[0] for s in out.starts], ["lithosphere"])
+            self.assertIn("as hot as", sv.lithosphere_note(b, out).fields["why"])
+        else:
+            self.assertNotIn(out.kind, ("layer_order", "lid_input"))
+
+    def test_refused_sources(self):
+        r = refused({**dry(), "lithosphere": {"source": "history"}})
+        self.assertEqual((r.id, r.evidence["source"]), ("input.lid_source_not_built", "history"))
+        self.assertEqual(refused({**dry(), "lithosphere": {"source": "guess"}}).id, "input.not_in_vocabulary")
+        self.assertEqual(refused({**dry(), "lithosphere": {}}).id, "input.missing_key")
+        d = dry()
+        d["layers"].append({"id": "lid", "role": "lid", "material": "silicate", "thermal": "conductive",
+                            "extent": {"depth_from_surface": {"value": 100.0, **DECL}}})
+        self.assertEqual([l.id for l in body(d).layers], ["core", "mantle", "lid"])
+        self.assertEqual(refused({**d, "lithosphere": {"source": "none"}}).id, "input.cross_field")
+
+    def test_the_lid_is_not_in_the_mass_accounting(self):
+        d = dry()
+        d["layers"][1]["extent"] = {"mass_fraction": 0.675}
+        self.assertEqual(len(body(d).layers), 3)
+
+
+class Dry(unittest.TestCase):
+    def test_the_answer_names_it(self):
+        b, a = solved("dry", dry)
+        f = note(a)
+        self.assertEqual((f["source"], f["base_boundary"], f["top_boundary"]), ("age_law", "mantle/lithosphere", None))
+        self.assertEqual(f["thickness_m"], q(a, "lithosphere_thickness"))          # the same float
+        base = next(x for x in a.boundaries if x.name == f["base_boundary"])
+        self.assertEqual(q(a, "radius") - base.r, f["thickness_m"])
+        self.assertIn("assumed", f["age"])
+        self.assertIn("stagnant assumed", f["regime"])
+        self.assertEqual(f["other_regime"], "mobile")
+        self.assertGreater(f["other_regime_thickness_m"], 0.0)
+        self.assertGreater(f["rigid_m"], 0.0)
+
+    def test_the_printed_thickness_by_hand_is_the_same_body(self):
+        """A4 first line's shape."""
+        _b, a = solved("dry", dry)
+
+        def hand():
+            d = dry()
+            d["layers"].append({"id": "lithosphere", "role": "lid", "material": "silicate", "thermal": "conductive",
+                                "extent": {"depth_from_surface": {"value": q(a, "lithosphere_thickness") / 1e3, **DECL}}})
+            return d
+        _h, c = solved("hand", hand)
+        self.assertLess(abs(q(c, "radius") / q(a, "radius") - 1.0), 1e-8)
+        self.assertEqual(note(c)["source"], "declared")
+        self.assertEqual(set(note(c)), {"source", "thickness_m", "base_boundary", "top_boundary"})
+
+    def test_the_core_keeps_its_mass(self):
+        """A6b: the lid's mass is the mantle's."""
+        both = dry()
+        both["layers"][1]["extent"] = {"mass_fraction": 0.675}
+        rest = copy.deepcopy(both)
+        del rest["layers"][0]["extent"]
+        for d in (both, rest):
+            b, _vs, out = one_pass(d, 6.39e6)
+            self.assertIsInstance(out, sv.PassOut, out)
+            cmb = next(x for x in out.boundaries if x[0] == "core/mantle")
+            self.assertLess(abs(cmb[2] / b.mass - 0.325), 1e-9)
+
+    def test_the_seam_takes_another_source(self):
+        """A8: a source of its own name, with no edit in solve.py or lid.py."""
+        b = body(dry())
+        fixed = dataclasses.replace(b.layers[-1], extent=bd.Extent("derived_thickness", derived=bd.DerivedLid("fixed")))
+        by_hand = dataclasses.replace(b.layers[-1], extent=bd.Extent("depth_from_surface", 3.0e5))
+        r = []
+        with mock.patch.object(lt, "SOURCES", {**lt.SOURCES, "fixed": lambda top: lt.Thickness(3.0e5, {})}):
+            for l in (fixed, by_hand):
+                a = sv.solve(dataclasses.replace(b, layers=(*b.layers[:-1], l)), LEG)[0]
+                self.assertIsInstance(a, result.Answer, getattr(a, "text", a))
+                r.append(q(a, "radius"))
+        self.assertLess(abs(r[0] / r[1] - 1.0), 1e-8)
+
+    def test_a_phase_line_on_the_curve_omits_the_sensitivity(self):
+        """A line that the lid's adiabat meets at T_p + 10 K alone moves T_b by its latent heat: no d/dT_p, by name. Without
+        the plant the same solve carries all three."""
+        opt = dataclasses.replace(LEG, sensitivity_dt=10.0)
+        b = body(dry())
+        real = sv.rc.ReferenceColumn.start
+
+        def planted(col, p):
+            got = real(col, p)
+            return got if col.t_pot == 1600.0 else dataclasses.replace(got, crossed=(*got.crossed, "phase:planted"))
+        free = sv.solve(b, opt)[0]
+        self.assertTrue(all(x.sensitivity is not None for x in free.quantities if x.key in sv.SENSITIVE_KEYS))
+        with mock.patch.object(sv.rc.ReferenceColumn, "start", planted):
+            a = sv.solve(b, opt)[0]
+        self.assertTrue(all(x.sensitivity is None for x in a.quantities))
+        n = next(n for n in a.notes if n.kind == "sensitivity_across_boundary_change")
+        self.assertEqual(set(n.fields["at_plus"]) - set(n.fields["at"]), {"adiabat:mantle:phase:planted"})
+        self.assertEqual(q(a, "radius"), q(free, "radius"))
+
+    def test_a_phase_line_between_the_two_bases_changes_nothing(self):
+        """The base moves with T_p. A line in that strip is the lid curve's at one temperature and the mantle's at the
+        other: one adiabat crosses it both times. Crossed at one temperature alone, it differs."""
+        from types import SimpleNamespace as N
+
+        def got(on_curve, in_mantle):
+            return N(boundaries=[("mantle/lithosphere",), ("core/mantle",)], events=[*in_mantle],
+                     events_at=[("mantle", n, 0.0, ()) for n in in_mantle],
+                     lids={"lithosphere": {"below": "mantle", "base": N(crossed=tuple(on_curve))}}, starts=[])
+        self.assertEqual(sv._crossed_names(got(["a", "x"], ["b"])), sv._crossed_names(got(["a"], ["x", "b"])))
+        self.assertNotEqual(sv._crossed_names(got(["a", "x"], ["b"])), sv._crossed_names(got(["a"], ["b"])))
+
+    def test_the_same_without_a_lid_under_an_ocean(self):
+        """Bulk water D2: the mantle's start temperature carries the latent heat of the curve above the floor."""
+        _b, _vs, out = one_pass({**wet(), "lithosphere": {"source": "none"}}, 7.6e6)
+        self.assertEqual([s[0] for s in out.starts], ["mantle"])
+        base, s = sv._crossed_names(out), out.starts[0]
+        more = dataclasses.replace(s[3], crossed=(*s[3].crossed, "phase:planted"))
+        self.assertIn("adiabat:mantle:phase:planted", sv._crossed_names(dataclasses.replace(out, starts=[(*s[:3], more)])))
+        self.assertNotIn("adiabat:mantle:phase:planted", base)
+
+    def test_a_core_given_by_its_radius(self):
+        """The scan tries radii inside the core: each is a named stop, and the solve answers."""
+        d = dry()
+        d["layers"][0]["extent"] = {"radius_from_centre": 3480.0}
+        a = sv.solve(body(d), LEG)[0]
+        self.assertIsInstance(a, sv.result.Answer, getattr(a, "text", ""))
+        self.assertGreater(note(a)["thickness_m"], 4.0e5)
+        _b, _vs, out = one_pass(d, 3.4e6)
+        self.assertEqual(out.kind, "layer_order")
+
+    def test_a_far_carried_guess_does_not_decide(self):
+        """A3b's plant."""
+        b, vs, out = one_pass(dry(), 6.39e6)
+        l = b.layers[-1]
+        for dp in (1.0, 4.0e10):
+            token = sv._COLUMNS.set({("lid_guess", l.id, 1600.0): (6.39e6, 4.6e5, dp)})
+            try:
+                got = sv.inward(b, vs, 6.39e6, LEG, want_graze=False)
+            finally:
+                sv._COLUMNS.reset(token)
+            self.assertIsInstance(got, sv.PassOut, got)
+            self.assertLess(abs(got.lids[l.id]["r_base"] - out.lids[l.id]["r_base"]), 1.0)
+            self.assertLess(abs(got.F - out.F), 1e-7)
+
+
+class CurvePerView(unittest.TestCase):
+    def test_a_changed_view_gets_its_own_curve(self):
+        """55's plant: on an R closure, whose views never move, a view with dT/dP doubled must not get the old curve. The
+        same view does, and a density factor's trials share one."""
+        import copy
+        b = body(dry())
+        v = sv._views(b, 6.38e6, sv.registry_for(b, LEG), False)["mantle"]
+        w, real = copy.copy(v), v.state
+
+        def doubled(p, t, ph=None):
+            got = real(p, t, ph)
+            return got if isinstance(got, sv.st.Stop) else (got[0], 2.0 * got[1], *got[2:])
+        w.state = doubled
+        m = b.layers[1]
+        token = sv._COLUMNS.set({})
+        try:
+            a, again, c = (sv._column(b, m, x, None, 0.0, LEG) for x in (v, v, w))
+            self.assertIs(a, again)
+            self.assertIsNot(a, c)
+            self.assertGreater(c.start(5.0e9).t - a.start(5.0e9).t, 50.0)
+            k = dataclasses.replace(b, closure=dataclasses.replace(b.closure, kind="composition", layer="mantle",
+                                                                   name=sv.DENSITY_FACTOR))
+            self.assertIs(sv._column(k, m, v, 1.1, 0.0, LEG), c)
+        finally:
+            sv._COLUMNS.reset(token)
+
+
+class UnderAnOcean(unittest.TestCase):
+    R = 7.6e6
+
+    def setUp(self):
+        if not hasattr(UnderAnOcean, "kept"):
+            UnderAnOcean.kept = one_pass(wet(), self.R)
+        self.b, self.vs, self.out = UnderAnOcean.kept
+        self.assertIsInstance(self.out, sv.PassOut, self.out)
+        self.lid_id = "lithosphere"
+        self.d = self.out.lids[self.lid_id]
+        self.floor = next(x for x in self.out.boundaries if x[0] == "lithosphere/ocean")
+        self.base = next(x for x in self.out.boundaries if x[0] == "mantle/lithosphere")
+
+    def test_it_joins_the_ocean_in_r_m_p_and_t(self):
+        m, y, _k = self.out.profiles[self.lid_id][0]
+        me, ye, _k = self.out.profiles["ocean"][-1]
+        self.assertEqual((m, y[0], y[1], y[3]), (me, ye[0], ye[1], ye[3]))
+        self.assertEqual(self.floor[5], self.floor[6])                 # no step at the floor
+        self.assertLess(abs(self.floor[2] / self.b.mass - 0.7), 1e-9)
+
+    def test_its_base_is_on_the_mantles_adiabat(self):
+        col = sv._column(self.b, self.b.layers[1], self.vs["mantle"], None, self.out.profiles["ocean"][0][1][1], LEG)
+        self.assertLess(abs(col.start(self.base[4]).t - self.base[6]), 1e-3)
+        self.assertEqual(self.out.profiles["mantle"][0][1][3], self.base[6])
+
+    def test_the_law_by_hand_at_the_floor(self):
+        col = sv._column(self.b, self.b.layers[1], self.vs["mantle"], None, self.out.profiles["ocean"][0][1][1], LEG)
+        _n, _k, m, r, p, t, _t = self.floor
+        want = lt.stagnant(lt.RockTop(r, rhs.G * m / r ** 2, t, col.start(p).t, 1600.0), lt.DEFAULT_AGE_GYR)
+        self.assertLess(abs((r - self.base[3]) / want - 1.0), 1e-6)
+
+    def test_the_sums_run_through(self):
+        """The inertia equals the sum over the profiles' own nodes (trapezoid on m)."""
+        total = 0.0
+        for path in self.out.profiles.values():
+            for (m0, y0, _a), (m1, y1, _b) in zip(path, path[1:]):
+                total += (m0 - m1) * (2.0 / 3.0) * (y0[0] ** 2 + y1[0] ** 2 + (y0[0] + y1[0]) ** 2) / 6.0
+        self.assertLess(abs(self.out.y[4] / total - 1.0), 2e-3)
+
+    def test_plant_the_surfaces_t_pot(self):
+        """The mantle's own T_p, not the ocean's: with the ocean's the lid would not exist."""
+        with mock.patch.object(sv, "_layer_t_pot", lambda b, l: b.surface.t_pot):
+            _b, _v, out = one_pass(wet(), self.R)
+        r = None if isinstance(out, sv.st.Stop) else next((x[3] for x in out.boundaries if x[0] == "mantle/lithosphere"), None)
+        self.assertTrue(r is None or abs(r - self.base[3]) > 1e4)
+
+    def test_the_note_has_an_ocean_line(self):
+        f = sv.lithosphere_note(self.b, self.out).fields
+        self.assertEqual((f["top_boundary"], f["base_boundary"]), ("lithosphere/ocean", "mantle/lithosphere"))
+        self.assertIn("floor", f["ocean"])
+        self.assertEqual(f["thickness_m"], self.floor[3] - self.base[3])
+
+
+class Limits(unittest.TestCase):
+    def small(self, t_p=1200.0):
+        """A cold rock of about 800 km with a small core: the law's lid is as deep as the mantle (A6a)."""
+        d = dry(mass_earth=0.0013, potential_temperature=t_p, surface_temperature_k=100.0)
+        d["layers"][0]["extent"]["mass_fraction"] = 0.04
+        return d
+
+    def test_one_per_cent_of_the_mantle_is_left(self):
+        b, _vs, out = one_pass(self.small(), 8.2e5)
+        self.assertIsInstance(out, sv.PassOut, out)
+        d = out.lids["lithosphere"]
+        self.assertTrue(d["capped"])
+        f = sv.lithosphere_note(b, out).fields
+        self.assertNotIn("rigid_m", f)                  # the law's rigid part is thicker than this lid
+        self.assertIn("mantle's mass", f["limited_by"])
+        base = next(x for x in out.boundaries if x[0] == "mantle/lithosphere")
+        core = next(x for x in out.boundaries if x[0] == "core/mantle")
+        self.assertLess(abs(core[2] / b.mass - 0.04), 1e-9)
+        self.assertLess(abs((base[2] - core[2]) / (b.mass - core[2]) - 0.01), 1e-4)
+        f = sv.lithosphere_note(b, out).fields
+        self.assertIn("reaches the core", f["limited_by"])
+        self.assertGreater(f["law_thickness_m"], f["thickness_m"])
+
+    def left(self):
+        b, _vs, out = one_pass(self.small(), 8.2e5)
+        self.assertIsInstance(out, sv.PassOut, out)
+        core, base = (next(x for x in out.boundaries if x[0] == n) for n in ("core/mantle", "mantle/lithosphere"))
+        gap = out.profiles["lithosphere"][-1][1][3] - out.profiles["mantle"][0][1][3]
+        return (base[2] - core[2]) / (b.mass - core[2]), abs(gap)
+
+    def test_the_cap_closes_in_mass_and_temperature(self):
+        """The conductive profile meets T_b at the radius the pass ended at, so r_b converged with T_b: within three times the
+        fixed point's own tolerance, lid_t_tol · T_b."""
+        frac, gap = self.left()
+        self.assertLess(abs(frac - 0.01), 1e-6)
+        self.assertLess(gap, 3.0 * LEG.lid_t_tol * 1700.0)
+
+    def test_crust_ground_refuses_a_derived_lid(self):
+        with self.assertRaises(cg.Refused) as e:
+            cg.refuse_derived_lid(body(crusted()))
+        self.assertEqual(e.exception.rid, "crust_ground.derived_lid")
+        cg.refuse_derived_lid(body({**crusted(), "lithosphere": {"source": "none"}}))
+
+    def test_a_crust_thicker_than_the_lid(self):
+        d = crusted(80.0)
+        d["inputs"]["tectonic_regime"] = {"value": "mobile", **DECL}
+        b, _vs, out = one_pass(d, 6.39e6)
+        self.assertIsInstance(out, sv.PassOut, out)
+        f = sv.lithosphere_note(b, out).fields
+        self.assertLess(abs(f["thickness_m"] - 1.01 * 8.0e4), 1e-3)
+        self.assertIn("the crust", f["limited_by"])
+        self.assertLess(f["law_thickness_m"], 8.0e4)
+
+    def test_a_crust_that_reaches_the_core_refuses_by_name(self):
+        d = crusted(790.0)
+        d["inputs"]["mass_earth"] = 0.0013
+        d["layers"][0]["extent"]["mass_fraction"] = 0.04
+        _b, _vs, out = one_pass(d, 8.2e5)
+        self.assertIsInstance(out, sv.st.Stop)
+        self.assertEqual(out.kind, "crust_reaches_core")
+        self.assertEqual(sv._to_refusal(out, "x", 8.2e5, "R", "accepted").id, "solve.crust_reaches_core")
+
+
+class RepeatLimit(unittest.TestCase):
+    """Lid note 4: a trial radius may repeat its lid 24 times. A lid held back by the 1 % cap needs more than 8."""
+    def trial(self, r, **options):
+        d = ColdTop.rock(100.0, mass_earth=0.0002, potential_temperature=1600.0)
+        d["layers"][0]["extent"]["mass_fraction"] = 0.02
+        b, opt = body(d), context.Options(sensitivity_dt=0.0, silicate_records=True, **options)
+        return sv.inward(b, sv._views(b, r, sv.registry_for(b, opt), True), r, opt, want_graze=False)
+
+    def test_a_capped_lid_settles_at_the_default_and_not_at_8(self):
+        self.assertIsInstance(self.trial(4.4e5), sv.PassOut)               # 16 repeats
+        got = self.trial(4.4e5, lid_iters=8)
+        self.assertEqual((got.kind, got.record["iters"]), ("lid_unconverged", 8))
+
+    def test_24_is_not_a_guarantee(self):
+        got = self.trial(439725.0)                                         # 42 repeats, near where the cap sets in
+        self.assertEqual((got.kind, got.record["iters"]), ("lid_unconverged", 24))
+        self.assertIsInstance(self.trial(439725.0, lid_iters=64), sv.PassOut)
+
+
+class ScanAndLidStops(unittest.TestCase):
+    """2-51 on this branch's own stops: a scan that a lid stop ends answers with its note or refuses in a true direction, and
+    the direction is read from the last good node alone."""
+
+    @staticmethod
+    def small(**options):
+        d = ColdTop.rock(100.0, mass_earth=0.0002, potential_temperature=1600.0)
+        d["layers"][0]["extent"]["mass_fraction"] = 0.01
+        return sv.solve(body(d), context.Options(sensitivity_dt=0.0, silicate_records=True, **options))[0]
+
+    def test_a_scan_ended_by_lid_stops(self):
+        """Radii solve on both sides of the stretch that the lid refuses, so F gives the direction and no scan_sides is due:
+        the refusal is the lid's own, at a radius of the stretch that holds the true one."""
+        true, asked, ask = q(self.small(), "radius"), [], sv._trial_side
+
+        def spy(b, views, x, stop):
+            asked.append((x, ask(b, views, x, stop)))
+            return asked[-1][1]
+        with mock.patch.object(sv, "_trial_side", spy):
+            got = self.small(lid_iters=8)
+        self.assertEqual([a for a in asked if a[1] == ("low" if a[0] > true else "high")], [], true)
+        if isinstance(got, result.Answer):
+            self.assertAlmostEqual(q(got, "radius") / true, 1.0, delta=1e-6)
+            return
+        self.assertEqual(got.id, "solve.lid_unconverged", got.text)
+        solved = [(row[0], row[1]) for row in got.evidence["scan"] if row[1] is not None]
+        lo, hi = max(t for t in solved if t[0] < true), min(t for t in solved if t[0] > true)
+        self.assertLess(lo[1] * hi[1], 0.0, (lo, hi))
+        self.assertTrue(lo[0] < got.evidence["x"] < hi[0], (lo, got.evidence["x"], hi))
+        self.assertNotIn("scan_sides", got.evidence)
+
+    def test_the_direction_reads_the_last_good_node_only(self):
+        from solver import stepper
+        plant = lambda *a, **k: stepper.Stop("reference_column", {"layer_id": "mantle", "p_floor": 1.0, "p": 1.0, "t": 1.0,
+                                                                   "inner": "planted", "why": "planted"})
+        cases = []
+        d = ColdTop.rock(100.0, mass_earth=0.0002, potential_temperature=1600.0)
+        d["layers"][0]["extent"]["mass_fraction"] = 0.02
+        cases.append(("lid_unconverged", one_pass(d, 4.4e5, context.Options(sensitivity_dt=0.0, silicate_records=True, lid_iters=8)), 4.4e5))
+        d = crusted(790.0)
+        d["inputs"]["mass_earth"] = 0.0013
+        d["layers"][0]["extent"]["mass_fraction"] = 0.04
+        cases.append(("crust_reaches_core", one_pass(d, 8.2e5), 8.2e5))
+        with mock.patch.object(rc.ReferenceColumn, "start", plant):
+            cases.append(("reference_column", one_pass(wet(), 7.4e6), 7.4e6))
+        for kind, (b, vs, stop), r in cases:
+            self.assertEqual(stop.kind, kind)
+            self.assertEqual(set("mrPT") - set(stop.state or {}), set(), kind)
+            other = st.Stop("planted", None, stop.state)
+            self.assertEqual(sv._trial_side(b, vs, r, stop), sv._trial_side(b, vs, r, other), kind)
+            self.assertIsNone(sv._trial_side(b, vs, r, st.Stop(kind, stop.record)), kind)
+
+
+class MeltOnTheColumn(unittest.TestCase):
+    """Lid note 5: melt read on the reference column is stated, and the near-miss check starts at the rock's top."""
+    VIEW = types.SimpleNamespace(melt_variant="peridotitic", p_stop=0.0,
+                                 onset_curves=lambda p, t: lm.silicate_solidus_onset(p, t, "peridotitic"))
+
+    def path(self, off):
+        """An adiabat of 1773 K at the surface that lands on the solidus at 2 GPa, `off` (relative) beside it."""
+        sol = lambda p: lm.silicate_solidus_onset(p, 1.0, "peridotitic")[0][1]
+        ts = [(0.0, 1773.0), (1.0e9, sol(1.0e9) + 30.0), (2.0e9, sol(2.0e9) * (1.0 + off)), (3.0e9, sol(3.0e9) - 60.0)]
+        return [(0.0, (1.0, p, t, t, 0.0, 0.0), None) for p, t in ts]
+
+    def test_the_range_ends_on_the_landed_onset_whichever_side_it_fell(self):
+        for off in (-1e-13, 0.0, 1e-13):
+            got = rc.melt(self.VIEW, self.path(off), 3.0e9)
+            self.assertEqual(got["intervals"], ((0.0, 2.0e9),), off)      # P = 0 counts: the curve is read at 1 bar there
+            self.assertTrue(0.0 < got["phi_max"] < 1.0 and got["above_solidus_k"] > 100.0, got)
+        with mock.patch.object(rc, "ON_CURVE", 0.0):                       # plant: the bare sign test
+            self.assertEqual(rc.melt(self.VIEW, self.path(-1e-13), 3.0e9)["intervals"], ((0.0, 1.0e9),))
+
+    def test_a_range_begins_on_the_landed_onset_too(self):
+        sol = lambda p: lm.silicate_solidus_onset(p, 1.0, "peridotitic")[0][1]
+        for off in (-1e-13, 0.0, 1e-13):
+            ts = [(1.0e9, sol(1.0e9) - 40.0), (2.0e9, sol(2.0e9) * (1.0 + off)), (3.0e9, sol(3.0e9) + 20.0), (4.0e9, sol(4.0e9) + 5.0)]
+            path = [(0.0, (1.0, p, t, t, 0.0, 0.0), None) for p, t in ts]
+            self.assertEqual(rc.melt(self.VIEW, path, 4.0e9)["intervals"], ((2.0e9, 4.0e9),), off)
+
+    def test_a_legacy_mixture_names_its_silicate_part(self):
+        water = types.SimpleNamespace(phase_at=lambda p: types.SimpleNamespace(melt="water"))
+        rock = types.SimpleNamespace(phase_at=lambda p: types.SimpleNamespace(melt="silicate", melt_variant="chondritic"))
+        mix = types.SimpleNamespace(parts=((water, 0.2), (rock, 0.8)),
+                                    onset_curves=lambda p, t: lm.silicate_solidus_onset(p, t, "chondritic"))
+        g, phi = rc._melt_at(types.SimpleNamespace(mat=mix), 1.0e9, 2000.0)
+        self.assertGreater(g, 0.0)
+        self.assertEqual(phi, lm.silicate_melt_phi(1.0e9, 2000.0, "chondritic"))
+
+    def test_it_is_cut_at_the_layers_start(self):
+        self.assertEqual(rc.melt(self.VIEW, self.path(0.0), 1.5e9)["intervals"], ((0.0, 1.5e9),))
+
+    def test_a_touch_or_another_curve_is_none(self):
+        self.assertIsNone(rc.melt(self.VIEW, self.path(0.0)[2:], 3.0e9))
+        other = types.SimpleNamespace(onset_curves=lambda p, t: [("fluid-ice", 300.0)], p_stop=0.0)
+        self.assertIsNone(rc.melt(other, self.path(0.0), 3.0e9))
+        self.assertIsNone(rc.melt(types.SimpleNamespace(), self.path(0.0), 3.0e9))
+
+    def test_a_warm_mantle_says_so_and_a_cool_one_does_not(self):
+        for d, layer in ((dry(potential_temperature=1773.0), "lithosphere"), (dry(), None),
+                         ({**wet(), "lithosphere": {"source": "none"}}, None)):
+            if d["name"] == "wet":
+                d["layers"][1]["params"]["potential_temperature"], layer = 1773.0, "mantle"
+            _b, vs, out = one_pass(d, 6.45e6 if d["name"] == "dry" else 7.6e6)
+            self.assertIsInstance(out, sv.PassOut, out)
+            got = sv.column_melt_notes(out, vs)
+            self.assertEqual([n.fields["layer"] for n in got], [] if layer is None else [layer])
+            for n in got:
+                (lo, hi), = n.fields["intervals"]
+                self.assertEqual(lo, 2317.669544124445 if d["name"] == "wet" else 0.0)      # the surface pressure: water's own
+                self.assertTrue(0.0 < hi <= n.fields["p_start"], n.fields)
+
+    def nodes(self, lid_pass):
+        """The pressures the graze monitor sees in one pass of the ocean body, and the rock's top."""
+        seen, wiring = [], sv._lid_wiring
+
+        def wired(*a, **k):
+            return {**wiring(*a, **k), "monitor": lambda: _Seen(seen)}
+        b = body(wet())
+        vs = sv._views(b, 7.6e6, sv.registry_for(b, LEG), False)
+        with mock.patch.object(sv, "_lid_wiring", wired), mock.patch.object(lid, "lid_pass", lid_pass):
+            out = sv.inward(b, vs, 7.6e6, LEG)
+        self.assertIsInstance(out, sv.PassOut, out)
+        return seen, out.lids["lithosphere"]
+
+    def test_the_near_miss_check_starts_at_the_rocks_top(self):
+        seen, d = self.nodes(variant(lid.lid_pass))
+        self.assertGreater(d["p_top"], 1.0e10)
+        self.assertTrue(seen and min(seen) >= d["p_top"] and max(seen) <= d["p_base"] * (1.0 + 1e-9), (d["p_top"], seen[:3]))
+        seen, d = self.nodes(variant(lid.lid_pass, "if p_s <= y[1] <= y_b[1]:", "if y[1] <= y_b[1]:"))
+        self.assertLess(min(seen), d["p_top"])                             # the plant: water pressures
+
+
+class _Seen:
+    """A graze monitor that only writes down the pressures it is given."""
+    best, mat, t_index = None, None, 3
+
+    def __init__(self, seen):
+        self.seen = seen
+
+    def __call__(self, m, y):
+        self.seen.append(y[1])
+
+
+class ColdTop(unittest.TestCase):
+    """Post-freeze note 3 (board 2-52): a conductive layer colder than its record's first T row is read at that row, and the
+    result says where. Single passes of a rock of about 860 km on the records tables."""
+
+    @staticmethod
+    def rock(t_s, *more, **inputs):
+        d = dry(**{"mass_earth": 0.0015, "potential_temperature": 1400.0, "surface_temperature_k": t_s, **inputs})
+        d["layers"][0]["extent"]["mass_fraction"] = 0.04
+        d["layers"] += more
+        return d
+
+    def go(self, d, records=True):
+        b, _vs, out = one_pass(d, 8.62e5, context.Options(sensitivity_dt=0.0, silicate_records=records))
+        return b, out
+
+    @staticmethod
+    def uncovered(out):
+        """The accepted nodes of the rock's conductive layers that were read at the floor and that no note covers."""
+        said = [(c["layer"], c["r_from"], c["r_to"]) for d in out.lids.values() for c in d["cold_top"]]
+        return [(i, y[0], y[3]) for i, path in out.profiles.items() for _m, y, _f in path
+                if i == "lithosphere" and y[3] < 200.0 - 1e-6
+                and not any(i == j and lo - 1.0 <= y[0] <= hi + 1.0 for j, hi, lo in said)]
+
+    def test_a_cold_top_answers_and_says_so(self):
+        b, out = self.go(self.rock(100.0))
+        self.assertIsInstance(out, sv.PassOut, out)
+        (c,) = out.lids["lithosphere"]["cold_top"]
+        self.assertEqual((c["layer"], c["t_floor_k"], c["t_top_k"]), ("lithosphere", 200.0, 100.0))
+        path = out.profiles["lithosphere"]
+        warm = next(y[0] for _m, y, _f in path if y[3] >= 200.0)
+        cold = [y[0] for _m, y, _f in path if y[3] < 200.0][-1]
+        self.assertTrue(warm <= c["r_to"] <= cold, (warm, c["r_to"], cold))
+        self.assertTrue(1e-4 < c["density_low_by_at_most"] < 3e-3, c)
+        self.assertEqual(self.uncovered(out), [])
+        note = sv.cold_top_note(out.lids["lithosphere"]["r_top"], c)
+        self.assertEqual((note.kind, note.fields["from_depth_m"]), ("read_at_t_floor", 0.0))
+        self.assertIn("no rows below 200 K", note.fields["why"])
+        # the law keeps the true surface temperature
+        self.assertEqual(out.profiles["lithosphere"][0][1][3], 100.0)
+
+    def test_plant_a_silent_substitute_is_seen(self):
+        with mock.patch.object(lid, "_cold_top", lambda *a: None):
+            _b, out = self.go(self.rock(100.0))
+        self.assertTrue(self.uncovered(out))
+
+    def test_no_jump_and_no_note_from_the_floor_up(self):
+        base = {}
+        for t in (198.0, 199.0, 200.0, 201.0, 202.0):
+            _b, out = self.go(self.rock(t))
+            self.assertEqual(bool(out.lids["lithosphere"]["cold_top"]), t < 200.0, t)
+            base[t] = out.profiles["mantle"][0][1][1]                    # the pressure at the lid's base
+        slope = base[199.0] - base[198.0], base[200.0] - base[199.0], base[201.0] - base[200.0], base[202.0] - base[201.0]
+        self.assertLess(max(slope) - min(slope), 0.05 * abs(slope[0]), slope)
+
+    def test_at_the_floor_or_above_nothing_is_wrapped(self):
+        _b, vs, _out = one_pass(self.rock(200.0), 8.62e5, context.Options(sensitivity_dt=0.0, silicate_records=True))
+        view = vs["lithosphere"]
+        self.assertEqual(lid.t_floor(view), 200.0)
+        plain, at = sv._lid_wiring(view)["events"], sv._lid_wiring(view, True, 200.0)["events"]
+        names = [[(e.name, e.g.__qualname__) for e in evs] for evs in (plain, at)]
+        self.assertEqual(names[0], names[1])
+        self.assertTrue(all(e.g.__qualname__.startswith("floored") for e in sv._lid_wiring(view, True, 199.0)["events"]))
+        for t in (200.0, 200.5, 1600.0, 0.0, -1.0):
+            self.assertEqual(lid.read_t(200.0, t), t)
+        self.assertEqual((lid.read_t(200.0, 90.0), lid.read_t(None, 90.0)), (200.0, 90.0))
+
+    def test_an_adiabat_below_the_floor_is_refused_as_before(self):
+        """Only a conductive layer's own T is read at the floor; a mantle whose adiabat is colder has no substitute."""
+        for d in (self.rock(100.0, potential_temperature=150.0), self.rock(None, potential_temperature=150.0)):
+            if d["inputs"]["surface_temperature_k"] is None:
+                del d["inputs"]["surface_temperature_k"]
+            _b, out = self.go(d)
+            self.assertIsInstance(out, st.Stop)
+            self.assertIn("200 K floor", repr(out))
+
+    def test_legacy_reads_no_temperature_and_has_no_floor(self):
+        _b, out = self.go(self.rock(100.0), records=False)
+        self.assertIsInstance(out, sv.PassOut, out)
+        self.assertEqual(out.lids["lithosphere"]["cold_top"], ())
+
+    def test_a_crust_over_a_cold_lid(self):
+        """A crust that reads the silicate record has a part of its own; the two meet at the Moho."""
+        crust = {"id": "crust", "role": "crust", "material": "silicate", "extent": {"depth_from_surface": {"value": 24.4, **DECL}}}
+        _b, out = self.go(self.rock(100.0, crust))
+        self.assertIsInstance(out, sv.PassOut, out)
+        d = next(iter(out.lids.values()))
+        self.assertEqual([c["layer"] for c in d["cold_top"]], ["crust", "lithosphere"])
+        up, low = d["cold_top"]
+        self.assertAlmostEqual(d["r_top"] - up["r_to"], 24.4e3, delta=1.0)
+        self.assertEqual(up["r_to"], low["r_from"])
+        self.assertGreater(low["t_top_k"], up["t_top_k"])
+
+
+if __name__ == "__main__":
+    unittest.main()

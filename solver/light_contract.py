@@ -1,8 +1,10 @@
-# 가벼운 격자 계약 검사기(lg-grid-1, 단계 1) — 격자 디렉터리가 파일·배열·코드·단위·값·키·halo·평형 모서리 규칙을 지키는지 읽기만 해서 규칙 id 로 보고; status 2 의 사유 코드(why)도 여기서 정함
+# 가벼운 격자 계약 검사기(lg-grid-1·2, 단계 1·3번 메모 4) — 격자 디렉터리가 파일·배열·코드·단위·값·키·halo·평형 모서리 규칙을 지키는지 읽기만 해서 규칙 id 로 보고; status 2 의 사유 코드(why)도 여기서 정함
 """python -I lg_contract.py check GRID_DIR [--pre-contract]
 
-The light grid's file contract, version «lg-grid-1» (formal/step1-contracts.md §1, r2 CLEAR 4f94570e). Reads only. Prints one
-line per broken rule, «<rule id>: <what>», and «OK lg-grid-1» (or «OK pre-contract») when none; exit 1 on any.
+The light grid's file contract, version «lg-grid-2» (formal/step1-contracts.md §1, r2 CLEAR 4f94570e; item 3 post-freeze
+note 4 §2 adds rule L1, K's lower grade). An lg-grid-1 grid still checks as lg-grid-1 (L1 not applied; the production read,
+light_read.load_read, refuses it). Reads only. Prints one line per broken rule, «<rule id>: <what>», and «OK <contract>»
+(or «OK pre-contract») when none; exit 1 on any. The artifacts copy is pc/ea-kernel/solves/lg_contract.py (8ef34f92).
 
 The shape is grid.json's: a grid whose header lists `keys` is multi-phase (key, G, s and halo.npz required); one without
 is single-phase (no halo.npz). Status-5 nodes require a non-empty grid.json `held` (J1), so the held, eq_* and E1 checks
@@ -11,7 +13,7 @@ A1 reads grid.json `grid.rows` [a, b] when present: a row slice's T axis starts 
 rows [0, nT]); lnP always starts at lnP0.
 
 Rule ids: F1 files, A1 axes, A2 dtypes and shapes, C1 codes, U1 units, J1 grid.json keys, V1 values, K1 keys, H1 halo,
-E1 equilibrium corners.
+L1 lower grade (lg-grid-2 only), E1 equilibrium corners.
 
 --pre-contract (validation only; such a grid is never served): waives grid.json `contract`, the `why` array (derived here
 from errors.jsonl instead, with why_code) and the `units` keys T and dtdp.
@@ -26,7 +28,9 @@ from types import MappingProxyType
 
 import numpy as np
 
-CONTRACT = "lg-grid-1"
+CONTRACT = "lg-grid-2"          # item 3 post-freeze note 4 §2: lg-grid-1 + rule L1 (K's lower grade); what grid_build writes
+CONTRACTS = ("lg-grid-1", "lg-grid-2")     # an lg-grid-1 grid still checks as lg-grid-1 (L1 not applied); the production read refuses it
+LOWER_CODES = frozenset({0, 1, 2})         # note 4 §1: 0 ordinary, 1 a K-graded served node, 2 held from one
 WHY = MappingProxyType({1: "skipped by the declared mask", 2: "BandNotEvaluable", 3: "NodeStop", 9: "another exception, named in errors.jsonl"})
 STATUS = range(7)
 SIDE = frozenset({-1, 0, 1, 9, 127})
@@ -104,8 +108,8 @@ def check(d, pre=False):
     for k in (() if pre else ("contract",)) + JKEYS:
         if k not in j:
             b("J1", f"grid.json key {k} missing")
-    if not pre and "contract" in j and j["contract"] != CONTRACT:
-        b("J1", f"contract {j['contract']!r} is not {CONTRACT!r}")
+    if not pre and "contract" in j and j["contract"] not in CONTRACTS:
+        b("J1", f"contract {j['contract']!r} is not one of {CONTRACTS}")
     g = j.get("grid") or {}
     for k in GKEYS:
         if k not in g:
@@ -249,7 +253,44 @@ def check(d, pre=False):
         onesided = corner & ((A["eq_step"] == 10) | (A["eq_side_T"] != 0) | (A["eq_side_P"] != 0))
         if (np.isfinite(A["eq_band"]) & onesided).any():
             b("E1", "eq_band finite at a δ/10 or one-sided corner")
+    if not pre and j.get("contract") == "lg-grid-2":
+        lower_rule(A, j, b)
     return bad
+
+
+def lower_rule(A, j, b):
+    """L1 (item 3 note 4 §2): grid.npz lower_grade i1 of status's shape with codes {0, 1, 2}; 1 only on status 0; 2 only on
+    status 5 whose stored held_src_iT row holds a 1 in the same column; grid.json lower_grade's count and (P, T) cells
+    equal to the nonzero cells, both ways"""
+    lg = A.get("lower_grade")
+    if lg is None:
+        b("L1", "grid.npz lower_grade missing")
+        return
+    st = A["status"]
+    if lg.dtype.str[1:] != "i1" or lg.shape != st.shape:
+        b("L1", f"lower_grade dtype {lg.dtype.str} shape {lg.shape} (want i1, {st.shape})")
+        return
+    if not np.isin(lg, sorted(LOWER_CODES)).all():
+        b("L1", f"lower_grade outside {{0, 1, 2}}: {sorted(set(np.unique(lg).tolist()) - LOWER_CODES)}")
+    if ((lg == 1) & (st != 0)).any():
+        b("L1", f"lower_grade 1 on {int(((lg == 1) & (st != 0)).sum())} cells whose status is not 0")
+    for it, ip in zip(*np.nonzero(lg == 2)):
+        src = A.get("held_src_iT")
+        si = None if src is None else int(src[it, ip])
+        if st[it, ip] != 5 or si is None or not (0 <= si < lg.shape[0]) or lg[si, ip] != 1:
+            b("L1", f"lower_grade 2 at ({it}, {ip}): status {int(st[it, ip])}, held_src_iT {si}, source not a 1")
+    h = j.get("lower_grade")
+    if not isinstance(h, dict) or "count" not in h or "cells" not in h:
+        b("L1", "grid.json lower_grade {count, cells} missing")
+        return
+    lnp, T = A["lnP"], A["T"]
+    marked = {(float(math.exp(lnp[ip])), float(T[it])) for it, ip in zip(*np.nonzero(lg))}
+    listed = [tuple(map(float, c)) for c in h["cells"]]
+    if set(listed) != marked or len(listed) != len(set(listed)):
+        b("L1", f"grid.json lower_grade cells differ from the marked cells: {len(marked - set(listed))} missing, "
+                f"{len(set(listed) - marked)} extra, {len(listed) - len(set(listed))} repeated")
+    if h["count"] != len(listed):
+        b("L1", f"grid.json lower_grade count {h['count']} ≠ len(cells) {len(listed)}")
 
 
 def main(a):
@@ -260,7 +301,8 @@ def main(a):
     for r, m in bad:
         print(f"{r}: {m}")
     if not bad:
-        print("OK pre-contract" if pre else f"OK {CONTRACT}")
+        with open(os.path.join(a[1], "grid.json"), encoding="utf-8") as f:
+            print("OK pre-contract" if pre else f"OK {json.load(f).get('contract')}")
     return 1 if bad else 0
 
 

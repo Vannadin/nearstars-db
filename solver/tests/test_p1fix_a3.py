@@ -43,45 +43,54 @@ def _accepted_pass(body):
 
 
 class LidEventsReachThePass(unittest.TestCase):
-    """G1-R-02 = G2-R-01: Earth at 1800 K crosses the solidus inside its 135 km lid. The landed onset was dropped."""
+    """G1-R-02 = G2-R-01: the lid's landed events reach the pass record. Since the lid registration (§2) the lid watches its
+    own T only: Earth at 1800 K crosses the solidus along T_ad above the lid's base, and that onset is the reference
+    column's, not the lid's."""
 
-    def test_the_lid_onset_is_in_the_pass_events(self):
-        out, lr = _accepted_pass(_earth(1800.0))
-        names = [e[0] for e in lr.events]
-        self.assertTrue(any(n.startswith("onset:") for n in names), names)
-        self.assertEqual(out.events[:len(names)], names)              # the lid's, first, in order
+    def test_the_lids_events_come_first_in_the_pass(self):
+        body = _earth(1800.0)
+        ans, x = sv.solve(body, OPT)
+        real, planted = lid.lid_pass, ("seam:planted", 5.0e24, (6.3e6, 1.0e9, 1700.0, 900.0, 0.0, 0.0))
+        with mock.patch.object(lid, "lid_pass", lambda *a, **k: dataclasses.replace(real(*a, **k), events=(planted,))):
+            out = sv.inward(body, sv._views_at(body, sv._views(body), x), x, context.Options())
+        self.assertEqual(out.events[0], "seam:planted")
+        self.assertEqual(out.events_at[0][:2], (body.layers[-2].id if sv._crust_lid_pair(body) else body.layers[-1].id,
+                                                "seam:planted"))
 
-    def test_control_no_lid_onset_at_1600(self):
-        out, lr = _accepted_pass(_earth(1600.0))
-        self.assertEqual(lr.events, ())
-        self.assertFalse(any(n.startswith("onset:") for n in out.events))
+    def test_t_ads_onset_is_the_columns(self):
+        for t_p, crossed in ((1800.0, True), (1600.0, False)):
+            body = _earth(t_p)
+            out, lr = _accepted_pass(body)
+            self.assertFalse(any(e[0].startswith("onset:") for e in lr.events), lr.events)
+            lid_l = next(l for l in body.layers if l.role == "lid")
+            view = sv._views(body)[lid_l.id]
+            col = sv._column(body, lid_l, view, None, 0.0, context.Options())
+            res, _tol = col._run(col.checks[0][1], col.checks[0][2], lr.y[1])
+            self.assertEqual(any(e[0].startswith("onset:") for e in res.events), crossed, (t_p, res.events))
 
 
 class LidGraze(unittest.TestCase):
-    """G1-R-02: the lid runs a graze monitor on T_ad, one per pass, and the accepted pass's graze reaches the pass."""
+    """G1-R-02, moved by the lid registration (§2): the graze monitor walks the reference column down to the lid's base,
+    once, on the accepted pass, and its graze reaches the pass."""
 
-    def test_the_monitor_reads_t_ad_and_the_last_pass_is_kept(self):
-        seen, passes = [], []
+    def test_the_monitor_walks_the_column_to_the_base(self):
+        seen, built = [], []
 
         class Mon:
-            t_index = 2                                                # as inward's factory builds it (SP-S-13)
             mat = None                                                 # names no material: no hand-over (X-04)
 
             def __init__(self):
-                self.best = NS(curve="planted", material="m", p=1.0, g=float(len(passes)), m=0.0)
-                passes.append(self)
+                self.best = NS(curve="planted", material="m", p=1.0, g=float(len(built)), m=0.0)
+                built.append(self)
 
             def __call__(self, m, y):
-                seen.append((y[2], y[3]))
+                seen.append((m, y[1], y[2], y[3]))
         body = _earth(1800.0)
         ans, x = sv.solve(body, OPT)
-        # the lid pass as inward calls it (its r_scale, options and events), with the planted monitor in place of
-        # inward's: a hand-built call (r_scale 6e6, default PassOptions) sat on the lid's noise floor and stopped
-        # lid_unconverged once A5's fsum moved the last digits (the f7a5b95c suite)
-        real, results, built = lid.lid_pass, [], []
+        real, results, own = lid.lid_pass, [], []
 
         def call(*a, **k):
-            built.append(k["monitor"]())
+            own.append(k["monitor"]())
             got = real(*a, **{**k, "monitor": Mon})
             results.append(got)
             return got
@@ -89,13 +98,16 @@ class LidGraze(unittest.TestCase):
             sv.inward(body, sv._views_at(body, sv._views(body), x), x, context.Options())
         got = results[-1]
         self.assertIsInstance(got, lid.LidResult, got)
-        self.assertTrue(seen)
-        # review 2 SP-S-13: the monitor gets the state as stepped (T_ad at y[2], the lid's T at y[3], not rebuilt) and
-        # inward's own monitor reads T_ad by its t_index
-        self.assertTrue(any(a != b for a, b in seen))
-        self.assertTrue(built and all(b.t_index == 2 for b in built))
-        self.assertGreater(len(passes), 1)
-        self.assertIs(got.graze, passes[-1].best)                     # the accepted (last) pass's
+        self.assertTrue(own and all(b.t_index == 3 for b in own))
+        self.assertEqual(len(built), 1)                               # one per lid pass, however often it iterates
+        self.assertGreater(len(got.trail), 2)
+        self.assertIs(got.graze, built[-1].best)
+        self.assertTrue(all(a == b for _m, _p, a, b in seen))         # the adiabat, not the lid's own profile
+        ps, ms = [q[1] for q in seen], [q[0] for q in seen]
+        self.assertEqual(ps, sorted(ps))
+        self.assertLessEqual(ps[-1], got.y[1])
+        self.assertGreater(ps[-1], 0.9 * got.y[1])
+        self.assertTrue(all(got.m <= m <= body.mass * (1 + 1e-12) for m in ms), ms)   # masses of the body, not labels
 
     def test_inward_takes_the_lids_graze(self):
         body = _earth(1800.0)
@@ -151,6 +163,14 @@ class LidStepCap(unittest.TestCase):
             return r.counters["accepted"]
         self.assertGreater(steps(True), steps(False))
 
+    def test_cap_and_band_test_read_the_lids_own_t(self):
+        body = _mars_with_lid()
+        views = sv._views(body, registry=sv.registry_for(body, context.Options()))
+        lid_ = next(l for l in body.layers if l.role == "lid")
+        with mock.patch.object(events, "step_cap") as cap, mock.patch.object(events, "band_check") as band:
+            sv._lid_wiring(views[lid_.id])
+        self.assertEqual((cap.call_args.kwargs, band.call_args.kwargs), ({"t_index": 3}, {"t_index": 3}))
+
 
 class LidOnlyBody(unittest.TestCase):
     """G2-C-04 (note 13 §4): a body whose only layer is a conductive lid is refused by name."""
@@ -188,7 +208,8 @@ class AcceptedPassNAcc(unittest.TestCase):
         with mock.patch.object(lid, "lid_pass", spy_l), mock.patch.object(sv, "_segment", spy_s):
             out = sv.inward(body, sv._views_at(body, sv._views(body), x), x, context.Options())
         lr = lids[-1]
-        self.assertEqual(out.counters["accepted"], lr.counters["accepted"] + sum(s.counters.accepted for s in segs))
+        self.assertEqual(out.counters["accepted"], lr.counters["accepted"] + lr.curve_accepted
+                         + sum(s.counters.accepted for s in segs))      # the reference column's, once (D2 (d))
         self.assertGreater(lr.discarded["accepted"], 0)                # Earth's lid iterates
         self.assertEqual(out.counters["lid_discarded_accepted"], lr.discarded["accepted"])
 

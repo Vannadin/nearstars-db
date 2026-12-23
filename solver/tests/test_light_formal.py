@@ -11,13 +11,14 @@ import os
 import shutil
 import subprocess
 import tempfile
+import types
 import unittest
 from pathlib import Path
 from unittest import mock
 
 import numpy as np
 
-from solver import light_contract, light_read as L
+from solver import context, light_contract, light_read as L
 from solver import material_assemblage as ma
 from solver import phase_zones as pz
 from solver import read_view as rv
@@ -277,10 +278,10 @@ class R5FloorAndFade(unittest.TestCase):
     def test_no_handover_refuses_above_the_dataset_top(self):
         """r2 H1 on 4c973aab: a record declaring p_dataset with no usable hand-over is never served unblended above it
         (that would be option (b)); it refuses by the table's name and text."""
-        self.check_no_handover(rv.ReadView.props)
+        self.check_no_handover(rv.ReadView._props)
 
     def check_no_handover(self, props):
-        with mock.patch.object(rv.ReadView, "props", props):
+        with mock.patch.object(rv.ReadView, "_props", props):
             v = rv.ReadView(FakeRead(), 0.0, "r_x", "s", p_dataset=PD)
             self.assertNotIsInstance(v.props(PD, 1500.0), st.Stop)
             for p in (137e9, 170e9, 204e9):
@@ -290,8 +291,8 @@ class R5FloorAndFade(unittest.TestCase):
                 self.assertIn("the taper to the hand-over is not built yet", got.record.why)
 
     def test_no_handover_mutant_serves_unblended_and_is_red(self):
-        self.check_no_handover(variant(rv.ReadView.props))
-        mut = variant(rv.ReadView.props, "    if self.handover is None and self.p_dataset is not None and p > self.p_dataset:\n",
+        self.check_no_handover(variant(rv.ReadView._props))
+        mut = variant(rv.ReadView._props, "    if self.handover is None and self.p_dataset is not None and p > self.p_dataset:\n",
                       "    if False:\n")
         with self.assertRaises(AssertionError):
             self.check_no_handover(mut)
@@ -304,15 +305,15 @@ class R5FloorAndFade(unittest.TestCase):
                       "    rho = (1.0 - w) * d[\"rho\"] + w * rho_h\n")
         with mock.patch.object(rv.ReadView, "_fade", lin), self.assertRaises(AssertionError):
             self.check_fade(_rview())
-        props_id = variant(rv.ReadView.props)
-        with mock.patch.object(rv.ReadView, "props", props_id):
+        props_id = variant(rv.ReadView._props)
+        with mock.patch.object(rv.ReadView, "_props", props_id):
             self.check_fade(_rview())
-        unbl = variant(rv.ReadView.props, "    if self.handover is not None and p > self.p_dataset and not isinstance(d, st.Stop):\n",
+        unbl = variant(rv.ReadView._props, "    if self.handover is not None and p > self.p_dataset and not isinstance(d, st.Stop):\n",
                        "    if False:\n")
-        with mock.patch.object(rv.ReadView, "props", unbl), self.assertRaises(AssertionError):
+        with mock.patch.object(rv.ReadView, "_props", unbl), self.assertRaises(AssertionError):
             self.check_fade(_rview())
-        norise = variant(rv.ReadView.props, "        why = self._rise_check(t)\n", "        why = None\n")
-        with mock.patch.object(rv.ReadView, "props", norise):
+        norise = variant(rv.ReadView._props, "        why = self._rise_check(t)\n", "        why = None\n")
+        with mock.patch.object(rv.ReadView, "_props", norise):
             self.assertNotIsInstance(_rview(FakeRead(flat_row=2)).props(160e9, float(FakeRead().T[2]) + 1.0), st.Stop)
 
 
@@ -469,7 +470,7 @@ class R6GitReadOnly(unittest.TestCase):
         self.assertNotEqual((d / ".git" / "index").read_bytes(), idx)
 
 
-# ── R7: a read takes no density factor before step 6 ──────────────────────────────────────────────────────────
+# ── R7: a read takes the density factor k (item 3 B4k; was «no k before step 6») ──────────────────────────────────────────────────────────
 class R7DensityFactor(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
@@ -480,26 +481,23 @@ class R7DensityFactor(unittest.TestCase):
             "        return json.load(f)\n")
         (self.tmp / "reads" / "data.json").write_text('{"ok": 1}\n')
         files = ["reads/loader.py", "reads/data.json"]
-        self.reg = FakeRegistry({"assemblage": {"read": {"files": files, "stamp": rv.stamp_of(files, self.tmp)}}})
+        self.reg = FakeRegistry({"assemblage": {"read": {"files": files, "stamp": rv.stamp_of(files, self.tmp)},
+                                                "melt_variant": "peridotitic"}})
 
     def call(self, fn=None, **kw):
         fn = fn or sv._assemblage_view
         with mock.patch.object(sv, "REPO_ROOT", self.tmp):
             return fn(_body(), _body().layers[1], "r_x", 0.0, self.reg, **kw)
 
-    def test_k_refuses_and_k1_serves(self):
-        self.assertEqual(self.call(density_factor=1.02)[1][0], "read_density_factor")
-        self.assertEqual(self.call(k_axis=True)[1][0], "read_density_factor")
-        v, fail = self.call()
+    def test_k_serves_a_read_view_at_k(self):
+        """Item 3 B4k (plan note 3 §1): R7's refusal is gone; k ≠ 1.0, or k as the closure axis, builds a ReadView."""
+        v, fail = self.call(density_factor=1.02)
         self.assertIsNone(fail)
-        self.assertIsInstance(v, rv.ReadView)
-
-    def test_mutant_without_the_guard_serves_where_it_must_refuse(self):
-        self.assertEqual(self.call(variant(sv._assemblage_view), k_axis=True)[1][0], "read_density_factor")
-        mut = variant(sv._assemblage_view, "        if density_factor != 1.0 or k_axis:", "        if False:")
-        v, fail = self.call(mut, k_axis=True)
-        self.assertIsNone(fail)                                                  # it answers: the guard is the line
-        self.assertIsInstance(v, rv.ReadView)
+        self.assertEqual((type(v), v.density_factor), (rv.ReadView, 1.02))
+        v, fail = self.call(k_axis=True)
+        self.assertIsNone(fail)
+        self.assertEqual((type(v), v.density_factor), (rv.ReadView, 1.0))
+        self.assertEqual(self.call()[0].density_factor, 1.0)
 
 
 # ── R8: phase_zones reads a ReadView ────────────────────────────────────────────────────────────────────────────
@@ -606,7 +604,7 @@ class R12SideEvents(unittest.TestCase):
         on = (0.0, pj, 1000.0, 1000.0)                                      # inside: the column line's g is 0, not None
         v.note_step(evs, 0.0, far, 1.0, on)
         self.assertEqual(v.curve_end_steps, [])
-        mut = variant(rv.ReadView.note_step, "        if (ev.tag or {}).get(\"side\"):\n            continue\n", "")
+        mut = variant(rv.ReadView.note_step, "        if (ev.tag or {}).get(\"side\") or ", "        if ")
         v2 = rv.ReadView(g, 0.0, "r_x", "s")
         mut(v2, evs, 0.0, far, 1.0, on)
         self.assertTrue(v2.curve_end_steps)                                 # without the skip they are counted: red
@@ -933,6 +931,1087 @@ class S3BGrades(unittest.TestCase):
         with mock.patch.object(rv, "RETRYABLE", rv.RETRYABLE - {"grade_undeclared"}):
             r, _v = self.run_with(1.5 * 2 * self.A / self.W)
         self.assertNotEqual(r.stop.kind, "end")
+
+
+# ── item 3 B4 (post-freeze note 1): typed refusals and the owner's 11-26 fallback ───────────────────────────────────
+class _StubRead:
+    """A read refusing every call with one kind (the bad-value control: no grid plant reaches those raises cleanly)."""
+    folds = []
+
+    def __init__(self, kind):
+        self.kind = kind
+
+    def state(self, p, t, field=None, pin=None):
+        raise L.ReadRefusal(self.kind, f"stub {self.kind}")
+
+    def events(self, t_index=2):
+        return ()
+
+
+class _StubTable:
+    material_id = "stub_table"
+
+    def __init__(self):
+        self.calls = 0
+
+    def state(self, p, t, guess_rho=None):
+        self.calls += 1
+        return (4000.0, 1.0e-8, ())
+
+
+class B4Fallback(_R3Base):
+    """Item 3 B4 on the real record route: the toy grid with one cell planted «corner not ok» (status 3, no frozen
+    node anywhere, so the delegate branch cannot take it) read through solve._assemblage_view on a copy of the shipped
+    default_bse record (S3-A's plant): the cell and the grid's outside read the record's table view, graded
+    «fallback»; accepted nodes alone mark the intervals; any other kind keeps its Stop."""
+
+    CELL = (3, 4)                                            # (T index, ln-P index): an interior cell of the 8 × 9 toy
+
+    def setUp(self):
+        super().setUp()
+        from solver import material_registry as mr
+        from solver.tests.test_silicate_routes import copy_shipped
+        self.mr = mr
+        self.mdir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.mdir, True)
+        copy_shipped(self.mdir)
+        self.src = (self.mdir / f"{GRADE_REC}.yaml").read_text(encoding="utf-8")
+
+    def plant_status(self, code):
+        z = dict(np.load(self.gd / "grid.npz"))
+        z["status"] = z["status"].copy()
+        z["status"][self.CELL] = code
+        np.savez(self.gd / "grid.npz", **z)
+
+    def view(self, zones=""):
+        stamp = rv.stamp_of(self.files, self.root)
+        block = (f"\nassemblage:\n  read: {{files: [{', '.join(self.files)}], stamp: {stamp}, "
+                 f"grades: [field, band, frozen]{zones}}}\n")
+        (self.mdir / f"{GRADE_REC}.yaml").write_text(self.src.replace("\nassemblage:\n", block, 1), encoding="utf-8")
+        reg = self.mr.load(self.mdir, allow_development=True, only=[GRADE_REC])
+        self.assertIsInstance(reg, self.mr.Registry, reg)
+        with mock.patch.object(sv, "REPO_ROOT", self.root):
+            v, fail = sv._assemblage_view(_body(), _body().layers[1], GRADE_REC, 0.0, reg)
+            self.assertIsNone(fail)
+            tv, fail = sv._table_view_of(_body(), _body().layers[1].id, v, reg)
+            self.assertIsNone(fail)
+        return v, tv
+
+    def centre(self, v):
+        g = v.read._read
+        i, j = self.CELL
+        return (math.exp(0.5 * (float(g.x[j]) + float(g.x[j + 1]))), 0.5 * (float(g.T[i]) + float(g.T[i + 1])))
+
+    def test_bad_grid_value_refuses_by_name(self):
+        """Item 3 B4 (L1 (c), pre-existing defect): a served node with V ≤ 0 was a bare ValueError out of the load; it is
+        the record's named refusal `read_unavailable` / `grid_values` through the real _assemblage_view."""
+        z = dict(np.load(self.gd / "grid.npz"))
+        z["V"] = z["V"].copy()
+        z["V"][self.CELL] = -abs(z["V"][self.CELL])
+        np.savez(self.gd / "grid.npz", **z)
+        stamp = rv.stamp_of(self.files, self.root)
+        block = (f"\nassemblage:\n  read: {{files: [{', '.join(self.files)}], stamp: {stamp}, "
+                 f"grades: [field, band, frozen]}}\n")
+        (self.mdir / f"{GRADE_REC}.yaml").write_text(self.src.replace("\nassemblage:\n", block, 1), encoding="utf-8")
+        reg = self.mr.load(self.mdir, allow_development=True, only=[GRADE_REC])
+        with mock.patch.object(sv, "REPO_ROOT", self.root):
+            v, fail = sv._assemblage_view(_body(), _body().layers[1], GRADE_REC, 0.0, reg)
+        self.assertEqual((v, fail[0], fail[1][1]), (None, "read_unavailable", "grid_values"))
+
+    def test_identity_unplanted_reads_no_fallback(self):
+        v, _ = self.view()
+        d = v.props(*self.centre(v))
+        self.assertNotIsInstance(d, st.Stop)
+        self.assertNotEqual(d.get("grade"), "fallback")
+        self.assertNotIn("fallback", v.grades)
+        self.assertEqual(v.counts()["fallback_intervals"], [])
+
+    def test_unserved_cell_reads_the_records_table_view(self):
+        self.plant_status(3)
+        v, tv = self.view()
+        p, t = self.centre(v)
+        with self.assertRaises(Exception) as c:                  # the read's own kind at the planted cell (the
+            v.read._read.state(p, t)                            # loaded module's ReadRefusal, not L's class)
+        self.assertEqual(type(c.exception).__name__, "ReadRefusal")
+        self.assertEqual(c.exception.kind, "unserved")
+        d = v.props(p, t)
+        self.assertEqual((d["grade"], d["fallback_kind"]), ("fallback", "unserved"))
+        ref = tv.state(p, t)
+        self.assertEqual((d["rho"], d["dtdp"]), (float(ref[0]), float(ref[1])))
+        self.assertEqual(v.grades.get("fallback"), 1)
+
+    def test_extent_reads_the_records_table_view(self):
+        v, tv = self.view()
+        p = 120.0e9                                             # above the toy's T top (3000 K) and below the solidus
+        self.assertEqual(v.melt_phi(p, 3500.0)[0], 0.0)         # (item 3 note 14: melted, it would be the liquid alone)
+        d = v.props(p, 3500.0)
+        self.assertEqual((d["grade"], d["fallback_kind"]), ("fallback", "extent"))
+        self.assertEqual(d["rho"], float(tv.state(p, 3500.0)[0]))
+
+    def test_no_fallback_source_keeps_the_refusal(self):
+        self.plant_status(3)
+        v, _ = self.view()
+        v.fallback = None
+        got = v.props(*self.centre(v))
+        self.assertIsInstance(got, st.Stop)
+        self.assertEqual((got.kind, got.record["kind"]), ("read_refusal", "unserved"))
+
+    def test_other_kinds_keep_their_stop(self):
+        for kind in sorted(rv.KINDS - rv.FALLBACK):
+            with self.subTest(kind=kind):
+                tab = _StubTable()
+                v = rv.ReadView(_StubRead(kind), 0.0, "stub", fallback=lambda tab=tab: tab)
+                got = v.props(1.0e9, 1500.0)
+                self.assertIsInstance(got, st.Stop)
+                self.assertEqual((got.kind, got.record["kind"], tab.calls), ("read_refusal", kind, 0))
+        self.assertEqual(rv.FALLBACK, frozenset({"extent", "unserved"}))
+
+    def test_mutant_serving_invalid_state_is_red(self):
+        tab = _StubTable()
+        with mock.patch.object(rv, "FALLBACK", rv.FALLBACK):     # identity copy
+            v = rv.ReadView(_StubRead("invalid_state"), 0.0, "stub", fallback=lambda: tab)
+            self.assertIsInstance(v.props(1.0e9, 1500.0), st.Stop)
+        with mock.patch.object(rv, "FALLBACK", rv.FALLBACK | {"invalid_state"}):
+            v = rv.ReadView(_StubRead("invalid_state"), 0.0, "stub", fallback=lambda: tab)
+            self.assertEqual(v.props(1.0e9, 1500.0)["grade"], "fallback")
+
+    def test_table_views_own_stop_passes_through(self):
+        class _Refusing(_StubTable):
+            def state(self, p, t, guess_rho=None):
+                return st.Stop("material", {"why": "table refuses"})
+        v = rv.ReadView(_StubRead("extent"), 0.0, "stub", fallback=_Refusing)
+        got = v.props(1.0e9, 1500.0)
+        self.assertEqual((got.kind, got.record), ("material", {"why": "table refuses"}))
+
+    def test_intervals_come_from_accepted_steps_only(self):
+        """Ed. 2 (64 HOLD on c2283ca9): a fallback read marks the accepted step whose P span holds it; a read outside
+        every accepted step's span (a rejected trial) marks nothing; a step with no fallback read closes the run."""
+        self.plant_status(3)
+        v, _ = self.view()
+        p, t = self.centre(v)
+        y = lambda p_, t_: (0.0, p_, t_, t_, 0.0, 0.0)
+        ok = (1.0e8, 500.0)
+        v.props(p, t)                                            # a trial read, then a step that does not span it
+        v.note_step((), 0.0, y(*ok), 0.5, y(ok[0] * 1.5, ok[1]))
+        self.assertEqual(v.counts()["fallback_intervals"], [])
+        v.props(p, t)
+        v.note_step((), 0.5, y(ok[0] * 1.5, ok[1]), 1.0, y(p, t))   # spans the read: opens a run
+        v.props(p * 1.01, t)
+        v.note_step((), 1.0, y(p, t), 2.0, y(p * 1.01, t))       # extends it
+        v.note_step((), 2.0, y(p * 1.01, t), 3.0, y(p * 1.02, t))   # no fallback read: closes it
+        self.assertEqual(v.counts()["fallback_intervals"], [[ok[0] * 1.5, p * 1.01, {"unserved": 2}]])
+        v.reset_pass()
+        self.assertEqual(v.counts()["fallback_intervals"], [])
+
+    def test_stage_read_off_the_nodes_is_marked(self):
+        """The gap ed. 1 had: a fallback read at a stage point between two accepted nodes (neither node's (P, T)) is
+        marked; ed. 1's (P, T)-key match (the mutant below) leaves it unmarked."""
+        self.plant_status(3)
+        v, _ = self.view()
+        p, t = self.centre(v)
+        y = lambda p_, t_: (0.0, p_, t_, t_, 0.0, 0.0)
+        v.props(p, t)                                            # the stage read, inside the step, off both nodes
+        v.note_step((), 0.0, y(p * 0.999, t - 0.1), 1.0, y(p * 1.001, t + 0.1))
+        self.assertEqual(v.counts()["fallback_intervals"], [[p * 0.999, p * 1.001, {"unserved": 1}]])
+
+        def keyed(self_, y0, y1):                                # ed. 1's rule: marked only at a node's own read
+            hit = any(q == y1[1] for q, _ in self_._fb_pending)
+            self_._fb_pending = []
+            if not hit:
+                self_._fb_open = None
+        v.reset_pass()
+        with mock.patch.object(rv.ReadView, "_note_fallback", keyed):
+            v.props(p, t)
+            v.note_step((), 0.0, y(p * 0.999, t - 0.1), 1.0, y(p * 1.001, t + 0.1))
+        self.assertEqual(v.counts()["fallback_intervals"], [])     # the mutant misses it: the test sees the gap
+
+    def test_read_after_the_last_accepted_step_is_marked(self):
+        """64 HOLD on 59c54fc0: a fallback read after the pass's last accepted step (solve._inward's F end density,
+        `views[layers[0].id].state(y[1], y[2], None)`) enters the answer; with_counts marks it at its own P. Mutant: no
+        pass-end flush (59c54fc0) leaves no interval."""
+        self.plant_status(3)
+        v, _ = self.view()
+        p, t = self.centre(v)
+        far = (0.0, 1.0e8, 500.0, 500.0, 0.0, 0.0)
+        v.note_step((), 0.0, far, 1.0, (0.0, 1.1e8, 500.0, 500.0, 0.0, 0.0))   # the last accepted step, far away
+        self.assertIsInstance(v.state(p, t, None), tuple)                       # the end read: served by the fallback
+        out = rv.with_counts(st.Stop("x", {}), {"mantle": v})
+        self.assertEqual(out.state["fallback_intervals"], {GRADE_REC: [[p, p, {"unserved": 1}]]})
+        v.reset_pass()
+        with mock.patch.object(rv.ReadView, "end_pass", lambda self_: None):
+            v.note_step((), 0.0, far, 1.0, (0.0, 1.1e8, 500.0, 500.0, 0.0, 0.0))
+            v.state(p, t, None)
+            out = rv.with_counts(st.Stop("x", {}), {"mantle": v})
+        self.assertEqual(out.state["fallback_intervals"], {})                    # the mutant misses it
+
+    def test_with_counts_names_the_record(self):
+        self.plant_status(3)
+        v, _ = self.view()
+        p, t = self.centre(v)
+        v.props(p, t)
+        v.note_step((), 0.0, (0.0, 1.0e8, 500.0, 500.0, 0.0, 0.0), 1.0, (0.0, p, t, t, 0.0, 0.0))
+        out = rv.with_counts(st.Stop("x", {}), {"mantle": v})
+        self.assertEqual(out.state["fallback_intervals"], {GRADE_REC: [[1.0e8, p, {"unserved": 1}]]})
+
+
+class LidFloorOnALightRead(B4Fallback):
+    """Lid registration, post-freeze note 3 (55 H1 on 504b7db4): a lid colder than its record's first T row is read at that
+    row through a light read too. The read itself names no table; the floor is that of the record's fallback table."""
+
+    def lid_pass(self, v, t_s):
+        """One pass of the 860 km rock on the records tables, its lid, declared 60 km thick, read through the light view `v`."""
+        from solver import context
+        from solver.tests import test_solver_lithosphere as tl
+        opt = context.Options(sensitivity_dt=0.0, silicate_records=True)
+        b = tl.body(tl.ColdTop.rock(t_s, {"id": "lithosphere", "role": "lid", "material": "silicate", "thermal": "conductive",
+                                          "extent": {"depth_from_surface": {"value": 60.0, **tl.DECL}}}))
+        vs = dict(sv._views(b, 8.62e5, sv.registry_for(b, opt), True))
+        vs["lithosphere"] = v
+        return sv.inward(b, vs, 8.62e5, opt, want_graze=False)
+
+    def test_the_floor_is_the_records_and_the_table_is_built_once(self):
+        from solver import lid
+        v, _tv = self.view()
+        built, real = [], v.fallback
+        v.fallback = lambda: built.append(1) or real()
+        self.assertEqual([lid.t_floor(v) for _ in range(3)], [200.0] * 3)
+        self.assertEqual(len(built), 1)
+        self.assertEqual(v.counts()["fallback_intervals"], [])           # looking the floor up is no read
+        v2, _tv = self.view()
+        v2.fallback = None
+        self.assertIsNone(lid.t_floor(v2))
+
+    def test_a_cold_lid_answers_with_its_note_and_is_refused_without_the_floor(self):
+        from solver import lid
+        v, tv = self.view()
+        self.assertIsInstance(v.state(1.0e8, 100.0), st.Stop)            # the record itself still has nothing at 100 K
+        for t_s in (100.0, 199.0):
+            out = self.lid_pass(self.view()[0], t_s)
+            self.assertIsInstance(out, sv.PassOut, out)
+            (c,) = out.lids["lithosphere"]["cold_top"]
+            self.assertEqual((c["t_floor_k"], c["t_top_k"]), (200.0, t_s))
+            self.assertGreater(c["density_low_by_at_most"], 0.0)
+        self.assertEqual(self.lid_pass(self.view()[0], 200.0).lids["lithosphere"]["cold_top"], ())
+        f, y = lid._lid_rhs(v, 0.0, 100.0), (8.6e5, 1.0e8, 1400.0, 100.0, 0.0, 0.0)
+        rho = 1.0 / (f(8.9e21, y)[0] * 4.0 * math.pi * y[0] ** 2)
+        self.assertAlmostEqual(rho / v.state(1.0e8, 200.0)[0], 1.0, delta=1e-12)
+        with mock.patch.object(lid, "_table_view", lambda view: None):   # the defect: no floor found through a light read
+            self.assertIsInstance(self.lid_pass(self.view()[0], 100.0), st.Stop)
+
+
+class ColumnOnALightRead(B4Fallback):
+    """Lid registration, post-freeze note 5: a reference column on a light read puts back the view's whole per-pass state, and
+    what it read below the record's own grade is stated under its own name (64's and 55's HOLDs of 12-23)."""
+    for _n in [n for n in dir(B4Fallback) if n.startswith("test_")]:     # B4Fallback's own lines run once, there
+        locals()[_n] = None
+    del _n
+
+    P_START = 5.0e9
+
+    def column(self, v):
+        from solver import reference_column as rc, rhs
+        return rc.plain("mantle", v, 0.0, 1500.0, 5.972e24, rhs.PassOptions())
+
+    def used(self):
+        """A view in the middle of a pass: every counter and list holds something, and a run is open."""
+        self.plant_status(3)
+        v, _tv = self.view()
+        p, t = self.centre(v)[0], self.centre(v)[1]
+        v.props(p, t)
+        y = (1.0, p, t, t, 0.0, 0.0)
+        v.note_step((), 0.0, y, 1.0, (1.0, 1.01 * p, t, t, 0.0, 0.0))
+        self.assertIsNotNone(v._fb_open)
+        v._fb_pending.append((p, "kept"))
+        v._lg_pending, v._la_pending = [(p, "lower")], [(p, "low_accuracy")]
+        for name in ("lower_grade_intervals", "low_accuracy_intervals"):
+            getattr(v, name).append([p, 2.0 * p, {"kept": 1}])
+        v._lg_open, v._la_open = v.lower_grade_intervals[-1], v.low_accuracy_intervals[-1]
+        v.read_retried, v.curve_end_steps, v.pins = {"kept": 1}, [("kept", p)], {}
+        v.pinned_reads = v.pinned_continued = v.side_events_landed = 7
+        return v
+
+    def check_state(self, walk):
+        import copy
+        v = self.used()
+        probe = types.SimpleNamespace()
+        rv.ReadView.reset_pass(probe)                                    # not from pass_state: a mutant shortens that
+        names = list(vars(probe))
+        before = {k: copy.deepcopy(getattr(v, k)) for k in names}
+        walk(self.column(v))
+        self.assertEqual({k: getattr(v, k) for k in names}, before)
+        for open_, runs in (("_fb_open", "fallback_intervals"), ("_lg_open", "lower_grade_intervals"),
+                            ("_la_open", "low_accuracy_intervals")):
+            self.assertIs(getattr(v, open_), getattr(v, runs)[-1])        # an open run is still the list's own element
+
+    def test_a_walk_leaves_the_views_state_as_it_was(self):
+        for walk in (lambda c: c.start(self.P_START), lambda c: c.disclosed(self.P_START)):
+            self.check_state(walk)
+        real = rv.ReadView.pass_state()
+        for name in ("_fb_pending", "fallback_intervals", "_lg_open", "_la_pending"):      # a name left out is seen
+            with mock.patch.object(rv.ReadView, "pass_state", lambda *a, name=name: tuple(n for n in real if n != name)), \
+                    self.assertRaises(AssertionError):
+                self.check_state(lambda c: c.start(self.P_START))
+
+    def test_pass_state_is_whatever_reset_pass_sets(self):
+        class More(rv.ReadView):
+            def reset_pass(self):
+                super().reset_pass() if isinstance(self, rv.ReadView) else rv.ReadView.reset_pass(self)
+                self.new_counter = 0
+        self.assertIn("new_counter", More.pass_state())
+        self.assertIn("_la_open", rv.ReadView.pass_state())
+
+    def test_a_walk_changes_nothing_outside_the_named_state_but_caches(self):
+        """64: a counter that somebody makes outside reset_pass is seen here."""
+        import copy
+        self.plant_status(3)
+        v = self.view()[0]
+        caches = {"_fallback_view", "_rise_rows", "_s1_plan"}
+        mine = set(rv.ReadView.pass_state())
+        plain = lambda: {k: copy.copy(x) if isinstance(x, (dict, list, set)) else x
+                         for k, x in vars(v).items() if k not in mine | caches}
+        c = self.column(v)
+        before = plain()
+        c.start(self.P_START), c.disclosed(self.P_START)
+        after = plain()
+        self.assertEqual(sorted(after), sorted(before))
+        self.assertEqual([k for k in before if after[k] is not before[k] and after[k] != before[k]], [])
+
+    def test_a_walk_that_stops_gives_no_counts(self):
+        v, _tv = self.view()
+        c, real = self.column(v), v.state
+        with mock.patch.object(v, "state", lambda p, t, g=None: real(p, t, g) if p < 2.0e9 else st.Stop("planted", {})):
+            got = c.disclosed(self.P_START)
+        self.assertEqual(sorted(got), ["p", "p_start", "walk_stopped"])
+        self.assertLess(got["p"], self.P_START)
+
+    def test_the_columns_fallback_reads_are_stated_whatever_was_walked_before(self):
+        self.plant_status(3)                                             # the 1500 K column passes this cell
+        v, _tv = self.view()
+        first, again = self.column(v), self.column(v)
+        want = first.disclosed(self.P_START)
+        self.assertTrue(want["fallback_intervals"], want)
+        self.assertTrue(all(b <= self.P_START * (1.0 + 1e-9) for _a, b, _n in want["fallback_intervals"]))
+        inside = first.disclosed(5.0e8)["fallback_intervals"]              # a layer's start inside the cell
+        self.assertAlmostEqual(inside[-1][1] / 5.0e8, 1.0, delta=1e-9)     # the walk ends there, not a step deeper
+        self.assertGreater(want["fallback_intervals"][-1][1], 8.0e8)
+        path, checks = list(first.path), list(first.checks)
+        first.disclosed(self.P_START)
+        self.assertEqual((first.path, first.checks, first.full_runs, first.restarts), (path, checks, 0, 0))
+        for p in (1.0e9, 7.0e9, self.P_START):                           # restarts and longer runs first
+            again.start(p)
+        self.assertEqual(again.disclosed(self.P_START), want)
+        self.assertEqual(again.disclosed(self.P_START), want)
+        self.assertEqual(v.counts()["fallback_intervals"], [])
+
+    def test_the_answer_carries_them_and_no_step_is_marked_for_them(self):
+        """The 860 km rock, its lid on the light view: solved, the note holds the column's counts by the lid's id."""
+        from solver import context
+        from solver.tests import test_solver_lithosphere as tl
+        self.plant_status(3)
+        opt = context.Options(sensitivity_dt=0.0)                         # the mantle on the legacy read: this is about the lid's
+        b, real, light = tl.body(tl.ColdTop.rock(250.0, potential_temperature=1500.0)), sv._views, self.view()[0]
+
+        def views(*a, **k):
+            got = real(*a, **k)
+            return {**got, "lithosphere": light} if isinstance(got, dict) else got
+        with mock.patch.object(sv, "_views", views):
+            a = sv.solve(b, opt)[0]
+        self.assertEqual(type(a).__name__, "Answer", getattr(a, "text", ""))
+        f = next(n for n in a.notes if n.kind == "read_counts").fields
+        self.assertEqual(list(f["columns"]), ["lithosphere"])
+        lid_ = next(b_ for b_ in a.boundaries if b_.name == "mantle/lithosphere")
+        ranges = f["columns"]["lithosphere"]["fallback_intervals"]
+        self.assertTrue(ranges and 2.0e7 < ranges[0][0] < 5.0e7, ranges)
+        self.assertLessEqual(ranges[-1][1], lid_.p * (1.0 + 1e-9))
+        self.assertNotEqual(f["columns"]["lithosphere"]["grades"], f["grades"])
+
+
+class _OkRead:
+    """A read serving one fixed state everywhere (B4k's ρ sites)."""
+    folds = []
+    T = (1000.0, 3000.0)
+    x = (math.log(1.0e9), math.log(1.0e13))
+
+    def state(self, p, t, field=None, pin=None):
+        return {"rho": 4100.0 + 1.0e-9 * p, "dtdp": 1.5e-8, "c_p": 1200.0, "alpha": 2e-5, "K_T": 2e11,
+                "field": "f", "grade": "field"}
+
+    def events(self, t_index=2):
+        return ()
+
+
+class _StubHandOver:
+    material_id = "stub_handover"
+
+    def rho(self, p):
+        return 5200.0 + 1.0e-9 * p
+
+    def thermal(self, p, t):
+        return (2.0e-8, 1250.0, None), None
+
+
+class B4kDensityFactor(unittest.TestCase):
+    """Item 3 B4k (light-grid plan note 3 §1): ReadView's `density_factor`. The site list (grep at the code commit): ρ
+    leaves the view only through `props` (state, density and served_state read it; every branch returns through it:
+    plain, fallback, hand-over alone, fade). A ReadView appends no note with an absolute ρ scale, and no module reads its
+    ρ past props (coexist.side_rho reads an AssemblageView only). `_rise_check` compares the k = 1 fade's ρ along P, a
+    sign test k does not change: left unscaled. One site, so one mutant; plus the fresh-view cache line and its mutant."""
+
+    PD = 1.0e11
+
+    def views(self, read, k, fallback=None):
+        mk = lambda k_: rv.ReadView(read, 0.0, "r_x", handover=_StubHandOver(), p_dataset=self.PD, fallback=fallback,
+                                    density_factor=k_)
+        return mk(1.0), mk(k)
+
+    def branches(self, k=1.03):
+        out = {}
+        v1, vk = self.views(_OkRead(), k)
+        for name, p in (("plain", 2.0e10), ("fade", 1.2e11), ("handover", 1.6e11)):
+            out[name] = (v1.props(p, 2000.0), vk.props(p, 2000.0))
+        v1, vk = self.views(_StubRead("unserved"), k, fallback=_StubTable)
+        out["fallback"] = (v1.props(2.0e10, 2000.0), vk.props(2.0e10, 2000.0))
+        return out
+
+    def test_every_branch_scales_rho_by_k_and_not_dtdp(self):
+        for name, (a, b) in self.branches().items():
+            with self.subTest(branch=name):
+                self.assertEqual(b["rho"], 1.03 * a["rho"])
+                self.assertEqual({k: v for k, v in b.items() if k != "rho"}, {k: v for k, v in a.items() if k != "rho"})
+        v1, vk = self.views(_OkRead(), 1.03)
+        self.assertEqual(vk.state(2.0e10, 2000.0)[0], 1.03 * v1.state(2.0e10, 2000.0)[0])
+        self.assertEqual(vk.density(2.0e10, 2000.0), 1.03 * v1.density(2.0e10, 2000.0))
+        self.assertEqual(vk.state(2.0e10, 2000.0)[1], v1.state(2.0e10, 2000.0)[1])
+
+    def test_k1_is_identical_to_no_field(self):
+        v0 = rv.ReadView(_OkRead(), 0.0, "r_x", handover=_StubHandOver(), p_dataset=self.PD)
+        v1, _ = self.views(_OkRead(), 1.0)
+        for p in (2.0e10, 1.2e11, 1.6e11):
+            self.assertEqual(v0.props(p, 2000.0), v1.props(p, 2000.0))
+
+    def test_mutant_unscaled_props_is_red(self):
+        with mock.patch.object(rv.ReadView, "props", rv.ReadView._props):
+            got = self.branches()
+        self.assertTrue(all(b["rho"] == a["rho"] for a, b in got.values()))   # the mutant hands out k = 1 ρ: the
+                                                                              # first test's equality fails under it
+
+    def test_fresh_carries_no_cache_and_its_own_k(self):
+        _, v = self.views(_OkRead(), 1.0)
+        v._s1_plan = ("cached",)
+        v.props(2.0e10, 2000.0)
+        v.pins["c"] = "f"
+        f = v.fresh(1.05)
+        self.assertEqual((f.density_factor, getattr(f, "_s1_plan", None), f.pins, f.grades), (1.05, None, {}, {}))
+        v.pins.clear()
+        self.assertEqual(f.props(2.0e10, 2000.0)["rho"], 1.05 * v.props(2.0e10, 2000.0)["rho"])
+        import copy
+
+        def shallow(self_, density_factor=1.0):                  # the mutant: a shallow copy keeps the parent's cache
+            c = copy.copy(self_)
+            c.density_factor = density_factor
+            return c
+        with mock.patch.object(rv.ReadView, "fresh", shallow):
+            self.assertEqual(getattr(v.fresh(1.05), "_s1_plan", None), ("cached",))
+
+    def test_solve_id_moves_with_k_only_off_1(self):
+        v0 = rv.ReadView(_OkRead(), 0.0, "r_x")
+        ids = [sv._material_bytes({"mantle": rv.ReadView(_OkRead(), 0.0, "r_x", density_factor=k)}) for k in (1.0, 1.02)]
+        self.assertEqual(ids[0], sv._material_bytes({"mantle": v0}))
+        self.assertNotEqual(ids[0], ids[1])
+
+
+class B4LowAccuracy(B4Fallback):
+    """Item 3 B4, note 2 §7 (directing 12-21): a served read inside a zone the record's read block declares is marked in
+    low_accuracy_intervals by the same accepted-step span rule, and its value is unchanged. Through the real record
+    route (schema, solve._assemblage_view); no zone list leaves nothing."""
+
+    def zoned(self, lo=1.0, hi=1.0, why="block 6 rows"):
+        v0, _ = self.view()
+        p, t = self.centre(v0)
+        z = f", low_accuracy_zones: [{{p: [{p * lo / 1.01!r}, {p * hi * 1.01!r}], t: [{t - 1!r}, {t + 1!r}], why: {why}}}]"
+        v, _ = self.view(z)
+        return v0, v, p, t
+
+    @staticmethod
+    def y(p, t):
+        return (0.0, p, t, t, 0.0, 0.0)
+
+    def test_zone_read_is_marked_and_value_unchanged(self):
+        v0, v, p, t = self.zoned()
+        self.assertEqual(v.props(p, t), v0.props(p, t))
+        v.note_step((), 0.0, self.y(p * 0.999, t), 1.0, self.y(p * 1.001, t))
+        self.assertEqual(v.counts()["low_accuracy_intervals"], [[p * 0.999, p * 1.001, {"low_accuracy": 1}]])
+        self.assertEqual(v.counts()["fallback_intervals"], [])
+
+    def test_read_outside_the_zone_is_not_marked(self):
+        _, v, p, t = self.zoned()
+        v.props(p, t + 50.0)                                    # outside the zone's T box
+        v.note_step((), 0.0, self.y(p * 0.999, t + 50.0), 1.0, self.y(p * 1.001, t + 50.0))
+        self.assertEqual(v.counts()["low_accuracy_intervals"], [])
+
+    def test_no_zone_list_marks_nothing(self):
+        v, _ = self.view()
+        p, t = self.centre(v)
+        v.props(p, t)
+        v.note_step((), 0.0, self.y(p * 0.999, t), 1.0, self.y(p * 1.001, t))
+        self.assertEqual((v.low_accuracy, v.counts()["low_accuracy_intervals"]), ((), []))
+
+    def test_mutant_ignoring_the_zone_list_is_red(self):
+        _, v, p, t = self.zoned()
+        with mock.patch.object(rv.ReadView, "_low_accuracy", lambda self_, p_, t_: None):
+            v.props(p, t)
+            v.note_step((), 0.0, self.y(p * 0.999, t), 1.0, self.y(p * 1.001, t))
+        self.assertEqual(v.counts()["low_accuracy_intervals"], [])   # the mutant misses the mark this test asserts above
+
+    def test_with_counts_and_schema_need_why(self):
+        _, v, p, t = self.zoned()
+        v.props(p, t)
+        v.note_step((), 0.0, self.y(1.0e8, t), 1.0, self.y(p, t))
+        out = rv.with_counts(st.Stop("x", {}), {"mantle": v})
+        self.assertEqual(out.state["low_accuracy_intervals"], {GRADE_REC: [[1.0e8, p, {"low_accuracy": 1}]]})
+        stamp = rv.stamp_of(self.files, self.root)
+        block = (f"\nassemblage:\n  read: {{files: [{', '.join(self.files)}], stamp: {stamp}, "
+                 f"grades: [field, band, frozen], low_accuracy_zones: [{{p: [0, 1.0e8], t: [2090, 3000]}}]}}\n")
+        (self.mdir / f"{GRADE_REC}.yaml").write_text(self.src.replace("\nassemblage:\n", block, 1), encoding="utf-8")
+        reg = self.mr.load(self.mdir, allow_development=True, only=[GRADE_REC])
+        self.assertNotIsInstance(reg, self.mr.Registry)          # a zone with no `why` refuses at load
+
+
+# ── item 3 post-freeze note 4 §2–§3: K's lower grade on the read (contract lg-grid-2) ─────────────────────────────
+def _held_grid(lower=None, cell=(3, 4)):
+    """The toy grid with the cell's (T+1, ·) corners held (status 5, ea's arrays) and the rest ok, under frozen_fill
+    «held»: the cell reads «frozen»"""
+    x, T, key, status, s, V = _grid_arrays()
+    status = status.copy()
+    i, j = cell
+    status[i + 1, j] = status[i + 1, j + 1] = L.HELD
+    one = np.ones_like(s)
+    return L.GridRead(x, T, key, status, s, V, band_mode="bilin-sall", labels={0: "lo", 1: "hi"}, field_check=9,
+                      frozen_fill="held", node_dtdp=1.0e-8 * one,
+                      node_props={"c_p": 1000.0 * one, "alpha": 3.0e-5 * one, "K_T": 1.0e11 * one},
+                      node_eq={"eq_dtdp": 1.0e-8 * one, "eq_c_p": 1000.0 * one, "eq_alpha": 3.0e-5 * one,
+                               "eq_K_T": 1.0e11 * one}, lower_grade=lower)
+
+
+class N4LowerGrid(unittest.TestCase):
+    """Note 4 §3 on GridRead: precedence frozen > lower > band > field; the mark is independent of the count key"""
+    CELL = (3, 1)                                           # a field cell of the toy (key 0 on both P columns)
+
+    def at(self, g, cell):
+        i, j = cell
+        return math.exp(0.5 * (float(g.x[j]) + float(g.x[j + 1]))), 0.5 * (float(g.T[i]) + float(g.T[i + 1]))
+
+    def lower(self, at=None, code=1):
+        x, T, key, status, s, V = _grid_arrays()
+        lg = np.zeros_like(status, dtype=np.int8)
+        if at is not None:
+            lg[at] = code
+        return lg
+
+    def test_marked_corner_reads_lower_with_unchanged_values(self):
+        g0, g1 = _grid(field_check=9, frozen_fill="held"), _grid(field_check=9, frozen_fill="held", lower_grade=self.lower((3, 2)))
+        p, t = self.at(g0, self.CELL)
+        d0, d1 = g0.state(p, t), g1.state(p, t)
+        self.assertEqual(d0["grade"], "field")
+        self.assertEqual((d1["grade"], d1["field"], d1["grade_base"], d1["field_base"], d1["lower_grade"]),
+                         ("lower", L.LOWER_FIELD, "field", d0["field"], True))
+        self.assertEqual({k: d1[k] for k in d0 if k not in ("grade", "field")}, {k: d0[k] for k in d0 if k not in ("grade", "field")})
+        self.assertEqual((g1.counts["field"], g1.counts["lower"]), (0, 1))
+
+    def test_code_2_corner_marks_as_1(self):
+        g = _grid(field_check=9, frozen_fill="held", lower_grade=self.lower((4, 1), code=2))
+        p, t = self.at(g, self.CELL)
+        self.assertEqual((g.state(p, t)["grade"], g.state(p, t)["lower_grade"]), ("lower", True))
+
+    def test_band_cell_reads_lower(self):
+        g0 = _grid(field_check=9, frozen_fill="held")
+        cell = next((i, j) for i in range(7) for j in range(8)
+                    if g0.state(*self.at(g0, (i, j)))["grade"] == "band")
+        g = _grid(field_check=9, frozen_fill="held", lower_grade=self.lower(cell))
+        d = g.state(*self.at(g, cell))
+        self.assertEqual((d["grade"], d["grade_base"], g.counts["band"], g.counts["lower"]), ("lower", "band", 0, 1))
+
+    def test_zeroed_mark_reads_field_unmarked(self):
+        g = _grid(field_check=9, frozen_fill="held", lower_grade=self.lower())
+        d = g.state(*self.at(g, self.CELL))
+        self.assertEqual((d["grade"], "lower_grade" in d, g.counts.get("lower", 0)), ("field", False, 0))
+
+    def test_mark_off_the_cell_reads_field(self):
+        g = _grid(field_check=9, frozen_fill="held", lower_grade=self.lower((6, 7)))
+        self.assertEqual(g.state(*self.at(g, self.CELL))["grade"], "field")
+
+    def test_mixed_cell_counts_frozen_and_is_marked(self):
+        cell = (3, 4)
+        g0, g1 = _held_grid(cell=cell), _held_grid(lower=self.lower((3, 4)), cell=cell)
+        p, t = self.at(g0, cell)
+        d0, d1 = g0.state(p, t), g1.state(p, t)
+        self.assertEqual((d0["grade"], "lower_grade" in d0), ("frozen", False))
+        self.assertEqual((d1["grade"], d1["lower_grade"], d1["field"]), ("frozen", True, d0["field"]))
+        self.assertEqual((g1.counts["frozen"], g1.counts.get("lower", 0)), (1, 0))
+
+    def test_mutant_dropping_the_mark_is_red(self):
+        g = _grid(field_check=9, frozen_fill="held", lower_grade=self.lower((3, 2)))
+        with mock.patch.object(L.GridRead, "state", lambda self_, p, t, *a, **k: self_._state(p, t, *a, **k)):
+            d = g.state(*self.at(g, self.CELL))
+        self.assertEqual(d["grade"], "field")                # the mutant serves «field», which the first test refutes
+
+
+class N4LowerRoute(B4Fallback):
+    """Note 4 §2–§3 through the real record route (copied shipped default_bse, solve._assemblage_view): a K-graded corner
+    reads «lower», counted under that key, checked against the record's declared grades by its own grade, and marked in
+    lower_grade_intervals by the fallback rule; an lg-grid-1 grid is refused by type"""
+
+    def plant_lower(self, at, code=1):
+        z = dict(np.load(self.gd / "grid.npz"))
+        lg = np.zeros_like(z["status"], dtype=np.int8)
+        lg[at] = code
+        z["lower_grade"] = lg
+        np.savez(self.gd / "grid.npz", **z)
+
+    @staticmethod
+    def y(p, t):
+        return (0.0, p, t, t, 0.0, 0.0)
+
+    def test_marked_read_counted_lower_and_marked(self):
+        v0, _ = self.view()
+        p, t = self.centre(v0)
+        d0 = v0.props(p, t)
+        self.plant_lower(self.CELL)
+        v, _ = self.view()
+        d = v.props(p, t)
+        self.assertEqual((d["grade"], d["rho"], d["dtdp"]), ("lower", d0["rho"], d0["dtdp"]))
+        v.note_step((), 0.0, self.y(p * 0.999, t), 1.0, self.y(p * 1.001, t))
+        self.assertEqual(v.counts()["lower_grade_intervals"], [[p * 0.999, p * 1.001, {"lower": 1}]])
+        self.assertEqual((v.grades.get("lower"), v.grades.get(d0["grade"], 0)), (1, 0))
+        out = rv.with_counts(st.Stop("x", {}), {"mantle": v})
+        self.assertEqual(out.state["lower_grade_intervals"], {GRADE_REC: [[p * 0.999, p * 1.001, {"lower": 1}]]})
+
+    def test_pass_end_flush_marks_a_pending_read(self):
+        self.plant_lower(self.CELL)
+        v, _ = self.view()
+        p, t = self.centre(v)
+        v.props(p, t)
+        v.end_pass()
+        self.assertEqual(v.counts()["lower_grade_intervals"], [[p, p, {"lower": 1}]])
+
+    def test_undeclared_base_grade_still_refuses(self):
+        self.plant_lower(self.CELL)
+        v, _ = self.view()
+        p, t = self.centre(v)
+        v.record["assemblage"]["read"]["grades"] = ["band", "frozen"]     # the read's own grade (field) undeclared
+        d = v.props(p, t)
+        self.assertIsInstance(d, st.Stop)
+        self.assertEqual((d.kind, d.record["kind"]), ("read_refusal", "grade_undeclared"))
+
+    def test_unmarked_grid_marks_nothing(self):
+        v, _ = self.view()
+        p, t = self.centre(v)
+        self.assertNotEqual(v.props(p, t)["grade"], "lower")
+        v.note_step((), 0.0, self.y(p * 0.999, t), 1.0, self.y(p * 1.001, t))
+        v.end_pass()
+        self.assertEqual(v.counts()["lower_grade_intervals"], [])
+
+    def test_mutant_read_dropping_the_mark_is_red(self):
+        self.plant_lower(self.CELL)
+        v, _ = self.view()
+        p, t = self.centre(v)
+        gr = type(v.read._read)                              # the record's loader module (a copy under the test root)
+        with mock.patch.object(gr, "state", lambda self_, p_, t_, *a, **k: self_._state(p_, t_, *a, **k)):
+            self.assertNotEqual(v.props(p, t)["grade"], "lower")
+        v.note_step((), 0.0, self.y(p * 0.999, t), 1.0, self.y(p * 1.001, t))
+        self.assertEqual(v.counts()["lower_grade_intervals"], [])   # the mutant misses what the first test asserts
+
+    def test_lg_grid_1_is_refused_by_type(self):
+        (self.gd / "grid.json").write_text(json.dumps({"contract": "lg-grid-1", "keys": [{"label": "lo"}, {"label": "hi"}]}))
+        with self.assertRaises(rv.ReadUnavailable) as c:
+            self.load()
+        self.assertEqual((c.exception.reason, c.exception.detail), ("grid_contract", "contract lg-grid-1: K grade not carried"))
+        (self.gd / "grid.json").write_text(json.dumps({"contract": "lg-grid-2", "keys": [{"label": "lo"}, {"label": "hi"}]}))
+        self.assertIsNotNone(self.load())
+
+    def test_lower_read_is_declared_by_its_base_grade(self):
+        """64 H1 on 4187812ee: a «lower» read is checked by grade_base, so a band-based lower read under a declaration
+        without band refuses, and a field-based one under [field, frozen] is served and counted «lower» (the real
+        view's _grade on hand-made read dicts; the toy grid has no band cell on this route)"""
+        v, _ = self.view()
+        v.record["assemblage"]["read"]["grades"] = ["field", "frozen"]
+        with self.assertRaises(rv.ReadRefusal) as c:
+            v._grade({"grade": "lower", "grade_base": "band", "field": L.LOWER_FIELD})
+        self.assertEqual(c.exception.kind, "grade_undeclared")
+        n = v.grades.get("lower", 0)
+        v._grade({"grade": "lower", "grade_base": "field", "field": L.LOWER_FIELD})
+        self.assertEqual(v.grades.get("lower", 0), n + 1)
+
+    def test_lower_read_is_pinned_by_its_base_field(self):
+        """64 H2 on 4187812ee: inside a pin window a marked read whose base field is the jump's old field is re-read
+        pinned, although its own field reads «lower:…»; a read on another field is left alone (the real view's _pinned
+        with a hand-set pin and pinned_state stubbed: the toy route sets no T-jump pin)"""
+        v, _ = self.view()
+        v.pins = {"c": ("F_old", "F_new", 1.0e9, 0.1e9, True, "z")}
+        marked = {"grade": "lower", "grade_base": "field", "field": L.LOWER_FIELD, "field_base": "F_old"}
+        other = {"grade": "lower", "grade_base": "field", "field": L.LOWER_FIELD, "field_base": "F_other"}
+        with mock.patch.object(v, "pinned_state", return_value="PINNED") as ps:
+            self.assertEqual(v._pinned(1.1e9, 1500.0, marked), "PINNED")
+            self.assertIs(v._pinned(1.1e9, 1500.0, other), other)
+        self.assertEqual(ps.call_args.args[2], "F_new")
+
+
+class N4ContractL1(unittest.TestCase):
+    """Note 4 §2 on the engine copy (light_contract.lower_rule; the artifacts copy is lg_contract 8ef34f92): planted
+    breaks each name L1; the identity passes"""
+
+    def base(self):
+        x, T, key, status, s, V = _grid_arrays()
+        status = status.copy()
+        status[0:2, 2] = 5
+        src = np.full(status.shape, -1, dtype=np.int16)
+        src[0:2, 2] = 3
+        lg = np.zeros(status.shape, dtype=np.int8)
+        lg[3, 2] = 1
+        lg[0:2, 2] = 2
+        A = {"lnP": x, "T": T, "status": status, "held_src_iT": src, "lower_grade": lg}
+        cells = sorted([float(math.exp(x[ip])), float(T[it])] for it, ip in zip(*np.nonzero(lg)))
+        return A, {"contract": "lg-grid-2", "lower_grade": {"count": len(cells), "cells": cells}}
+
+    def rules(self, A, j):
+        bad = []
+        light_contract.lower_rule(A, j, lambda r, m: bad.append((r, m)))
+        return bad
+
+    def test_contract_names(self):
+        self.assertEqual((light_contract.CONTRACT, light_contract.CONTRACTS), ("lg-grid-2", ("lg-grid-1", "lg-grid-2")))
+
+    def test_identity_passes(self):
+        self.assertEqual(self.rules(*self.base()), [])
+
+    def test_plants(self):
+        def plant(f):
+            A, j = self.base()
+            A = {k: (v.copy() if hasattr(v, "copy") else v) for k, v in A.items()}
+            f(A, j)
+            return [r for r, _ in self.rules(A, j)]
+        self.assertEqual(plant(lambda A, j: A.pop("lower_grade")), ["L1"])
+        self.assertIn("L1", plant(lambda A, j: A["lower_grade"].__setitem__((5, 5), 1) or A["status"].__setitem__((5, 5), 3)))
+        self.assertIn("L1", plant(lambda A, j: A["held_src_iT"].__setitem__((0, 2), 6)))          # source not a 1
+        self.assertIn("L1", plant(lambda A, j: A["lower_grade"].__setitem__((6, 6), 3)))          # code outside {0, 1, 2}
+        self.assertIn("L1", plant(lambda A, j: j["lower_grade"]["cells"].pop()))
+        self.assertIn("L1", plant(lambda A, j: j["lower_grade"].__setitem__("count", 9)))
+
+
+# ── item 3 note 14: the shipped melt rule on the light read ─────────────────────────────────────────────────────
+VAR = "peridotitic"
+
+
+def _lm():
+    from solver import legacy_materials
+    return legacy_materials
+
+
+def _t_phi(p, phi):
+    """The T at which the table view's φ is `phi` at P (φ is linear between the two curves)."""
+    sol, liq = _lm().eos.silicate_solidus(p, VAR), _lm().eos.silicate_liquidus(p, VAR)
+    return sol + phi * (liq - sol)
+
+
+class N14Melt(B4Fallback):
+    """T1, T2's liquid-alone point, T3 (planted fault), T4 and T6 at points, on the record route with the toy grid; the
+    hot body itself needs the production grids and runs outside the gate (note 14 §4)."""
+    for _n in [n for n in dir(B4Fallback) if n.startswith("test_")]:     # B4Fallback's own lines run once, there
+        locals()[_n] = None
+    del _n
+
+    P = 2.0e9
+
+    def solid(self, v, p, t):
+        return v.read._read.state(p, t)
+
+    def by_hand(self, v, p, t, k=1.0):
+        d = self.solid(v, p, t)
+        rho, g, _ = _lm().silicate_melt_mix(p, t, VAR, d["rho"], d["dtdp"], d["c_p"])
+        return k * rho, g
+
+    def check_mix(self, props=None):
+        v, tv = self.view()
+        with mock.patch.object(rv.ReadView, "props", props or rv.ReadView.props):
+            for phi in (0.05, 0.4, 0.95):
+                t = _t_phi(self.P, phi)
+                d = v.props(self.P, t)
+                self.assertEqual((d["rho"], d["dtdp"]), self.by_hand(v, self.P, t))
+                self.assertAlmostEqual(d["phi"], phi, 9)
+            self.assertEqual(v.grades["melt"], 3)
+            w = v.fresh(1.02)                                     # T6: k on the ρ that holds the melt
+            d = w.props(self.P, t)
+            self.assertEqual((d["rho"], d["dtdp"]), self.by_hand(v, self.P, t, 1.02))
+
+    def test_no_melt_is_the_reads_solid_bit_for_bit(self):
+        v, _ = self.view()
+        n = 0
+        for p, t in _centres(v.read._read):
+            if v.melt_phi(p, t)[0] > 0.0:
+                continue
+            d, s = v.props(p, t), self.solid(v, p, t)
+            self.assertEqual((d["rho"], d["dtdp"], d["c_p"]), (s["rho"], s["dtdp"], s["c_p"]))
+            n += 1
+        self.assertGreater(n, 20)
+        self.assertFalse({"melt", "liquid"} & set(v.grades))
+
+    def test_partial_melt_is_the_table_views_functions_on_the_reads_solid(self):
+        self.check_mix()
+
+    def test_planted_fault_a_read_that_drops_its_melt_is_red(self):
+        """T3 and the double mix: φ forced to 0, and the mix applied to its own result."""
+        self.check_mix(variant(rv.ReadView.props))
+        for old, new in (("d = self._melted(p, t)", "d = self._props(p, t)"),
+                         ("d = self._melted(p, t)", "d = self._melted(p, t)\n    d = {**d, 'rho': 1.0 / ((1.0 - d['phi']) / "
+                          "d['rho'] + d['phi'] / 2900.0)}")):
+            with self.assertRaises((AssertionError, KeyError)):
+                self.check_mix(variant(rv.ReadView.props, old, new))
+
+    def test_mutant_k_before_the_mix_is_red(self):
+        """§3.2's order: k on the solid's ρ, the melt mixed in after it."""
+        solid = rv.ReadView._props
+
+        def k_first(view, p, t):
+            with mock.patch.object(rv.ReadView, "_props",
+                                   lambda s, *a: {**solid(s, *a), "rho": s.density_factor * solid(s, *a)["rho"]}):
+                return view._melted(p, t)
+        with self.assertRaises(AssertionError):
+            self.check_mix(k_first)
+
+    def check_clamp(self, phi=None, melted=None):
+        v, tv = self.view()
+        with mock.patch.object(rv.ReadView, "melt_phi", phi or rv.ReadView.melt_phi), \
+                mock.patch.object(rv.ReadView, "_melted", melted or rv.ReadView._melted):
+            for p_stop, p in ((0.0, 0.0), (0.0, -1.0e6), (5.0e7, 1.0e6), (5.0e7, 0.0)):
+                v.p_stop = tv.p_stop = p_stop
+                d, ref = v.props(p, 2150.0), tv.state(p, 2150.0)
+                self.assertNotIsInstance(d, st.Stop)
+                self.assertEqual((d["grade"], d["rho"], d["dtdp"]), ("liquid", ref[0], ref[1]), (p_stop, p))
+
+    def test_the_melt_terms_read_the_table_views_clamped_pressure(self):
+        self.check_clamp(variant(rv.ReadView.melt_phi), variant(rv.ReadView._melted))
+        clamp = "pe = max(p, self.p_stop) if p > 0.0 else max(1.0e5, self.p_stop)"
+        for phi, melted in ((variant(rv.ReadView.melt_phi, "lm.silicate_melt_phi(pe,", "lm.silicate_melt_phi(p,"), None),
+                            (variant(rv.ReadView.melt_phi, clamp, "pe = p"), None),
+                            (None, variant(rv.ReadView._melted, "lm.silicate_melt_mix(pe,", "lm.silicate_melt_mix(p,"))):
+            with self.assertRaises((AssertionError, KeyError, ValueError, ZeroDivisionError, _lm().eos.PhaseGap)):
+                self.check_clamp(phi, melted)
+
+    def check_gap(self, melted=None):
+        v, tv = self.view()
+        gap = mock.Mock(side_effect=_lm().eos.PhaseGap("silicate", 5.0e7, "planted"))
+        with mock.patch.object(_lm(), "silicate_melt_mix", gap), \
+                mock.patch.object(rv.ReadView, "_melted", melted or rv.ReadView._melted):
+            for p, t in ((5.0e7, 2150.0), (self.P, _t_phi(self.P, 0.5))):
+                d, ref = v.props(p, t), tv.state(p, t)
+                self.assertIsInstance(ref, st.Stop)
+                self.assertIsInstance(d, st.Stop)
+                self.assertEqual((d.kind, d.record.refusal, d.record.why), (ref.kind, ref.record.refusal, ref.record.why))
+                self.assertIn("planted", d.record.why)
+
+    def test_the_liquids_own_refusal_is_the_table_views(self):
+        self.check_gap(variant(rv.ReadView._melted))
+        with self.assertRaises(_lm().eos.PhaseGap):
+            self.check_gap(variant(rv.ReadView._melted, "except lm.eos.PhaseGap as e:", "except ZeroDivisionError as e:"))
+
+    def check_hand_on(self, inward):
+        """Earth's crust, lid and mantle on one light read, the lid pass and the segment planted: the mantle's segment
+        gets the monitor that walked the lid's reference column, reading T, y[3]."""
+        from solver import events as ev
+        from solver import from_v1
+        b = from_v1.load_v1("engine/bodies/earth.yaml", silicate_records=True)
+        b = b[0] if isinstance(b, tuple) else b
+        v, _ = self.view()
+        made, seen, Reached = [], [], type("Reached", (Exception,), {})
+
+        def lid_pass(*a, monitor, **k):
+            made.append(monitor())
+            return types.SimpleNamespace(m=0.9 * a[1], y=(0.9 * a[2], 1.0e9, 1600.0, 1600.0, 0.0, 0.0), path=(),
+                                         events=(), graze=None, moho=(a[1], (a[2], 0.0, 1600.0, 1600.0, 0.0, 0.0)),
+                                         upper_path=(), upper_events=(), band_grazes=(), counters={},
+                                         discarded=None, ended=None, monitor=made[-1], capped=False, curve_accepted=0,
+                                         guess=None, base=None, cold_top=())
+
+        def segment(view, M, m, y, end, rs, opt, mon=None, *a):
+            seen.append((view, mon))
+            raise Reached
+        with mock.patch.object(sv.lid, "lid_pass", lid_pass), mock.patch.object(sv, "_segment", segment), \
+                self.assertRaises(Reached):
+            inward(b, {l.id: v for l in b.layers}, b.closure.lo, context.Options(silicate_records=True))
+        (view, mon), = seen
+        self.assertIs(view, v)
+        self.assertIsInstance(made[0], ev.GrazeMonitor)
+        self.assertIs(mon, made[0])
+        self.assertEqual(mon.t_index, 3)
+
+    def test_the_mantle_continues_the_lids_graze_monitor(self):
+        self.check_hand_on(variant(sv._inward))
+        with self.assertRaises(AssertionError):
+            self.check_hand_on(variant(sv._inward, "graze_mon = lid_mon\n", "pass\n"))
+
+    def check_liquid(self, melted=None):
+        v, tv = self.view()
+        p, t = 5.0e7, 2150.0
+        with mock.patch.object(rv.ReadView, "_melted", melted or rv.ReadView._melted), \
+                mock.patch.object(rv.ReadView, "_props", side_effect=AssertionError("the grid was called")):
+            d = v.props(p, t)
+        ref = tv.state(p, t)
+        self.assertEqual((d["rho"], d["dtdp"]), (ref[0], ref[1]))
+        self.assertEqual((d["grade"], v.grades), ("liquid", {"liquid": 1}))
+        t = _lm().eos.silicate_liquidus(p, VAR) - 0.01           # just below φ = 1 the grid is called and mixed
+        with mock.patch.object(rv.ReadView, "_props", autospec=True, side_effect=rv.ReadView._props) as m:
+            d = v.props(p, t)
+        self.assertEqual(m.call_count, 1)
+        self.assertEqual((d["rho"], d["dtdp"]), self.by_hand(v, p, t))
+
+    def test_liquid_alone_never_reads_the_grid(self):
+        self.check_liquid()
+        self.check_liquid(variant(rv.ReadView._melted))
+        with self.assertRaises(AssertionError):
+            self.check_liquid(variant(rv.ReadView._melted, "if phi < 1.0:", "if True:"))
+
+    def check_fallback(self, melted=None):
+        self.plant_status(3)
+        v, tv = self.view()
+        p, t = self.centre(v)[0], 1800.0
+        self.assertTrue(0.0 < v.melt_phi(p, t)[0] < 1.0)
+        with mock.patch.object(rv.ReadView, "_melted", melted or rv.ReadView._melted):
+            d = v.props(p, t)
+        self.assertNotIsInstance(d, st.Stop)
+        ref = tv.state(p, t)
+        self.assertEqual((d["grade"], d["rho"], d["dtdp"]), ("fallback", float(ref[0]), float(ref[1])))
+        self.assertNotIn("melt", v.grades)
+
+    def test_a_fallback_answer_is_not_mixed_again(self):
+        self.check_fallback()
+
+    def test_mutant_mixing_a_fallback_is_red(self):
+        with self.assertRaises((AssertionError, KeyError)):
+            self.check_fallback(variant(rv.ReadView._melted, ' or solid.get("grade") in ("fallback", "delegated")', ""))
+
+    def test_the_adopted_read_attaches_no_delegate(self):
+        v, _ = self.view()
+        self.assertEqual(type(v.read._read).__name__, "GridRead")
+        self.assertEqual(L.ADOPTED["frozen_fill"], "held")
+        self.assertNotIn("with_delegate", inspect.getsource(L.load_read) + inspect.getsource(sv._assemblage_view))
+
+    def test_a_read_without_a_melt_variant_is_refused_at_load(self):
+        self.src = self.src.replace("  melt_variant: peridotitic\n", "", 1)
+        real = self.mr.load
+        rec = real(self.mdir, allow_development=True, only=[GRADE_REC]).get(GRADE_REC)
+        asm = {k: x for k, x in dict(rec["assemblage"]).items() if k != "melt_variant"}
+        asm["read"] = {"files": self.files, "stamp": rv.stamp_of(self.files, self.root), "grades": ["field", "band", "frozen"]}
+        with mock.patch.object(sv, "REPO_ROOT", self.root):
+            v, fail = sv._assemblage_view(_body(), _body().layers[1], "r_x", 0.0, FakeRegistry({"assemblage": asm}))
+        self.assertEqual((v, fail[0], fail[1][1]), (None, "read_unavailable", "melt_variant_missing"))
+
+    def test_the_label_says_liquid_only_where_no_field_was_read(self):
+        v, _ = self.view()
+        self.assertEqual(pz._read(v, GRADE_REC, 5.0e7, 2150.0), "liquid")
+        t = _t_phi(self.P, 0.5)
+        self.assertEqual(pz._read(v, GRADE_REC, self.P, t), self.solid(v, self.P, t)["field"])
+        self.assertEqual(v.grades, {})                              # no pass counter moved
+
+    def check_events(self, fn):
+        from solver import events as ev
+        v, tv = self.view()
+        want = {e.name for e in ev.seam_events_of_curves(tv) + ev.onset_events(tv)}
+        self.assertIn("onset:고상선", want)
+        with mock.patch.object(rv.ReadView, "events", fn):
+            got = {e.name: e for e in v.events(t_index=2)}          # a segment, and a lid's reference column (_plan)
+            self.assertLessEqual(want, set(got))
+            self.assertLessEqual(want, {e.name for e in sv._plan(v)[0]})
+            sol = _lm().eos.silicate_solidus(self.P, VAR)
+            self.assertAlmostEqual(got["onset:고상선"].g(0.0, (1.0, self.P, sol + 7.0, sol - 50.0)), 7.0, 9)       # T_ad
+            own = {e.name for e in v.events(t_index=3)}             # the lid's own T: the seams, no onset (it steps no T_ad)
+            self.assertEqual(want - own, {"onset:고상선"})
+            self.assertFalse(want & {e.name for e in v.events(t_index=2, conductive=True)})     # not twice in the lid
+            far, on = (1.0, 6.0e11, 1800.0, 1800.0), (1.0, self.P, 1800.0, 1800.0)
+            v.note_step([got["onset:고상선"]], 0.0, far, 1.0, on)
+            self.assertEqual(v.curve_end_steps, [])
+
+    def test_onset_and_seams_join_the_reads_events(self):
+        self.check_events(variant(rv.ReadView.events))
+        with self.assertRaises(AssertionError):
+            self.check_events(variant(rv.ReadView.events, "if self.melt_variant is not None and not conductive:", "if False:"))
+        with self.assertRaises(AssertionError):
+            self.check_events(variant(rv.ReadView.events, "if self.melt_variant is not None and not conductive:",
+                                      "if self.melt_variant is not None:"))
+        with self.assertRaises(AssertionError):                     # an onset left in the lid's own set
+            self.check_events(variant(rv.ReadView.events, "self.p_stop) if t_index == 2 else [])", "self.p_stop))"))
+
+    def test_the_graze_monitor_sees_a_near_miss_in_the_mantle_and_on_the_lids_column(self):
+        from solver import events as ev
+        v, tv = self.view()
+        self.assertEqual((v.name, list(v.onset_curve_names)), (GRADE_REC, list(tv.onset_curve_names)))
+        w = sv._lid_wiring(v)["monitor"]()
+        self.assertIs(w.mat, v)
+        self.assertIsNone(sv._lid_wiring(v, want_graze=False)["monitor"])
+        for which, mon in (("mantle", ev.GrazeMonitor(v, 0.0)), ("column", w)):
+            for i, off in enumerate((-9.0, -0.5, -9.0)):             # T − T_sol comes within 0.5 K and turns back
+                p = self.P + 1.0e6 * i
+                t = _lm().eos.silicate_solidus(p, VAR) + off
+                mon(float(i), (1.0, p, t, t, 0.0, 0.0))              # a column's nodes carry T_ad in both
+            self.assertIsNotNone(mon.best, which)
+            self.assertAlmostEqual(mon.best.g, -0.5, 9)
+
+    def test_typed_notes_are_the_table_views_melt_notes(self):
+        v, tv = self.view()
+        phases = {"silicate_melt_window", "silicate_melt_curve_grade"}
+        seen = set()
+        for p, t in ((self.P, _t_phi(self.P, 0.5)), (5.0e7, 2150.0), (150.0e9, _t_phi(150.0e9, 0.5)),
+                     (210.0e9, _t_phi(210.0e9, 1.5))):
+            if isinstance(tv.state(p, t), st.Stop):               # 150 GPa: too hot for the table's solid, which refuses
+                tv.notes[:] = [_lm().window_seam_note(GRADE_REC, p, t, VAR)]     # before its note: the note's own function
+            pick = lambda ns: {(n.phase, n.text) for n in ns if type(n).__name__ == "DeclaredNote" and
+                               (n.phase in phases or n.text == ma.LIQUID_ALONE_NOTE)}
+            got = pick(v.typed_notes(p, t))
+            self.assertEqual(len(got), len(v.typed_notes(p, t)))
+            self.assertEqual(got, pick(tv.notes), (p, t))
+            seen |= {x for x, _ in got}
+        self.assertEqual(seen, phases | {ma.PHASE_ID})
+
+
+class N14MeltAndHandOver(unittest.TestCase):
+    """T5: the mix comes after the hand-over fade and also where the hand-over alone is read (the table view's order)."""
+
+    def view(self, read=None):
+        return rv.ReadView(read or FakeRead(), 0.0, "r_x", "s", handover=FakeHandOver(), p_dataset=PD,
+                           record={"assemblage": {"melt_variant": VAR}})
+
+    def check(self, melted):
+        with mock.patch.object(rv.ReadView, "_melted", melted):
+            for p, w1 in ((170.0e9, False), (250.0e9, True)):
+                t = _t_phi(p, 0.5) if not w1 else _t_phi(p, 0.5)
+                rd = FakeRead()
+                rd.T = np.linspace(1000.0, 9000.0, 17)
+                d = self.view(rd).props(p, t)
+                h = FakeHandOver()
+                solid = (h.rho(p), 2e-8, 1300.0) if w1 else _expected(p, t)
+                want = _lm().silicate_melt_mix(p, t, VAR, *solid)
+                self.assertLessEqual(abs(d["rho"] / want[0] - 1.0), 1e-14)
+                self.assertLessEqual(abs(d["dtdp"] / want[1] - 1.0), 1e-14)
+
+    def test_the_mix_follows_the_fade_and_the_hand_over(self):
+        self.check(rv.ReadView._melted)
+        self.check(variant(rv.ReadView._melted))
+        with self.assertRaises(AssertionError):                    # a rule that skips the hand-over's part
+            self.check(variant(rv.ReadView._melted, "if phi <= 0.0:", "if phi <= 0.0 or p > self.p_dataset:"))
+
+    def test_a_solid_without_c_p_refuses_by_name(self):
+        rd = FakeRead()
+        real = rd.state
+        rd.state = lambda p, t, field=None, pin=None: {**real(p, t), "c_p": None}
+        v = rv.ReadView(rd, 0.0, "r_x", "s", record={"assemblage": {"melt_variant": VAR}})
+        got = v.props(2.0e9, _t_phi(2.0e9, 0.4))
+        self.assertIsInstance(got, st.Stop)
+        self.assertIn("no c_P", got.record.why)
+        self.assertNotIsInstance(v.props(2.0e9, 1500.0), st.Stop)
+
+    def test_a_view_without_a_record_serves_the_solid(self):
+        v = rv.ReadView(FakeRead(), 0.0, "r_x", "s")
+        self.assertEqual(v.props(2.0e9, 2500.0)["rho"], FakeRead().state(2.0e9, 2500.0)["rho"])
+        self.assertEqual((v.onset_curves(2.0e9, 2500.0), v.typed_notes(2.0e9, 2500.0)), ([], ()))
 
 
 if __name__ == "__main__":

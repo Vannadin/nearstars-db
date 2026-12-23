@@ -145,8 +145,10 @@ def _fill(a, known):
 
 class GridRead:
     def __init__(self, x, T, key, status, s, V, halo=None, labels=None, meta=None, kx=3, band_mode="potential", node_dtdp=None, node_props=None, node_eq=None,
-                 field_check=None, frozen_fill=None, v_limit=False, min_frag=0):
+                 field_check=None, frozen_fill=None, v_limit=False, min_frag=0, lower_grade=None):
         self.x = np.asarray(x, float); self.T = np.asarray(T, float)
+        # item 3 post-freeze note 4 §3: grid.npz lower_grade (lg-grid-2; 1 a K-graded served node, 2 held from one), or None
+        self.lower = None if lower_grade is None else np.asarray(lower_grade)
         self.key = np.asarray(key); self.status = np.asarray(status); self.ok = self.status == 0
         bad = self.ok & ~(np.isfinite(np.asarray(s, float)) & np.isfinite(np.asarray(V, float)) & (np.asarray(V, float) > 0))
         if bad.any():                             # 68 / r2 11-30: status is not trusted for the columns the read uses
@@ -241,6 +243,23 @@ class GridRead:
         return _Delegating(self, view)
 
     def state(self, p, t, field=None, pin=None, _delegate=None):
+        """The read at (p, t); item 3 note 4 §3 then grades it. A served grid read whose cell has a corner at lower_grade 1
+        or 2 carries lower_grade True (the view marks its step, whatever its key). Precedence fallback > frozen > lower >
+        band > field: a «field» or «band» read becomes «lower» (field «lower:zero-pinned trace», counted «lower», its own
+        grade and field kept as grade_base, field_base); a «frozen» read stays «frozen» and is marked. A read served by the shipped table
+        («delegated») reads no grid corner and is not marked, as the view's fallback."""
+        d = self._state(p, t, field, pin, _delegate)
+        if self.lower is not None and d.get("grade") in ("field", "band", "frozen"):
+            i, j = d["cell"]
+            if (self.lower[i:i + 2, j:j + 2] != 0).any():
+                d["lower_grade"] = True
+                if d["grade"] != "frozen":
+                    self.counts[d["grade"]] -= 1
+                    self.counts["lower"] = self.counts.get("lower", 0) + 1
+                    d.update(grade_base=d["grade"], field_base=d["field"], grade="lower", field=LOWER_FIELD)
+        return d
+
+    def _state(self, p, t, field=None, pin=None, _delegate=None):
         if field is not None or pin is not None: raise ReadRefusal("field_unknown", "the trial read serves no forced field")
         if p < 0 or p != p: raise ReadRefusal("p_negative", f"p {p!r}")
         clamped = p < math.exp(self.x[0])                 # below the grid's first P (the surface, P = 0): served at it, flagged
@@ -302,7 +321,7 @@ class GridRead:
             self.counts["delegated"] = self.counts.get("delegated", 0) + 1
             return {"rho": float(g[0]), "dtdp": float(g[1]), "field": "frozen (shipped table read)", "grade": "delegated", "cell": (i, j), "p_clamped": clamped}
         if min(cf) < 0:
-            self.counts["refused"] += 1; raise ReadRefusal("invalid_state", f"cell ({i}, {j}) has a corner not ok (status {[int(self.status[a, b]) for a, b in ((i, j), (i + 1, j), (i, j + 1), (i + 1, j + 1))]})")
+            self.counts["refused"] += 1; raise ReadRefusal("unserved", f"cell ({i}, {j}) has a corner not ok (status {[int(self.status[a, b]) for a, b in ((i, j), (i + 1, j), (i, j + 1), (i + 1, j + 1))]})")
         small = self.min_frag and cf[0] == cf[1] == cf[2] == cf[3] and self.fields[cf[0]]["nodes"] <= self.min_frag
         if self.band_mode == "ratq-sall" and not cf[0] == cf[1] == cf[2] == cf[3]:
             hT = self.T[i + 1] - self.T[i]; hx = self.x[j + 1] - self.x[j]; v = (t - self.T[i]) / hT; u = (x - self.x[j]) / hx
@@ -489,6 +508,7 @@ class _Delegating:
     def events(self, t_index=2): return ()
 
 
+LOWER_FIELD = "lower:zero-pinned trace"       # item 3 note 4 §3: the field of a «lower» read (K's grade, f450dc53)
 ADOPTED = MappingProxyType({"band_mode": "bilin-sall", "field_check": 9, "frozen_fill": "held", "v_limit": False, "min_frag": 0})   # block 6 (c8 12-04); a constant, read only by load_read
 DATA_FILES = ("grid.json", "grid.npz", "halo.npz", "read-options.json")
 
@@ -505,6 +525,7 @@ def load_grid(d, band_mode="potential", halo=True, *, field_check=None, frozen_f
     h["files_sha256"] = {n: hashlib.sha256(open(os.path.join(d, n), "rb").read()).hexdigest() for n in ("grid.json", "grid.npz", "halo.npz") if os.path.exists(os.path.join(d, n))}
     return GridRead(ax("lnP"), ax("T"), z["key"], z["status"], z["s"], z["V"], halo=hz, labels=labels, meta=h, band_mode=band_mode,
                     node_dtdp=z["dtdp"] if "dtdp" in z.files else None,
+                    lower_grade=z["lower_grade"] if "lower_grade" in z.files else None,   # note 4 §3 (lg-grid-2)
                     node_props={k: z[k] for k in HELD_PROPS} if all(k in z.files for k in HELD_PROPS) else None,
                     node_eq={k: z[k] for k in EQ_KEYS} if all(k in z.files for k in EQ_KEYS) else None,   # ea --held grids carry dtdp (status 5 only)
                     field_check=field_check, frozen_fill=frozen_fill, v_limit=v_limit, min_frag=min_frag)
@@ -514,8 +535,8 @@ def load_read(paths):
     """read_view.load's loader entry for a record's `assemblage.read` (formal step 2; input items 6–9): `paths` are the
     listed data files, found by basename — grid.json, grid.npz, read-options.json, and halo.npz when the grid has one —
     all in one directory. Refused (read_view.ReadUnavailable, never a fallback): another or a repeated basename, files in two
-    directories, a halo.npz in the directory that is not listed, a grid breaking the lg-grid-1 contract (light_contract.check,
-    rule ids named), an unknown option, and any option off the adopted read (block 6)."""
+    directories, a halo.npz in the directory that is not listed, a grid breaking the light grid contract (light_contract.check,
+    rule ids named), an lg-grid-1 grid («contract lg-grid-1: K grade not carried», item 3 note 4 §2), an unknown option, and any option off the adopted read (block 6)."""
     from solver.read_view import ReadUnavailable
     from solver import light_contract
     names = [os.path.basename(p) for p in paths]
@@ -530,6 +551,9 @@ def load_read(paths):
     bad = light_contract.check(d)
     if bad:
         raise ReadUnavailable("grid_contract", "; ".join(f"{r}: {m}" for r, m in bad[:5]))
+    with open(by["grid.json"], encoding="utf-8") as f:   # item 3 note 4 §2: a pre-K-mark grid cannot say which cells are K's
+        if json.load(f).get("contract") == "lg-grid-1":
+            raise ReadUnavailable("grid_contract", "contract lg-grid-1: K grade not carried")
     with open(by["read-options.json"], encoding="utf-8") as f:
         opts = json.load(f)
     if not isinstance(opts, dict) or set(opts) != set(ADOPTED):       # every switch named, so the stamp names them all
@@ -539,5 +563,8 @@ def load_read(paths):
     off = {k: v for k, v in got.items() if not (v == ADOPTED[k] and type(v) is type(ADOPTED[k]))}
     if off:
         raise ReadUnavailable("read_options", f"not the adopted read (block 6): {off}")
-    return load_grid(d, band_mode=got["band_mode"], halo="halo.npz" in by, halo_path=by.get("halo.npz"),
-                     field_check=got["field_check"], frozen_fill=got["frozen_fill"], v_limit=got["v_limit"], min_frag=got["min_frag"])
+    try:                                  # item 3 B4: a grid whose values GridRead refuses (V ≤ 0 or non-finite at a served
+        return load_grid(d, band_mode=got["band_mode"], halo="halo.npz" in by, halo_path=by.get("halo.npz"),   # node, held arrays
+                         field_check=got["field_check"], frozen_fill=got["frozen_fill"], v_limit=got["v_limit"], min_frag=got["min_frag"])
+    except ValueError as e:               # missing) is the record's named refusal, not an engine error (pre-existing, 64 on c2283ca9)
+        raise ReadUnavailable("grid_values", str(e)) from e

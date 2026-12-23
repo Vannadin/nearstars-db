@@ -13,7 +13,7 @@ from unittest import mock
 
 from scipy.integrate import solve_ivp
 
-from solver import context, legacy_materials as lm, material_assemblage as ma, solve as sv
+from solver import band_walk, context, legacy_materials as lm, material_assemblage as ma, solve as sv
 from solver.tests.test_p1fix_b2 import _earth
 from solver.tests.test_s_read import _view
 
@@ -236,6 +236,7 @@ class BandOnRecord(unittest.TestCase):
 class _Layer:
     def __init__(self, lid):
         self.id = lid
+        self.thermal = "adiabatic"
 
 
 class _Body:
@@ -246,10 +247,12 @@ class _Body:
 class _Acc:
     def __init__(self, profiles):
         self.profiles = profiles
+        self.starts, self.lids = [], {}  # no layer here starts on its own adiabat (bulk water D2) or lies under a lid
 
 
-def _path(p, ts):
-    return [(0.0, (0.0, p, t, t), None) for t in ts]
+def _path(p, t, dp=4e7):
+    """Two accepted nodes at one T, dp on each side of p (note 7 reads the path between its nodes)."""
+    return [(0.0, (0.0, q, t, t), None) for q in (p - dp, p + dp)]
 
 
 class BasalAndQuietCheck(unittest.TestCase):
@@ -286,7 +289,7 @@ class BasalAndQuietCheck(unittest.TestCase):
         self.assertFalse([n for n in got2[2] if isinstance(n, ma.mv.DeclaredNote) and n.material_id == "basal_test"
                           and n.text == ma.BAND_NOTE])
 
-    def test_basal_trapping_refuses_and_same_sign_answers(self):
+    def test_basal_trapping_is_noted_and_same_sign_is_not(self):
         for rid, ia, k, trap in (_points()[2], _points()[0]):
             over, b = self._basal(rid)
             p = _at(over, ia)
@@ -297,12 +300,16 @@ class BasalAndQuietCheck(unittest.TestCase):
                 self.assertIn(ma.BAND_NOTE, [n.text for n in got[2] if isinstance(n, ma.mv.DeclaredNote)])
                 marks = [n for n in got[2] if isinstance(n, ma.BandTrap)]
                 self.assertEqual(bool(marks), trap)
-                ev = sv._band_trap(_Body("basal"), {"basal": b}, _Acc({"basal": _path(p, (t,))}))
+                check = lambda: sv._band_trap(_Body("basal"), {"basal": b}, _Acc({"basal": _path(p, t)}))
+                ev, notes = check()
+                self.assertIsNone(ev)                              # 80 MPa of it carries T by far less than a row
+                self.assertEqual([(n.kind, n.fields["layer"], n.fields["material"]) for n in notes],
+                                 [("band_departure", "basal", "basal_test")] if trap else [])
                 if trap:
                     self.assertEqual(marks[0].material_id, "basal_test")
-                    self.assertEqual((ev["layer_id"], ev["material_id"]), ("basal", "basal_test"))
-                else:
-                    self.assertIsNone(ev)
+                    with mock.patch.object(band_walk, "band_row", lambda *_: 1e-6):       # above the limit it refuses
+                        ev, notes = check()
+                    self.assertEqual((ev["layer_id"], ev["material_id"], notes), ("basal", "basal_test", ()))
         _over, b = self._basal("silicate_slb_default_bse")
         b.overlying.s_read = False
         self.assertFalse(b.s_read)
@@ -317,23 +324,24 @@ class BasalAndQuietCheck(unittest.TestCase):
         over, b = self._basal(rid)
         p = _at(over, ia)
         mid = over.ts[k] + (over.ts[k + 1] - over.ts[k]) / 2
-        for ts in ((1900.0, 2000.0, 2100.0), (mid,)):           # a path with no trap, and one into a trapping band
+        for ts in (mid - 200.0, mid):                           # a path with no trap, and one into a trapping band
             over.state(p, 2500.0)                                 # some prior read: its notes stand on the view
             for view, layer in ((over, "mantle"), (b, "basal")):
                 before = [self._state(x) for x in (over, b)]
                 sv._band_trap(_Body(layer), {layer: view}, _Acc({layer: _path(p, ts)}))
+                self.assertTrue(over.s_read)
                 with self.subTest(ts=ts, layer=layer):
                     self.assertEqual([self._state(x) for x in (over, b)], before)
 
     def test_without_the_restore_is_red(self):
         """Mutant: _band_trap without _quiet_views; the trap-free path's re-reads move the counts."""
         import contextlib
-        rid, ia, _k, _trap = _points()[2]
+        rid, ia, k, _trap = _points()[2]
         over = _view(rid)
         p = _at(over, ia)
         before = self._state(over)
         with mock.patch.object(sv, "_quiet_views", lambda v: contextlib.nullcontext()):
-            sv._band_trap(_Body("mantle"), {"mantle": over}, _Acc({"mantle": _path(p, (1900.0, 2000.0))}))
+            sv._band_trap(_Body("mantle"), {"mantle": over}, _Acc({"mantle": _path(p, over.ts[k] - 175.0)}))
         self.assertNotEqual(self._state(over), before)
 
 
@@ -374,10 +382,93 @@ class PlantedSwitch(unittest.TestCase):
         self.assertLess(n_band, self.N / 100)
 
 
+class CrossingsOnRealPaths(unittest.TestCase):
+    """Note 7 on the records: single passes that cross each of the three zones of the default table, and what the note says."""
+
+    @staticmethod
+    def one(mass, radius, t_pot, **kw):
+        from solver.tests import test_solver_lithosphere as tl
+        got = tl.one_pass(tl.ColdTop.rock(293.0, mass_earth=mass, potential_temperature=t_pot), radius,
+                          context.Options(sensitivity_dt=0.0, silicate_records=True, **kw))
+        assert isinstance(got[2], sv.PassOut), got[2]
+        return got
+
+    @staticmethod
+    def uncovered(b, vs, out, notes):
+        """The marked reads on the accepted adiabats, every 1 MPa, that lie in no noted zone and not within a sample of one."""
+        said = [(n.fields["layer"], z["p_from"], z["p_to"]) for n in notes for z in n.fields["zones"]]
+        paths = [(l.id, out.profiles[l.id]) for l in b.layers if l.thermal != "conductive" and l.id in out.profiles] + \
+            [(k, d["base"].path) for k, d in out.lids.items()]
+        left = []
+        for layer, path in paths:
+            if not getattr(vs[layer], "s_read", False):
+                continue
+            with sv._quiet_views(vs[layer]):
+                for (_a, x, _b), (_c, y, _d) in zip(path, path[1:]):
+                    for j in range(max(1, int((y[1] - x[1]) / 1e6))):
+                        u = j / max(1, int((y[1] - x[1]) / 1e6))
+                        p, t = x[1] + u * (y[1] - x[1]), x[2] + u * (y[2] - x[2])
+                        if t < band_walk.hottest(vs[layer]) and band_walk.mark(vs[layer], p, t) is not None and \
+                                not any(i == layer and lo <= p <= hi for i, lo, hi in said):
+                            left.append((layer, p, t))
+        return left
+
+    def test_each_zone_is_noted_with_its_size(self):
+        for mass, radius, t_pot, at, size in ((0.0015, 8.62e5, 1200.0, 0.905e9, (0.03, 0.06)),
+                                              (0.107, 3.5e6, 1240.0, 16.53e9, (0.6, 1.0)),
+                                              (0.2, 4.3e6, 1195.0, 24.1e9, (15.0, 25.5))):
+            b, vs, out = self.one(mass, radius, t_pot)
+            with self.subTest(at=at):
+                ev, notes = sv._band_trap(b, vs, out)
+                self.assertIsNone(ev)
+                z = [z for n in notes for z in n.fields["zones"] if z["p_from"] < at < z["p_to"]]
+                self.assertEqual(len(z), 1, notes)
+                self.assertTrue(size[0] < z[0]["departure_k"] < size[1], z)
+                self.assertEqual(z[0]["departure_k"], max(z[0]["off_today_k"], z[0]["off_entropy_k"]))
+                self.assertEqual({n.fields["limit_k"] for n in notes}, {50.0})
+                self.assertEqual({n.fields["body_departure_k"] for n in notes},
+                                 {sum(z["departure_k"] for n in notes for z in n.fields["zones"])})
+                self.assertEqual(self.uncovered(b, vs, out, notes), [])
+
+    def test_plant_a_missing_note_is_seen(self):
+        b, vs, out = self.one(0.0015, 8.62e5, 1200.0)
+        with mock.patch.object(band_walk, "mark", lambda *_: None):
+            ev, notes = sv._band_trap(b, vs, out)
+        self.assertEqual((ev, notes), (None, ()))
+        self.assertTrue(self.uncovered(b, vs, out, notes))
+
+    def test_the_size_does_not_depend_on_the_nodes(self):
+        got = []
+        for rtol in (1e-10, 1e-8):
+            _ev, notes = sv._band_trap(*self.one(0.107, 3.5e6, 1240.0, rtol=rtol))
+            got.append([(n.fields["layer"], z["p_from"], z["p_to"], round(z["departure_k"], 2)) for n in notes
+                        for z in n.fields["zones"]])
+        self.assertTrue(got[0])
+        self.assertEqual(*got)
+
+    def test_a_hot_mantle_is_never_read(self):
+        b, vs, out = self.one(0.107, 3.5e6, 1600.0)
+        with mock.patch.object(band_walk, "mark", side_effect=AssertionError("read")):
+            self.assertEqual(sv._band_trap(b, vs, out), (None, ()))
+
+    def test_a_walk_that_leaves_the_data_refuses(self):
+        b, vs, out = self.one(0.0015, 8.62e5, 1200.0)
+        for stop in (dict(side_effect=ma.TableStop("planted")), dict(return_value=ma.st.Stop("refused", "planted"))):
+            with self.subTest(stop=stop), mock.patch.object(type(vs["lithosphere"]), "s_path", **stop):
+                ev, notes = sv._band_trap(b, vs, out)
+                self.assertEqual((ev["departure_k"], notes), (math.inf, ()))
+                self.assertTrue(9.0e8 < ev["p"] < 9.08e8, ev)              # the evidence is the zone's own mark
+
+    def test_a_table_that_stops_at_a_sample_is_no_mark(self):
+        b, vs, _out = self.one(0.0015, 8.62e5, 1200.0)
+        with mock.patch.object(type(vs["lithosphere"]), "state", side_effect=ma.TableStop("planted")):
+            self.assertIsNone(band_walk.mark(vs["lithosphere"], 9.05e8, 1207.7))
+
+
 class TrapOnTheAcceptedPass(unittest.TestCase):
     """§2.4 on a real solve (Earth, the old materials, 7 s): the view only marks; _solve refuses an accepted pass
-    whose T_ad reads carry a BandTrap. The marks are planted on LegacyView.state, which the check reads through the
-    same `s_read` gate. Trial passes see the same marks and keep going, so the closure still reaches its root."""
+    whose T_ad reads cross trapping zones by more than one T row in all (note 7), and notes a smaller crossing. The
+    marks are planted on LegacyView.state, which the check reads through the same `s_read` gate. Trial passes see the same marks and keep going, so the closure still reaches its root."""
 
     def _solve(self, mark_if, sign=True):
         real = lm.LegacyView.state
@@ -390,8 +481,16 @@ class TrapOnTheAcceptedPass(unittest.TestCase):
                 return got[0], got[1], tuple(got[2]) + (n,)
             return got
 
-        with mock.patch.object(lm.LegacyView, "s_read", True, create=True), \
-                mock.patch.object(lm.LegacyView, "state", state):
+        class S:                                         # the planted s read: dT/dP = −1e-9 K/Pa everywhere
+            dt = 1.0
+
+            def __init__(self, p):
+                self.dx = 1e-9 * p
+
+        plant = lambda name, value: mock.patch.object(lm.LegacyView, name, value, create=True)
+        with plant("s_read", True), plant("ps", (1.0,)), \
+                plant("ts", [50.0 * i for i in range(4, 200)]), plant("_t_frozen_max", math.inf), \
+                plant("s_path", lambda view, p, t: S(p)), mock.patch.object(lm.LegacyView, "state", state):
             return sv.solve(_earth(), context.Options(sensitivity_dt=0.0))[0]
 
     def test_trapping_band_on_t_ad_refuses_by_name(self):
@@ -402,26 +501,33 @@ class TrapOnTheAcceptedPass(unittest.TestCase):
         self.assertGreater(ev["t"], 1650.0)
         self.assertLess(ev["dtdp_today"] * ev["dtdp_s"], 0.0)
         self.assertIn(ev["layer_id"], ("lithosphere", "mantle"))
+        self.assertGreater(ev["departure_k"], ev["limit_k"])
+        self.assertEqual(ev["limit_k"], 50.0)
 
     def test_same_sign_band_answers(self):
         out = self._solve(lambda t: t > 1650.0, sign=False)
         self.assertEqual(type(out).__name__, "Answer", out)
 
-    def test_lid_local_t_marks_answer_and_mutant_refuses(self):
+    def test_lid_local_t_marks_answer_and_mutant_is_noted(self):
         """68 B1: the conductive lid's local-T reads (Earth's lid runs from 293 K) are never checked; T_ad starts at
-        1600 K. Mutant: the check also reads y[3]; the planted lid refuses."""
+        1600 K. Mutant: the check also walks the lid's own nodes, at their local T; the planted lid gets a note. (Since the
+        automatic lid, the check reads a lid's T_ad on its column, so the mutant puts the lid's own nodes back too.)"""
+        noted = lambda a: [n.fields["layer"] for n in a.notes if n.kind == "band_departure"]
         out = self._solve(lambda t: t < 1000.0)
         self.assertEqual(type(out).__name__, "Answer", out)
+        self.assertEqual(noted(out), [])
         src = textwrap.dedent(inspect.getsource(sv._band_trap))
-        old = "            got = view.state(y[1], y[2], None)\n"
+        old = "[(y[1], y[2]) for _m, y, _k in path]"
         self.assertEqual(src.count(old), 1)
-        mut = src.replace(old, "            got = view.state(y[1], y[3], None)\n")      # the lid's local T where it differs
+        mut = src.replace(old, "[(y[1], y[3]) for _m, y, _k in path]")      # the lid's local T where it differs
+        skip = ' for l in body.layers if l.thermal != "conductive"]'
+        self.assertEqual(mut.count(skip), 1)
+        mut = mut.replace(skip, " for l in body.layers]")
         ns = dict(vars(sv))
         exec(mut, ns)
         with mock.patch.object(sv, "_band_trap", ns["_band_trap"]):
             out = self._solve(lambda t: t < 1000.0)
-        self.assertEqual(getattr(out, "id", None), "solve.frozen_band_trapped", out)
-        self.assertEqual(out.evidence["layer_id"], "lithosphere")
+        self.assertIn("lithosphere", noted(out))                     # a few GPa of it: less than a row, so a note
 
     def test_no_marks_answers(self):
         self.assertEqual(type(self._solve(lambda t: False)).__name__, "Answer")

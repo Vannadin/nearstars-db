@@ -187,8 +187,16 @@ class GibbsLine:
         a, b = self.side(-1, p, t), self.side(1, p, t)
         if a is None or b is None:
             return None
-        v, s = a.get("v_g", 1.0 / a["rho"]), a.get("s_g", a["s"])       # a joined liquid's own source (design note 8 (e))
-        return b["g"] - a["g"], 1.0 / b["rho"] - v, b["s"] - s
+        for side, x in ((-1, a), (1, b)):                               # a joined state without its own G would mix surfaces
+            if "v_g" in x and ("g_j" not in x or side > 0):
+                raise ValueError(f"{(self.liq if side < 0 else self.sol).id}: joined liquid state without g_j on side {side}")
+        if "g_w" in a:                                                  # slot 2-b: a solution meets ice on its solvent's surface
+            from solver import material_library as ml
+            g, v, s = ml.solvent_gvs(a)
+            return b["g"] - g, 1.0 / b["rho"] - v, b["s"] - s
+        if "g_j" in a:                                                  # 2-41 (iii): the joined surface's own G, v, s
+            return b["g"] - a["g_j"], 1.0 / b["rho"] - 1.0 / a["rho"], b["s"] - a["s"]
+        return b["g"] - a["g"], 1.0 / b["rho"] - 1.0 / a["rho"], b["s"] - a["s"]
 
     def _newton(self, f, x):
         for _ in range(20):

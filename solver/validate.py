@@ -13,6 +13,7 @@ material resolver (b9 S7); v1-only conflicts (R-CLE-4/8) are `from_v1`'s.
 """
 from __future__ import annotations
 
+import dataclasses
 import difflib
 import math
 from pathlib import Path
@@ -428,6 +429,10 @@ def _layers(raw, where, materials: Materials | None) -> tuple:
                     extra["x0_views"] = dict(views)
                 params[pk] = bd.Declared(value="fit", extra=extra)
                 continue
+            if ps.get("shape") == "number_or_block":     # bulk water note 3 item 4: the entry of the input it repeats
+                v = _input(f"{lid}.params.{pk}", pv, {k: ps[k] for k in ("shape", "unit", "domain")}, w)
+                params[pk] = v if isinstance(v, bd.Declared) else bd.Declared(value=v, unit=ps["unit"])
+                continue
             params[pk] = _input(f"{lid}.params.{pk}", pv,
                                 {"shape": "block", "provenance": True, "unit": ps["unit"], "domain": ps["domain"]}, w)
         if mat in ("silicate_basal_const", CRUST_CARD) and "density" not in params:   # note 14 item 2 (68 N72); crust s1
@@ -641,7 +646,9 @@ def _extent_rules(layers, closure, where):
         _no("input.extent_overdetermined", where, interface="surface",
             sources=[f"{top.id}.radius_from_centre", "the body's R"])
     for kind, sign in (("radius_from_centre", 1.0), ("depth_from_surface", -1.0)):
-        got = [(l.id, l.extent.value) for l in layers if l.extent is not None and l.extent.kind == kind]
+        got = [(l.id, l.extent.value) for j, l in enumerate(layers) if l.extent is not None and l.extent.kind == kind
+               and not (l.role == "lid" and j + 1 < len(layers)       # a lid under water: its depth is below the rock's top
+                        and bd.family(layers[j + 1].role) in ("ocean", "ice"))]
         if any(sign * (b[1] - a[1]) <= 0.0 for a, b in zip(got, got[1:])):
             _no("input.extent_order", where, layers=[i for i, _ in got], values=[v for _, v in got])
     rest = [l for l in layers if l.extent is None and not (closure.kind == "boundary_mass" and l.id == closure.layer)]
@@ -742,7 +749,7 @@ def _plain(x):
     return x
 
 
-def _expand_bulk(raw, got, where):
+def _expand_bulk(raw, got, where, inputs):
     """§2.2–§2.3: a `bulk:` block → (layers, closure) in today's v2 form, or a refusal. (M) and (P): the plan's layers
     and closure R (today's declared branch). (E): core + silicate_decl mantle; closure (b2) boundary_mass on the core
     iff `radius_earth` is a block graded `measured` (rev 1, 68 B1: the grade alone), else (a) R with the core's extent
@@ -782,12 +789,148 @@ def _expand_bulk(raw, got, where):
         layers, closure = _plain(plan.layers), {"kind": "R"}
     else:
         if plan.volatile is not None:
-            _no("input.bulk_volatile_layer", w, h2o=plan.volatile["H2O"])
+            r_ = got.get("radius_earth")
+            if "lithosphere_thickness_km" in raw and isinstance(r_, bd.Declared) and r_.grade == "measured":     # D6
+                _no("input.cross_field", w, rule="a rock lid under an ocean needs a solved radius (R-LITHO-6, owner Q3)",
+                    detail="bulk.lithosphere_thickness_km")
+            for k in ("surface_temperature_k", "potential_temperature"):
+                if k not in got:
+                    _no("input.bulk_water_needs_temperatures", w, key=f"inputs.{k}", h2o=plan.volatile["H2O"])
         layers, closure = _bulk_e_layers(raw, params, plan, got, w)
+        if plan.volatile is not None:
+            _bulk_ocean(layers, plan, got, inputs, closure)
     if "lithosphere_thickness_km" in raw:
-        layers.append({"id": "lithosphere", "role": "lid", "material": layers[-1]["material"], "thermal": "conductive",
-                       "extent": {"depth_from_surface": raw["lithosphere_thickness_km"]}})
+        i = next(i for i, l in enumerate(layers) if l["role"] == "mantle")          # under an ocean: below the rock's top
+        lid = {"id": "lithosphere", "role": "lid", "material": layers[i]["material"], "thermal": "conductive",
+               "extent": {"depth_from_surface": raw["lithosphere_thickness_km"]}}
+        if "potential_temperature" in layers[i].get("params", {}):
+            lid["params"] = {"potential_temperature": layers[i]["params"]["potential_temperature"]}
+        layers.insert(i + 1, lid)
     return layers, closure
+
+
+def _bulk_ocean(layers, plan, got, inputs, closure):
+    """Bulk water D1, D2: the bulk's H2O as one ocean layer on top. The mantle takes the document's potential temperature
+    as its own (`params.potential_temperature`, the entry verbatim), and the body's surface potential temperature becomes
+    the document's surface temperature: the ocean's top. `layers` and `got` are changed in place, into what a
+    hand-written document holds."""
+    h = plan.ledger["volatile"]
+    t_p = _plain(inputs["potential_temperature"])
+    mantle = next(l for l in layers if l["role"] == "mantle")
+    mantle["params"] = {"potential_temperature": t_p}
+    mantle["composition"]["bulk_plan"]["volatile"] = {
+        "H2O": h, "placed": "one ocean layer on top; hydrated mantle not modelled",
+        "potential_temperature_declared": t_p,
+        "lithosphere": "a layer of its own under the ocean (the Answer's lithosphere note)" if closure["kind"] == "R"
+        else "zero thickness; the step at the ocean floor stands for it"}
+    layers.append({"id": "ocean", "role": "ocean", "material": "h2o", "extent": {"mass_fraction": h}})
+    got["potential_temperature"] = got["surface_temperature_k"]
+
+
+def _own_number(layer):
+    return getattr(layer.params.get("potential_temperature"), "value", layer.params.get("potential_temperature"))
+
+
+#: The mantle materials the automatic lid is built for (their basal and crust stand-ins are not mantles).
+NOT_MANTLE_SILICATE = ("silicate_basal_const", "silicate_crust_const")
+LID_SOURCES_RESERVED = ("history",)
+
+
+def _lithosphere(raw, layers, closure, jumps, got, where):
+    """The automatic lithosphere (lid registration §2, owner 2026-12-22): (layers, why there is no lid or None). A body whose
+    radius is solved, with one silicate mantle and both temperatures, gets a conductive lid carved out of that mantle; its
+    thickness is a result, read from a named source on every pass. A declared lid is used as it stands."""
+    source = None
+    if "lithosphere" in raw:
+        spec = _mapping(raw["lithosphere"], "lithosphere", where)
+        _keys(spec, ("source",), f"{where}.lithosphere")
+        if "source" not in spec:
+            _no("input.missing_key", f"{where}.lithosphere", key="source")
+        source = _text(spec["source"], "lithosphere.source", where)
+        if source in LID_SOURCES_RESERVED:
+            _no("input.lid_source_not_built", where, source=source, built=["age_law", "none"])
+        _enum(source, "lithosphere.source", where, ("age_law", "none"))
+    mantles = [i for i, l in enumerate(layers) if l.role == "mantle"]
+    if any(l.role == "lid" and l.thermal == "conductive" for l in layers):
+        if source is not None:
+            _no("input.cross_field", where, rule="a declared lid beats a derived one: declare the lid or lithosphere.source",
+                detail=f"lithosphere.source {source}")
+        return layers, None
+    if source == "none":
+        return layers, "declared: lithosphere.source none"
+    if closure.kind != "R":
+        why = "the radius is measured: an inversion keeps no lid (owner Q3)"
+        if any(bd.family(l.role) in ("ocean", "ice") for l in layers):
+            why += "; the temperature step at the ocean floor stands for the lithosphere"
+        return layers, why
+    if len(mantles) != 1:
+        return layers, "more than one mantle layer" if mantles else "no mantle layer"
+    i = mantles[0]
+    mantle, above = layers[i], layers[i + 1:]
+    if not mantle.material.startswith("silicate") or mantle.material in NOT_MANTLE_SILICATE:
+        return layers, f"the mantle's material {mantle.material} is not a silicate mantle"
+    fams = [bd.family(l.role) for l in above]
+    wet = bool(fams) and all(f in ("ocean", "ice") for f in fams)
+    if fams and not wet and fams != ["crust"]:
+        return layers, f"above the mantle lies {', '.join(l.id for l in above)}: neither one rock crust nor water"
+    if mantle.thermal != "adiabatic":
+        return layers, f"the mantle is declared {mantle.thermal}"
+    if above:
+        b = next(b for b in bd.derive_boundaries(layers) if b.name == f"{mantle.id}/{above[0].id}")
+        if b.name in jumps or (b.interface and b.interface in jumps):
+            return layers, "a temperature jump is declared on the mantle's upper boundary"
+    if "surface_temperature_k" not in got:
+        return layers, "not declared: inputs.surface_temperature_k"
+    if "potential_temperature" not in got:
+        return layers, "not declared: inputs.potential_temperature"
+    own = _own_number(mantle)
+    if wet and own is None:
+        return layers, f"not declared: {mantle.id}.params.potential_temperature"
+    t_p, t_s = float(own if own is not None else _value(got["potential_temperature"])), float(_value(got["surface_temperature_k"]))
+    if t_s >= t_p:
+        return layers, f"the surface ({t_s:g} K) is not colder than the mantle's potential temperature ({t_p:g} K)"
+    regime = _value(got["tectonic_regime"]) if "tectonic_regime" in got else None
+    if regime == "heat_pipe":
+        return layers, "the regime is heat_pipe: no thickness law is built for it"
+    from solver import legacy_materials as lm              # noqa: F401  (engine/ on sys.path)
+    import eos
+    if t_p >= eos.silicate_liquidus(1.0e5):
+        return layers, f"the mantle's potential temperature ({t_p:g} K) is above the 1-bar silicate liquidus"
+    age = float(_value(got["age_gyr"])) if "age_gyr" in got else None
+    name = "lithosphere"
+    while any(l.id == name for l in layers):
+        name += "_"
+    lid = bd.Layer(id=name, role="lid", material=mantle.material, thermal="conductive", system=mantle.system,
+                   composition=mantle.composition, params=mantle.params,
+                   extent=bd.Extent("derived_thickness", derived=bd.DerivedLid("age_law", age, regime)))
+    if fams == ["crust"]:                                  # one conductive block in two pieces (crust step 2)
+        above = (dataclasses.replace(above[0], thermal="conductive"),)
+    return (*layers[:i + 1], lid, *above), None
+
+
+def _own_t_pot_rules(layers, jumps, got, where):
+    """Bulk water D2: `params.potential_temperature` puts a layer on its own adiabat at the pressure of its top. It needs a
+    layer above that is not conductive, a surface potential temperature for that layer, and no declared jump there."""
+    for j, l in enumerate(layers):
+        if "potential_temperature" not in l.params:
+            continue
+        key = f"{l.id}.params.potential_temperature"
+        if j == len(layers) - 1:
+            _no("input.cross_field", where, rule="the top layer's potential temperature is inputs.potential_temperature",
+                detail=key)
+        up = layers[j + 1]
+        if up.role == "lid" and up.thermal == "conductive" and _own_number(up) == _own_number(l):
+            continue                                       # its lid lies on the same adiabat, and starts it
+        if up.thermal == "conductive":
+            _no("input.cross_field", where, rule="a layer under a conductive layer starts at that layer's base", detail=key)
+        if "potential_temperature" not in got:
+            _no("input.cross_field", where, rule="a layer's own potential temperature needs inputs.potential_temperature "
+                "for the layers above it", detail=key)
+        b = next(b for b in bd.derive_boundaries(layers) if b.name == f"{l.id}/{up.id}")
+        both = [k for k in jumps if k in (b.name, b.interface)]
+        if both:
+            _no("input.cross_field", where, rule="a layer's start temperature is declared once: its own potential "
+                "temperature or a jump on the boundary above it", detail=f"{key} and jumps.{both[0]}")
 
 
 def _bulk_e_layers(raw, params, plan, got, where):
@@ -864,7 +1007,7 @@ def _validate(raw, where, materials):
         if both:
             _no("input.cross_field", where, rule="a body declares bulk: or layers:/closure:, not both (layers S1 §1.2)",
                 detail=", ".join(both))
-        layers_raw, closure_raw = _expand_bulk(raw["bulk"], got, where)
+        layers_raw, closure_raw = _expand_bulk(raw["bulk"], got, where, raw["inputs"])
     else:
         layers_raw, closure_raw = raw["layers"], raw["closure"]
     layers = _layers(layers_raw, where, materials)
@@ -873,6 +1016,8 @@ def _validate(raw, where, materials):
     _extent_rules(layers, closure, where)
     _crust_card_rules(layers, got.get("radius_earth"), where)
     jumps = _jumps(raw.get("jumps", {}), layers, where)
+    _own_t_pot_rules(layers, jumps, got, where)
+    layers, no_lid = _lithosphere(raw, layers, closure, jumps, got, where)
     if any(l.thermal == "conductive" for l in layers) and "surface_temperature_k" not in got:
         _no("input.cross_field", where, rule="a conductive layer needs surface_temperature_k (R-LITHO-6)",
             detail=", ".join(l.id for l in layers if l.thermal == "conductive"))
@@ -895,7 +1040,7 @@ def _validate(raw, where, materials):
     for k, v in got.items():
         by[ispec[k]["consumer"]][k] = v
     return bd.Body(name=name, kind=kind, parent=parent, surface=surface, layers=layers, closure=closure,
-                   radius=radius, jumps=jumps, declarations=by["history"],
+                   radius=radius, jumps=jumps, declarations=by["history"], no_lid=no_lid,
                    solver_flags={k: v for k, v in by["solver"].items() if k not in SURFACE_KEYS},
                    later_tools=by["later-tools"],
                    surface_declared={k: _declared_or_value(v) for k, v in got.items() if k in SURFACE_KEYS})

@@ -19,7 +19,10 @@ from solver.tests import test_solve as ts
 R = 7.6e6
 #: the ocean base at the base tip 62e16333 (today's start, 0 Pa), by repr: the default-off control must give these bits
 #: re-pinned at the 2-39 tip on Darwin arm64: the old pin carried the Mac's faulty splev derivatives (2-34 post-freeze note 2)
-TODAY = {280.0: 896.3632686059624, 300.0: 969.7491374139654, 396.0: 1072.2802516649458}
+# 280 K re-pinned by 2-41 (iii) (registration blob 8ef3c0f7, measured in advance in measure.md blob 5fcc3f90: the ocean
+# floor of wet(0.3, 280) moves 896.363 -> 896.362 K): was 896.3632686059624, now 896.3622918987963 (-9.767e-4 K,
+# -1.09e-6 relative); 300 K and 396 K are bit-equal (no ice VI lead line in those oceans)
+TODAY = {280.0: 896.3622918987963, 300.0: 969.7491374139654, 396.0: 1072.2802516649458}
 #: registration item 1's table (scope-2-34 §5), K
 HOT = {510.0: 1211.66, 540.0: 1221.40, 560.0: 1237.69, 580.0: 1303.15}
 
@@ -132,10 +135,19 @@ class Surface(unittest.TestCase):
         o = sv.inward(bd, self.views(bd), R, context.Options())
         return next(x for x in o.boundaries if x[0] == "mantle/ocean")[5]
 
+    @staticmethod
+    def heavy_core(bd):
+        """`bd` with half as much core again: a pass at R then reaches the centre. Since board 2-47 these bodies' own
+        radii lie above R = 7600 km, and a pass below its root can stop in the core. The ocean's floor is integrated
+        before the mantle, so it does not see the core (checked below)."""
+        return dataclasses.replace(bd, layers=tuple(dataclasses.replace(
+            l, extent=b.Extent("mass_fraction", 1.5 * l.extent.value)) if l.role == "core" else l for l in bd.layers))
+
     def test_line_7_hot_surfaces_answer(self):
         for t, want in HOT.items():
             with self.subTest(t=t):
-                self.assertLess(abs(self.base(wet(0.3, t)) - want), 0.05)
+                self.assertLess(abs(self.base(self.heavy_core(wet(0.3, t))) - want), 0.05)
+        self.assertEqual(self.base(self.heavy_core(wet(0.3, 300.0))), self.base(wet(0.3, 300.0)))
         self.assertGreater(self.base(wet(0.01, 645.0)), 645.0)
 
     def test_line_9_the_default_and_its_note(self):
@@ -277,23 +289,46 @@ class LidMeetsBoundary(unittest.TestCase):
         return sv.inward(bd, views, R, context.Options())
 
     def test_a_thick_lid_meeting_vi_is_named_and_a_thin_one_answers(self):
-        o = self.column(160.0)
+        o = self.column(230.0)
         self.assertEqual(getattr(o, "kind", None), "lid_meets_boundary", repr(o)[:300])
         rec = o.record
         self.assertEqual((rec["layer_id"], rec["curve"]), ("ice", "melt:water1|VI"))
-        self.assertAlmostEqual(rec["p"] / 1e9, 1.22, delta=0.02)
-        self.assertAlmostEqual(rec["t"], 313.2, delta=1.0)
-        self.assertTrue(0.0 < rec["depth_m"] < 160.0e3)
+        self.assertAlmostEqual(rec["p"] / 1e9, 1.256, delta=0.01)
+        self.assertAlmostEqual(rec["t"], 315.1, delta=0.5)
+        self.assertTrue(0.0 < rec["depth_m"] < 230.0e3)
         ref = sv._to_refusal(o, "fixture.solve", None, "R", "wall")
         self.assertEqual(ref.id, "solve.lid_meets_boundary")
         thin = self.column(5.0)
         self.assertTrue(getattr(thin, "boundaries", None), repr(thin)[:300])     # no physics change: it still answers
 
+    def test_the_first_guess_decides_neither_an_answer_nor_a_stop(self):
+        """Board 2-53: a pass on a wrong first T_b that stops at a line is no answer. At 140 to 160 km the lid whose T_b is
+        its own column's never meets water–VI; at 230 km it does, at one place, whatever density the first guess had."""
+        from solver import lid, stepper as st
+        real, got, stops = lid.lid_pass, [], []
+
+        def kept(*a, **k):                               # the lid alone: the pass below it is not this test's
+            got.append(real(*a, **k))
+            return st.Stop("lid_only", {})
+        for depth, t_b, guesses in ((140.0, 310.0618, (920.0, 3400.0)), (150.0, 312.5614, (920.0, 1100.0, 3400.0, 6000.0)),
+                                    (160.0, 316.5482, (920.0, 3400.0)), (230.0, None, (920.0, 6000.0))):
+            for guess in guesses:
+                with self.subTest(depth=depth, guess=guess), mock.patch.object(lid, "RHO_GUESS", guess), \
+                        mock.patch.object(lid, "lid_pass", kept):
+                    self.column(depth)
+                    if t_b is not None:
+                        self.assertIsInstance(got[-1], lid.LidResult, repr(got[-1])[:300])
+                        self.assertAlmostEqual(got[-1].trail[-1], t_b, delta=2e-4)
+                        continue
+                    self.assertEqual(getattr(got[-1], "kind", None), "lid_meets_boundary", repr(got[-1])[:300])
+                    stops.append(got[-1].record["p"])
+        self.assertLess(max(stops) / min(stops) - 1.0, 1e-3, stops)
+
     def test_control_without_the_mapping_the_stop_is_generic(self):
         from solver import lid, stepper as st
         generic = lambda res, layer_id, radius: st.Stop("lid_base_not_reached", {"layer_id": layer_id, "m": res.x})
         with mock.patch.object(lid, "_early_end", generic):
-            o = self.column(160.0)
+            o = self.column(230.0)
         self.assertEqual(getattr(o, "kind", None), "lid_base_not_reached", repr(o)[:300])
 
 

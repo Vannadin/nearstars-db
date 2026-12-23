@@ -8,6 +8,7 @@ import math
 import random
 import types
 import unittest
+from unittest import mock
 
 import yaml
 
@@ -581,34 +582,50 @@ class CrustLidBlock(unittest.TestCase):
         body = self._earth(self._crust(card=False, depth=125e3))
         body = dataclasses.replace(body, surface=dataclasses.replace(body.surface, t_pot=1800.0))
         views = sv._views(body)
-        out = sv.inward(body, views, 6408000.0, context.Options())   # near this body's root R 6407.566 km (solved at the fix)
+        # the lid registration leaves a lid only its own T's events (T_ad's onset, which landed here, is the reference
+        # column's), and this block has none: one is planted in each piece, at 1 and 4.2 GPa
+        real = sv._lid_wiring
+
+        def wiring(view, want_graze=True, t_top=None):
+            w = real(view, want_graze, t_top)
+            plant = tuple(st.Event(f"planted:{p:g}", lambda m, y, p=p: y[1] - p, scale=p, terminal=False) for p in (1.0e9, 4.2e9))
+            return {**w, "events": (*w["events"], *plant)}
+        with mock.patch.object(sv, "_lid_wiring", wiring):
+            out = sv.inward(body, views, 6408000.0, context.Options())   # near this body's root R 6407.566 km (solved at the fix)
         self.assertNotIsInstance(out, st.Stop)
         m_moho = next(b_[2] for b_ in out.boundaries if b_[0] == "lithosphere/crust")
         crust = [e for e in out.events_at if e[0] == "crust"]
         self.assertTrue(crust, f"no event landed in the crust piece: {[(e[0], e[1]) for e in out.events_at][:6]}")
         self.assertTrue(all(e[2] >= m_moho for e in crust), crust)
         self.assertTrue(all(e[2] <= m_moho for e in out.events_at if e[0] == "lithosphere"))
+        self.assertEqual([e[1] for e in crust], ["planted:1e+09"])
+        self.assertEqual([e[1] for e in out.events_at if e[0] == "lithosphere"], ["planted:4.2e+09"])
         self.assertEqual(out.events[:len(crust)], [e[1] for e in crust])       # the crust's events come first
 
-    def test_monitor_carried_on_same_material(self):           # 68 F2: a new monitor only where the material name changes
+    def test_one_monitor_walks_the_whole_block(self):
+        """68 F2, moved by the lid registration (§2): T_ad is the lid material's one curve through both pieces, so one graze
+        monitor walks it from the surface to the lid's base, whatever the crust is made of."""
         from solver import events as ev, lid, rhs
         rs = rhs.r_scale_of(self.M, 3.0 * self.M / (4.0 * math.pi * self.R ** 3))
-        for card, carried in ((False, True), (True, False)):
+        for card in (False, True):
             lv_, cv = self._views(card=card)
-            made = {"upper": 0, "lid": 0}
-            def factory(view, who):
-                mat = getattr(view, "mat", None) or view
-                def make():
-                    made[who] += 1
-                    return ev.GrazeMonitor(mat, 0.0, t_index=2)
-                return make
+            made, ps = [], []
+
+            class Mon(ev.GrazeMonitor):
+                def __call__(self, m, y):
+                    ps.append(y[1])
+                    super().__call__(m, y)
+
+            def make():
+                made.append(Mon(getattr(lv_, "mat", None) or lv_, 0.0))
+                return made[-1]
             got = lid.lid_pass(lv_, self.M, self.R, self.D_LID, 0.0, self.T_S, self.T_POT, rs, rhs.PassOptions(),
-                               upper=lid.Upper(cv, self.D_C, "crust", monitor=factory(cv, "upper")),
-                               monitor=factory(lv_, "lid"))
+                               upper=lid.Upper(cv, self.D_C, "crust"), monitor=make)
             self.assertNotIsInstance(got, st.Stop)
-            passes = len(got.trail)                               # T_b⁰ plus each fixed-point iterate
-            self.assertEqual(made["upper"], passes, card)
-            self.assertEqual(made["lid"], 0 if carried else passes, card)
+            self.assertEqual(len(made), 1, card)
+            self.assertIs(got.monitor, made[0])
+            self.assertLess(min(ps), got.moho[1][1])
+            self.assertGreater(max(ps), got.moho[1][1])
 
     def test_moho_depth_guard(self):                            # 68 N1: an unvalidated crust depth ≥ the lid's stops by name
         from solver import lid, rhs

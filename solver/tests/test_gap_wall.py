@@ -5,6 +5,8 @@ loop's other branches and its bound).
 
 Run from the worktree root:  solver/.venv/bin/python -m unittest solver.tests.test_gap_wall
 """
+import collections
+import itertools
 import math
 import unittest
 from types import SimpleNamespace as NS
@@ -111,7 +113,8 @@ class GapShotsAfterEveryScan(unittest.TestCase):
         node = {"m": 1.0, "r": 1.0, "P": 3.5e11, "T": 6000.0}
         rec = mv.RecordRefusal("fe_core_planted", 3.5e11, 6000.0, "input.material_out_of_data", "planted")
         def ref(x, p):
-            return cl.Trial(x, None, st.Stop("refused", {"p": p, "material_id": "fe_core_planted"}), "scan")
+            return cl.Trial(x, None, st.Stop("refused", mv.RecordRefusal("fe_core_planted", p, 6000.0, rec.refusal,
+                                                                         "planted"), dict(node, P=p)), "scan")
         trials = [ref(1.0, 3.0e11), cl.Trial(2.0, None, st.Stop("refused", rec, node), "gap"), ref(3.5, 1.4e10)]
         out = cl.Outcome("no_solved", walls=[], trials=trials, detail={"gaps": []})
         with mock.patch.object(cl, "solve_scalar", return_value=out):
@@ -279,6 +282,363 @@ class NearestWallOnScanPoints(unittest.TestCase):
             got, _w = sv._solve(body, context.Options(sensitivity_dt=0.0), None, None, None)
         self.assertEqual(got.id, "solve.no_bracket")
         self.assertEqual([d["wall"] for k, d in rec if k == "nearest_wall_reach"], [3.0])
+
+
+def _iron(x):
+    return st.Stop("refused", {"p": 7.4e9, "material_id": "iron"})
+
+
+def _rock(x):
+    return st.Stop("refused", {"p": 1.35e13, "material_id": "rock"})
+
+
+def F_two_materials(x):
+    """2-51's shape: rock refuses below 43, iron above 46, the root at 44 between two refusing scan points."""
+    return _rock(x) if x < 43.0 else _iron(x) if x > 46.0 else x - 44.0
+
+
+def _by_x(x, stop):
+    return "low" if x < 44.0 else "high"
+
+
+class SideShots(unittest.TestCase):
+    """2-51: two neighbouring refusals of different materials that point at each other are shot between."""
+
+    def test_the_root_between_two_materials_is_found_and_disclosed(self):
+        """B1's shape. Controls: without `side`, and with a budget of 0, the scan ends no_solved."""
+        out = cl.solve_scalar(F_two_materials, 1.0, 100.0, side=_by_x)
+        self.assertEqual((out.kind, [round(r, 9) for r in out.roots]), ("root", [44.0]))
+        (g,) = out.detail["gaps"]
+        self.assertEqual((g["by"], g["solved"], g["kind_without"]), ("side", True, "no_solved"))
+        self.assertLessEqual(g["shots"], cl.SIDE_SHOTS)
+        self.assertEqual(cl.solve_scalar(F_two_materials, 1.0, 100.0).kind, "no_solved")
+        with mock.patch.object(cl, "SIDE_SHOTS", 0):
+            self.assertEqual(cl.solve_scalar(F_two_materials, 1.0, 100.0, side=_by_x).kind, "no_solved")
+
+    def test_a_scan_with_a_root_never_asks(self):
+        """B4 by design: with one root or two, `side` is not called and the trials are the same."""
+        for F in (lambda x: x - 50.0, F_root_and_pair, lambda x: _iron(x) if x > 60.0 else x - 20.0):
+            asked = []
+            got = cl.solve_scalar(F, 1.0, 100.0, side=lambda x, stop: asked.append(x) or "low")
+            was = cl.solve_scalar(F, 1.0, 100.0)
+            self.assertIn(got.kind, ("root", "two_roots"))
+            self.assertEqual(asked, [])
+            self.assertEqual([(t.x, t.F, t.kind) for t in got.trials], [(t.x, t.F, t.kind) for t in was.trials])
+
+    def test_a_solved_stretch_without_a_root_still_opens_the_pair(self):
+        """no_bracket: a solved stretch with no sign change elsewhere does not hide the pair."""
+        def F(x):
+            return x if x > 80.0 else F_two_materials(x)
+        self.assertEqual(cl.solve_scalar(F, 1.0, 100.0).kind, "no_bracket")
+        out = cl.solve_scalar(F, 1.0, 100.0, side=_by_x)
+        self.assertEqual((out.kind, [round(r, 9) for r in out.roots]), ("root", [44.0]))
+        self.assertEqual([g["kind_without"] for g in out.detail["gaps"]], ["no_bracket"])
+
+    def test_only_low_under_high_opens(self):
+        """B3, B5, B9: no side on either end, the same side on both, or the two swapped: nothing is shot."""
+        for lo, hi in ((None, "high"), ("low", None), (None, None), ("low", "low"), ("high", "high"), ("high", "low")):
+            out = cl.solve_scalar(F_two_materials, 1.0, 100.0, side=lambda x, stop: lo if x < 44.0 else hi)
+            self.assertEqual((out.kind, out.detail["gaps"]), ("no_solved", []), (lo, hi))
+
+    def test_the_budget_is_the_pass_s_not_the_pair_s(self):
+        """B6: two pairs that never solve share SIDE_SHOTS; a shot without a side ends its pair."""
+        def F(x):
+            return _rock(x)
+        def side(x, stop):
+            return "low" if x < 10.0 or 40.0 <= x < 60.0 else "high"
+        out = cl.solve_scalar(F, 1.0, 100.0, side=side)
+        self.assertEqual(out.kind, "no_solved")
+        self.assertEqual(sum(1 for t in out.trials if t.kind == "gap"), cl.SIDE_SHOTS)
+        ends = {t.x for t in out.trials if t.kind == "scan"}
+        out = cl.solve_scalar(F, 1.0, 100.0, side=lambda x, stop: _by_x(x, stop) if x in ends else None)
+        self.assertEqual([g["shots"] for g in out.detail["gaps"]], [1])
+
+    def test_the_ends_move_to_the_shots(self):
+        """A «low» shot becomes the lower end and a «high» one the upper: the shots close in on 44."""
+        out = cl.solve_scalar(_rock, 1.0, 100.0, side=_by_x)
+        shots = [t.x for t in out.trials if t.kind == "gap"]
+        gap = [abs(math.log(x / 44.0)) for x in shots]
+        self.assertEqual(len(shots), cl.SIDE_SHOTS)
+        self.assertLess(gap[-1], math.log(100.0) / 16 / 2 ** (cl.SIDE_SHOTS - 1))
+
+
+class _Toy:
+    """A material: density rho(p, t), answering for p_lo ≤ p ≤ p_hi only."""
+    def __init__(self, rho, p_lo=0.0, p_hi=math.inf):
+        self.rho, self.p_lo, self.p_hi = rho if callable(rho) else (lambda p, t: rho), p_lo, p_hi
+
+    def state(self, p, t, guess):
+        return (self.rho(p, t), 0.0, ()) if self.p_lo <= p <= self.p_hi else st.Stop("refused", {"p": p})
+
+
+def _toy_side(layers, state, views, kind="R", jumps=None, t_pot=None):
+    """`layers`: (id, mass fraction or None, thermal[, own potential temperature]) from the centre; the id «lid» has the
+    lid's role, and a pair (kind, value) in place of the fraction is that extent."""
+    def extent(v):
+        if isinstance(v, tuple):
+            return NS(kind=v[0], value=v[1])
+        return None if v is None else NS(kind="mass_fraction", value=v)
+    ls = tuple(NS(id=i, role="lid" if i == "lid" else "mantle", thermal=th, extent=extent(v),
+                  params={sv.OWN_T_POT: own[0]} if own else None) for i, v, th, *own in layers)
+    body = NS(name="toy", layers=ls, mass=6.0e24, closure=NS(kind=kind, layer=None), jumps=jumps or {}, boundaries=(),
+              surface=NS(t_pot=t_pot))
+    return sv._trial_side(body, views, 7.0e6, st.Stop("refused", {}, state))
+
+
+def _node(m, r, p=1.0e10, t=1000.0):
+    return {"m": m, "r": r, "P": p, "T": t}
+
+
+class TrialSide(unittest.TestCase):
+    """2-51: the direction is read from the state a refused pass had reached, for any order of layers."""
+    ONE = (("a", None, "adiabatic"),)
+    TWO = (("core", 0.5, "adiabatic"), ("top", None, "adiabatic"))
+
+    @staticmethod
+    def _m(rho, r):
+        return 4.0 / 3.0 * math.pi * rho * r ** 3
+
+    def test_too_large_and_too_small(self):
+        v = {"a": _Toy(4000.0, p_hi=1.0e12)}
+        self.assertEqual(_toy_side(self.ONE, _node(self._m(1000.0, 6.0e6), 6.0e6), v), "high")
+        self.assertIsNone(_toy_side(self.ONE, _node(self._m(3000.0, 6.0e6), 6.0e6), v))
+        self.assertEqual(_toy_side(self.ONE, _node(6.0e24, 2.0e6), v), "low")       # P_c at least 6e12 Pa
+        self.assertIsNone(_toy_side(self.ONE, _node(6.0e24, 2.0e6), {"a": _Toy(4000.0)}))  # no top: no «too small»
+
+    def test_a_material_that_never_answers_gives_no_side(self):
+        """An innermost material out of its T range everywhere is no ceiling in P."""
+        v = {"a": _Toy(4000.0, p_lo=2.0, p_hi=1.0)}
+        self.assertIsNone(_toy_side(self.ONE, _node(6.0e24, 2.0e6), v))
+        self.assertIsNone(_toy_side(self.ONE, _node(self._m(1000.0, 6.0e6), 6.0e6), v))
+
+    def test_a_dense_shell_over_a_light_layer_is_not_called_too_large(self):
+        """B7: 8000 kg/m³ over 3000 at the right radius, the node in the shell. Ed. 1's test read the node's own density."""
+        r1, r0 = 6.0e6, 5.8e6
+        shell = 4.0 / 3.0 * math.pi * 8000.0 * (r1 ** 3 - r0 ** 3)
+        m = self._m(3000.0, r0) + shell
+        layers = (("core", self._m(3000.0, r0) / 6.0e24, "adiabatic"), ("top", None, "adiabatic"))
+        v = {"core": _Toy(3000.0), "top": _Toy(8000.0)}
+        self.assertLess(3.0 * m / (4.0 * math.pi * r1 ** 3), sv.SIDE_MARGIN * 8000.0)     # the margin alone would not save it
+        self.assertIsNone(_toy_side(layers, _node(m, r1), v))
+
+    def test_a_layer_already_passed_does_not_count(self):
+        """Below its base a light top layer is no longer ahead, so the core alone is asked."""
+        v = {"core": _Toy(8000.0), "top": _Toy(1000.0)}
+        r = 6.0e6
+        self.assertEqual(_toy_side(self.TWO, _node(0.49 * 6.0e24, 1.2 * r), v), "high")
+        self.assertIsNone(_toy_side(self.TWO, _node(0.6 * 6.0e24, 1.2 * r), v))
+
+    def test_a_buried_layer_that_thins_when_hot_gives_no_side(self):
+        """Directing 12-23: water under another layer may be far hotter than the node, and thinner than the margin allows."""
+        thin = _Toy(lambda p, t: 1000.0 if t <= 1000.0 else 300.0)
+        thick = _Toy(lambda p, t: 1000.0 if t <= 1000.0 else 600.0)
+        state = _node(0.6 * 6.0e24, 2.0e7)
+        self.assertIsNone(_toy_side(self.TWO, state, {"core": thin, "top": _Toy(4000.0)}))
+        self.assertEqual(_toy_side(self.TWO, state, {"core": thick, "top": _Toy(4000.0)}), "high")
+        self.assertEqual(_toy_side(self.ONE, state, {"a": thin}), "high")     # its own layer: along its own adiabat
+
+    def test_a_material_that_refuses_at_the_node_is_asked_deeper(self):
+        """The fe_prem case: no density at 7.4 GPa, 7200 kg/m³ from the first pressure it answers at."""
+        v = {"a": _Toy(7200.0, p_lo=5.0e10, p_hi=1.2e13)}
+        self.assertEqual(_toy_side(self.ONE, _node(9.7e23, 9.58e6, 7.39e9, 2747.0), v), "high")
+
+    # ── a lid carved out of its mantle, and a layer on its own adiabat (2-51 note 3) ─────────────────────────────────
+    LID = ("lid", ("derived_thickness", None), "conductive")
+    ROCK = (("core", 0.3, "adiabatic"), ("mantle", None, "adiabatic"))
+
+    def test_a_carved_lid_is_ahead_at_its_top_and_behind_below_it(self):
+        """The lid's mass is the mantle's: a dry body, one under an ocean, and one under a crust given by its depth."""
+        v = {k: _Toy(8000.0) for k in ("core", "mantle", "lid", "water", "crust")}
+        M, big = 6.0e24, 2.0e7
+        wet = (("core", 0.3, "adiabatic"), ("mantle", 0.5, "adiabatic"), self.LID, ("water", None, "adiabatic"))
+        for name, layers, top in (("dry", (*self.ROCK, self.LID), M), ("wet", wet, 0.8 * M)):
+            with self.subTest(name):
+                self.assertIsNone(_toy_side(layers, _node(top, big), v))
+                self.assertIsNone(_toy_side(layers, _node(top * (1.0 - 1e-14), big), v))      # a landed mass, rounded
+                self.assertEqual(_toy_side(layers, _node(top * (1.0 - 1e-7), big), v), "high")
+        crust = (*self.ROCK, self.LID, ("crust", ("depth_from_surface", 1.0e5), "conductive"))
+        self.assertIsNone(_toy_side(crust, _node(0.9 * M, 6.9e6), v))                          # x is 7000 km: at the Moho
+        self.assertEqual(_toy_side(crust, _node(4.0e24, 6.8e6), v), "high")                    # below it, still in the mantle
+
+    def test_a_declared_lid_and_a_derived_one_are_read_alike(self):
+        v = {k: _Toy(8000.0) for k in ("core", "mantle", "lid")}
+        for lid in (self.LID, ("lid", ("depth_from_surface", 1.0e5), "conductive")):
+            self.assertIsNone(_toy_side((*self.ROCK, lid), _node(6.0e24, 2.0e7), v))
+            self.assertEqual(_toy_side((*self.ROCK, lid), _node(5.0e24, 2.0e7), v), "high")
+
+    def test_a_layer_on_its_own_adiabat_is_asked_at_its_own_temperature(self):
+        """A mantle under a cold ocean: at four times the ocean's 280 K it is dense, at its own 1600 K it is not."""
+        v = {"core": _Toy(9000.0), "mantle": _Toy(lambda p, t: 4000.0 if t < 1500.0 else 300.0), "water": _Toy(1000.0)}
+        state = _node(6.0e24 * 0.95, 1.5e7, t=280.0)             # mean density 403: under half of 1000 and of 4000
+        def layers(*own):
+            return (("core", 0.3, "adiabatic"), ("mantle", 0.5, "adiabatic", *own), ("water", None, "adiabatic"))
+        self.assertEqual(_toy_side(layers(), state, v, t_pot=280.0), "high")
+        self.assertIsNone(_toy_side(layers(1600.0), state, v, t_pot=280.0))
+        self.assertIsNone(_toy_side(layers(), state, v, t_pot=280.0, jumps={"mantle/water": 1320.0}))    # as before
+
+    def test_the_mantle_at_the_oceans_floor_is_asked_at_its_own_temperature(self):
+        """A mantle whose start is refused leaves the floor's mass with the ocean's T: the mantle is the outermost ahead."""
+        v = {"core": _Toy(9000.0), "mantle": _Toy(lambda p, t: 4000.0 if t < 1500.0 else 300.0), "water": _Toy(1000.0)}
+        floor, r = 6.0e24 * 0.8, 1.5e7                           # mean density 340 at the floor
+        def side(m, *own):
+            return _toy_side((("core", 0.3, "adiabatic"), ("mantle", 0.5, "adiabatic", *own), ("water", None, "adiabatic")),
+                             _node(m, r, t=280.0), v, t_pot=280.0)
+        for m in (floor * (1.0 + 1e-6), floor, floor * (1.0 - 1e-6)):
+            with self.subTest(m / floor):
+                self.assertEqual(side(m), "high")
+                self.assertIsNone(side(m, 1600.0))
+
+    def test_too_small_asks_the_innermost_at_its_own_temperature_too(self):
+        """The core answers everywhere from 1500 K up and only below 0.1 TPa when colder; the node is the ocean's."""
+        class Core(_Toy):
+            def state(self, p, t, guess):
+                return st.Stop("refused", {"p": p}) if t < 1500.0 and p > 1.0e11 else super().state(p, t, guess)
+        v = {"core": Core(9000.0), "mantle": _Toy(4000.0), "water": _Toy(1000.0)}
+        state = _node(6.0e24 * 0.95, 4.0e6, t=280.0)             # the centre pressure is at least 3.4e11 Pa
+        def layers(*own):
+            return (("core", 0.3, "adiabatic"), ("mantle", 0.5, "adiabatic", *own), ("water", None, "adiabatic"))
+        self.assertEqual(_toy_side(layers(), state, v, t_pot=280.0), "low")
+        self.assertIsNone(_toy_side(layers(1600.0), state, v, t_pot=280.0))
+
+    def test_too_small_asks_the_innermost_at_the_nodes_temperature_too(self):
+        """The other way round: the core answers everywhere when colder than 1500 K and only below 0.1 TPa when hotter."""
+        class Core(_Toy):
+            def state(self, p, t, guess):
+                return st.Stop("refused", {"p": p}) if t >= 1500.0 and p > 1.0e11 else super().state(p, t, guess)
+        v = {"core": Core(9000.0), "mantle": _Toy(4000.0), "water": _Toy(1000.0)}
+        layers = (("core", 0.3, "adiabatic"), ("mantle", 0.5, "adiabatic", 1600.0), ("water", None, "adiabatic"))
+        self.assertIsNone(_toy_side(layers, _node(6.0e24 * 0.95, 4.0e6, t=280.0), v, t_pot=280.0))
+        self.assertEqual(_toy_side(layers, _node(6.0e24 * 0.95, 4.0e6, t=1600.0), v, t_pot=280.0), "low")
+
+    def test_a_declared_jump_adds_to_the_nodes_temperature_and_never_cools(self):
+        """The node at 2000 K, far under the surface's 280 K: the jump is added to the node's T, not to the surface's."""
+        layers = (("core", 0.3, "adiabatic"), ("mantle", None, "adiabatic"))
+        state = _node(6.0e24 * 0.95, 1.5e7, t=2000.0)
+        def side(thin_from, **jumps):
+            v = {"core": _Toy(lambda p, t: 9000.0 if t < thin_from else 300.0), "mantle": _Toy(4000.0)}
+            return _toy_side(layers, state, v, t_pot=280.0, jumps={"core/mantle": j for j in jumps.values()})
+        self.assertEqual(side(1.0e4), "high")                     # asked up to 4 × 2000 K
+        self.assertIsNone(side(1.0e4, jump=1000.0))               # up to 4 × 3000 K; from the surface only 4 × 2000 K
+        self.assertIsNone(side(6.0e3, jump=-1000.0))              # a colder inner side is asked at the node's T, as before
+
+    def test_no_side_without_a_state_or_for_another_closure(self):
+        v = {"a": _Toy(4000.0)}
+        light = _node(self._m(1000.0, 6.0e6), 6.0e6)
+        self.assertEqual(_toy_side(self.ONE, light, v), "high")
+        self.assertIsNone(_toy_side(self.ONE, None, v))
+        self.assertIsNone(_toy_side(self.ONE, dict(light, T=None), v))
+        self.assertIsNone(_toy_side(self.ONE, light, v, kind="composition"))
+        self.assertIsNone(_toy_side((("a", None, "conductive"),), light, v))
+
+
+class SidesInTheOutcome(unittest.TestCase):
+    """2-51: a scan without a root names the pair where the refusals turn; a root from the pair says so."""
+
+    @staticmethod
+    def _stop(mid, p):
+        return st.Stop("refused", mv.RecordRefusal(mid, p, 2000.0, "input.material_out_of_data", "planted"),
+                       _node(5.0e24, 6.0e6, p, 2000.0))
+
+    def _solve(self, sides, gaps=(), mids=("rock", "rock", "iron")):
+        body, _aside = from_v1.load_v1("engine/bodies/earth.yaml")
+        xs = (5.0e6, 7.8e6, 11.6e6)
+        trials = [cl.Trial(x, None, self._stop(mid, 1.0e10), "scan") for x, mid in zip(xs, mids)]
+        out = cl.Outcome("no_solved", walls=[], trials=trials, detail={"gaps": list(gaps)})
+        with mock.patch.object(cl, "solve_scalar", return_value=out), \
+                mock.patch.object(sv, "_trial_side", lambda b, v, x, stop: sides[xs.index(x)]):
+            return sv._solve(body, context.Options(sensitivity_dt=0.0), None, None, None)[0]
+
+    def test_the_refusal_names_the_pair(self):
+        got = self._solve((None, None, "high"))
+        s = got.evidence["scan_sides"]
+        self.assertEqual((s["lo"], s["hi"], s["lo_side"], s["hi_side"], s["shots"]), (7.8e6, 11.6e6, None, "high", 0))
+        self.assertEqual((got.evidence["x"], got.evidence["material_id"]), (7.8e6, "rock"))   # not the lowest radius
+        self.assertIn("7800.0 km", got.text); self.assertIn("시험하지 않았다", got.text)
+        got = self._solve(("low", "low", "high"), [{"lo": 7.8e6, "hi": 11.6e6, "shots": 6, "solved": False}])
+        self.assertEqual(got.evidence["scan_sides"]["shots"], 6)
+        self.assertIn("6 번 더 시험했으나", got.text)
+
+    def test_one_shared_reason_is_said(self):
+        got = self._solve((None, None, None), mids=("rock",) * 3)
+        self.assertEqual(dict(got.evidence["scan_sides"]), {"one_refusal": "solve.material_record"})
+        self.assertIn("전부 같은 이유", got.text)
+
+    def test_the_advice_points_where_an_answer_can_be(self):
+        """Every combination of the three radii's verdicts: the advice lies below the lowest «too large» and above the
+        highest «too small», and none is given without a verdict (64's hold: high, none, high named a pair above)."""
+        xs, told = (5.0e6, 7.8e6, 11.6e6), collections.Counter()
+        for sides in itertools.product(("low", None, "high"), repeat=3):
+            got = self._solve(sides); s = got.evidence["scan_sides"]
+            top = min((x for x, d in zip(xs, sides) if d == "high"), default=None)       # an answer is below this
+            low = max((x for x, d in zip(xs, sides) if d == "low" and (top is None or x < top)), default=None)
+            with self.subTest(sides=sides):
+                if top == xs[0]:
+                    told["below"] += 1
+                    self.assertEqual((s["too_large_from"], got.evidence["x"]), (top, xs[0]))
+                    self.assertIn("아래 끝을 낮춰", got.text)
+                elif top is not None:
+                    self.assertEqual((s["hi"], got.evidence["x"]), (top, s["lo"]))
+                    self.assertEqual(xs.index(s["lo"]) + 1, xs.index(top))
+                    between = s["lo"] == low
+                    told["between" if between else "under"] += 1
+                    self.assertEqual("이 사이로 좁혀" in got.text, between)
+                    self.assertEqual("위 끝을 그 아래로 낮춰" in got.text, not between)
+                elif low == xs[-1]:
+                    told["above"] += 1
+                    self.assertEqual((s["too_small_to"], got.evidence["x"]), (low, xs[0]))
+                    self.assertIn("위 끝을 높여", got.text)
+                else:
+                    told["none"] += 1
+                    self.assertEqual(dict(s), {"one_refusal": "solve.material_record"})
+        self.assertEqual(told, {"below": 9, "between": 5, "under": 5, "above": 4, "none": 4})
+
+    def _no_bracket(self, solved_at, sides):
+        """Four radii, one of them solved, with the refused ones' walls in the evidence."""
+        body, _aside = from_v1.load_v1("engine/bodies/earth.yaml")
+        xs, stop = (5.0e6, 7.8e6, 11.6e6, 1.5e7), self._stop("rock", 1.0e10)
+        trials = [cl.Trial(x, 1.0, None, "scan") if x == solved_at else cl.Trial(x, None, stop, "scan") for x in xs]
+        out = cl.Outcome("no_bracket", walls=[cl.Wall(7.8e6, stop, solved_at)], trials=trials, detail={"gaps": []})
+        with mock.patch.object(cl, "solve_scalar", return_value=out), mock.patch.object(sv, "_straddled_wall", return_value=None), \
+                mock.patch.object(sv, "_nearest_wall", return_value=None), \
+                mock.patch.object(sv, "_trial_side", lambda b, v, x, stop: sides[xs.index(x)]):
+            return sv._solve(body, context.Options(sensitivity_dt=0.0), None, None, None)[0]
+
+    def test_a_scan_with_walls_carries_the_pair(self):
+        """The walls in the evidence are frozen by then; making the refusal again from them raised."""
+        got = self._no_bracket(1.5e7, (None, "low", "high", None))
+        self.assertEqual((got.id, got.evidence["scan_sides"]["lo"], got.evidence["scan_sides"]["hi"]), ("solve.no_bracket", 7.8e6, 11.6e6))
+        self.assertEqual(got.evidence["walls"][0]["x"], 7.8e6)
+        self.assertIn("이 사이로 좁혀", got.text)
+
+    def test_a_solved_radius_speaks_for_itself_at_the_ends(self):
+        for solved_at, sides in ((1.5e7, ("high", None, "high", None)), (5.0e6, (None, None, None, "low"))):
+            got = self._no_bracket(solved_at, sides)
+            self.assertEqual(got.id, "solve.no_bracket"); self.assertNotIn("scan_sides", got.evidence)
+
+    def test_a_refusal_that_carries_no_scan_is_left_as_it_is(self):
+        """Every registered id either takes `scan_sides` or passes through untouched (an input refusal: test_s10's
+        crust deeper than the lid raised here before)."""
+        sides, plain = {"one_refusal": "input.extent_invalid"}, 0
+        for id, e in refusals.REGISTRY.items():
+            if "scan_sides" not in e.optional:
+                ref = NS(id=id, evidence={})
+                self.assertIs(sv._with_sides(ref, sides), ref, id)
+                plain += 1
+            else:
+                self.assertTrue(id.startswith("solve."), id)
+        self.assertGreater(plain, 10)
+
+    def test_a_root_from_the_pair_carries_a_note(self):
+        x = (7.8e6, 11.6e6)
+        out = cl.Outcome("root", roots=[8.07e6], trials=[cl.Trial(q, None, self._stop("rock", 1.0e10), "scan") for q in x],
+                         detail={"gaps": [{"lo": x[0], "hi": x[1], "shots": 1, "solved": True, "by": "side",
+                                           "kind_without": "no_solved", "roots_from_gap": [8.07e6]}]})
+        (n,) = sv._side_gap_notes(out, "b", "R")
+        self.assertEqual((n.kind, n.fields["lo"], n.fields["hi"], n.fields["shots"], n.fields["kind_without"]),
+                         ("radius_scan_gap", *x, 1, "no_solved"))
+        self.assertIn("not proven", n.text)
+        out.detail["gaps"][0].pop("by")
+        self.assertEqual(sv._side_gap_notes(out, "b", "R"), [])
 
 
 if __name__ == "__main__":

@@ -110,6 +110,9 @@ STOPS = MappingProxyType({
                                "A library spline with axes beyond P and T is read at the values the record fixes "
                                "(2-45): fix each further axis once in library.fixed, in the unit library_submodels.yaml "
                                "gives it, inside the axis's knots; fix nothing on a P–T spline."),
+    "material.library_solvent": (("file", "phase", "why"),
+                                 "A solution's solvent (slot 2-b) names a chemical potential its library returns, with "
+                                 "molar_mass in kg/mol; a solution that is also a joined phase is not defined: drop one."),
     "material.triple_point_miss": (("file", "phases", "why"),
                                    "At a declared mixed triple point the declared curves and the min-G boundary must "
                                    "pass within the tolerance set before measuring; correct the curve or the printed "
@@ -1527,6 +1530,7 @@ def triple_point_misses(rec: Mapping, file: str) -> LoadStop | None:
     tps = rec.get("triple_points") or ()
     if not tps or any(ph["eos"]["form"] in CONTEXT_FORMS for ph in rec["phases"]):   # a context record: never here
         return None
+    from solver import material_library as ml     # slot 2-b: choice_g
     from solver import material_view as mv
     view = mv.RecordView(rec, 0.0)
     kinds = {ph["id"]: ph["field"]["kind"] for ph in rec["phases"]}
@@ -1554,7 +1558,7 @@ def triple_point_misses(rec: Mapping, file: str) -> LoadStop | None:
                 a, b = pa.library, pb_.library
 
                 def dg(p):
-                    return a.at(p, t0)["g"] - b.at(p, t0)["g"]
+                    return ml.choice_g(a.at(p, t0)) - ml.choice_g(b.at(p, t0))     # slot 2-b
                 # c8 on 81b42e17: the bracket stays inside both phases' windows, so the library is never asked past
                 # its range; a crossing outside that interval is a miss by name
                 lo, hi = max(p0 - 2 * dp, pa.p_min, pb_.p_min), min(p0 + 2 * dp, pa.p_max, pb_.p_max)
@@ -1599,4 +1603,9 @@ def _library_pin(rec: Mapping, file: str, shas: dict) -> LoadStop | None:
             why = ml.check_fixed(lib)                     # 2-45 §2 (A): after the pin, so the file read is the pinned one
             if why is not None:
                 return LoadStop("material.library_fixed", MappingProxyType({"file": file, "phase": ph["id"], "why": why}))
+            if lib.get("solvent") is not None:            # slot 2-b
+                why = ml.check_solvent(lib, joined=any(ph["id"] in (x if isinstance(x, (list, tuple)) else [x])
+                                                     for j in rec.get("source_joins") or () for x in j["between"]))
+                if why is not None:
+                    return LoadStop("material.library_solvent", MappingProxyType({"file": file, "phase": ph["id"], "why": why}))
     return None

@@ -23,6 +23,7 @@ top:
   closure: {shape: mapping, required: true}    # likewise
   bulk:   {shape: mapping}                    # layers S1: expanded by validate._expand_bulk; excludes layers/closure
   jumps:  {shape: mapping}
+  lithosphere: {shape: mapping}               # {source: age_law | none}: where the automatic lid's thickness comes from
 
 inputs:
   mass_earth:            {shape: number_or_block, unit: M_earth, si: 5.972e24, domain: {gt: 0}, required: true, consumer: solver}
@@ -94,6 +95,8 @@ layer_params:
   # declared on an inversion body with crust_inversion_x0; dT/dP untouched. A stand-in, not an FeO reading.
   density_factor:   {unit: "1", domain: {ge: 0.95, le: 1.05}, materials: [silicate_decl, silicate], fit: true, consumer: solver}
   thickness_km:     {unit: km, domain: {gt: 0}, materials: [silicate_basal_const], consumer: history}
+  # bulk water D2: the layer lies on its own adiabat of this potential temperature, evaluated at the pressure of its top
+  potential_temperature: {shape: number_or_block, unit: K, domain: {gt: 0}, materials: [silicate, silicate_decl], consumer: solver}
   # crust step 1 (owner 12-02): the material slot's state tag. The name is reserved; any value is refused by name.
   slot_state:       {reserved: "the material slot's state tag is reserved (owner 12-02), not built", materials: [], consumer: none}
 # Renamed keys: refused as unknown, with the new name as the nearest (note 14 item 2: one name for φ₀).
@@ -168,7 +171,7 @@ bulk:
   # (E) vocabulary: the 83 elements of Wang+ 2018 Table 1 (arXiv 1708.08718 p. 7), in Z order, plus the volatiles.
   elements: [H, He, Li, Be, B, C, N, O, F, Ne, Na, Mg, Al, Si, P, S, Cl, Ar, K, Ca, Sc, Ti, V, Cr, Mn, Fe, Co, Ni, Cu, Zn, Ga, Ge, As, Se, Br, Kr, Rb, Sr, Y, Zr, Nb, Mo, Ru, Rh, Pd, Ag, Cd, In, Sn, Sb, Te, I, Xe, Cs, Ba, La, Ce, Pr, Nd, Sm, Eu, Gd, Tb, Dy, Ho, Er, Tm, Yb, Lu, Hf, Ta, W, Re, Os, Ir, Pt, Au, Hg, Tl, Pb, Bi, Th, U]
   volatiles: [H2O]
-  volatile_threshold: 0.0            # H2O > 0 in the bulk makes a volatile layer, refused at S1 (registration §2.2 step 5)
+  volatile_threshold: 0.0            # H2O > 0 in the bulk makes one ocean layer on top (bulk water D1)
 
   # (M) material → role. The partition orders an (M) list by these roles; the last role carries no extent.
   material_roles: {fe_prem: core, fe_alloy_2a: core, silicate: mantle, silicate_decl: mantle}   # Mars to the record (D2, D3)

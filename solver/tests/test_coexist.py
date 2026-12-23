@@ -695,5 +695,35 @@ class ShortSegmentProbe(unittest.TestCase):
         self.assertEqual([c.get("exit") for c in res.coexist if c.get("kind") == "segment"], [None])
 
 
+class JoinedLeadGap(unittest.TestCase):
+    """2-41 (iii): the lead line reads the joined liquid's own G, v, s; a joined state without g_j is refused."""
+
+    def _line(self, liq_state, sol_state):
+        ln = cx.GibbsLine.__new__(cx.GibbsLine)
+        ln.liq, ln.sol = type("P", (), {"id": "liq"})(), type("P", (), {"id": "sol"})()
+        ln.side = lambda side, p, t: liq_state if side < 0 else sol_state
+        return ln
+
+    SOL = {"g": 10.0, "rho": 1250.0, "s": 2.0}
+
+    def test_joined_liquid_reads_its_own_surface(self):
+        liq = {"g": 4.0, "g_j": 7.0, "rho": 1000.0, "s": 5.0, "v_g": 9e-4, "s_g": 6.0}
+        dg, dv, ds = self._line(liq, self.SOL)._gap(1e9, 300.0)
+        self.assertEqual((dg, ds), (3.0, -3.0))
+        self.assertAlmostEqual(dv, 1 / 1250.0 - 1 / 1000.0, places=15)
+
+    def test_plain_liquid_unchanged(self):
+        self.assertEqual(self._line({"g": 4.0, "rho": 1000.0, "s": 5.0}, self.SOL)._gap(1e9, 300.0)[0], 6.0)
+
+    def test_joined_state_without_g_j_refused(self):        # plant (a)
+        with self.assertRaisesRegex(ValueError, "liq: joined liquid state without g_j on side -1"):
+            self._line({"g": 4.0, "rho": 1000.0, "s": 5.0, "v_g": 9e-4, "s_g": 6.0}, self.SOL)._gap(1e9, 300.0)
+
+    def test_joined_state_on_the_solid_side_refused(self):
+        sol = dict(self.SOL, v_g=8e-4, g_j=11.0)
+        with self.assertRaisesRegex(ValueError, "sol: joined liquid state without g_j on side 1"):
+            self._line({"g": 4.0, "rho": 1000.0, "s": 5.0}, sol)._gap(1e9, 300.0)
+
+
 if __name__ == "__main__":
     unittest.main()

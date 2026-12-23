@@ -128,6 +128,13 @@ assemblage_read:                                           # read-view registrat
   stamp:         {shape: text, required: true}             # sha256 over (path NUL bytes NUL) per file, in order
   grades:        {shape: list, required: true, min: 1, values: [field, band, frozen]}   # light-grid formal step 3 §1:
                                                            # the grades the read serves; any other refuses (§2)
+  low_accuracy_zones: {shape: list, of: assemblage_read_zone}   # item 3 B4 (note 2 §7): served, marked in
+                                                           # read_counts' low_accuracy_intervals (the hot strip, at B6)
+
+assemblage_read_zone:
+  p:   {shape: list, required: true, min: 2}                # [P_lo, P_hi] in Pa
+  t:   {shape: list, required: true, min: 2}                # [T_lo, T_hi] in K
+  why: {shape: text, required: true}                        # where the zone's error is recorded (e.g. block 6's rows)
 
 assemblage_transition_check:
   tool:            {shape: record, of: assemblage_tool, required: true}    # transition_check.py, pinned
@@ -205,6 +212,12 @@ library:
   sha256:   {shape: text, required: true}                    # the pinned distribution; checked at load (impl note 1 §6)
   submodel: {shape: text, required: true}
   fixed:    {shape: mapping, of: constant}                   # 2-45: a value per spline axis beyond P and T (library_submodels.yaml names them)
+  solvent:  {shape: record, of: solvent}                     # slot 2-b: a solution meets a solid of its solvent on the solvent's own surface
+
+# Slot 2-b (registration-2b): a solution's solvent, read through the library's chemical potential at the fixed axes.
+solvent:
+  chemical_potential: {shape: text, required: true}          # the library's key, e.g. SeaFreeze `muw` (J/mol)
+  molar_mass:         {shape: constant, required: true}      # kg/mol
 
 # Thermal sets: pressure windows over one phase, each with its own source (legacy `ThermalSet`; impl note 1 §2).
 # The density path's thermal pressure reads the phase's own `pressure` block; γ and (∂P/∂T)_V read the set whose

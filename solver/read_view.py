@@ -37,7 +37,11 @@ RETRYABLE = frozenset({"extent", "past_deepest", "pin_unserved",    # §4.4 + no
                        "grade_undeclared"})    # light-grid formal step 3 §2 (owner 12-07): a trial stage only probing a
 #                                                cell of a grade the record does not serve retries, as «extent» does
 KINDS = frozenset({"extent", "past_deepest", "cut", "invalid_state", "tjump_untagged", "p_negative", "field_unknown",
-                   "pin_unserved", "grade_undeclared"})
+                   "pin_unserved", "grade_undeclared", "unserved"})
+# item 3 B4 (owner 11-26 «나», post-freeze note 1): a zone the grid does not serve (outside it, or a cell with a corner
+# not ok) is read on the record's own table view, graded «fallback» and marked by the accepted nodes it served; every
+# other kind keeps its Stop, so a wrong value is never served
+FALLBACK = frozenset({"extent", "unserved"})
 
 
 class ReadRefusal(Exception):
@@ -146,11 +150,61 @@ def _kind(e) -> str | None:
     return k if k in KINDS else None
 
 
+def _mark_step(pending, open_, intervals, y0, y1):
+    """Item 3 B4 (ed. 2): an accepted step y0 → y1. A marked read since the previous accepted step whose P lies in
+    the step's span [P(y0), P(y1)], widened by one step length each side, is one its value may rest on (a stage or node
+    read; a rejected trial outside it is dropped), so the step is marked: it extends the open run, or opens one. A step
+    with none closes the run. Matching by P span, not by (P, T) keys: stage reads sit off the nodes, and a node's own read
+    can differ from the accepted y in the last bits (64 HOLD on c2283ca9, the 6548-reads-one-mark gap). Over-marks rather
+    than misses. Shared by fallback_intervals and low_accuracy_intervals (note 2 §7). Returns (pending, open run)."""
+    lo, hi = sorted((y0[1], y1[1]))
+    d = hi - lo                                     # a stage point may sit past the step's end node in P: the span
+    lo, hi = lo - d - 1e-12 * lo, hi + d + 1e-12 * hi   # is widened by one step length each side (over-marks)
+    hits = {}
+    for p, kind in pending:
+        if lo <= p <= hi:
+            hits[kind] = hits.get(kind, 0) + 1
+    if not hits:
+        return [], None
+    if open_ is None:
+        open_ = [min(y0[1], y1[1]), max(y0[1], y1[1]), {}]
+        intervals.append(open_)
+    open_[0] = min(open_[0], y0[1], y1[1])
+    open_[1] = max(open_[1], y0[1], y1[1])
+    for k, n in hits.items():
+        open_[2][k] = open_[2].get(k, 0) + n
+    return [], open_
+
+
+def _flush(pending, open_, intervals):
+    """The pass-end mark (ReadView.end_pass): every read still pending, at its own P range. Returns (pending, open)."""
+    if not pending:
+        return pending, open_
+    ps = [p for p, _ in pending]
+    if open_ is None:
+        open_ = [min(ps), max(ps), {}]
+        intervals.append(open_)
+    open_[0], open_[1] = min(open_[0], *ps), max(open_[1], *ps)
+    for _, k in pending:
+        open_[2][k] = open_[2].get(k, 0) + 1
+    return [], open_
+
+
 class ReadView:
     """A record's read as the engine's view (registration §1). Built per solve; its counters and pins are per pass."""
 
     def __init__(self, read, p_stop: float, record_id: str, stamp: str | None = None, handover=None, p_dataset=None,
-                 record=None):
+                 record=None, fallback=None, low_accuracy=(), density_factor=1.0):
+        # item 3 B4k (light-grid plan note 3 §1): the constructor's inputs, for `fresh(k)`; the read, record, hand-over
+        # and fallback callable are shared, never the per-view state (pins, counters, the solve's _s1_plan)
+        self._inputs = dict(read=read, p_stop=p_stop, record_id=record_id, stamp=stamp, handover=handover,
+                            p_dataset=p_dataset, record=record, fallback=fallback, low_accuracy=low_accuracy)
+        self.density_factor = float(density_factor)   # B4k: k on every ρ props hands out; dT/dP never scaled
+        self.fallback = fallback
+        # item 3 B4 (directing 12-21, note 2 §7): (P_lo, P_hi, T_lo, T_hi) boxes the record's read block declares as
+        # low-accuracy; a served read inside one is marked in low_accuracy_intervals, its value unchanged
+        self.low_accuracy = tuple(tuple(float(x) for x in z) for z in low_accuracy)                # item 3 B4: a zero-argument callable → the record's table view or None
+        self._fallback_view = None
         self.read, self.p_stop, self.material_id, self.stamp = PinGuard(read), p_stop, record_id, stamp
         self.record = record                    # light-grid formal step 2 (r2 H1 on bdae5bcd): solve_id hashes it
         # light-grid formal step 2, input item 2 (option (a)): the record's hand-over above its declared dataset top,
@@ -161,7 +215,17 @@ class ReadView:
             raise ValueError("a hand-over needs its p_dataset")
         self._rise_rows = {}
         self.pins = {}                      # curve name → field label (§4.5; filled by the T-jump hook, C3)
+        #: item 3 note 14: the record's melt rule (C120), as the table view applies it; None (a view built without a
+        #: record, the fixtures) serves the read's solid alone. The onset and the graze monitor key on the two names
+        self.melt_variant = ((record or {}).get("assemblage") or {}).get("melt_variant")
+        if self.melt_variant is not None:
+            self.name, self.onset_curve_names = record_id, ("고상선",)
         self.reset_pass()
+
+    def fresh(self, density_factor: float = 1.0) -> "ReadView":
+        """B4k (plan note 3 §1, r2 N1): a pristine view at density factor `density_factor`: __init__ again on the stored
+        inputs, so it carries no solve-side cache (`_s1_plan`), pin or counter from its parent."""
+        return type(self)(**self._inputs, density_factor=density_factor)
 
     def served_state(self, p, t):
         """2-38 note 1: the read's record's single phase state (solid in the three slb records)."""
@@ -177,11 +241,32 @@ class ReadView:
         self.side_events_landed = 0         # light-grid formal step 2 (d): the read's «lgside:» seam events landed
         self.grades = {}                    # light-grid formal step 3 §2: reads served by grade, every stage (and «fade»)
         self.pins = {}
+        self._fb_pending = []               # item 3 B4: (P, kind) of fallback reads since the last accepted step
+        self.fallback_intervals = []        # [P_from, P_to, {kind: fallback reads}] runs of accepted steps
+        self._fb_open = None
+        self._lg_pending = []               # item 3 note 4 §3: (P, "lower") of served grid reads with a K-graded corner
+        self.lower_grade_intervals = []     # [P_from, P_to, {"lower": reads}] runs of accepted steps (the fallback rule)
+        self._lg_open = None
+        self._la_pending = []               # item 3 B4 §7: (P, "low_accuracy") of served reads inside a declared zone
+        self.low_accuracy_intervals = []
+        self._la_open = None
+
+    @classmethod
+    def pass_state(cls) -> tuple:
+        """The names of the per-pass state: whatever reset_pass sets, so a new counter cannot be left out of a caller that puts
+        the state back (reference_column.quiet; 64's HOLD of 12-23 on the lid's column)."""
+        import types
+        probe = types.SimpleNamespace()
+        cls.reset_pass(probe)
+        return tuple(vars(probe))
 
     def counts(self) -> dict:
         return {"read_retried": dict(self.read_retried), "curve_end_steps": list(self.curve_end_steps),
                 "pinned_reads": self.pinned_reads, "pinned_continued": self.pinned_continued,
-                "side_events_landed": self.side_events_landed, "grades": dict(self.grades)}
+                "side_events_landed": self.side_events_landed, "grades": dict(self.grades),
+                "fallback_intervals": [list(r[:2]) + [dict(r[2])] for r in self.fallback_intervals],
+                "low_accuracy_intervals": [list(r[:2]) + [dict(r[2])] for r in self.low_accuracy_intervals],
+                "lower_grade_intervals": [list(r[:2]) + [dict(r[2])] for r in self.lower_grade_intervals]}
 
     # ── the read, as the engine's view ──────────────────────────────────────────────────────────────────────────
     def _refusal(self, p, t, e, kind):
@@ -194,7 +279,7 @@ class ReadView:
         is the jump's old field is re-read on the new field, pinned (note 3: served T only, else pin_unserved)."""
         for curve, (frm, to, pm, band, up, zone) in self.pins.items():
             if (0.0 <= p - pm <= 2.0 * band) if up else (0.0 <= pm - p <= 2.0 * band):
-                if d.get("field") == frm:
+                if d.get("field_base", d.get("field")) == frm:     # note 4 §3: a «lower» read keeps its field here
                     return self.pinned_state(p, t, to, (zone, curve, _dir(up)))
         return d
 
@@ -241,12 +326,73 @@ class ReadView:
         served read is counted under its grade, by the engine, not from the read's own log."""
         g = d.get("grade") if isinstance(d, dict) else None
         dec = self._declared_grades()
-        if dec is not None and g not in dec:
+        gd = d.get("grade_base") if g == "lower" else g     # item 3 note 4 §3: K's «lower» is the waiver's grade, not the
+        if dec is not None and gd not in dec:                # record's; the read's own grade (field, band) is what it declares
             raise ReadRefusal("grade_undeclared", f"grade {g!r} is not among the record's declared {sorted(dec)}")
         key = g if isinstance(g, str) else "ungraded"     # a read with no grade, under no declaration: counted apart
         self.grades[key] = self.grades.get(key, 0) + 1
 
     def props(self, p, t):
+        """B4k: the one place ρ leaves the view (state, density and served_state read it; every branch below returns
+        through here: plain, pinned, fallback, hand-over alone, fade), so k is applied once, only when ≠ 1.0, on the
+        ρ that already holds the melt (item 3 note 14 §3.2, the table view's and KView's order)."""
+        d = self._melted(p, t)
+        if self.density_factor != 1.0 and not isinstance(d, st.Stop):
+            return {**d, "rho": self.density_factor * d["rho"]}
+        return d
+
+    # ── item 3 note 14: the shipped melt rule (C120) on the read's solid ──────────────────────────────────────────
+    def melt_phi(self, p, t):
+        """(φ, the P the melt terms read), the table view's clamp; φ = 0 for a view without a melt variant."""
+        pe = max(p, self.p_stop) if p > 0.0 else max(1.0e5, self.p_stop)
+        if self.melt_variant is None:
+            return 0.0, pe
+        from solver import legacy_materials as lm
+        return lm.silicate_melt_phi(pe, t, self.melt_variant), pe
+
+    def _melted(self, p, t):
+        """The solid of `_props` with melt mixed in by the table view's own functions, called and not copied. φ = 0: the
+        solid as it is. φ ≥ 1: the liquid alone, the read not called. A fallback or delegated answer comes from the
+        table view and holds its melt already. A solid without c_P cannot be mixed and refuses by name."""
+        phi, pe = self.melt_phi(p, t)
+        if phi <= 0.0:
+            return self._props(p, t)
+        from solver import legacy_materials as lm
+        solid = None
+        if phi < 1.0:
+            solid = self._props(p, t)
+            if isinstance(solid, st.Stop) or solid.get("grade") in ("fallback", "delegated"):
+                return solid
+            if solid.get("c_p") is None:
+                return self._out_of_data(p, t, f"melt at φ = {phi:.6g}, but the read's {solid.get('grade')!r} answer "
+                                               "carries no c_P to mix with (item 3 note 14 §3.5)")
+        try:
+            rho, g, _ = lm.silicate_melt_mix(pe, t, self.melt_variant, *((None,) * 3 if solid is None else
+                                                                         (solid["rho"], solid["dtdp"], solid["c_p"])))
+        except lm.eos.PhaseGap as e:                             # RTpress's own refusal, named as the table view names it
+            return self._out_of_data(p, t, f"RTpress liquid: {e}")
+        key = "liquid" if solid is None else "melt"
+        self.grades[key] = self.grades.get(key, 0) + 1           # counted beside the solid's own grade, as «fade» is
+        base = {"field": "liquid", "grade": "liquid"} if solid is None else solid
+        return {**base, "rho": rho, "dtdp": g, "c_p": None, "alpha": None, "K_T": None, "phi": phi}
+
+    def onset_curves(self, p, t) -> list:
+        if self.melt_variant is None:
+            return []
+        from solver import legacy_materials as lm
+        return lm.silicate_solidus_onset(p, t, self.melt_variant)
+
+    def typed_notes(self, p, t) -> tuple:
+        """The melt notes the table view gives with its state, on the channel a non-record view has (material_notes)."""
+        if self.melt_variant is None:
+            return ()
+        from solver import legacy_materials as lm, material_assemblage as ma, material_view as mv
+        phi, pe = self.melt_phi(p, t)
+        liquid = mv.DeclaredNote(self.material_id, ma.PHASE_ID, ma.LIQUID_ALONE_NOTE, mv.IN_DATA) if phi >= 1.0 else None
+        return tuple(n for n in (lm.melt_grade_note(self.material_id, pe), liquid,
+                                 lm.window_seam_note(self.material_id, pe, t, self.melt_variant)) if n is not None)
+
+    def _props(self, p, t):
         if self.handover is None and self.p_dataset is not None and p > self.p_dataset:
             return self._out_of_data(p, t, f"above the SLB dataset top {self.p_dataset / 1e9:g} GPa (declaration §4); "
                                            "the taper to the hand-over is not built yet (registration §3.4, note 2)")
@@ -268,11 +414,59 @@ class ReadView:
             kind = _kind(e)
             if kind is None:
                 raise
+            if kind in FALLBACK and self.fallback is not None:
+                return self._fallback(p, t, e, kind)
             return self._refusal(p, t, e, kind)
+        if self.low_accuracy and not isinstance(d, st.Stop):
+            self._low_accuracy(p, t)
+        if isinstance(d, dict) and d.get("lower_grade"):        # note 4 §3: marked whatever its key (fallback never gets here)
+            self._lg_pending.append((p, "lower"))
         if self.handover is not None and p > self.p_dataset and not isinstance(d, st.Stop):
             self.grades["fade"] = self.grades.get("fade", 0) + 1
             return self._fade(p, t, d)
         return d
+
+    def _low_accuracy(self, p, t):
+        for p0, p1, t0, t1 in self.low_accuracy:
+            if p0 <= p <= p1 and t0 <= t <= t1:
+                self._la_pending.append((p, "low_accuracy"))
+                return
+
+    def _fallback(self, p, t, e, kind):
+        """Item 3 B4: the record's table view at (p, t), graded «fallback», counted under that key and not checked
+        against the record's declared grades (the hand-over precedent). The table view's own Stop is returned as is:
+        no second fallback. No table view: the read's refusal, as before."""
+        fv = self.table_view()
+        if fv is None:
+            return self._refusal(p, t, e, kind)
+        g = fv.state(p, t)
+        if isinstance(g, st.Stop):
+            return g
+        self._fb_pending.append((p, kind))
+        self.grades["fallback"] = self.grades.get("fallback", 0) + 1
+        return {"rho": float(g[0]), "dtdp": float(g[1]), "c_p": None, "alpha": None, "K_T": None,
+                "field": f"fallback:{fv.material_id}", "grade": "fallback", "fallback_kind": kind, "why": str(e)}
+
+    def table_view(self):
+        """The record's own table view (the fallback's), built once and kept; None where the view has no fallback source."""
+        if self._fallback_view is None and self.fallback is not None:
+            self._fallback_view = self.fallback()
+        return self._fallback_view
+
+    def _note_fallback(self, y0, y1):
+        self._fb_pending, self._fb_open = _mark_step(self._fb_pending, self._fb_open, self.fallback_intervals, y0, y1)
+
+    def end_pass(self):
+        """Item 3 B4 (64 HOLD on 59c54fc0): reads left pending after the pass's last accepted step, such as F's end
+        density (solve._inward reads the bottom layer's view at the end state), are marked at their own P: they extend
+        the open run, or open one [min P, max P]. with_counts calls it once per pass, before it reads the intervals."""
+        self._fb_pending, self._fb_open = _flush(self._fb_pending, self._fb_open, self.fallback_intervals)
+        self._la_pending, self._la_open = _flush(self._la_pending, self._la_open, self.low_accuracy_intervals)
+        self._lg_pending, self._lg_open = _flush(self._lg_pending, self._lg_open, self.lower_grade_intervals)
+
+    def _note_low_accuracy(self, y0, y1):
+        self._la_pending, self._la_open = _mark_step(self._la_pending, self._la_open, self.low_accuracy_intervals,
+                                                     y0, y1)
 
     # ── light-grid formal step 2, input item 2, option (a): the hand-over above the declared dataset top ──────────
     def _out_of_data(self, p, t, why):
@@ -351,7 +545,9 @@ class ReadView:
         """The read's curve and seam events (§4.3), each recording its t_index (note 6 step 1b). A tagged curve (its
         Event.tag {curve, zone, tagged: True}) gets the engine's T-jump hook, built here from the tag and rd.folds
         (§4.5): the read constructs no protocol object. `conductive`: the lid's T_ad set (renamed «:ad» by the caller),
-        whose jump shifts T_ad only."""
+        whose jump shifts T_ad only. The melt curve's seams and onset (item 3 note 14 §3.7) join every set but that one;
+        the onset watches T_ad, y[2], which a lid does not step (lid registration §2), so t_index 3 has none, as the
+        table view's."""
         if conductive and "conductive" in inspect.signature(self.read.events).parameters:
             evs = list(self.read.events(t_index=t_index, conductive=True))   # light-grid formal step 2: the lid's T_ad
         else:                                                                # set takes no side events (block 6)
@@ -363,13 +559,24 @@ class ReadView:
             if tag.get("tagged"):
                 ev = dataclasses.replace(ev, coexist=TJumpHook(self, tag.get("zone"), tag.get("curve"), conductive))
             out.append(ev)
+        if self.melt_variant is not None and not conductive:
+            from solver import events as ev_
+            out += [dataclasses.replace(e, tag={"melt": True}) for e in ev_.seam_events_of_curves(self)
+                    + (ev_.onset_events(self, self.p_stop) if t_index == 2 else [])]
         return tuple(out)
 
     def note_step(self, live, x0, y0, x1, y1):
         """§4.8: an accepted step at which a live curve's g is None at exactly one end. A read's side events (tag «side»,
-        light-grid formal step 2) are band-cell edge lines, not curves, so their g None off the edges is no curve end."""
+        light-grid formal step 2) are band-cell edge lines, not curves, so their g None off the edges is no curve end.
+        Item 3 B4: the accepted step marks or ends a fallback run."""
+        if self._fb_pending or self._fb_open is not None:
+            self._note_fallback(y0, y1)
+        if self._la_pending or self._la_open is not None:
+            self._note_low_accuracy(y0, y1)
+        if self._lg_pending or self._lg_open is not None:        # item 3 note 4 §3: K-graded reads, the same rule
+            self._lg_pending, self._lg_open = _mark_step(self._lg_pending, self._lg_open, self.lower_grade_intervals, y0, y1)
         for ev in live:
-            if (ev.tag or {}).get("side"):
+            if (ev.tag or {}).get("side") or (ev.tag or {}).get("melt"):     # nor is the melt curve one of the read's
                 continue
             g0, g1 = ev.g(x0, y0), ev.g(x1, y1)
             if (g0 is None) != (g1 is None):
@@ -450,8 +657,9 @@ def with_counts(out_or_stop, views):
     if not rvs:
         return out_or_stop
     tot = {"read_retried": {}, "curve_end_steps": [], "pinned_reads": 0, "pinned_continued": 0, "side_events_landed": 0,
-           "grades": {}}
+           "grades": {}, "fallback_intervals": {}, "low_accuracy_intervals": {}, "lower_grade_intervals": {}}
     for v in rvs:
+        v.end_pass()                            # item 3 B4: reads after the last accepted step (F's end density)
         for k, n in v.grades.items():           # light-grid formal step 3 §2: the Answer's read_counts note (r2 H1)
             tot["grades"][k] = tot["grades"].get(k, 0) + n
         tot["side_events_landed"] += v.side_events_landed
@@ -460,6 +668,15 @@ def with_counts(out_or_stop, views):
         for k, n in v.read_retried.items():
             tot["read_retried"][k] = tot["read_retried"].get(k, 0) + n
         tot["curve_end_steps"] += v.curve_end_steps
+        if v.fallback_intervals:                # item 3 B4: per record, P runs of accepted fallback nodes
+            tot["fallback_intervals"].setdefault(v.material_id, []).extend(
+                [list(r[:2]) + [dict(r[2])] for r in v.fallback_intervals])
+        if v.low_accuracy_intervals:            # note 2 §7: per record, P runs of accepted reads in a declared zone
+            tot["low_accuracy_intervals"].setdefault(v.material_id, []).extend(
+                [list(r[:2]) + [dict(r[2])] for r in v.low_accuracy_intervals])
+        if v.lower_grade_intervals:             # item 3 note 4 §3: per record, P runs of accepted reads on K-graded cells
+            tot["lower_grade_intervals"].setdefault(v.material_id, []).extend(
+                [list(r[:2]) + [dict(r[2])] for r in v.lower_grade_intervals])
     if isinstance(out_or_stop, st.Stop):
         return dataclasses.replace(out_or_stop, state={**(out_or_stop.state or {}), **tot})
     out_or_stop.read_counts = tot

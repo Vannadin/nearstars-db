@@ -1,7 +1,7 @@
 # 슬롯 시험 1: 선언만으로 넣은 NaCl LP 소금물 바다 천체를 sv.solve 로 풂 (솔버 0줄, 등록 pc/ea-kernel/slot-brine)
 """Slot test 1 (artifacts pc/ea-kernel/slot-brine/registration.frozen.md): a brine ocean by declaration only.
 
-The record solver/tests/data/brine_nacl_lp_test.yaml (§3) is loaded with the shipped records from a temporary copy of
+The record solver/tests/fixtures/brine_nacl_lp_test.yaml (§3) is loaded with the shipped records from a temporary copy of
 solver/materials (§1, the load route) and the ocean body is solved by sv.solve. No double: every solve is the real one."""
 import copy
 import dataclasses
@@ -21,7 +21,7 @@ from solver import result
 from solver import solve as sv
 from solver.tests import test_surface_default as tsd
 
-RECORD = yaml.safe_load((Path(__file__).parent / "data" / "brine_nacl_lp_test.yaml").read_text(encoding="utf-8"))
+RECORD = yaml.safe_load((Path(__file__).parent / "fixtures" / "brine_nacl_lp_test.yaml").read_text(encoding="utf-8"))
 ID, PHASE = "brine_nacl_lp_test", "brine_lp"
 F, T_TOP, P_S = 2.0e-4, 280.0, 1.0e5
 #: acceptance 3(b): 10× the worst measured trapezoid gap (7.39e-5, brine m 1; water1 control 1.25e-5), rounded

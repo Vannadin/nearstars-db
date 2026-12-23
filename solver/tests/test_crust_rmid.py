@@ -428,6 +428,7 @@ class X0Readers(unittest.TestCase):
         ("solver/validate.py", "_extent_rules"): LOADER,
         ("solver/validate.py", "_fits"): LOADER,
         ("solver/validate.py", "_remainders"): LOADER,
+        ("solver/validate.py", "_lithosphere"): LOADER + " (hands the mantle's composition on to the lid carved from it)",
         ("solver/solve.py", "solve"): "reads composition.extra['bulk_plan'] only, never the x₀ value",
         ("solver/solve.py", "_not_yet"): "reads extent kinds only (phase-1 refusals), never the x₀ value",
         ("solver/solve.py", "_comp"): "a helper: its callers are listed below",
@@ -438,12 +439,19 @@ class X0Readers(unittest.TestCase):
                                                        "views_stamp hashes the record, never the S it was built at)"),
         ("solver/solve.py", "_silicate_route"): PRE_GUARD,
         ("solver/solve.py", "_view_for"): PRE_GUARD,
-        ("solver/solve.py", "_solve"): POST_GUARD,
+        ("solver/solve.py", "_solve_closure"): POST_GUARD + (" (_solve's body, renamed: _solve now only opens the solve's own "
+                                                             "reference columns and calls it)"),
+        ("solver/solve.py", "_lid_layer"): POST_GUARD + " (called from _inward: the conductive block, moved out of it)",
+        ("solver/solve.py", "_lid_thickness_m"): POST_GUARD + " (the Answer's quantity: a declared lid's own depth)",
+        ("solver/solve.py", "lithosphere_note"): POST_GUARD + " (the Answer's note: a declared lid's own depth)",
         ("solver/solve.py", "_inward"): POST_GUARD + (" (inward's body, moved unchanged by the read-view landing 8eec8c0a: the "
                                                      "same 24 statements by ast.dump; inward now only resets the read "
                                                      "views' counters and calls it)"),
         ("solver/solve.py", "_top_of"): POST_GUARD + " (called from _inward)",
         ("solver/solve.py", "_fractions"): POST_GUARD + " (called from _top_of)",
+        ("solver/solve.py", "_layers_ahead"): POST_GUARD + (" (2-51: called from _trial_side only, which _solve's scan and "
+                                                           "outcome steps call on _solve's body; it reads layer tops "
+                                                           "through _top_of)"),
         ("solver/solve.py", "_held_x0"): POST_GUARD + (" (called from _solve's Answer notes: the crust note's x₀ on the "
                                                     "x₀-set body, by the marker's axis or the core's numeric S)"),
         ("solver/solve.py", "_canonical"): "a helper hashing the body: its callers are listed below",
@@ -458,6 +466,7 @@ class X0Readers(unittest.TestCase):
                                                      "the x₀ value; crust_ground solves with the default Options (the "
                                                      "legacy route and the body file's block), and a placeholder's marker "
                                                      "is in the canonical bytes, as for run_oracle._sid"),
+        ("solver/crust_ground.py", "refuse_derived_lid"): "reads extent kinds only (a refusal), never the x₀ value",
         ("solver/run_oracle.py", "fe_budget_record"): "reads composition.extra['bulk_plan'] only, never the x₀ value",
         ("solver/run_oracle.py", "_sid"): ("hashes a non-Answer record's body for its id only; the marker without "
                                            "x0_views is in the canonical bytes, so it never equals a block body's id"),
@@ -488,6 +497,14 @@ class X0Readers(unittest.TestCase):
     #: from the composition-axis sentence; its code is unchanged.
     #: _not_yet gains r2 n2's check (item 6): a moho boundary whose lower id is not a layer id refuses by name; it reads
     #: boundaries and layer ids only, no extent or composition, so its eight reviewed extent reads stand.
+    #: Re-reviewed and re-pinned for the reference columns, bulk water and the automatic lid (ea, 12-23, on 14c79f96). New
+    #: readers: _lid_layer reads a lid's or crust's own extent and, through _top_of and _radius_of, where the core ends, in
+    #: the integration after the guard; _lid_thickness_m and lithosphere_note read a declared lid's depth at the Answer;
+    #: _lithosphere copies the mantle's composition to the lid at load; refuse_derived_lid reads kinds. _solve_closure is
+    #: _solve's body under a new name, its reads (with_x0, _canonical) where they were. Changed without a read of a value
+    #: added: _inward (its lid block is now _lid_layer), _top_of (skips a lid carved from the mantle), _record_view,
+    #: _alloy_view, _view_for and _crust_record_view (each takes the layer's own T_pot), _not_yet and forward_member (one more extent kind),
+    #: _canonical (a derived lid's source, age and regime enter the hash), _extent_rules (the same three reads).
     PINS = {
         ("scripts/refs/emit_atmosphere_color.py", "main"): "6e952bddf8353785",
         ("scripts/refs/reentry_color.py", "main"): "92020d242d6e021c",
@@ -502,20 +519,20 @@ class X0Readers(unittest.TestCase):
         #   still come from _views_or_refuse; with k given they are re-formed by solve._views_at at the card's solved k
         #   (consistency.inversion.k, a card value, never the body's x₀); the function hashes the canonical body and the
         #   views' material bytes only, so a placeholder x₀ is never read as a value. Earlier: Mars to the record (P2).
-        ("solver/member.py", "forward_member"): "1b8ff080740af700",
+        ("solver/member.py", "forward_member"): "911c6490755d12b6",
         ("solver/member.py", "member_of"): "079d22d46af29824",
         ("solver/run_oracle.py", "_sid"): "d0d331fe7fb26eec",
         ("solver/run_oracle.py", "fe_budget_record"): "175a4c5530361873",
-        ("solver/solve.py", "_canonical"): "6312d7da81be1bf1",
+        ("solver/solve.py", "_canonical"): "3f9a9700bb39a131",
         ("solver/solve.py", "_comp"): "01f7fbe50fc691bf",
-        ("solver/solve.py", "_crust_record_view"): "70bfbddf20d3c627",
+        ("solver/solve.py", "_crust_record_view"): "29a91a8d5d2382f9",
         ("solver/solve.py", "_crust_view"): "7c81772f48b8a57a",
         ("solver/solve.py", "_fractions"): "b32b53281ab6265d",
-        ("solver/solve.py", "_not_yet"): "e029b121007f67d9",
-        ("solver/solve.py", "_record_view"): "2adc445a2a83771e",
-        ("solver/solve.py", "_alloy_view"): "b93e4ed2457880ef",
+        ("solver/solve.py", "_not_yet"): "b5322a0bba11b458",
+        ("solver/solve.py", "_record_view"): "6facf0745c5caba2",
+        ("solver/solve.py", "_alloy_view"): "4ea75fc8552d75ba",
         ("solver/solve.py", "_silicate_route"): "bd006903bdde33d8",
-        ("solver/solve.py", "_solve"): "daca8ac7ff57c3e0",   # light-grid formal step 3 §2, re-reviewed on 8d2663c4: the
+        ("solver/solve.py", "_solve_closure"): "d7ccd020fe2c3c0e",   # light-grid formal step 3 §2, re-reviewed on 8d2663c4: the
         #   read_counts note gains «grades» from acc.read_counts, after the solve-entry guard; no read takes a placeholder x₀
         #   re-reviewed 12-13 (T2 test_switchover, 55 H1): the roll-up reads material_notes.range_notes of the pass's made notes (the accepted pass's
         #   range notes, after the guard), not the collected notes; no extent/composition read added
@@ -525,21 +542,41 @@ class X0Readers(unittest.TestCase):
         #   after the guard; no extent/composition read added
         #   re-reviewed 12-20 (2-38 71c23178): the lid_ended_early note from acc.lid_ended (the lid rule's result on the
         #   accepted pass, after the guard); no extent/composition read added (the reads: _canonical(body), unchanged)
+        #   re-reviewed 12-22 (item 3 B4 + B4k on f2c02b10, three commits at once): the read_counts note gains
+        #   fallback_intervals, low_accuracy_intervals and lower_grade_intervals, all from acc.read_counts (the accepted
+        #   pass's read counters, after the guard); no extent/composition read added
+        #   re-reviewed 12-23 (2-51 8726a618): `side` hands _solve's body to _trial_side, the scan's `scan_sides` and the
+        #   radius_scan_gap note read trials and gaps, all after the guard; no extent/composition read added here
+        #   re-reviewed 12-23 (2-56, s-read note 7): _band_trap also returns the band_departure notes, measured on the accepted
+        #   pass's T_ad paths and columns, after the guard; no extent/composition read added
+        #   re-reviewed 12-23 on the joint text (2-51 with the automatic lid): 2-51's `side`, `scan_sides` and _side_gap_notes stand
+        #   beside this branch's accepted-pass notes, which start from them; each read is one of those reviewed above
+        #   re-reviewed 12-23 (lid note 5): the melt_on_adiabat notes and read_counts' `columns` come from the accepted pass's reference
+        #   columns, after the guard; no extent/composition read added
+        ("solver/solve.py", "_layers_ahead"): "dc129d50758acd13",
         ("solver/solve.py", "_held_x0"): "7b72b2f669ccb294",
-        ("solver/solve.py", "_top_of"): "213a28b28dc80094",
-        ("solver/solve.py", "_view_for"): "c222ed04a14830fc",
-        ("solver/solve.py", "_inward"): "1ece318ec265aa81",   # re-reviewed 12-17 (2-24 S3 81bd9e3b, 2-34 6d5f948c): p_s
+        ("solver/solve.py", "_top_of"): "cf91e070978cbf70",
+        ("solver/solve.py", "_view_for"): "057a44c3ab2f5913",
+        ("solver/solve.py", "_inward"): "65b55ee215011c2a",   # re-reviewed 12-17 (2-24 S3 81bd9e3b, 2-34 6d5f948c): p_s
         #   from surface_start (body.surface and the top view, not an extent) and the coexist_reentered guard over the
         #   pass's tokens; no extent/composition read added
         #   re-reviewed 12-20 (2-38 71c23178): out.lid_ended = got.ended (lid.run's result) and the lid/layer boundary's
         #   upper T (T_melt when the lid ended early) from that result; no extent/composition read added (the reads:
         #   ct.extent and lt.extent, unchanged, inside _solve's integration after the guard)
+        #   on item 3 note 14 (cd3cd262): its hand-on out of the lid's step counter is gone, since a read lid's graze monitor
+        #   now runs along the reference column as every view's (_lid_wiring); no line of this function comes from it
         ("solver/solve.py", "solve"): "a1cf352d62128289",
         ("solver/validate.py", "_closure"): "8d1684376e556ea8",
         ("solver/validate.py", "_crust_card_rules"): "a6630576a34a3d3c",
-        ("solver/validate.py", "_extent_rules"): "c5b7e4b0e5394e94",
+        ("solver/validate.py", "_extent_rules"): "704e24b4059ae0db",
         ("solver/validate.py", "_fits"): "cef77799b85edcd9",
         ("solver/validate.py", "_remainders"): "577ca4b65198ed4e",
+        ("solver/validate.py", "_lithosphere"): "1fac36662af50bc7",
+        ("solver/solve.py", "_lid_layer"): "fad9c047186ac8d1",   # re-reviewed 12-23 (lid note 5): it also keeps the pressure of the block's top
+        #   (p_t, the state it was given); no extent/composition read added
+        ("solver/solve.py", "_lid_thickness_m"): "35c3ebab29375199",
+        ("solver/solve.py", "lithosphere_note"): "9bd937e6144dbcd5",
+        ("solver/crust_ground.py", "refuse_derived_lid"): "903492f0f49de978",
     }
     #: solver helpers that hand a layer's value on; their callers are readers too (in solver/ and in files importing
     #: solver: phase3 and the pipeline have their own unrelated `_canonical`, engine/ its own `_fractions`)

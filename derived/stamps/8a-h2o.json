@@ -67,17 +67,17 @@
   "solver/__init__.py": "450d86193d33f37e",
   "solver/alloy_hp.py": "298344bb4963cd99",
   "solver/alloy_mix.py": "8b6cdb73e98704fa",
-  "solver/coexist.py": "968d2da2f756312a",
+  "solver/coexist.py": "7609dcb062021c88",
   "solver/iapws95.py": "7dd0fe698435a506",
   "solver/legacy_materials.py": "7521494ccf577d9c",
-  "solver/liquid_join.py": "565d3c050ed0e518",
+  "solver/liquid_join.py": "73931d982b4cb056",
   "solver/material_assemblage.py": "1a72767daa9cd040",
-  "solver/material_checks.py": "8c4f2ae6e44e28b8",
+  "solver/material_checks.py": "22faa3af8524219e",
   "solver/material_joins.py": "6431a48022e795dc",
   "solver/material_kjoin.py": "92d837a2c676e00c",
-  "solver/material_library.py": "f0fd5ae544c972d9",
-  "solver/material_registry.py": "9bfea62b312a6250",
-  "solver/material_view.py": "7e7077ae4ea98114",
+  "solver/material_library.py": "dc04d3c2ae1c1ff6",
+  "solver/material_registry.py": "26f328ca5536c8d1",
+  "solver/material_view.py": "53985951196c2ccb",
   "solver/result.py": "2c9e1315c55b1a92",
   "solver/rhs.py": "5f8a3521d39314a1",
   "solver/seam_join.py": "7b0872049761d97a",
@@ -88,7 +88,7 @@
  },
  "data": {
   "engine/chain.yaml": "47dbeede2cbb0fdcd122b441a05ed3529a69e3a0",
-  "solver/materials/schema.yaml": "685db1ede56156fd69cb9c24f4ab32ba26dd989a",
+  "solver/materials/schema.yaml": "5547520e16f2a8449c669d8b0800a46585a8742e",
   "solver/materials/sources.yaml": "28fef98a81710e371f5cd78d2f183c6cb7b3e019"
  },
  "derived": {
@@ -100,7 +100,7 @@
   "solver/materials/h2o.yaml": "8edca082a238771a7f595ecc78106833409414f5"
  },
  "out_of_tree": {
-  "_ref": "refs/remotes/origin/main eac127b9e892c39a1754a0a21dbcfead23999016",
+  "_ref": "refs/remotes/origin/main e9f610db1f94a1fd5d207b16559ab4f36b5bb995",
   "rewrite/phase2-records/gen_h2o.py": "5d4484778d55a92a8be69b5d17c6e23d0721677f"
  },
  "packages": {
@@ -109,5 +109,5 @@
  "python": "3.12.16",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "check:9003cb6d8c2481e02e7fd181da3ed6e61bf8112b"
+ "why": "rebuild:8edca082a238771a7f595ecc78106833409414f5"
 }

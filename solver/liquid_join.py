@@ -7,7 +7,8 @@
   f = rⁿ/(1 + rⁿ)   r = P/p with n_p, r = T/t with n_t
   a = f_T·T + f_P·P − f_T·f_P·X is added to G_low, b = a − (T + P − X) to G_high
 so a − b = D to second order on both edges. Every property is a derivative of the shifted G. `g` stays each source's own:
-the choice between phases, and with it every phase line, does not move (`v_g`, `s_g`: the volume and entropy of that G).
+the field's choice between phases does not move (`v_g`, `s_g`: the volume and entropy of that G). The lead melting leg's
+line is located on the joined G (`g_j`, 2-41 (iii)).
 Below `t_cold` the p edge is not read (`high` is no liquid there): its coefficients go on by their expansion at t_cold.
 The edges are read once per process, at the first state asked; after that a Join does not change.
 
@@ -180,7 +181,7 @@ class Join:
         vt, kv = v0 * o["alpha"] + float(d[1, 1]), v0 / o["k_t"] - float(d[2, 0])
         s, c_p = s0 - float(d[0, 1]), o["c_p"] - t * float(d[0, 2])
         return {"rho": 1.0 / v, "alpha": vt / v, "c_p": c_p, "k_t": v / kv, "dtdp": vt * t / c_p, "g": o["g"], "s": s,
-                "v_g": v0, "s_g": s0}
+                "v_g": v0, "s_g": s0, "g_j": o["g"] + float(d[0, 0])}
 
 
     def _hot(self, p, t):

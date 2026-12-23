@@ -31,7 +31,8 @@ SOLVE_COMMON = ("x", "closure_kind", "pass_kind")
 #: Optional on every solve.* id: the reached state, the scan trace, and the walls and solved regions (§A1.5: «the
 #: refusal at the lowest-x wall is the Outcome, with the scan in the evidence»; b9 2026-10-09).
 SOLVE_OPTIONAL = ("state", "scan", "walls", "solved_regions",
-                  "first_attempt")   # phase-1 design note 18: a retried closure's first residual failure
+                  "first_attempt",   # phase-1 design note 18: a retried closure's first residual failure
+                  "scan_sides")      # 2-51: the radii where the refusals turn from «too small» to «too large»
 PASS_KINDS = ("scan", "wall", "brent", "accepted", "band", "probe", "gap")   # gap: prereg-gap-wall §1.2
 #: A wall record (b9 2026-10-09): the trial x, what stopped it (a refusal id or a NoAnswer reason), the reached state,
 #: and whether the wall's position was located.
@@ -95,6 +96,10 @@ _SOLVE = (
           "물질 기록 '{material_id}' 의 녹는 경계 {boundary} 에 닿았다 ({p} Pa, {t} K) — 위상 2 는 녹음을 건너지 않는다 (D-P3)"),
     Entry("solve.lid_unconverged", ("layer_id", "trail", "iters", "tol"),
           "전도층 '{layer_id}' 바닥 온도가 {iters} 번 안에 {tol} 로 닫히지 않았다 — 자취 {trail}"),
+    # the automatic lithosphere (lid registration §2): the crust leaves no room for a lid above the core
+    Entry("solve.crust_reaches_core", ("layer_id", "crust_depth_m", "limit_depth_m"),
+          "지각 '{layer_id}' 이(가) 너무 깊다 — 암석권 바닥은 지각 깊이 {crust_depth_m} m 의 1.01 배보다 깊어야 하는데, 맨틀 질량의 "
+          "1 % 를 남기는 깊이는 {limit_depth_m} m 다"),
     Entry("solve.basal_unconverged", ("layer_id", "trail", "iters", "tol"),
           "기저층 '{layer_id}' 의 반지름 고정점이 {iters} 번 안에 {tol} 로 닫히지 않았다 — 자취 {trail}"),
     Entry("solve.basal_not_attached", ("layer_id", "crossings", "n_crossings"),
@@ -106,9 +111,18 @@ _SOLVE = (
     Entry("solve.event_undefined", ("event_name",),
           "경계 사건 '{event_name}' 의 함수가 착지 탐색 중 정의되지 않았다 (곡선이 그 자리에 없다)"),
     # s-read post-freeze note 3 §2.4 (r2 B1, directing): an accepted pass whose T_ad reads a trapping switch band
-    Entry("solve.frozen_band_trapped", ("layer_id", "material_id", "p", "t", "w", "dtdp_today", "dtdp_s"),
+    # bulk water D2: a layer on its own adiabat starts at T_ad(P_floor; T_p), read off a reference column
+    Entry("solve.reference_column", ("layer_id", "p_floor", "p", "t", "inner", "why"),
+          "층 '{layer_id}' 의 시작 온도를 주는 기준 단열선이 바닥 압력 {p_floor} Pa 에 닿지 못했다 — {p} Pa · {t} K 에서 "
+          "{inner} ({why})"),
+    Entry("solve.start_below_upper", ("layer_id", "t_start", "t_upper", "p_floor"),
+          "층 '{layer_id}' 의 시작 온도 {t_start} K 이(가) 바로 위층 바닥 온도 {t_upper} K 보다 낮다 (경계 압력 {p_floor} Pa) — "
+          "안쪽이 더 뜨거워야 한다"),
+    Entry("solve.frozen_band_trapped", ("layer_id", "material_id", "p", "t", "w", "dtdp_today", "dtdp_s", "departure_k",
+                                        "limit_k"),
           "층 '{layer_id}' 의 받아들인 걸음이 물질 '{material_id}' 의 동결 전환 띠에서 갇힌다 ({p} Pa, {t} K, w {w}) — "
-          "오늘 읽기 dT/dP {dtdp_today} 와 s 읽기 dT/dP {dtdp_s} 의 부호가 반대라 섞은 장이 띠 안에서 0 을 지난다",
+          "오늘 읽기 dT/dP {dtdp_today} 와 s 읽기 dT/dP {dtdp_s} 의 부호가 반대라 섞은 장이 띠 안에서 0 을 지나고, 어느 한 읽기만 썼을 "
+          "때와 온도가 모두 {departure_k} K 벌어져 허용 {limit_k} K 를 넘는다",
           preamble="온도가 물리적인 단열선이 아닌 곳에 붙들려 답을 믿을 수 없다."),
 )
 
@@ -194,6 +208,8 @@ _INPUT = (
           "맨틀 경로 파일 '{path}' 을(를) 쓸 수 없다 — {why} (보드 M: 값은 legacy|records, 키는 있는 engine/bodies 파일)"),
     Entry("input.composition_undeclared", ("body_class", "looked_for"),
           "조성이 선언되지 않았다 — {looked_for} 가 없고, '{body_class}' 는 반지름으로 조성을 역산할 수 있는 무리가 아니다. 선언이 필요하다"),
+    Entry("input.lid_source_not_built", ("source", "built"),
+          "암석권 두께의 출처 '{source}' 는 아직 만들지 않았다 — 지금 있는 것 {built}"),
     Entry("input.class_out_of_scope", ("body_class", "why"), "'{body_class}' 는 이 내부구조 솔버 밖이다 — {why}"),
     Entry("input.no_table_for_composition", ("layer_id", "composition_key", "built_keys"),
           "층 '{layer_id}' 의 조성 지문 {composition_key} 에 맞는 광물 집합 표가 없다 — 지어진 표 {built_keys} "
@@ -218,8 +234,8 @@ _INPUT = (
     # core_light refuse (registration 71a1e719, owner 12-12 «전부 권고» (나)): core_light declared on a non-alloy core
     Entry("input.bulk_core_light_not_alloy", ("material", "key"),
           "핵 물질 '{material}' 은(는) 가벼운 원소를 받지 않는다 — core_light 는 합금 기록 핵에만"),
-    Entry("input.bulk_volatile_layer", ("h2o",),
-          "bulk 의 H2O {h2o} 는 얼음·바다 층이 된다 — 이 솔버는 아직 그 층을 적분하지 못한다 (설계 §4.4)"),
+    Entry("input.bulk_water_needs_temperatures", ("key", "h2o"),
+          "bulk 의 H2O {h2o} 는 맨 위 바다 층이 된다 — 바다 꼭대기와 맨틀의 온도를 정하려면 '{key}' 가 있어야 한다"),
     # S1 division audit (68 B1 on 9c4ea96b; directing 11-07): the core draw leaves no CFMASNa cation for a mantle
     Entry("input.bulk_no_mantle", ("core_mass", "mantle_mass", "missing"),
           "핵이 가져간 뒤 맨틀에 CFMASNa 산화물이 하나도 남지 않는다 (핵 질량 {core_mass}, 남은 맨틀 질량 {mantle_mass}, 없는 것 "
@@ -260,7 +276,7 @@ NO_ANSWER_BUDGETS = ("CLOSE_ITERS", "MAX_STEPS_SOLVE", "WALL_SHOTS", "MAX_SPLITS
 _NO_ANSWER = (
     Entry("unconverged", ("budget_name", "budget_value", "last_residual"),
           "예산 {budget_name} = {budget_value} 안에 닫히지 않았다 — 마지막 잔차 {last_residual} (값 아님)",
-          optional=("x", "pass_kind", "state", "scan", "m_at", "first_attempt")),
+          optional=("x", "pass_kind", "state", "scan", "m_at", "first_attempt", "scan_sides")),
     Entry("span_too_long", ("t_lo", "t_hi", "width", "bound"),
           "[{t_lo}, {t_hi}] 폭 {width} 이(가) 잇기 한도 {bound} 보다 길어 빈 칸으로 둔다"),
     Entry("core_fold_budget", ("t_pot", "budget_value", "states_so_far", "walk"),
@@ -304,6 +320,24 @@ def _check_fields(e: Entry, evidence: dict) -> None:
     extra = [f for f in evidence if f not in e.fields and f not in e.optional]
     if missing or extra:
         raise ValueError(f"{e.id}: evidence fields missing {missing}, undeclared {extra}")
+
+
+def sides_text(s: dict) -> str:
+    """2-51: what a scan without a root says about the radius. Each advice points only where the verdicts leave room for an
+    answer: below a radius that is too large, above one that is too small."""
+    if s.get("one_refusal"):
+        return f"(훑은 반지름이 전부 같은 이유 {s['one_refusal']} 로 거절됨: 반지름 범위를 바꿔도 풀리지 않을 수 있다)"
+    if "too_large_from" in s:
+        return (f"(훑은 가장 작은 반지름 {s['too_large_from'] / 1e3:.1f} km 도 너무 큼[{s['end_refusal']}]: 답이 있다면 그보다 작은 "
+                f"반지름에 있다. 닫힘 범위의 아래 끝을 낮춰 다시 풀어 볼 수 있다)")
+    if "too_small_to" in s:
+        return (f"(훑은 가장 큰 반지름 {s['too_small_to'] / 1e3:.1f} km 도 너무 작음[{s['end_refusal']}]: 답이 있다면 그보다 큰 "
+                f"반지름에 있다. 닫힘 범위의 위 끝을 높여 다시 풀어 볼 수 있다)")
+    known = s["lo_side"] == "low"
+    seen = f"그 사이를 {s['shots']} 번 더 시험했으나 근이 없다" if s["shots"] else "그 사이는 시험하지 않았다"
+    todo = "닫힘 범위를 이 사이로 좁혀" if known else f"답이 있다면 {s['hi'] / 1e3:.1f} km 보다 작은 반지름에 있다. 닫힘 범위의 위 끝을 그 아래로 낮춰"
+    return (f"(반지름 {s['lo'] / 1e3:.1f} km 는 {'너무 작음' if known else '방향을 알 수 없음'}[{s['lo_refusal']}], {s['hi'] / 1e3:.1f} km 는 "
+            f"너무 큼[{s['hi_refusal']}]: {seen}. {todo} 다시 풀어 볼 수 있다)")
 
 
 def render(e: Entry, where: str, evidence: dict) -> str:
