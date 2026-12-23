@@ -2107,11 +2107,19 @@ def _refusal_name(stop, where, x, kind):
     return got.reason if isinstance(got, result.NoAnswer) else got.id
 
 
+def _takes_sides(name) -> bool:
+    """Whether the refusal id (or NoAnswer reason) carries `scan_sides`; an input refusal does not."""
+    e = refusals.NO_ANSWER_REGISTRY.get(name) or refusals.REGISTRY[name]
+    return "scan_sides" in e.optional
+
+
 def _scan_sides(out, side, where, kind):
     """2-51, for a scan without a root: (evidence, the trial it is named by), or (None, None). The pair is the first
     refused trial «too large» and its refused neighbour below. When the lowest radius is too large already, or the highest
-    still too small, the answer, if any, is outside the range and that end is named instead. With no direction at all: the
-    reason all scan trials share, if any."""
+    still too small, the answer, if any, is outside the range and that end is named instead. 2-60: with no «too large» and a
+    «too small» below refusals that give no direction, the pair is the highest «too small» and the next radius; that every
+    radius up to it is too small is expected, not proven. The next radius names the refusal, or the «too small» one where
+    the next one's id takes no evidence of the scan. With no direction at all: the reason all scan trials share, if any."""
     order = sorted((t for t in out.trials if t.kind != "isolated"), key=lambda t: t.x)
     none_solved = all(t.stop is not None for t in order)    # else F at the solved radii gives the direction
     if order and order[0].stop is not None and side(order[0].x, order[0].stop) == "high":
@@ -2128,6 +2136,13 @@ def _scan_sides(out, side, where, kind):
                     "hi_refusal": _refusal_name(b.stop, where, b.x, kind)}, a
     if order and none_solved and side(order[-1].x, order[-1].stop) == "low":
         return {"too_small_to": order[-1].x, "end_refusal": _refusal_name(order[-1].stop, where, order[-1].x, kind)}, None
+    low = max((i for i, t in enumerate(order) if side(t.x, t.stop) == "low"), default=None) if none_solved else None
+    if low is not None:                                  # 2-60: order[low + 1] exists, or the branch above took it
+        a, b = order[low], order[low + 1]
+        names = [_refusal_name(t.stop, where, t.x, kind) for t in (a, b)]
+        turn = next((t for t, n in ((b, names[1]), (a, names[0])) if _takes_sides(n)), None)
+        if turn is not None:
+            return {"too_small_below": a.x, "next": b.x, "low_refusal": names[0], "next_refusal": names[1]}, turn
     scan = [t for t in order if t.kind == "scan"]
     if len(scan) > 1 and all(t.stop is not None for t in scan):
         ids = {_refusal_name(t.stop, where, t.x, kind) for t in scan}
