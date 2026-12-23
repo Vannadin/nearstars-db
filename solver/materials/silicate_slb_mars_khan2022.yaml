@@ -80,7 +80,7 @@ assemblage:
     - solver/materials/reads/mars_khan2022/grid.npz
     - solver/materials/reads/mars_khan2022/halo.npz
     - solver/materials/reads/mars_khan2022/read-options.json
-    stamp: c4e9c1d1ad91a35b55fe5b372d17aa16f2f2e34c88ac147ae0fceb342bdd8ee7
+    stamp: c4cfcb52e4c5c03a2ed9a3ca5a4b28ff0c46ab66b4a88d35abbe0b3f350e30e4
     grades:
     - field
     - band

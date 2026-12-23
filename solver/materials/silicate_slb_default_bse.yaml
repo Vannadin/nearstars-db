@@ -82,7 +82,7 @@ assemblage:
     - solver/materials/reads/default_bse/grid.npz
     - solver/materials/reads/default_bse/halo.npz
     - solver/materials/reads/default_bse/read-options.json
-    stamp: 8f9e55e518c5c6b4637807325e9f2068e78d35c8f3c3e76d24c11f3862afd21f
+    stamp: f43b5969451ec79dd0e069de1241ab628550e96071a33b61230b0620b0cd800c
     grades:
     - field
     - band

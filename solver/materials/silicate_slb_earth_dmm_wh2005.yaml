@@ -81,7 +81,7 @@ assemblage:
     - solver/materials/reads/earth_dmm_wh2005/grid.npz
     - solver/materials/reads/earth_dmm_wh2005/halo.npz
     - solver/materials/reads/earth_dmm_wh2005/read-options.json
-    stamp: 7324f8c29025f52b180bcf1dcc020c519d70aa841170518e559fb02c0edda6d9
+    stamp: 3bef36ddb5efcf5e7fb231526c14613c2185b1cf36f17aed3814def03bd73f16
     grades:
     - field
     - band
