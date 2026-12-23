@@ -43,7 +43,6 @@ pre{white-space:pre-wrap;font-size:11.5px;margin:2px 0}
 .adv input[type=text]{width:110px;font:12px ui-monospace,Menlo,monospace;padding:2px 4px;border:1px solid var(--line);border-radius:4px}
 .edited{background:#fff7d6}
 input.rng{width:90px;vertical-align:middle;margin:0 4px}.f input.rng{width:100%;margin:2px 0}
-.bad47{border-left:4px solid var(--red);background:#fff5f4;color:#8e2219;font-weight:600;font-size:13px;padding:7px 10px;border-radius:6px;margin:6px 0}
 .oldread{color:#8a4b08;font-size:13px;margin:0 0 8px}
 .radbox{border:1px solid #cfdcf5;background:#f7faff;border-radius:8px;padding:8px 10px;margin:6px 0 12px}
 .ch{display:block;margin:3px 0}.ch.off{color:#9aa1ad}.ch .why{display:block;font-size:11.5px;color:#9a6b1b;margin-left:20px}
@@ -81,7 +80,7 @@ input.rng{width:90px;vertical-align:middle;margin:0 4px}.f input.rng{width:100%;
     <div class="mut" style="margin-top:8px" id="b_missing"></div>
   </div></div>
   <div id="stackpane" style="display:none">
-  <div class="card bodies"><h2>천체</h2><div id="bodies"></div><div id="body47"></div><div class="mut" id="notoffered"></div></div>
+  <div class="card bodies"><h2>천체</h2><div id="bodies"></div><div class="mut" id="notoffered"></div></div>
   <div class="card"><h2>빠른 입력 <button class="sec" id="reset" style="float:right">기본값으로</button></h2><div id="fields"></div>
     <div class="mut">슬라이더 범위는 화면 편의일 뿐임. 숫자 칸에는 범위 밖 값도 넣을 수 있고, 받을지 말지는 solver 가 정함. 빠른 칸을 바꾸면 «고급»은 그 값으로 다시 채워짐.</div></div>
   </div>
@@ -94,7 +93,7 @@ input.rng{width:90px;vertical-align:middle;margin:0 4px}.f input.rng{width:100%;
   <h3>층 (위가 중심, 아래가 표면)</h3>
   <table class="lt"><thead><tr><th>id</th><th>역할</th><th>물질</th><th>크기 방식</th><th>값</th><th>열</th><th>등온 T</th><th>조성 (키=값, …)</th><th>매개변수 (키=값, …)</th><th></th></tr></thead><tbody id="layers"></tbody></table>
   <button class="sec" id="addlayer">층 추가</button>
-  <div class="mut">크기 방식: mass_fraction(질량 비), radius_from_centre(중심에서 m), depth_from_surface(표면에서 깊이 m), thickness_above, phase, rest(나머지 — 한 층만). 조성 예: 핵 합금 <code>S=0.05, O=0.02</code>(질량 비, 합 &lt; 1), 맨틀 silicate_decl <code>SiO2=46.66, MgO=32.81, …</code>(wt%). 매개변수 예: <code>density=2715.3</code>, <code>density_factor=fit</code>, <code>initial_porosity=fit</code>, <code>porosity_p_cap=1.5e8</code>.</div>
+  <div class="mut">크기 방식: mass_fraction(질량 비), radius_from_centre(중심에서 m), depth_from_surface(표면에서 깊이 m), derived_thickness(엔진이 두께를 구하는 자동 뚜껑, 숫자 칸은 비움), thickness_above, phase, rest(나머지 — 한 층만). 조성 예: 핵 합금 <code>S=0.05, O=0.02</code>(질량 비, 합 &lt; 1), 맨틀 silicate_decl <code>SiO2=46.66, MgO=32.81, …</code>(wt%). 매개변수 예: <code>density=2715.3</code>, <code>density_factor=fit</code>, <code>initial_porosity=fit</code>, <code>porosity_p_cap=1.5e8</code>.</div>
   <h3>닫힘 (엔진이 찾는 값)</h3><div class="g" id="closure"></div>
   <h3>표면 · 경계</h3><div class="g" id="surface"></div>
   <h3>계산 선택</h3><div class="g" id="options"></div>
@@ -104,16 +103,6 @@ input.rng{width:90px;vertical-align:middle;margin:0 4px}.f input.rng{width:100%;
 </main>
 <script src="/vendor/uplot/uPlot.iife.min.js"></script>
 <script>
-// ── 엔진 결함 2-47 표시 (고친 것이 착지하면 «47» 이 든 줄을 지움). 암석 층 위에 바다·얼음·외피 층이 있는 천체 ──
-const MSG47='엔진 결함(2-47)으로 이 천체의 반지름·중력·밀도·맨틀 온도는 틀린 값입니다. 고치는 중입니다.';
-const MSG47B='맨틀이 의도한 것보다 뜨겁게 시작합니다. 바다 자동 만들기(편집 중)에서 고칩니다.';
-// 암석은 물질로 판정. 새 암석 읽기(기록 우선)로 암석 층을 전부 읽으면 밀도 결함은 없음 → 물 천체 기본 턱(1600 − 표면 온도)일 때만 둘째 문구
-const ROCK47=/^(silicate|antigorite)/,NEW47=/^silicate(_decl|_slb_.*)?$/;
-function msg47(s){const ls=(s&&(s.layers||s.meta))||[],o=(s&&s.options)||{};
-  if(!ls.some((l,i)=>(/^(ocean|ice|envelope)/.test(l.role||'')||l.material==='h2o')&&ls.slice(0,i).some(k=>ROCK47.test(k.material||''))))return'';
-  if(!(o.silicate_records===true&&(o.materials??'registry')==='registry'&&ls.filter(l=>ROCK47.test(l.material||'')).every(l=>NEW47.test(l.material))))return MSG47;
-  const J=((s.body||{}).jumps||{})['mantle/ocean'];return s.preset==='water'&&J!=null&&Math.abs(J-(1600-((s.quick||{}).t_top??300)))<1e-6?MSG47B:''}
-const warn47=s=>{const m=msg47(s);return m?`<div class="bad47">${m}</div>`:''};
 // ── 옛 읽기 표시: 출하 경로가 새 암석 읽기(solver/data/silicate_routes.yaml: records)인데 여기서는 빠른 옛 읽기로 푸는 천체.
 //    값 = 출하 반지름 (solver/cards/crust/earth.crust-card.yaml 의 radius_m; 판도라는 카드가 없어 숫자 없음). 보드 3번에서 경로를 바꾸면 지움 ──
 const SHIPPED={earth:'6374.2 km',pandora:null};
@@ -130,9 +119,9 @@ async function j(u,o){const r=await fetch(u,o);return r.json()}
 const REF_KO={
  'input.surface_water_boils':['선언한 표면 압력에서 이 표면 온도면 물이 끓음. 액체 바다가 설 수 없어 풀이를 거절함.',['t_top','p_s']],
  'input.surface_no_liquid':['표면 온도가 물의 임계점보다 높아 액체 바다가 없음. 풀이를 거절함.',['t_top']],
+ 'input.bulk_water_needs_temperatures':['물을 넣으면 맨 위에 바다가 생기므로, 바다 표면 온도(지표 온도)와 맨틀 포텐셜 온도를 둘 다 적어야 함.',[]],
  'input.extent_invalid':['층 크기 선언이 맞지 않음.',['core_mf','f_ocean','layers']],
  'input.no_table_for_composition':['이 조성의 광물 조합 표가 아직 없음. 지금 엔진은 지어 둔 표와 조성 지문이 정확히 같을 때만 풂(가까운 표로 대신하지 않음). 엔진 쪽에서 표를 지어야 함.',['layers']],
- 'input.bulk_volatile_layer':['물(H2O)이 들어 있음. 지금 엔진의 전체 조성 경로에는 얼음·바다 층이 없어 거절함.',[]],
  'input.bulk_core_draw_short':['핵이 가져가야 할 원소가 조성에 모자람(엔진은 잘라 내지 않음).',[]],
  'input.zero_extent':['크기가 0 인 층이 있음.',['core_mf','f_ocean','layers']],
 };
@@ -146,7 +135,7 @@ function refuseKo(o,spec){
 const KEYS=[['radius','반지름',v=>(v/1e3).toFixed(1)+' km'],['core_radius','핵 반지름',v=>(v/1e3).toFixed(1)+' km'],
  ['nmoi','관성 모멘트 계수',v=>v.toFixed(4)],['cmb_pressure','핵-맨틀 경계 압력',v=>(v/1e9).toFixed(2)+' GPa'],
  ['cmb_temperature','핵-맨틀 경계 온도 (맨틀 쪽)',v=>v.toFixed(0)+' K'],['core_pressure','중심 압력',v=>(v/1e9).toFixed(1)+' GPa'],
- ['core_temperature','중심 온도',v=>v.toFixed(0)+' K'],['core_mass_fraction','핵 질량 비',v=>v.toFixed(4)],['core_radius_fraction','핵 반지름 비',v=>v.toFixed(4)]];
+ ['core_temperature','중심 온도',v=>v.toFixed(0)+' K'],['core_mass_fraction','핵 질량 비',v=>v.toFixed(4)],['core_radius_fraction','핵 반지름 비',v=>v.toFixed(4)],['lithosphere_thickness','암석권(전도 뚜껑) 두께',v=>(v/1e3).toFixed(1)+' km']];
 const qv=(o,k)=>{const q=(o.quantities||[]).find(q=>q.key===k);return q?q.point:null};
 
 async function init(){D=await j('/api/bodies');
@@ -165,7 +154,7 @@ $('m_bulk').onclick=()=>setMode('bulk');$('m_stack').onclick=()=>setMode('stack'
 async function bulkStart(){BSTART=await j('/api/bulk_start',{method:'POST',body:JSON.stringify({start:$('b_start').value})});
   $('b_mass').value=BSTART.mass_earth;
   const E={...BSTART.elements};if(!('H2O' in E))E.H2O='';const maj=MAJ.filter(k=>k in E),tr=Object.keys(E).filter(k=>!MAJ.includes(k));
-  const row=k=>{const v=E[k],mx=MAJ.includes(k)?0.6:Math.max(1e-3,4*(Number(v)||0));return `<div class="elrow"${k==='H2O'?' title="물: 지금 엔진은 0 보다 크면 거절함"':''}><b>${esc(k)}</b><input type="range" class="rng" min="0" max="${mx}" step="${mx/1000}" value="${v||0}" data-er="${esc(k)}"><input type="number" class="num" data-el="${esc(k)}" value="${v}" step="any" placeholder="${k==='H2O'?'물':''}" style="width:96px"><span class="num" data-en="${esc(k)}"></span></div>`};
+  const row=k=>{const v=E[k],mx=MAJ.includes(k)?0.6:Math.max(1e-3,4*(Number(v)||0));return `<div class="elrow"${k==='H2O'?' title="물: 맨 위 바다 층 하나가 됨"':''}><b>${esc(k)}</b><input type="range" class="rng" min="0" max="${mx}" step="${mx/1000}" value="${v||0}" data-er="${esc(k)}"><input type="number" class="num" data-el="${esc(k)}" value="${v}" step="any" placeholder="${k==='H2O'?'물':''}" style="width:96px"><span class="num" data-en="${esc(k)}"></span></div>`};
   $('b_el').innerHTML=maj.map(row).join('');$('b_tr').innerHTML=tr.map(row).join('');$('b_ntr').textContent=tr.join(', ');
   document.querySelectorAll('[data-er]').forEach(r=>{const n=document.querySelector(`[data-el="${r.dataset.er}"]`);r.oninput=()=>{n.value=Number(r.value);elSum()};n.addEventListener('input',()=>{r.value=Number(n.value)||0})});
   const P=BSTART.params||{};$('b_fmf').value=P.fe_metal_fraction??'';
@@ -297,7 +286,7 @@ function readAll(){const g=k=>{const x=document.querySelector(`#adv [data-k=${k}
   const options={};for(const [k,o] of Object.entries(D.options)){let v=g('opt_'+k);if(v==='')continue;
     options[k]=o.choices?(v==='true'?true:v==='false'?false:v):Number(v)}
   return {layers:readLayers(),body,options}}
-function mark(){const a=readAll(),b=BASE;$('body47').innerHTML=warn47({preset:PRESET,quick:quick(),...a});const same=JSON.stringify(a.layers.map(stripL))===JSON.stringify(b.layers.map(stripL));
+function mark(){const a=readAll(),b=BASE;const same=JSON.stringify(a.layers.map(stripL))===JSON.stringify(b.layers.map(stripL));
   const n=(same?0:1)+(Object.keys(a.options).length&&JSON.stringify(a.options)!==JSON.stringify({silicate_records:false,materials:'registry'})?1:0);
   $('advmark').textContent=same?'':'· 층을 바꿨음'}
 const stripL=l=>({id:l.id,role:l.role,material:l.material,k:l.extent_kind??'rest',v:l.extent_value??null,t:l.thermal,td:l.t_declared??null,c:l.composition??null,p:l.params&&Object.keys(l.params).length?l.params:{}});
@@ -356,7 +345,7 @@ function trailPlot(tr){const pts=tr.filter(t=>t.R!=null);if(pts.length<2)return'
   const X=x=>L+(x-x0)/((x1-x0)||1)*(W-L-8),Y=y=>H-20-(y-y0)/((y1-y0)||1)*(H-30);
   return `<svg width="${W}" height="${H}"><text x="${W/2}" y="${H-4}" font-size="10" text-anchor="middle">패스 번호</text><text x="4" y="12" font-size="10">시도 반지름 (km)</text><text x="${L-4}" y="${Y(y1)+3}" font-size="9" text-anchor="end">${y1.toFixed(0)}</text><text x="${L-4}" y="${Y(y0)+3}" font-size="9" text-anchor="end">${y0.toFixed(0)}</text><polyline fill="none" stroke="#2f6fdf" stroke-width="1.3" points="${pts.map(t=>X(t.pass)+','+Y(t.R/1e3)).join(' ')}"/></svg>`}
 function liveCard(s){const lv=s.live||{},last=lv.last;
-  let h=`<div class="card"><h2><span class="run"></span>풀이 중 — ${esc(plabel(s.spec))} <span class="mut">· 패스 ${lv.passes||0}번 · ${esc(s.spec.mode==='bulk'?'수 초–1분':D.presets[s.spec.preset]?.slow||'')}${s.spec.options&&s.spec.options.silicate_records?' · 새 암석 읽기 켬: 10분 넘게 걸릴 수 있음':''} · 언제든 멈춤 가능</span></h2>${warn47(s.spec)}`;
+  let h=`<div class="card"><h2><span class="run"></span>풀이 중 — ${esc(plabel(s.spec))} <span class="mut">· 패스 ${lv.passes||0}번 · ${esc(s.spec.mode==='bulk'?'수 초–1분':D.presets[s.spec.preset]?.slow||'')}${s.spec.options&&s.spec.options.silicate_records?' · 새 암석 읽기 켬: 10분 넘게 걸릴 수 있음':''} · 언제든 멈춤 가능</span></h2>`;
   if(!last)return h+`<div class="mut">${lv.passes?`시도 ${lv.passes}번 — 아직 중심까지 내려간 패스가 없음(벽에 막힌 시도는 그림이 없음).`:'첫 패스를 기다리는 중.'}</div>${trailPlot(lv.trail||[])}</div>`;
   h+=`<div class="mut">지금 보이는 것은 엔진이 시도 중인 패스임(닫힘 값 x = ${esc(last.x)}, 중심 잔차 F = ${esc(last.F)}). 최종 답이 아님.</div>`;
   h+=`<div class="plots">${section(last.profiles,lv.layers,last.R,'시도 단면')}${trailPlot(lv.trail||[])}</div>`;
@@ -376,11 +365,18 @@ const where=w=>w?[w.kind,w.id,w.side].filter(x=>x!=null).join(' '):'';
 
 // 답이 없을 때: 엔진이 시도한 값(보통 반지름)을 전부, 저마다의 이유(엔진 글 그대로)와 함께. shown = 위에 보인 거절이 나온 값
 const TRY_KO={scan:'훑기',gap:'사이 보기',wall:'벽 찾기',confirm:'벽 확인',isolated:'외딴 거절',brent:'좁히기'};
-function triesHtml(T,shown,open,tag=''){if(!T||!T.rows||!T.rows.length)return'';const R=T.closure_kind==='R',n=T.rows.length,bad=T.rows.filter(t=>t.F==null),fx=x=>R?(x/1e3).toFixed(0)+' km':String(Number(x.toPrecision(6))),what=R?'반지름':'값';
-  let h=`<div style="margin-top:8px"><b>${tag}엔진이 시도한 ${what} ${n}개 중 ${bad.length===n?'풀린 것이 하나도 없음':`${n-bad.length}개는 풀리고 ${bad.length}개는 거절됨. 답으로 쓸 ${what}은 못 정함`}.</b> 찾은 범위 ${fx(T.lo)} – ${fx(T.hi)}.`;
+// 근을 못 찾은 훑기가 말해 주는 방향 (엔진 evidence 의 scan_sides 네 꼴)
+function sidesHtml(s){if(!s)return'';const km=v=>(v/1e3).toFixed(0)+' km',adv=x=>s.bulk?'':x;   // 전체 조성 쪽에는 범위 칸이 없음
+  const t=s.one_refusal?'시도한 반지름이 모두 같은 이유로 거절됨. 찾는 범위를 바꿔도 풀리지 않을 수 있음.':'too_large_from' in s?`시도한 가장 작은 반지름 ${km(s.too_large_from)} 도 너무 큼. 답이 있다면 그보다 작음.${adv(' 고급의 «찾는 범위» 아래 끝을 낮춰 볼 수 있음.')}`:
+    'too_small_to' in s?`시도한 가장 큰 반지름 ${km(s.too_small_to)} 도 너무 작음. 답이 있다면 그보다 큼.${adv(' 고급의 «찾는 범위» 위 끝을 높여 볼 수 있음.')}`:
+    s.lo_side==='low'?`${km(s.lo)} 는 너무 작고 ${km(s.hi)} 는 너무 큼. 답이 있다면 그 사이임. ${s.shots?`엔진이 그 사이를 ${s.shots}번 더 시험했지만 못 찾음.`:'그 사이는 시험하지 않음.'}${adv(' 고급의 «찾는 범위»를 이 둘 사이로 좁혀 볼 수 있음.')}`:
+    `${km(s.hi)} 는 너무 큼. 답이 있다면 그보다 작음. ${km(s.lo)} 는 너무 큰지 작은지 엔진이 판단하지 못함.${adv(` 고급의 «찾는 범위» 위 끝을 ${km(s.hi)} 아래로 낮춰 볼 수 있음.`)}`;
+  return `<div style="margin-top:8px;font-weight:600">${t}</div>`}
+function triesHtml(T,shown,open,sides){if(!T||!T.rows||!T.rows.length)return'';const R=T.closure_kind==='R',n=T.rows.length,bad=T.rows.filter(t=>t.F==null),fx=x=>R?(x/1e3).toFixed(0)+' km':String(Number(x.toPrecision(6))),what=R?'반지름':'값';
+  let h=`<div style="margin-top:8px"><b>엔진이 시도한 ${what} ${n}개 중 ${bad.length===n?'풀린 것이 하나도 없음':`${n-bad.length}개는 풀리고 ${bad.length}개는 거절됨. 답으로 쓸 ${what}은 못 정함`}.</b> 찾은 범위 ${fx(T.lo)} – ${fx(T.hi)}.`;
   if(shown!=null&&bad.length===n&&n>1)h+=` 위의 거절은 그중 ${fx(shown)} 하나의 이유일 뿐이고, 나머지 이유는 아래 표에 있음.`;
-  if(bad.length===n&&n>1)h+=` 엔진은 이 ${what}들만 시험했으므로, 그 사이에 답이 있어도 놓쳤을 수 있음.`;
-  h+=`</div><details${open?' open':''}><summary>시도한 ${what}과 거절 이유 (${n}개)</summary><table><tr><th>${what}</th><th>단계</th><th>물질</th><th>거절된 곳</th><th>이유 (엔진 글 그대로)</th></tr>`;
+  if(bad.length===n&&n>1&&!sides)h+=` 엔진은 이 ${what}들만 시험했으므로, 그 사이에 답이 있어도 놓쳤을 수 있음.`;
+  h+=`</div>${sidesHtml(sides)}<details${open?' open':''}><summary>시도한 ${what}과 거절 이유 (${n}개)</summary><table><tr><th>${what}</th><th>단계</th><th>물질</th><th>거절된 곳</th><th>이유 (엔진 글 그대로)</th></tr>`;
   for(const t of T.rows)h+=`<tr${t.x===shown?' style="background:#fff5f4"':''}><td class="num" style="white-space:nowrap">${fx(t.x)}</td><td style="white-space:nowrap">${TRY_KO[t.kind]||esc(t.kind)}</td>`+(t.F!=null?`<td></td><td></td><td>풀림 (남은 차이 ${t.F.toExponential(2)})</td>`:
     `<td>${esc(t.material||'—')}</td><td class="num" style="white-space:nowrap">${[typeof t.p==='number'?fmtV(t.p/1e9)+' GPa':'',typeof t.t==='number'?t.t.toFixed(0)+' K':''].filter(Boolean).join(' · ')||'—'}</td><td style="overflow-wrap:anywhere">${esc(t.text)} <span class="mut">${esc(t.id)}</span></td>`)+'</tr>';
   return h+'</table></details>'}
@@ -392,10 +388,10 @@ function render(r,spec){
   if(r.type==='Refusal'){const k=refuseKo(o,spec);if(r.stage==='validate')k.s='천체 선언 검사(validate)에서 거절됨. '+k.s;
     return head+`<div class="refuse"><div class="ko">${esc(k.s)}</div>${k.f?`<div>${esc(k.f)}</div>`:''}
       <div class="verb">kind: Refusal\nid: ${esc(o.id)}\nwhere: ${esc(o.where)}\ntext: ${esc(o.text)}</div>
-      <details><summary>evidence</summary><pre>${esc(JSON.stringify(o.evidence,null,1))}</pre></details>${triesHtml(r.trials,(o.evidence||{}).x,true)}</div>
-      <div class="mut" style="margin-top:6px">${fmtT(r.wall_s)}</div></div>`+ctCard(r,warn47(spec))}
-  if(r.type==='NoAnswer')return head+`<div class="refuse"><div class="ko">답 없음: ${esc(o.reason)}</div><div class="verb">${esc(JSON.stringify(o,null,1))}</div>${triesHtml(r.trials,null,true)}</div></div>`+ctCard(r,warn47(spec));
-  const w47=warn47(spec);let h=head+w47;h+=oldRead(spec);
+      <details><summary>evidence</summary><pre>${esc(JSON.stringify(o.evidence,null,1))}</pre></details>${triesHtml(r.trials,(o.evidence||{}).x,true,(o.evidence||{}).scan_sides&&{...o.evidence.scan_sides,bulk:spec.mode==='bulk'})}</div>
+      <div class="mut" style="margin-top:6px">${fmtT(r.wall_s)}</div></div>`+ctCard(r)}
+  if(r.type==='NoAnswer')return head+`<div class="refuse"><div class="ko">답 없음: ${esc(o.reason)}</div><div class="verb">${esc(JSON.stringify(o,null,1))}</div>${triesHtml(r.trials,null,true,(o.evidence||{}).scan_sides&&{...o.evidence.scan_sides,bulk:spec.mode==='bulk'})}</div></div>`+ctCard(r);
+  let h=head+oldRead(spec);{const g=(o.notes.find(n=>n.kind==='radius_scan_gap')||{}).fields;if(g)h+=`<div class="oldread">처음 훑은 반지름들로는 답을 못 찾아서, 거절된 ${(g.lo/1e3).toFixed(0)} km 와 ${(g.hi/1e3).toFixed(0)} km 사이를 엔진이 ${g.shots}번 더 시험해 찾은 답임. 답이 이것 하나뿐이라고 증명된 것은 아님.</div>`}
   const cl=r.closure||{};
   if(cl.kind&&cl.kind!=='R'){const nm=cl.kind==='boundary_mass'?`층 «${cl.layer}» 의 질량 비`:`${D.vocab.closure_names[cl.name]||cl.name} (층 «${cl.layer}»)`;
     h+=`<div class="kpi" style="border:2px solid var(--acc);background:#eef3fd;margin-bottom:12px"><div class="l">반지름을 주고 엔진이 찾은 값 — ${esc(nm)}</div><div class="v" style="font-size:26px">${r.x_root==null?'—':Number(r.x_root).toPrecision(6)}</div>
@@ -405,9 +401,9 @@ function render(r,spec){
     h+=`<div class="kpi"><div class="l">${l}</div><div class="v">${f(q.point)}</div><div class="raw">${esc(q.point)} ${esc(q.unit)}</div></div>`}
   const sg=surfG(o);if(sg!=null)h+=`<div class="kpi"><div class="l">표면 중력</div><div class="v">${sg.toFixed(2)} m/s²</div><div class="raw">${esc(sg)} m/s²<br>엔진의 질량·반지름으로 놀이터가 구한 값</div></div>`;
   h+='</div></div>';
-  h+=ctCard(r,w47)+oldCoreCard(r,w47);
-  h+=`<div class="card"><h2>단면 · 프로필</h2>${w47}<div class="plots">${section(o.profiles,metaOf(spec),qv(o,'radius'),'최종 단면',o.zones)}${coreNote(o,spec)}${(o.zones||[]).some(z=>(z.crossings||[]).some(c=>/^phase:/.test(c[0])))?`<div class="mut" style="flex-basis:100%;color:#b45309">맨틀 띠(상부 맨틀/전이대/하부 맨틀/D″)는 엔진 출력이 아니라 놀이터가 붙인 이름임. 엔진이 준 것은 광물 조합과 그 전이 지점(crossings)뿐. 이름 규칙: 전이 뒤 조합에 ppv 가 있으면 D″, bg 가 있으면 하부 맨틀, wa·ri 가 있으면 전이대, ol 이 있으면 상부 맨틀. 띠 경계는 엔진의 전이 지점이고, 그 반지름은 놀이터가 전이 질량을 프로필에 선형 보간해 구함.</div>`:''}${chartBox('result',[plotRun(plabel(spec),o.profiles,metaOf(spec),o.zones)])}</div></div>`;
-  h+='<div class="card">'+w47;
+  h+=ctCard(r)+oldCoreCard(r);
+  h+=`<div class="card"><h2>단면 · 프로필</h2><div class="plots">${section(o.profiles,metaOf(spec),qv(o,'radius'),'최종 단면',o.zones)}${coreNote(o,spec)}${(o.zones||[]).some(z=>(z.crossings||[]).some(c=>/^phase:/.test(c[0])))?`<div class="mut" style="flex-basis:100%;color:#b45309">맨틀 띠(상부 맨틀/전이대/하부 맨틀/D″)는 엔진 출력이 아니라 놀이터가 붙인 이름임. 엔진이 준 것은 광물 조합과 그 전이 지점(crossings)뿐. 이름 규칙: 전이 뒤 조합에 ppv 가 있으면 D″, bg 가 있으면 하부 맨틀, wa·ri 가 있으면 전이대, ol 이 있으면 상부 맨틀. 띠 경계는 엔진의 전이 지점이고, 그 반지름은 놀이터가 전이 질량을 프로필에 선형 보간해 구함.</div>`:''}${chartBox('result',[plotRun(plabel(spec),o.profiles,metaOf(spec),o.zones)])}</div></div>`;
+  h+='<div class="card">';
   if(o.missing.length)h+=`<details open><summary>못 낸 값 (${o.missing.length})</summary>${o.missing.map(([k,w])=>`<div class="verb">${esc(k)}: ${esc(JSON.stringify(w,null,1))}</div>`).join('')}</details>`;
   h+=`<details><summary>모든 값 · 등급 (${o.quantities.length})</summary><table><tr><th>key</th><th>위치</th><th>값(원값)</th><th>단위</th><th>등급</th><th>띠</th><th>민감도</th></tr>`+
     o.quantities.map(q=>`<tr><td>${esc(q.key)}</td><td>${esc(where(q.where))}</td><td>${num(q.point)}</td><td>${esc(q.unit)}</td><td>${esc(q.provenance.grade)}</td><td>${q.band?num(JSON.stringify([q.band.lo,q.band.hi])):esc(q.band_reason)}</td><td>${q.sensitivity==null?'':num(q.sensitivity)}</td></tr>`).join('')+'</table></details>';
@@ -430,12 +426,12 @@ function specText(spec){if(spec.mode==='bulk'){const b=spec.bulk||{};return `${b
 async function hist(){HIST=await j('/api/history');
   $('hist').innerHTML=HIST.slice().reverse().map(x=>{const r=x.result,o=r.outcome||{};
     const tag=r.type==='Answer'?`R ${(qv(o,'radius')/1e3).toFixed(0)} km`:r.type==='Refusal'?'거절 '+o.id:r.type==='BodyRejected'?'형식 거절':r.type;
-    return `<label style="display:block;margin:4px 0"><input type="checkbox" data-n="${x.n}" ${PICK.has(x.n)?'checked':''}> #${x.n} ${esc(plabel(x.spec).split(' (')[0])} — ${esc(tag)}<br><span class="mut">${esc(specText(x.spec))}</span>${r.type==='Answer'?warn47(x.spec):''}</label>`}).join('')||'아직 없음';
+    return `<label style="display:block;margin:4px 0"><input type="checkbox" data-n="${x.n}" ${PICK.has(x.n)?'checked':''}> #${x.n} ${esc(plabel(x.spec).split(' (')[0])} — ${esc(tag)}<br><span class="mut">${esc(specText(x.spec))}</span></label>`}).join('')||'아직 없음';
   document.querySelectorAll('#hist input').forEach(c=>c.onchange=()=>{const n=+c.dataset.n;c.checked?PICK.add(n):PICK.delete(n);
     while(PICK.size>2)PICK.delete([...PICK][0]);hist();compare()})}
 function compare(){$('cmp')?.remove();if(PICK.size!==2)return;const [a,b]=[...PICK].sort().map(n=>HIST.find(x=>x.n===n));if(!a||!b)return;
   const A=a.result.outcome||{},B=b.result.outcome||{};
-  let h=`<div class="card" id="cmp"><h2>비교 #${a.n} ↔ #${b.n}</h2>${[a,b].filter(x=>x.result.type==='Answer'&&msg47(x.spec)).map(x=>`<div class="bad47">#${x.n}: ${msg47(x.spec)}</div>`).join('')}${[a,b].filter(x=>x.result.type==='Answer').map(x=>oldRead(x.spec,`#${x.n}: `)).join('')}<table><tr><th></th><th>#${a.n}</th><th>#${b.n}</th><th>차이</th></tr>`;
+  let h=`<div class="card" id="cmp"><h2>비교 #${a.n} ↔ #${b.n}</h2>${[a,b].filter(x=>x.result.type==='Answer').map(x=>oldRead(x.spec,`#${x.n}: `)).join('')}<table><tr><th></th><th>#${a.n}</th><th>#${b.n}</th><th>차이</th></tr>`;
   const ins=new Set([...Object.keys(a.spec.quick||{}),...Object.keys(b.spec.quick||{})]);
   h+=`<tr><td>천체</td><td>${esc(a.spec.preset)}</td><td>${esc(b.spec.preset)}</td><td></td></tr>`;
   for(const k of ins)h+=`<tr><td class="mut">입력 ${esc(k)}</td><td>${esc((a.spec.quick||{})[k]??'파일 값')}</td><td>${esc((b.spec.quick||{})[k]??'파일 값')}</td><td></td></tr>`;
@@ -616,22 +612,19 @@ function ctBox(){const box=$('ctbox');if(!box)return;if(!hasCore()){box.style.di
   if(r){r.oninput=()=>{n.value=r.value;set(r.value)};n.oninput=()=>{r.value=n.value;set(n.value)}}
   document.querySelectorAll('[data-ctp]').forEach(b=>b.onclick=()=>{CT.T=Number(b.dataset.ctp);ctBox()})}
 const fK=v=>v==null?'—':v.toFixed(1)+' K',fkm=v=>v==null?'—':(v/1e3).toFixed(1)+' km',dK=(a,b)=>a==null||b==null?'':` <span class="${b-a>0?'up':'dn'}">${b-a>=0?'+':''}${(b-a).toFixed(1)}</span>`;
-function ctCard(r,w47=''){const c=r.core_t;if(!c)return'';const P=c.passes,f=P[P.length-1],z=P[0];
-  let h=`<div class="card"><h2>핵 쪽 경계 온도 — ${c.mode==='abs'?`핵 쪽 ${c.value} K 로 정함 · <span style="color:#b45309">놀이터가 ${P.length}번 풀어서 ${c.met?'맞춤':'못 맞춤'}</span>`:`온도 턱 ΔT ${c.value} K`}</h2>${w47}`;
+function ctCard(r){const c=r.core_t;if(!c)return'';const P=c.passes,f=P[P.length-1],z=P[0];
+  let h=`<div class="card"><h2>핵 쪽 경계 온도 — ${c.mode==='abs'?`핵 쪽 ${c.value} K 로 정함 · <span style="color:#b45309">놀이터가 ${P.length}번 풀어서 ${c.met?'맞춤':'못 맞춤'}</span>`:`온도 턱 ΔT ${c.value} K`}</h2>`;
   if(c.mode==='abs')h+=`<div class="${c.met?'mut':'refuse'}">${c.met?`맞춤: 핵 쪽 ${f.cmb_t_core_side.toFixed(3)} K (정한 값과 차이 ${(f.cmb_t_core_side-c.value).toFixed(3)} K, 허용 ±${c.tol_k} K). 마지막 턱 ${c.final_jump.toFixed(3)} K 가 엔진에 들어간 입력임.`:f.type!=='Answer'?`${P.length}번째 풀이에서 답이 안 나와 멈춤. 그 앞의 풀이는 아래 표에 있음.`:'허용 범위 안에 못 맞춤 — 아래 숫자 참고.'}</div>`;
   h+=`<table><tr><th>풀이</th><th>넣은 턱 ΔT</th><th>경계 맨틀 쪽 T</th><th>경계 핵 쪽 T</th><th>중심 T</th><th>반지름</th><th>핵 반지름</th><th>결과</th></tr>`+
-    P.map((p,i)=>`<tr><td>${i===0?'턱 없음(비교)':'#'+i}${p.near?' · 좁은 범위':''}</td><td class="num">${p.jump.toFixed(1)}</td><td class="num">${fK(p.cmb_t_mantle_side)}</td><td class="num">${fK(p.cmb_t_core_side)}</td><td class="num">${fK(p.core_temperature)}</td><td class="num">${fkm(p.radius)}</td><td class="num">${fkm(p.core_radius)}</td><td>${esc(p.type)}${p.id?' '+esc(p.id):''}</td></tr>`).join('')+'</table>';
-  // 임시 우회 표시 (보드 2-51 이 solver 에서 고쳐지면 지움)
-  P.forEach((p,i)=>{if(!p.near)return;const q=P[i-1],km=v=>(v/1e3).toFixed(0)+' km';
-    h+=`<div class="oldread" style="margin-top:6px">#${i}: 처음 범위(${km(q.range[0])} – ${km(q.range[1])})에서 엔진이 시도한 반지름은 모두 거절됨. 그래서 앞 풀이의 반지름 ${km(p.near.of)} 에서 ${p.near.frac*100} % 안(${km(p.range[0])} – ${km(p.range[1])})만 놀이터가 다시 풀게 함. ${p.type==='Answer'?'이 줄의 답은 그 두 번째 풀이에서 나옴. ':'거기서도 답이 안 나옴. '}이 좁은 범위 밖에 다른 답이 있어도 보지 못함.</div>`+triesHtml(q.trials,null,false,`#${i-1}: `)});
+    P.map((p,i)=>`<tr><td>${i===0?'턱 없음(비교)':'#'+i}</td><td class="num">${p.jump.toFixed(1)}</td><td class="num">${fK(p.cmb_t_mantle_side)}</td><td class="num">${fK(p.cmb_t_core_side)}</td><td class="num">${fK(p.core_temperature)}</td><td class="num">${fkm(p.radius)}</td><td class="num">${fkm(p.core_radius)}</td><td>${esc(p.type)}${p.id?' '+esc(p.id):''}</td></tr>`).join('')+'</table>';
   if(f.type!=='Answer')return h+'</div>';
   h+=`<div style="margin-top:6px"><b>턱 없음 대비</b> — 중심 T ${fK(f.core_temperature)}${dK(z.core_temperature,f.core_temperature)} · 경계 핵 쪽 ${fK(f.cmb_t_core_side)}${dK(z.cmb_t_core_side,f.cmb_t_core_side)} · 경계 맨틀 쪽 ${fK(f.cmb_t_mantle_side)}${dK(z.cmb_t_mantle_side,f.cmb_t_mantle_side)} · 반지름 ${fkm(f.radius)} <span class="mut">(${z.radius&&f.radius?((f.radius-z.radius)/1e3>=0?'+':'')+((f.radius-z.radius)/1e3).toFixed(2)+' km':''})</span> · 핵 반지름 ${fkm(f.core_radius)} <span class="mut">(${z.core_radius&&f.core_radius?((f.core_radius-z.core_radius)/1e3>=0?'+':'')+((f.core_radius-z.core_radius)/1e3).toFixed(2)+' km':''})</span></div>
   <div class="mut">위 «결과» 카드와 단면은 마지막 풀이의 엔진 답 그대로임.</div></div>`;return h}
 const PHASE_OLD={liquid:'핵 전체 액체',undecided:'판정 못 함 (하한만 있음)',liquid_outer_solid_inner:'액체 외핵 + 고체 내핵',solid:'핵 전체 고체'};
-function oldCoreCard(r,w47=''){const c=r.old_core_state;if(!c)return'';
+function oldCoreCard(r){const c=r.old_core_state;if(!c)return'';
   let h=`<details class="card"><summary>옛 엔진의 핵 상태 계산 (새 엔진 답이 아님) — `;
   if(c.error){return h+`실패</summary><div class="err">${esc(c.error)}</div></details>`}
-  const R=c.result||{},V=R.values||{};h+=`${esc(PHASE_OLD[V.conductor_phase]||V.conductor_phase||R.regime||'—')}</summary>${w47}`;
+  const R=c.result||{},V=R.values||{};h+=`${esc(PHASE_OLD[V.conductor_phase]||V.conductor_phase||R.regime||'—')}</summary>`;
   h+=`<div class="mut">engine/core_state.py 의 solve() 를 새 엔진 답의 값 그대로 넣어 부른 것(읽기만). 이 노드는 <b>자기 단열선(γ)</b>을 핵-맨틀 경계에서 다시 올려 철의 융해곡선과 비교함 — 그 중심 온도는 새 엔진의 중심 온도와 다를 수 있음. 핵 쪽 온도를 주지 않으면 «액체» 아니면 «판정 못 함»만 냄(노드 자체 규칙).</div>`;
   h+=`<div style="margin-top:6px">${esc(R.reason||'')}</div>`;
   h+=`<table style="margin-top:6px"><tr><td>판정</td><td>${esc(V.conductor_phase??'—')}</td></tr><tr><td>내핵 경계 압력</td><td>${V.icb_pressure?Number(V.icb_pressure).toFixed(1)+' GPa':'없음'}</td></tr>
