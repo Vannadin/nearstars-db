@@ -476,6 +476,18 @@ class TrialSide(unittest.TestCase):
         self.assertIsNone(_toy_side(layers(1600.0), state, v, t_pot=280.0))
         self.assertIsNone(_toy_side(layers(), state, v, t_pot=280.0, jumps={"mantle/water": 1320.0}))    # as before
 
+    def test_the_mantle_at_the_oceans_floor_is_asked_at_its_own_temperature(self):
+        """A mantle whose start is refused leaves the floor's mass with the ocean's T: the mantle is the outermost ahead."""
+        v = {"core": _Toy(9000.0), "mantle": _Toy(lambda p, t: 4000.0 if t < 1500.0 else 300.0), "water": _Toy(1000.0)}
+        floor, r = 6.0e24 * 0.8, 1.5e7                           # mean density 340 at the floor
+        def side(m, *own):
+            return _toy_side((("core", 0.3, "adiabatic"), ("mantle", 0.5, "adiabatic", *own), ("water", None, "adiabatic")),
+                             _node(m, r, t=280.0), v, t_pot=280.0)
+        for m in (floor * (1.0 + 1e-6), floor, floor * (1.0 - 1e-6)):
+            with self.subTest(m / floor):
+                self.assertEqual(side(m), "high")
+                self.assertIsNone(side(m, 1600.0))
+
     def test_too_small_asks_the_innermost_at_its_own_temperature_too(self):
         """The core answers everywhere from 1500 K up and only below 0.1 TPa when colder; the node is the ocean's."""
         class Core(_Toy):

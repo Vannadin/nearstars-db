@@ -2028,8 +2028,8 @@ def _trial_side(body, views, x, stop):
     - "high" (R too large): m inside r needs a mean density below SIDE_MARGIN times the lowest density of any layer still
       ahead. A layer under another one can be much hotter than the node, so one whose density falls below that margin when
       it is asked hotter (water; no name is used) gives no side, and neither does a conductive layer ahead.
-      A layer further in is asked at no less than its own potential temperature: a mantle under an ocean or a lid starts
-      on its own adiabat, not at the node's T.
+      Each layer ahead is asked at no less than its own potential temperature: a mantle under an ocean or a lid starts on
+      its own adiabat, not at the node's T.
     - None: neither, or the pass carries no state.
 
     No order of densities is assumed. Both say that this radius is no solution; that every smaller (larger) one is none
@@ -2041,7 +2041,9 @@ def _trial_side(body, views, x, stop):
     if not all(isinstance(q, (int, float)) and math.isfinite(q) for q in (m, r, p, t)) or min(m, r, p) <= 0.0 or t < 0.0:
         return None
     ahead = _layers_ahead(body, x, m, r)
-    temps = [t]                                         # the lowest T of each layer ahead where it begins, outermost first
+    #: the lowest T of each layer ahead where it begins, outermost first; a pass refused at a mantle's start still carries
+    #: the T of the ocean or lid above it
+    temps = [max(t, _layer_t_pot(body, ahead[-1]))]
     for up, low in zip(ahead[:0:-1], ahead[-2::-1]):    # the inner side hotter, as declared
         temps.append(max(temps[-1] + max(0.0, _jump(body, low, up)), _layer_t_pot(body, low)))
     inner = views[body.layers[0].id]
