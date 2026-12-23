@@ -371,11 +371,17 @@ class _Toy:
         return (self.rho(p, t), 0.0, ()) if self.p_lo <= p <= self.p_hi else st.Stop("refused", {"p": p})
 
 
-def _toy_side(layers, state, views, kind="R", jumps=None):
-    """`layers`: (id, mass fraction or None, thermal) from the centre."""
-    ls = tuple(NS(id=i, role="mantle", thermal=th, extent=None if v is None else NS(kind="mass_fraction", value=v))
-               for i, v, th in layers)
-    body = NS(name="toy", layers=ls, mass=6.0e24, closure=NS(kind=kind, layer=None), jumps=jumps or {}, boundaries=())
+def _toy_side(layers, state, views, kind="R", jumps=None, t_pot=None):
+    """`layers`: (id, mass fraction or None, thermal[, own potential temperature]) from the centre; the id «lid» has the
+    lid's role, and a pair (kind, value) in place of the fraction is that extent."""
+    def extent(v):
+        if isinstance(v, tuple):
+            return NS(kind=v[0], value=v[1])
+        return None if v is None else NS(kind="mass_fraction", value=v)
+    ls = tuple(NS(id=i, role="lid" if i == "lid" else "mantle", thermal=th, extent=extent(v),
+                  params={sv.OWN_T_POT: own[0]} if own else None) for i, v, th, *own in layers)
+    body = NS(name="toy", layers=ls, mass=6.0e24, closure=NS(kind=kind, layer=None), jumps=jumps or {}, boundaries=(),
+              surface=NS(t_pot=t_pot))
     return sv._trial_side(body, views, 7.0e6, st.Stop("refused", {}, state))
 
 
@@ -435,6 +441,73 @@ class TrialSide(unittest.TestCase):
         """The fe_prem case: no density at 7.4 GPa, 7200 kg/m³ from the first pressure it answers at."""
         v = {"a": _Toy(7200.0, p_lo=5.0e10, p_hi=1.2e13)}
         self.assertEqual(_toy_side(self.ONE, _node(9.7e23, 9.58e6, 7.39e9, 2747.0), v), "high")
+
+    # ── a lid carved out of its mantle, and a layer on its own adiabat (2-51 note 3) ─────────────────────────────────
+    LID = ("lid", ("derived_thickness", None), "conductive")
+    ROCK = (("core", 0.3, "adiabatic"), ("mantle", None, "adiabatic"))
+
+    def test_a_carved_lid_is_ahead_at_its_top_and_behind_below_it(self):
+        """The lid's mass is the mantle's: a dry body, one under an ocean, and one under a crust given by its depth."""
+        v = {k: _Toy(8000.0) for k in ("core", "mantle", "lid", "water", "crust")}
+        M, big = 6.0e24, 2.0e7
+        wet = (("core", 0.3, "adiabatic"), ("mantle", 0.5, "adiabatic"), self.LID, ("water", None, "adiabatic"))
+        for name, layers, top in (("dry", (*self.ROCK, self.LID), M), ("wet", wet, 0.8 * M)):
+            with self.subTest(name):
+                self.assertIsNone(_toy_side(layers, _node(top, big), v))
+                self.assertIsNone(_toy_side(layers, _node(top * (1.0 - 1e-14), big), v))      # a landed mass, rounded
+                self.assertEqual(_toy_side(layers, _node(top * (1.0 - 1e-7), big), v), "high")
+        crust = (*self.ROCK, self.LID, ("crust", ("depth_from_surface", 1.0e5), "conductive"))
+        self.assertIsNone(_toy_side(crust, _node(0.9 * M, 6.9e6), v))                          # x is 7000 km: at the Moho
+        self.assertEqual(_toy_side(crust, _node(4.0e24, 6.8e6), v), "high")                    # below it, still in the mantle
+
+    def test_a_declared_lid_and_a_derived_one_are_read_alike(self):
+        v = {k: _Toy(8000.0) for k in ("core", "mantle", "lid")}
+        for lid in (self.LID, ("lid", ("depth_from_surface", 1.0e5), "conductive")):
+            self.assertIsNone(_toy_side((*self.ROCK, lid), _node(6.0e24, 2.0e7), v))
+            self.assertEqual(_toy_side((*self.ROCK, lid), _node(5.0e24, 2.0e7), v), "high")
+
+    def test_a_layer_on_its_own_adiabat_is_asked_at_its_own_temperature(self):
+        """A mantle under a cold ocean: at four times the ocean's 280 K it is dense, at its own 1600 K it is not."""
+        v = {"core": _Toy(9000.0), "mantle": _Toy(lambda p, t: 4000.0 if t < 1500.0 else 300.0), "water": _Toy(1000.0)}
+        state = _node(6.0e24 * 0.95, 1.5e7, t=280.0)             # mean density 403: under half of 1000 and of 4000
+        def layers(*own):
+            return (("core", 0.3, "adiabatic"), ("mantle", 0.5, "adiabatic", *own), ("water", None, "adiabatic"))
+        self.assertEqual(_toy_side(layers(), state, v, t_pot=280.0), "high")
+        self.assertIsNone(_toy_side(layers(1600.0), state, v, t_pot=280.0))
+        self.assertIsNone(_toy_side(layers(), state, v, t_pot=280.0, jumps={"mantle/water": 1320.0}))    # as before
+
+    def test_too_small_asks_the_innermost_at_its_own_temperature_too(self):
+        """The core answers everywhere from 1500 K up and only below 0.1 TPa when colder; the node is the ocean's."""
+        class Core(_Toy):
+            def state(self, p, t, guess):
+                return st.Stop("refused", {"p": p}) if t < 1500.0 and p > 1.0e11 else super().state(p, t, guess)
+        v = {"core": Core(9000.0), "mantle": _Toy(4000.0), "water": _Toy(1000.0)}
+        state = _node(6.0e24 * 0.95, 4.0e6, t=280.0)             # the centre pressure is at least 3.4e11 Pa
+        def layers(*own):
+            return (("core", 0.3, "adiabatic"), ("mantle", 0.5, "adiabatic", *own), ("water", None, "adiabatic"))
+        self.assertEqual(_toy_side(layers(), state, v, t_pot=280.0), "low")
+        self.assertIsNone(_toy_side(layers(1600.0), state, v, t_pot=280.0))
+
+    def test_too_small_asks_the_innermost_at_the_nodes_temperature_too(self):
+        """The other way round: the core answers everywhere when colder than 1500 K and only below 0.1 TPa when hotter."""
+        class Core(_Toy):
+            def state(self, p, t, guess):
+                return st.Stop("refused", {"p": p}) if t >= 1500.0 and p > 1.0e11 else super().state(p, t, guess)
+        v = {"core": Core(9000.0), "mantle": _Toy(4000.0), "water": _Toy(1000.0)}
+        layers = (("core", 0.3, "adiabatic"), ("mantle", 0.5, "adiabatic", 1600.0), ("water", None, "adiabatic"))
+        self.assertIsNone(_toy_side(layers, _node(6.0e24 * 0.95, 4.0e6, t=280.0), v, t_pot=280.0))
+        self.assertEqual(_toy_side(layers, _node(6.0e24 * 0.95, 4.0e6, t=1600.0), v, t_pot=280.0), "low")
+
+    def test_a_declared_jump_adds_to_the_nodes_temperature_and_never_cools(self):
+        """The node at 2000 K, far under the surface's 280 K: the jump is added to the node's T, not to the surface's."""
+        layers = (("core", 0.3, "adiabatic"), ("mantle", None, "adiabatic"))
+        state = _node(6.0e24 * 0.95, 1.5e7, t=2000.0)
+        def side(thin_from, **jumps):
+            v = {"core": _Toy(lambda p, t: 9000.0 if t < thin_from else 300.0), "mantle": _Toy(4000.0)}
+            return _toy_side(layers, state, v, t_pot=280.0, jumps={"core/mantle": j for j in jumps.values()})
+        self.assertEqual(side(1.0e4), "high")                     # asked up to 4 × 2000 K
+        self.assertIsNone(side(1.0e4, jump=1000.0))               # up to 4 × 3000 K; from the surface only 4 × 2000 K
+        self.assertIsNone(side(6.0e3, jump=-1000.0))              # a colder inner side is asked at the node's T, as before
 
     def test_no_side_without_a_state_or_for_another_closure(self):
         v = {"a": _Toy(4000.0)}

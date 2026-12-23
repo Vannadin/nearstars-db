@@ -449,8 +449,9 @@ class X0Readers(unittest.TestCase):
                                                      "views' counters and calls it)"),
         ("solver/solve.py", "_top_of"): POST_GUARD + " (called from _inward)",
         ("solver/solve.py", "_fractions"): POST_GUARD + " (called from _top_of)",
-        ("solver/solve.py", "_trial_side"): POST_GUARD + (" (2-51: called from _solve's scan and outcome steps only, on "
-                                                         "_solve's body; it reads layer tops through _top_of)"),
+        ("solver/solve.py", "_layers_ahead"): POST_GUARD + (" (2-51: called from _trial_side only, which _solve's scan and "
+                                                           "outcome steps call on _solve's body; it reads layer tops "
+                                                           "through _top_of)"),
         ("solver/solve.py", "_held_x0"): POST_GUARD + (" (called from _solve's Answer notes: the crust note's x₀ on the "
                                                     "x₀-set body, by the marker's axis or the core's numeric S)"),
         ("solver/solve.py", "_canonical"): "a helper hashing the body: its callers are listed below",
@@ -550,7 +551,7 @@ class X0Readers(unittest.TestCase):
         #   pass's T_ad paths and columns, after the guard; no extent/composition read added
         #   re-reviewed 12-23 on the joint text (2-51 with the automatic lid): 2-51's `side`, `scan_sides` and _side_gap_notes stand
         #   beside this branch's accepted-pass notes, which start from them; each read is one of those reviewed above
-        ("solver/solve.py", "_trial_side"): "17ee94b331ee7173",
+        ("solver/solve.py", "_layers_ahead"): "dc129d50758acd13",
         ("solver/solve.py", "_held_x0"): "7b72b2f669ccb294",
         ("solver/solve.py", "_top_of"): "cf91e070978cbf70",
         ("solver/solve.py", "_view_for"): "057a44c3ab2f5913",

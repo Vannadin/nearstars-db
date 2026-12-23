@@ -1945,6 +1945,9 @@ def _nearest_wall(out, reach_log=None):
 SIDE_MARGIN = 0.5
 SIDE_HOTTER = (1.0, 2.0, 4.0)       # the temperatures, as multiples of the node's, a material is asked at
 SIDE_P_STEP, SIDE_P_MAX = 1.5, 1e15  # the pressure ladder a material is asked on where it refuses at the node
+#: A state within this share of a lid's top mass is at that top: far under the thinnest lid's mass (LID_MIN_M, 1 m of rock
+#: is about 3e-7 of an Earth) and far over the rounding of a landed mass.
+LID_TOP_REL = 1e-9
 
 
 def _answers_from(view, p, t):
@@ -1960,14 +1963,37 @@ def _answers_from(view, p, t):
             return None
 
 
+def _layers_ahead(body, x, m, r):
+    """The layers, from the centre, that a pass at (m, r) has not left. A layer is behind once the one below it began. A
+    lid's mass is its mantle's (`_carved`), so it is behind once the state lies below the lid's own top: a refused lid pass
+    records its block's top, never a state inside it."""
+    ahead, n = [], len(body.layers)
+    for j, l in enumerate(body.layers):
+        ahead.append(l)
+        if j + 1 == n:
+            break
+        if _carved(body.layers[j + 1]):
+            top = _top_of(body, j + 1, x, x) if j + 2 < n else ("m", body.mass)
+            if top is not None and (m if top[0] == "m" else r) < top[1] * (1.0 - LID_TOP_REL):
+                break
+        else:
+            top = _top_of(body, j, x, x)
+            if top is not None and (m if top[0] == "m" else r) <= top[1]:
+                break
+    return ahead
+
+
 def _trial_side(body, views, x, stop):
     """2-51: which way the trial radius x is wrong, from the last accepted node (m, r, P, T) of its refused pass:
 
     - "low" (R too small): the centre pressure is at least P + Gm²/(8πr⁴) however m is spread inside r, and at and above
-      it the innermost material answers nowhere (at the node's T and hotter), though it does answer at a lower P.
+      it the innermost material answers nowhere (at the node's T, at the T it can have at least, and hotter), though it
+      does answer at a lower P.
     - "high" (R too large): m inside r needs a mean density below SIDE_MARGIN times the lowest density of any layer still
       ahead. A layer under another one can be much hotter than the node, so one whose density falls below that margin when
       it is asked hotter (water; no name is used) gives no side, and neither does a conductive layer ahead.
+      A layer further in is asked at no less than its own potential temperature: a mantle under an ocean or a lid starts
+      on its own adiabat, not at the node's T.
     - None: neither, or the pass carries no state.
 
     No order of densities is assumed. Both say that this radius is no solution; that every smaller (larger) one is none
@@ -1978,24 +2004,21 @@ def _trial_side(body, views, x, stop):
     m, r, p, t = (s.get(k) for k in ("m", "r", "P", "T"))
     if not all(isinstance(q, (int, float)) and math.isfinite(q) for q in (m, r, p, t)) or min(m, r, p) <= 0.0 or t < 0.0:
         return None
+    ahead = _layers_ahead(body, x, m, r)
+    temps = [t]                                         # the lowest T of each layer ahead where it begins, outermost first
+    for up, low in zip(ahead[:0:-1], ahead[-2::-1]):    # the inner side hotter, as declared
+        temps.append(max(temps[-1] + max(0.0, _jump(body, low, up)), _layer_t_pot(body, low)))
     inner = views[body.layers[0].id]
     p_c = p + rhs.G * m * m / (8.0 * math.pi * r ** 4)
-    if all(_answers_from(inner, p_c, k * t) is None for k in SIDE_HOTTER):
-        if any(not isinstance(inner.state(q, k * t, None), st.Stop) for k in SIDE_HOTTER
+    asked = [k * q for q in dict.fromkeys((t, temps[-1])) for k in SIDE_HOTTER]
+    if all(_answers_from(inner, p_c, q) is None for q in asked):
+        if any(not isinstance(inner.state(q, t_, None), st.Stop) for t_ in asked
                for q in (min(p_c, SIDE_P_MAX) / SIDE_P_STEP ** n for n in range(1, 58)) if q >= 1.0e5):
             return "low"
-    ahead = []
-    for j, l in enumerate(body.layers):                 # from the centre; a layer is behind once the one below it began
-        ahead.append(l)
-        top = _top_of(body, j, x, x) if j + 1 < len(body.layers) else None
-        if top is not None and (m if top[0] == "m" else r) <= top[1]:
-            break
     if any(l.thermal == "conductive" for l in ahead):
         return None
     need = 3.0 * m / (4.0 * math.pi * r ** 3)
-    for n in range(len(ahead) - 1, -1, -1):
-        if n < len(ahead) - 1:
-            t += max(0.0, _jump(body, ahead[n], ahead[n + 1]))     # the inner side hotter, as declared
+    for n, t in zip(range(len(ahead) - 1, -1, -1), temps):
         rho = _answers_from(views[ahead[n].id], p, t)
         if rho is None or need >= SIDE_MARGIN * rho:
             return None
