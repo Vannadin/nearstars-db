@@ -370,7 +370,7 @@ function sidesHtml(s){if(!s)return'';const km=v=>(v/1e3).toFixed(0)+' km',adv=x=
   const t=s.one_refusal?'시도한 반지름이 모두 같은 이유로 거절됨. 찾는 범위를 바꿔도 풀리지 않을 수 있음.':
     num('too_large_from')?`시도한 가장 작은 반지름 ${km(s.too_large_from)} 도 너무 큼. 답이 있다면 그보다 작음.${adv('아래 끝을 낮춰 볼 수 있음.')}`:
     num('too_small_to')?`시도한 가장 큰 반지름 ${km(s.too_small_to)} 도 너무 작음. 답이 있다면 그보다 큼.${adv('위 끝을 높여 볼 수 있음.')}`:
-    num('too_small_below','next')?`${km(s.too_small_below)} 는 너무 작음. 답은 그보다 큰 쪽에 있을 것으로 보임(증명된 것은 아님). 그다음 ${km(s.next)} 는 거절됐지만 너무 큰지 작은지 엔진이 판단하지 못함. 그 사이는 시험하지 않음.${adv(`아래 끝을 ${km(s.too_small_below)} 로 올려 볼 수 있음.`)}`:
+    num('too_small_below','next')?`${km(s.too_small_below)} 는 너무 작음. 답은 그보다 큰 쪽에 있을 것으로 보임(증명된 것은 아님). 그다음 ${km(s.next)} 는 거절됐지만 너무 큰지 작은지 엔진이 판단하지 못함. 그 사이는 시험하지 않음. 답은 찾은 범위의 위 끝보다 위에 있을 수도 있음.${adv(`위 끝을 높이거나, 아래 끝이 ${km(s.too_small_below)} 보다 낮으면 그 값으로 올려 볼 수 있음.`)}`:
     num('lo','hi')&&s.hi_side==='high'&&s.lo_side==='low'?`${km(s.lo)} 는 너무 작고 ${km(s.hi)} 는 너무 큼. 답이 있다면 그 사이임. ${s.shots?`엔진이 그 사이를 ${s.shots}번 더 시험했지만 못 찾음.`:'그 사이는 시험하지 않음.'}${adv('양 끝을 이 둘로 좁혀 볼 수 있음.')}`:
     num('lo','hi')&&s.hi_side==='high'?`${km(s.hi)} 는 너무 큼. 답이 있다면 그보다 작음. ${km(s.lo)} 는 너무 큰지 작은지 엔진이 판단하지 못함.${adv(`위 끝을 ${km(s.hi)} 아래로 낮춰 볼 수 있음.`)}`:
     `엔진 설명: ${esc(s.text||'')}`;

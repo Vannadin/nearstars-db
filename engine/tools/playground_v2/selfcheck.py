@@ -418,7 +418,8 @@ SIDES = [
     ("too small to", {"too_small_to": 2.4e6, "end_refusal": "x"}, "2400 km 도 너무 작음", "위 끝을 높여"),
     ("too small below, next has no direction (2-60)",
      {"too_small_below": 7.8e6, "next": 1.16e7, "low_refusal": "x", "next_refusal": "y"},
-     "그다음 11600 km 는 거절됐지만 너무 큰지 작은지", "아래 끝을 7800 km 로 올려"),
+     ("그다음 11600 km 는 거절됐지만 너무 큰지 작은지", "답은 찾은 범위의 위 끝보다 위에 있을 수도 있음"),
+     "위 끝을 높이거나, 아래 끝이 7800 km 보다 낮으면 그 값으로 올려"),
     ("between", {"lo": 5.0e6, "hi": 7.0e6, "lo_side": "low", "hi_side": "high", "shots": 6, "lo_refusal": "x", "hi_refusal": "y"},
      "사이를 6번 더 시험했지만", "양 끝을 이 둘로"),
     ("between, not tried", {"lo": 5.0e6, "hi": 7.0e6, "lo_side": "low", "hi_side": "high", "shots": 0, "lo_refusal": "x",
@@ -446,7 +447,8 @@ def check_sides():
     ok = True
     for i, (name, _s, words, advice) in enumerate(SIDES):
         one, bulk = got[2 * i], got[2 * i + 1]
-        good = (words in one and words in bulk and "«찾는 범위»" not in bulk and "NaN" not in one + bulk
+        words = (words,) if isinstance(words, str) else words
+        good = (all(w in one and w in bulk for w in words) and "«찾는 범위»" not in bulk and "NaN" not in one + bulk
                 and "undefined" not in one + bulk and (advice in one if advice else "«찾는 범위»" not in one))
         print(f"[scan sides: {name}] page words as expected: {good}{'' if good else ' ' + one}", flush=True)
         ok = ok and good
