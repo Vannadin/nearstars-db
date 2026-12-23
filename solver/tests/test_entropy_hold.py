@@ -124,6 +124,17 @@ class Walk(unittest.TestCase):
         self.assertIsNot(v.hold, rv_)
         self.assertEqual(v.hold.report(), {"off": "fixed steps"})
 
+    def test_fixed_steps_ask_nothing_and_move_nothing(self):
+        """The real run_r: it rebuilds the events, so the hook has to be taken off there (64, 12-23)."""
+        asked = []
+        real = eh.EdgeMove.t_new
+        with mock.patch.object(eh.EdgeMove, "t_new", lambda *a: asked.append(a) or real(*a)):
+            v, res = walk(grid(), opt=dataclasses.replace(context.Options(), fixed_dr=20000.0))
+        self.assertGreater(v.side_events_landed, 5)
+        self.assertEqual(asked, [])
+        self.assertEqual([(p[1][2], q[1][2]) for p, q in zip(res.path, res.path[1:]) if p[0] == q[0] and p[1][2] != q[1][2]], [])
+        self.assertEqual(v.hold.report(), {"off": "fixed steps"})
+
     def test_a_read_without_cells_has_no_hold(self):
         class Plain:
             T, x, folds = [0.0, 1.0], [0.0, 1.0], []
