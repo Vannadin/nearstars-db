@@ -56,6 +56,7 @@ class LidResult:
     guess: tuple | None = None   # (r_t, depth, P_b − P_t): what the next trial may start from
     cold_top: tuple = ()         # the pieces read at their record's T floor (post-freeze note 3)
     base: object = None          # the reference column's Start at P_b (its nodes, and the segment P_b lies in, if any)
+    below: object = None         # the column's Start the layer below begins at: `base`, or the one where the lid ended early
 
 
 def _table_view(view):
@@ -412,8 +413,11 @@ def lid_pass(view, mass: float, radius: float, depth: float, p_s: float, t_s, t_
         extra = {"upper_path": filled(up.path), "moho": (up.x, (*up.y[:2], line(up.y[1]), *up.y[3:])),
                  "upper_events": filled_events(up.events, "moho")}
 
+    below = [base]
+
     def t_ad_of(p):
         got = curve.start(p)
+        below.append(got)
         return got if isinstance(got, st.Stop) else got.t
     end = _solid_end(view, res, a, b, radius, res.y[0], r_scale, sopt, t_pot, layer_id, t_ad_of)
     if isinstance(end, st.Stop):
@@ -434,7 +438,7 @@ def lid_pass(view, mass: float, radius: float, depth: float, p_s: float, t_s, t_
     return LidResult(m_b, y_b, y_b[2], a, b, t_prof, trail, filled(path), last["counters"],
                      filled_events(evs, "lid_base"), None if mon is None else mon.best, discarded,
                      tuple(res.band_grazes), mon, ended=ended, curve_accepted=base.accepted, capped=last["capped"],
-                     guess=(radius, depth, res.y[1] - p_s), base=base, cold_top=tuple(c for c in cold if c is not None), **extra)
+                     guess=(radius, depth, res.y[1] - p_s), base=base, below=below[-1], cold_top=tuple(c for c in cold if c is not None), **extra)
 
 
 def _mass_at(path, upper_path, p):

@@ -302,6 +302,276 @@ class Column(unittest.TestCase):
             self.assertEqual(rc.plain("mantle", v, P0, 1600.0, M, rhs.PassOptions()).start(6.0e10).t, got.t)
 
 
+def column(read, p, t0=1600.0, col=None, v=None):
+    """(the column, its Start at p) for a toy read, from P0."""
+    col = col or rc.plain("mantle", v or view(read), P0, t0, M, rhs.PassOptions())
+    return col, col.start(p)
+
+
+def below(read, got, plant=0.0, opt=None, above=None, v=None):
+    """(the layer's view, the state it starts at) under a column that ended at `got`, with `plant` K added to the column's T."""
+    v = v or view(read)
+    v.reset_pass()
+    got = dataclasses.replace(got, t=got.t + plant)
+    p = got.path[-1][1][1]
+    return v, sv._start_entropy(above or v, v, got, M, (R, p, got.t, got.t, 0.0, 0.0), opt or context.Options())
+
+
+class FromColumn(unittest.TestCase):
+    """Note 20: the reference column keeps count of its s0 and moves nothing; the layer that starts at its T takes it."""
+
+    def test_c1_the_column_is_the_same_with_the_watch_and_without(self):
+        def plain(self, m0, y0, p):
+            with rc.quiet(self.view):
+                return self._walk(m0, y0, p), {}
+        for g in (grid(), grid(step=3.0), grid(status=(slice(10, 20), slice(14, 18)))):
+            a, b = rc.plain("m", view(g), P0, 1600.0, M, rhs.PassOptions()), rc.plain("m", view(g), P0, 1600.0, M, rhs.PassOptions())
+            for p in (1.0e10, 6.0e10, 2.5e10):
+                x = a.start(p)
+                with mock.patch.object(rc.ReferenceColumn, "_watched", plain):
+                    y = b.start(p)
+                self.assertEqual((x.t, x.path, x.accepted, x.crossed, x.inside), (y.t, y.path, y.accepted, y.crossed, y.inside))
+                self.assertIsNone(y.s0)
+            self.assertEqual((a.checks, a.path, a.landed, a.full_runs, a.restarts), (b.checks, b.path, b.landed, b.full_runs, b.restarts))
+
+    def test_c2_the_layer_holds_the_columns_entropy_from_its_first_node(self):
+        g = grid()
+        top = float(g.state(P0, 1600.0)["s"])
+        for p in (8.0e9, 1.6e10, 2.4e10, 3.0e10):
+            _c, got = column(g, p)
+            self.assertEqual(got.s0, top)
+            for plant in (0.0, 3.0):
+                v, y = below(g, got, plant)
+                d = g.state(p, y[2])
+                self.assertLess(abs(d["s"] - top) * y[2] / d["c_p"], 1e-9)
+                self.assertEqual(y[2], y[3])
+                res = sv._segment(v, M, M, y, ("m", 0.8 * M), R, context.Options(), None)
+                rep = v.hold.report()
+                self.assertEqual(v.hold.s0, top)
+                self.assertLess(rep["max_left_K"], 2e-2)
+                self.assertEqual((rep["stretches"], rep["start"]["left_open_K"]), (1, 0.0))
+                self.assertAlmostEqual(rep["start"]["moved_K"], y[2] - got.t - plant, places=9)
+                d = g.state(res.y[1], res.y[2])
+                self.assertLess(abs(d["s"] - top) * res.y[2] / d["c_p"], 2e-2)
+
+    def test_c4_without_the_handover_the_error_stays(self):
+        g = grid()
+        _c, got = column(g, 2.4e10)
+        v = view(g)
+        v.reset_pass()
+        res = sv._segment(v, M, M, (R, 2.4e10, got.t + 3.0, got.t + 3.0, 0.0, 0.0), ("m", 0.8 * M), R, context.Options(), None)
+        d = g.state(res.y[1], res.y[2])
+        self.assertGreater(abs(d["s"] - got.s0) * res.y[2] / d["c_p"], 0.5)
+
+    def test_c5_whole_or_restarted_gives_the_same_s0(self):
+        for g in (grid(), grid(status=(slice(10, 20), slice(14, 18)))):
+            col, seen = None, []
+            for p in (5.0e9, 1.1e10, 1.9e10, 3.3e10, 5.0e10, 8.0e10, 2.2e10, 6.1e10):
+                col, a = column(g, p, col=col)
+                b = column(g, p)[1]
+                self.assertEqual(a.s0 is None, b.s0 is None, p)
+                if a.s0 is not None:
+                    d = g.state(p, a.t)
+                    # a stretch from the surface: the same number. One begun behind the block starts at the column's own T there,
+                    # and differs by what that T differs between the two walks, with the watch or without
+                    self.assertLess(abs(a.s0 - b.s0) * a.t / d["c_p"], 1e-6 + 1.5 * abs(a.t - b.t), p)
+                    seen.append(a.s0)
+            self.assertGreater(col.restarts, 3)
+        self.assertGreater(len(set(seen)), 1)                          # the held block began a new stretch behind it
+
+    def test_c5_a_stored_node_inside_a_held_block_restarts_without_a_stretch(self):
+        g = grid(status=(slice(10, 20), slice(14, 18)))
+        col, _got = column(g, 8.0e10)
+        none = [c for c in col.checks[1:] if col.s0_at[c[1]] is None]
+        self.assertTrue(none)
+        _res, s0s = col._watched(*none[0][1:3], 8.0e10)
+        self.assertIsNone(s0s[none[0][1]])
+
+    def test_c5_a_stretch_begun_on_an_edge_takes_the_entered_cells_s0(self):
+        g = grid()
+        j = 20
+        p = math.exp(g.x[j])
+        t = next(t for t in np.arange(1410.0, 2900.0, 50.0)            # the two cells beside the line differ here
+                 if None not in (g.cell_entropy(*g.cell_of(p, t)[:1], j - 1, p, t), g.cell_entropy(*g.cell_of(p, t)[:1], j, p, t))
+                 and abs(g.cell_entropy(g.cell_of(p, t)[0], j - 1, p, t)[0] - g.cell_entropy(g.cell_of(p, t)[0], j, p, t)[0]) > 1e-3)
+        i = g.cell_of(p, t)[0]
+        w, y = eh.Watch(g), (R, p, t, t)
+        w.saw(p, t, {**g.state(p, t), "s": g.cell_entropy(i, j - 1, p, t)[0], "grade": "field"})      # as read on the side it came from
+        w.node(5.0, y)
+        self.assertEqual(w.at[5.0], g.cell_entropy(i, j - 1, p, t)[0])
+        self.assertIsNone(w.t_new(5.0, y, ("c", j), -1.0))
+        self.assertEqual((w.s0, w.at[5.0]), (g.cell_entropy(i, j, p, t)[0],) * 2)
+        self.assertIsNone(w.t_new(4.0, y, ("c", j + 1), -1.0))                                            # a later edge changes nothing
+        self.assertEqual((w.s0, list(w.at)), (g.cell_entropy(i, j, p, t)[0], [5.0]))
+
+    def test_c6_none_where_none_is_due(self):
+        held = grid(status=(slice(10, 20), slice(14, 18)))
+        col, _got = column(held, 8.0e10)
+        p = next(c[0] for c in col.checks[1:] if col.s0_at[c[1]] is None)
+        self.assertIsNone(column(held, p * 1.0001)[1].s0)                # a held cell at the start
+        g = grid()
+        _c, got = column(g, 2.4e10)
+        real = L.GridRead.state
+        with mock.patch.object(L.GridRead, "state", lambda self, p, t, **k: {**real(self, p, t, **k), "phi": 0.01}):
+            self.assertIsNone(column(g, 2.4e10)[1].s0)                   # melt along the column, the start included
+        self.assertIsNotNone(got.s0)
+        tok = {"curve": "x", "entry": (0.0, 2.3e10, 1.0), "exit": (2.39e10, 1.0)}
+        ev = st.Event("x", lambda m, y: y[2] - got.t + 0.001, coexist=mock.Mock(t_b=lambda p: got.t - 0.001))
+        col = rc.ReferenceColumn("m", view(g), P0, 1600.0, M, None, (ev,), None, None)
+        run = ((0.0, (R, 2.0e10, got.t - 5.0, got.t - 5.0)), (0.0, (R, 2.4e10, got.t, got.t)))
+        for segs in ((tok, tok, run), (None, tok, run)):                   # inside a segment; set off its curve
+            out = col._judge(2.4e10, got.t, segs, (), 1, s0=got.s0)
+            self.assertNotEqual(out.t, got.t)
+            self.assertIsNone(out.s0)
+
+        def other(**k):
+            return rv.ReadView(k.pop("read", g), 0.0, k.pop("rid", "toy"), "stamp")
+        for name, kw in (("another record", {"above": other(rid="else")}), ("another read", {"above": other(read=grid(step=29.0))}),
+                         ("fixed steps", {"opt": context.Options(fixed_dr=20000.0)})):
+            v, y = below(g, got, 3.0, **kw)
+            self.assertEqual((y[2], v.hold.carry, v.hold.start), (got.t + 3.0, None, None), name)
+        v = view(g)
+        v.reset_pass()
+        y = (R, 2.4e10, got.t + 1e-9, got.t + 1e-9, 0.0, 0.0)
+        self.assertIs(sv._start_entropy(v, v, got, M, y, context.Options()), y)      # a T that is not the column's
+        self.assertIsNone(v.hold.carry)
+
+    def test_a_start_without_a_solution_keeps_its_t_and_says_what_is_open(self):
+        g = grid()
+        _c, got = column(g, 2.4e10)
+        for name, hit in (("none", mock.patch.object(L.GridRead, "t_of_entropy", lambda *a: None)),
+                          ("blocked", mock.patch.object(eh, "crosses", lambda *a: True))):
+            with self.subTest(name):
+                with hit:
+                    v, y = below(g, got, 3.0)
+                self.assertEqual((y[2], v.hold.carry), (got.t + 3.0, got.s0))
+                sv._segment(v, M, M, y, ("m", 0.8 * M), R, context.Options(), None)
+                rep = v.hold.report()
+                self.assertEqual(rep["start"]["moved_K"], 0.0)
+                d = g.state(2.4e10, got.t)                     # what is open: the plant and the column's own error
+                self.assertAlmostEqual(rep["start"]["left_open_K"], abs(3.0 + (d["s"] - got.s0) * got.t / d["c_p"]), delta=0.05)
+                self.assertGreaterEqual(rep["max_left_open_K"], rep["start"]["left_open_K"] * 0.99)
+                self.assertLess(rep["max_left_K"], 2e-2)
+                self.assertEqual(v.hold.s0, got.s0)
+
+    def test_another_live_curve_between_the_two_t(self):
+        y, to = (0.0, 1.0, 100.0, 100.0), (0.0, 1.0, 110.0, 110.0)
+        for t, want in ((105.0, True), (110.0, True), (100.0, False), (120.0, False)):
+            self.assertIs(eh.crosses((st.Event("x", lambda m, y_: y_[2] - t),), 0.0, y, to), want, t)
+        self.assertFalse(eh.crosses((st.Event("x", lambda m, y_: None),), 0.0, y, to))
+
+    def test_c7_the_carry_waits_for_the_first_node_with_a_read_of_its_own(self):
+        g = grid()
+        for drop in (False, True):
+            h = eh.EntropyHold(g)
+            h.carry = 8800.0
+            h.saw(2.0e9, 1600.0, g.state(2.0e9, 1600.0))
+            h.first(9.0, (R, 2.1e9, 1601.0))                           # the node itself was not read
+            self.assertEqual((h.s0, h.carry), (None, 8800.0))
+            h.saw(2.2e9, 1602.0, {"grade": "frozen"} if drop else g.state(2.2e9, 1602.0))
+            h.saw(2.3e9, 1603.0, g.state(2.3e9, 1603.0))
+            h.step(8.0, (R, 2.1e9, 1601.0), (R, 2.3e9, 1603.0))
+            self.assertEqual((h.s0, h.carry), (None, None) if drop else (8800.0, None))
+
+    def test_c9_no_jump_where_the_start_passes_a_column_line(self):
+        g = grid()
+        top, cols, real = float(g.state(P0, 1600.0)["s"]), [], eh.EntropyHold.t_new
+
+        def spy(self, m, y, edge, g0):
+            t = real(self, m, y, edge, g0)
+            if edge[0] == "c" and t is not None:
+                cols.append((y[1], y[2]))
+            return t
+        with mock.patch.object(eh.EntropyHold, "t_new", spy):
+            walk(g)
+
+        def jump(p, t, handed):
+            def thick(f):
+                got = rc.Start(t + 3.0, None, ((0.0, (R, p * (1 + f), t + 3.0, t + 3.0), None),), 1, s0=top)
+                v, y = below(g, got)
+                if not handed:                                         # ed. 1's form: s0 on, the first T not set
+                    y = (*y[:2], got.t, got.t, *y[4:])
+                    v.hold.carry = top
+                return R - sv._segment(v, M, M, y, ("m", 0.2 * M), R, context.Options(), None, (
+                    st.Event("pe", lambda m, y_: y_[1] - 1.9 * p, scale=p),)).y[0]
+            a, b, c, d = map(thick, (-3e-6, -1e-6, 1e-6, 3e-6))
+            return abs(c - b - (b - a + d - c) / 2)
+        self.assertGreaterEqual(len(cols), 4)
+        for p, t in cols[:2]:
+            self.assertLess(jump(p, t, True), 1e-3)
+            self.assertGreater(jump(p, t, False), 1.0)
+
+
+class Pass(unittest.TestCase):
+    """Note 20 through solve.inward itself: a mantle under a lid, under a lid that ends early, and on an ocean's floor."""
+
+    @staticmethod
+    def read():
+        """A toy whose isentrope is gentle at the surface pressure, so the start in the first cells costs no kelvin."""
+        x, T = np.linspace(math.log(1e5), math.log(2.0e11), 59), np.linspace(1000.0, 3000.0, 41)
+        X, TT = np.meshgrid(x, T)
+        key = ((TT - 1000.0) / 50.0 > -12.0 + 0.9 * np.arange(59)[None, :]).astype(int)
+        s = 1200.0 * np.log(TT) - 60.0 * np.log1p(np.exp(X) / 1e9) + 3.0 * key
+        V = 3.0e-4 * (1.0 + np.exp(X) / 2e11) ** -0.3 * (1.0 + 2.0e-5 * TT) * (1.0 + 0.01 * key)
+        return L.GridRead(x, T, key, np.zeros_like(key), s, V, band_mode="bilin-sall", field_check=9, frozen_fill="held",
+                          labels={0: "lo", 1: "hi"})
+
+    def go(self, wet, r, state=lambda p, t: "solid", opt=None):
+        from solver import validate as vd
+        g, opt = self.read(), opt or context.Options(sensitivity_dt=0.0)
+        doc = {"name": "toy", "kind": "planet", "closure": {"kind": "R"},
+               "inputs": {"mass_earth": 0.5, "potential_temperature": 293.0 if wet else 1600.0,
+                          "surface_temperature_k": 293.0 if wet else 1100.0},
+               "layers": [{"id": "core", "role": "core", "material": "fe_prem", "extent": {"mass_fraction": 0.3}},
+                          {"id": "mantle", "role": "mantle", "material": "silicate"}]}
+        if wet:
+            doc["layers"][1]["params"] = {"potential_temperature": 1600.0}
+            doc["layers"].append({"id": "ocean", "role": "ocean", "material": "h2o", "extent": {"mass_fraction": 0.3}})
+        b = vd.validate(doc, "x", vd.production_materials(vd.PRODUCTION))
+        if wet:                                                       # the toy read has no cold rock, so no lid under the water
+            b = dataclasses.replace(b, layers=tuple(l for l in b.layers if l.role != "lid"))
+        vs = sv._views(b, r, sv.registry_for(b, opt), opt.silicate_records)
+        for k in {"mantle", "lithosphere"} & set(vs):
+            vs[k] = view(g)
+            vs[k].served_state = state
+        out = sv.inward(b, vs, r, opt, want_graze=False)
+        self.assertIsInstance(out, sv.PassOut, out)
+        return g, out
+
+    def held(self, g, out, start):
+        row = out.read_counts["entropy_hold"]["mantle"]
+        bound = next(b for b in out.boundaries if b[0].startswith("mantle/"))
+        node = out.profiles["mantle"][0][1]
+        self.assertGreater(abs(row["start"]["moved_K"]), 0.01)
+        self.assertEqual(row["start"]["left_open_K"], 0.0)
+        self.assertEqual((node[2], node[3], node[2]), (bound[6], bound[6], start.t + row["start"]["moved_K"]))
+        for y in (node, out.profiles["mantle"][-1][1]):
+            d = g.state(y[1], y[2])
+            self.assertLess(abs(d["s"] - start.s0) * y[2] / d["c_p"], 1e-5)
+        return bound
+
+    def test_under_a_lid(self):
+        g, out = self.go(False, 6.0e6)
+        base = out.lids["lithosphere"]["base"]
+        self.assertEqual(self.held(g, out, base)[5], base.t)               # the lid's own base keeps the column's T
+
+    def test_under_a_lid_that_ends_early(self):
+        g, out = self.go(False, 6.0e6, lambda p, t: "solid" if p < 2.5e9 else "liquid")
+        lid_ = out.lids["lithosphere"]
+        self.assertIsNotNone(lid_["ended"])
+        self.assertNotEqual(lid_["p_base"], lid_["base"].path[-1][1][1])
+        self.held(g, out, dataclasses.replace(lid_["base"], t=lid_["ended"]["t_ad"]))
+
+    def test_on_an_oceans_floor(self):
+        g, out = self.go(True, 6.8e6)
+        self.held(g, out, out.starts[0][3])
+
+    def test_fixed_steps_move_nothing(self):
+        _g, out = self.go(False, 6.0e6, opt=context.Options(sensitivity_dt=0.0, fixed_dr=20000.0))
+        self.assertEqual(out.read_counts["entropy_hold"], {"mantle": {"off": "fixed steps"}})
+        self.assertEqual(out.profiles["mantle"][0][1][2], out.lids["lithosphere"]["base"].t)
+
+
 class Block(unittest.TestCase):
     """stepper.run: a move that would carry T across another live curve is refused, and that curve is landed on afterwards."""
 

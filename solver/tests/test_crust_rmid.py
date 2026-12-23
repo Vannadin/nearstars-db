@@ -559,7 +559,7 @@ class X0Readers(unittest.TestCase):
         ("solver/solve.py", "_held_x0"): "7b72b2f669ccb294",
         ("solver/solve.py", "_top_of"): "cf91e070978cbf70",
         ("solver/solve.py", "_view_for"): "057a44c3ab2f5913",
-        ("solver/solve.py", "_inward"): "ce122a6664c4ad52",   # re-reviewed 12-17 (2-24 S3 81bd9e3b, 2-34 6d5f948c): p_s
+        ("solver/solve.py", "_inward"): "ff17e89f1068310a",   # re-reviewed 12-17 (2-24 S3 81bd9e3b, 2-34 6d5f948c): p_s
         #   from surface_start (body.surface and the top view, not an extent) and the coexist_reentered guard over the
         #   pass's tokens; no extent/composition read added
         #   re-reviewed 12-20 (2-38 71c23178): out.lid_ended = got.ended (lid.run's result) and the lid/layer boundary's
@@ -576,7 +576,7 @@ class X0Readers(unittest.TestCase):
         ("solver/validate.py", "_fits"): "cef77799b85edcd9",
         ("solver/validate.py", "_remainders"): "577ca4b65198ed4e",
         ("solver/validate.py", "_lithosphere"): "1fac36662af50bc7",
-        ("solver/solve.py", "_lid_layer"): "fad9c047186ac8d1",   # re-reviewed 12-23 (lid note 5): it also keeps the pressure of the block's top
+        ("solver/solve.py", "_lid_layer"): "d37358ea4ec25f20",   # re-reviewed 12-23 (lid note 5): it also keeps the pressure of the block's top
         #   (p_t, the state it was given); no extent/composition read added
         ("solver/solve.py", "_lid_thickness_m"): "35c3ebab29375199",
         ("solver/solve.py", "lithosphere_note"): "9bd937e6144dbcd5",

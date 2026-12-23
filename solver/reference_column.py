@@ -24,7 +24,7 @@ import copy
 import dataclasses
 import math
 
-from solver import rhs, stepper as st
+from solver import entropy_hold as eh, rhs, stepper as st
 
 #: D2 (b′): the declared distance of T_start from the curve, on the exit side [K].
 MARGIN_K = 0.01
@@ -88,12 +88,14 @@ class quiet:
 class Start:
     """T_start at one P_floor. `inside`: None, or the segment P_floor lies in. `path`: the column's nodes to P_floor
     (for the band trap); `accepted`: its accepted steps; `crossed`: the names of the events landed on the way to P_floor,
-    in order (T_start carries their latent heat, so the sensitivity compares them)."""
+    in order (T_start carries their latent heat, so the sensitivity compares them). `s0`: the read entropy the column's isentrope
+    began with, for the layer that starts here (item 3 note 20); None where none is held there, or T_start is set off a curve."""
     t: float
     inside: dict | None
     path: tuple
     accepted: int
     crossed: tuple = ()
+    s0: float | None = None
 
 
 def _silicate_variant(src, p):
@@ -179,6 +181,7 @@ class ReferenceColumn:
         self.checks = [(self.p_s, m0, y0, 0, 1)]             # (P, m, y, accepted steps to here, nodes of `path` to here)
         self.path = [(m0, y0, None)]                       # every node of the longest run chain
         self.landed = []                                     # (P, name) of every event landed on that chain
+        self.s0_at = {}                                      # item 3 note 20: m of a checkpoint → the s0 held there, or None
         self.full_runs = self.restarts = 0
 
     # ── one run ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -190,8 +193,17 @@ class ReferenceColumn:
         return (0.0, self.k, d, d, 0.0, 0.0)
 
     def _run(self, m0, y0, p_floor):
+        return self._watched(m0, y0, p_floor)[0], st.Options.event_tol * abs(p_floor)
+
+    def _watched(self, m0, y0, p_floor):
+        """(the run, {m of an accepted node: the s0 held there}); the second is empty for a view without the entropy rule."""
         with quiet(self.view):
-            return self._walk(m0, y0, p_floor), st.Options.event_tol * abs(p_floor)
+            w = None
+            if getattr(self.view, "hold", None) is not None:              # quiet puts the pass's own back
+                first = m0 == self.checks[0][1]
+                w = self.view.hold = eh.Watch(self.view.read, None if first else (self.s0_at.get(m0),))
+            res = self._walk(m0, y0, p_floor, None if w is None else w.node)
+            return res, {} if w is None else w.at
 
     def disclosed(self, p_floor):
         """Lid note 5: the light read's own counts on the way from the surface pressure to P_floor (its fallback, low-accuracy
@@ -277,7 +289,7 @@ class ReferenceColumn:
                 end = y[1]
         return end
 
-    def _extend(self, res, base):
+    def _extend(self, res, base, s0s):
         """Appends the run's nodes past the last checkpoint `base` it started from."""
         _p, _m, _y, n0, k0 = base
         del self.path[k0:]
@@ -289,6 +301,7 @@ class ReferenceColumn:
             self.path.append((m, y, k))
             if i in ok:
                 self.checks.append((y[1], m, y, n0 + i, len(self.path)))
+                self.s0_at[m] = s0s.get(m)
 
     @staticmethod
     def _names(res):
@@ -316,18 +329,19 @@ class ReferenceColumn:
         base = self.checks[i]
         p0, m0, y0, n0, k0 = base
         if p_floor - p0 <= st.Options.event_tol * p_floor:    # note 3 item 2: the start node is the end
-            return self._judge(p_floor, y0[3], None, tuple(self.path[:k0]), n0), [e for e in self.landed if e[0] <= p0]
+            return self._judge(p_floor, y0[3], None, tuple(self.path[:k0]), n0, self.s0_at.get(m0)), \
+                [e for e in self.landed if e[0] <= p0]
         last = i == len(self.checks) - 1
         if i == 0:
             self.full_runs += 1
         else:
             self.restarts += 1
         head = tuple(self.path[:k0])
-        res, tol = self._run(m0, y0, p_floor)
+        (res, s0s), tol = self._watched(m0, y0, p_floor), st.Options.event_tol * abs(p_floor)
         crossed = [e for e in self.landed if e[0] <= p0] + self._names(res)
         path, seg = res.path, None
         if last:
-            self._extend(res, base)
+            self._extend(res, base, s0s)
         inner = res.stop
         while isinstance(inner.record, st.Stop):
             inner = inner.record
@@ -345,17 +359,17 @@ class ReferenceColumn:
             toks = [c for c in toks if c["entry"][1] <= p_floor]
             seg = toks[-1] if toks and not (toks[-1].get("exit") and toks[-1]["exit"][0] <= p_floor + tol) else None
         return self._judge(p_floor, t, (seg, toks[-1] if toks else None, path), head + tuple(path[1:]),
-                           n0 + len(path) - 1), crossed
+                           n0 + len(path) - 1, s0s.get(path[-1][0])), crossed
 
-    def _judge(self, p_floor, t, segs, path, n):
+    def _judge(self, p_floor, t, segs, path, n, s0=None):
         seg, last, run = segs if segs is not None else (None, None, None)
         tok = seg if seg is not None else last
         if tok is None:
-            return Start(t, None, path, n)
+            return Start(t, None, path, n, s0=s0)
         ev = next(e for e in self.events if e.name == tok["curve"])
         t_b = t if seg is not None else self._on_curve(ev, tok, p_floor)
         if t_b is None or (seg is None and abs(t - t_b) >= MARGIN_K):
-            return Start(t, None, path, n)
+            return Start(t, None, path, n, s0=None if seg is not None else s0)
         side = self._side(ev, tok, run, p_floor, t_b)
         if side is None:
             return self._stop(p_floor, st.Stop("no_far_side", f"the curve {ev.name!r} changes sign on neither side"),

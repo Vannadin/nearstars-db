@@ -22,7 +22,9 @@ class EntropyHold:
     """One pass through one layer (the view makes a new one per pass)."""
 
     def __init__(self, read):
-        self.read, self.s0, self.carry = read, None, None
+        self.read, self.s0, self.carry = read, None, None      # carry: the s0 the first stretch takes from above, or None
+        self.carry_open = False               # the T it arrives with is not at that s0 (no solution there): still to be made up
+        self.start = None                     # note 20: (K the layer's first T was moved, K left open), with the column's s0
         self.off = None                       # why the rule did not run on this layer (fixed steps), or None
         self._no = []                         # P of the reads since the last accepted node that are no isentrope of the read
         self._last = None                     # (P, T, s, c_p, dT/dP) of the last held read
@@ -43,10 +45,11 @@ class EntropyHold:
     # ── accepted nodes (solve._curve_end_monitor) ──────────────────────────────────────────────────────────────
     def first(self, m, y):
         no, self._no = y[1] in self._no, []
-        s0, self.carry = self.carry, None
         self.end()
-        if not no:
-            self._begin(m, y, s0)
+        if no:
+            self.carry = None
+        else:
+            self._begin(m, y)
 
     def step(self, m, y0, y1):
         """The step y0 → y1 was accepted. Of the reads since y0, those whose P lies in the step's span are ones the path passes through:
@@ -57,6 +60,7 @@ class EntropyHold:
         self._book()
         if no:
             self.end()
+            self.carry = None                 # a carry waits for the stretch's first node, and only a step like this drops it
         elif self.s0 is None:
             self._begin(m, y1)
         elif self._last is not None and self._last[:2] == (y1[1], y1[2]):
@@ -66,8 +70,8 @@ class EntropyHold:
         self._book()
         self.s0, self._began, self._open, self._ask = None, None, False, None
 
-    def _begin(self, m, y, s0=None):
-        got = self._last
+    def _begin(self, m, y):
+        got, s0 = self._last, self.carry
         if got is None or got[:2] != (y[1], y[2]):
             return                            # no held read of the node itself: the next step's end is tried
         s = got[2]
@@ -76,7 +80,8 @@ class EntropyHold:
             if i > 0 and y[2] == float(self.read.T[i]):
                 below = self.read.cell_entropy(i - 1, j, y[1], y[2])
                 s = s if below is None else below[0]
-        self.s0, self._began = (s if s0 is None else s0), m
+        self.s0, self._began, self.carry = (s if s0 is None else s0), m, None
+        self._open, self._node = s0 is not None and self.carry_open, [m, abs(s - self.s0) * y[2] / got[3]]
         self.stretches += 1
 
     def _book(self):
@@ -138,7 +143,63 @@ class EntropyHold:
             return None
         return {"stretches": self.stretches, "moves": self.moves, "no_solution": self.no_solution, "blocked": self.blocked,
                 "max_move_K": self.max_move, "sum_move_K": self.sum_move, "max_left_K": self.max_closed,
-                "max_left_open_K": self.max_open}
+                "max_left_open_K": self.max_open,
+                **({} if self.start is None else {"start": {"s0_from": "reference column", "moved_K": self.start[0],
+                                                            "left_open_K": self.start[1]}})}
+
+    # ── a layer that starts at a reference column's T (note 20) ────────────────────────────────────────────────
+    def from_column(self, evs, m, y, s0):
+        """Takes the column's s0 and gives the state the layer starts at: T and T_ad together moved to s = s0 in the start's own
+        cell. Where that cell has no such T, or another live curve of `evs` lies between the two T, y stays and the difference is open
+        until the next edge with a solution. A start on a T line belongs to the row below when only that one has the T."""
+        i, j = self.read.cell_of(y[1], y[2])
+        here = self.read.cell_entropy(i, j, y[1], y[2])
+        if here is None:                      # no isentrope of the read at the start: nothing to hold, as today
+            return y
+        t = self.read.t_of_entropy(i, j, y[1], s0, y[2])
+        if t is None and i > 0 and y[2] == float(self.read.T[i]):
+            t = self.read.t_of_entropy(i - 1, j, y[1], s0, y[2])
+        self.carry = s0
+        if t is not None:
+            y_to = (*y[:2], t, y[3] + (t - y[2]), *y[4:])
+            if not crosses(evs, m, y, y_to):
+                self.carry_open, self.start = False, (t - y[2], 0.0)
+                return y_to
+        self.carry_open, self.start = True, (0.0, abs(here[0] - s0) * y[2] / here[1])
+        return y
+
+
+def crosses(evs, m, y, y_to) -> bool:
+    """Another live curve lies between the two T at this node (stepper.run's own test for a moved T)."""
+    pairs = [(ev.g(m, y), ev.g(m, y_to)) for ev in evs]
+    return any(a is not None and b is not None and (a * b < 0.0 or (b == 0.0 and a != 0.0)) for a, b in pairs)
+
+
+class Watch(EntropyHold):
+    """The reference column's hold (note 20 §3): it follows the stretches and their s0 and never moves T, so the column stays as
+    smooth as without it. `at`: m of an accepted node → the s0 valid there, or None."""
+
+    def __init__(self, read, resume=None):
+        """`resume`: (s0 or None,) of the stored node the run restarts from; None for a run from the surface."""
+        super().__init__(read)
+        self.at, self._resume, self._prev = {}, resume, None
+
+    def node(self, m, y):
+        """on_accept of the column's run."""
+        if self._prev is not None:
+            self.step(m, self._prev, y)
+        elif self._resume is None:
+            self.first(m, y)
+        else:                                 # as the run that stored the node had it, «no stretch» included
+            self.s0, self._no = self._resume[0], []
+        self._prev = y
+        self.at[m] = self.s0
+
+    def t_new(self, m, y, edge, g0):
+        if self.s0 is not None and self._began == m:      # begun on this very edge: the entered cell's s0, moving or not
+            super().t_new(m, y, edge, g0)
+            self.at[m] = self.s0
+        return None
 
 
 class EdgeMove:

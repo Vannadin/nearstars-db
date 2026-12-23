@@ -294,7 +294,17 @@ def _carry_entropy(above, below):
     is still open there is not lost. Another material, or another read, starts anew."""
     if above is not below and rv.is_read_view(above) and rv.is_read_view(below) and above.hold is not None and below.hold is not None \
             and above.material_id == below.material_id and above.read == below.read:
-        below.hold.carry = above.hold.s0
+        below.hold.carry, below.hold.carry_open = above.hold.s0, above.hold._open
+
+
+def _start_entropy(col_view, below, got, m, y, opt):
+    """Item 3 note 20: the state a layer starts at below a lid or an ocean, whose top T is the reference column's `got` (a Start of a
+    column read through `col_view`). The column's s0 goes on by `_carry_entropy`'s door, T equal to the column's, and the first T is set
+    to it. Else y as it is, and the layer's stretch starts anew. Fixed steps move no T."""
+    if got is None or got.s0 is None or got.t != y[2] or opt.fixed_dr > 0.0 or not (rv.is_read_view(col_view) and rv.is_read_view(below)) \
+            or below.hold is None or col_view.material_id != below.material_id or col_view.read != below.read:
+        return y
+    return below.hold.from_column(_plan(below)[0], m, y, got.s0)
 
 
 class _LidCurveEnds:
@@ -364,8 +374,9 @@ def _lid_layer(body, views, x, opt, out, j, m, y, rs, p_s, want_graze):
         if not got.t > t_t:                         # the rock's top is as hot as its adiabat: no lid here, and the accepted
             out.entered.append(lt.id)               # pass refuses the step as any layer on its own adiabat (R-IJ-3)
             out.starts.append((lt.id, p_t, t_t, got))
-            out.boundaries.append((f"{layers[i - 1].id}/{lt.id}", "layer", m, r_t, p_t, t_t, got.t))
-            return m, (r_t, p_t, got.t, got.t, *y[4:]), i - 1, None
+            y = _start_entropy(lv_, views[layers[i - 1].id], got, m, (r_t, p_t, got.t, got.t, *y[4:]), opt)     # item 3 note 20
+            out.boundaries.append((f"{layers[i - 1].id}/{lt.id}", "layer", m, r_t, p_t, t_t, y[3]))
+            return m, y, i - 1, None
         top = lid_thickness.RockTop(r_t, rhs.G * m / r_t ** 2, t_t, got.t, t_p, d.age_gyr, d.regime)
         law = lid_thickness.thickness(d.source, top)
         crust = 0.0 if upper is None else CRUST_ROOM * upper.depth
@@ -446,6 +457,7 @@ def _lid_layer(body, views, x, opt, out, j, m, y, rs, p_s, want_graze):
                        "base_boundary": f"{layers[i - 1].id}/{lt.id}" if i > 0 else None}
     if i > 0:                                        # 2-38: an early end carries T_melt above, T_ad below (ΔT named)
         t_up = y[3] if got.ended is None else got.ended["t_melt"]
+        y = _start_entropy(lv_, views[layers[i - 1].id], got.below, m, y, opt)       # item 3 note 20: the mantle's own first T
         out.boundaries.append((f"{layers[i - 1].id}/{lt.id}", "layer", m, y[0], y[1], t_up, y[3]))
     return m, y, i - 1, got.monitor
 
@@ -649,8 +661,9 @@ def _inward(body, views, x, opt: context.Options, want_graze: bool = True) -> Pa
                     return _at(got, y, m)
                 out.starts.append((below.id, y[1], y[3], got))
                 out.counters["accepted"] = out.counters.get("accepted", 0) + got.accepted      # D2 (d): in N_acc once
-                out.boundaries.append((f"{below.id}/{layer.id}", "layer", m, y[0], y[1], y[3], got.t))
-                y = (y[0], y[1], got.t, got.t, *y[4:])
+                t_up = y[3]
+                y = _start_entropy(views[below.id], views[below.id], got, m, (y[0], y[1], got.t, got.t, *y[4:]), opt)  # item 3 note 20
+                out.boundaries.append((f"{below.id}/{layer.id}", "layer", m, y[0], y[1], t_up, y[3]))
                 continue
             jump = _jump(body, below, layer)
             out.boundaries.append((f"{below.id}/{layer.id}", "layer", m, y[0], y[1], y[3], y[3] + jump))
