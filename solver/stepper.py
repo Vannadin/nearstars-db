@@ -298,13 +298,17 @@ def next_h(h: float, en: float, accepted: bool) -> float:
     return h * max(0.2, 0.9 * en ** -0.25)
 
 
-def _land(f, ev: Event, x: float, y: Vec, k1: Vec, s_hi: float, out_hi, g0: float, opt: Options, cnt: Counters):
+def _land(f, ev: Event, x: float, y: Vec, k1: Vec, s_hi: float, out_hi, g0: float, opt: Options, cnt: Counters, last=False):
     """Locate g = 0 inside a step of signed length s_hi from (x, y), g(x, y) = g0, and land just past it.
     Secant/Illinois on real DP steps of length s (no interpolant), at most `event_rewalks` re-steps; `out_hi` is
     the full step already taken. Convergence is judged on the **true** g of the new-side iterate, never on the
     Illinois-halved value (r2 S5 N). Returns ((x_e, y_e, k_e), (s_lo, out_lo)) — the landed new-side node and the
-    last old-side re-step (None if none was taken) — or a Stop: "event_unlanded", or a re-step's refusal."""
+    last old-side re-step (None if none was taken) — or a Stop: "event_unlanded", or a re-step's refusal.
+    `last`: when the re-steps are spent and the old side is within the tolerance already, one more aims at half the
+    tolerance past zero. A step that starts a hair before the curve is otherwise halved down from its far end and never
+    gets there. EXACT's look ahead does not ask for it: there an unlanded root is not a stop, and the step goes on."""
     lo, g_lo = 0.0, g0
+    g_lo_true = g0
     hi = s_hi
     # P1R-G1-R-05: both modes; a landing re-step's stages read the old side, so none straddles the seam (§A1.3)
     stepf = _stepper(opt, _old_side(f, ev, g0) if ev.component is not None and g0 else None)
@@ -318,7 +322,15 @@ def _land(f, ev: Event, x: float, y: Vec, k1: Vec, s_hi: float, out_hi, g0: floa
             s_e, (y_e, _err, k_e) = best
             return (x + s_e, y_e, k_e), old_side
         if it == opt.event_rewalks:
-            break
+            if not last or g_hi_true is None or abs(g_lo_true) > tol or g_hi_true * g0 > 0.0:
+                break
+            s = lo + (math.copysign(0.5 * tol, -g0) - g_lo_true) * (hi - lo) / (g_hi_true - g_lo_true)
+            cnt.rewalks += 1
+            o = stepf(f, x, y, s, k1)
+            gs = None if isinstance(o, Stop) else ev.g(x + s, o[0])
+            if gs is None or not (gs * g0 <= 0.0 and abs(gs) <= tol):
+                break
+            return (x + s, o[0], o[2]), old_side
         s = hi - g_hi * (hi - lo) / (g_hi - g_lo)
         if not (min(lo, hi) < s < max(lo, hi)):
             s = 0.5 * (lo + hi)
@@ -331,6 +343,7 @@ def _land(f, ev: Event, x: float, y: Vec, k1: Vec, s_hi: float, out_hi, g0: floa
             return Stop("event_undefined", {"event": ev.name, "x": x + s, "rewalks": it})
         if gs * g0 > 0.0:                     # still on the old side
             lo, g_lo = s, gs
+            g_lo_true = gs
             old_side = (s, o)
             if side == -1:
                 g_hi *= 0.5                    # Illinois (the secant weight only)
@@ -546,7 +559,7 @@ def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] 
             limit = None                              # (s_lo, out_lo): the old-side end the other events may use
             best = None
             for ev in seams:
-                got = _land(f, ev, x, y, k1, h, out, g_prev[ev.name], opt, cnt)
+                got = _land(f, ev, x, y, k1, h, out, g_prev[ev.name], opt, cnt, last=True)
                 if isinstance(got, Stop):
                     if got.kind == "event_unlanded":
                         return stop("chatter", {**got.record, "count": run_events, "cap_name": "EVENT_REWALKS",
@@ -581,7 +594,7 @@ def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] 
                 others = [ev for ev in crossing]
                 s_end, out_end = h, out
             for ev in others:
-                got = _land(f, ev, x, y, k1, s_end, out_end, g_prev[ev.name], opt, cnt)
+                got = _land(f, ev, x, y, k1, s_end, out_end, g_prev[ev.name], opt, cnt, last=True)
                 if isinstance(got, Stop):
                     if got.kind == "event_unlanded":
                         return stop("chatter", {**got.record, "count": run_events, "cap_name": "EVENT_REWALKS",

@@ -100,6 +100,32 @@ class FalsePositive(unittest.TestCase):
 
 
 # ── a root nearer than one ulp of x ────────────────────────────────────────────────────────────────────────────────
+class StartAHairBefore(unittest.TestCase):
+    """A step that starts a hair before a seam (g0 = -5e-6, a full step of 4e5): the secant ends one ulp of P short of it,
+    cannot move from there, and the far end is only halved down. A lid that starts at the surface met this on the light read's
+    first pressure line."""
+    @staticmethod
+    def land(way=1.0, last=True, slope=1.0e-14, ahead=5.005e-6, pc=102531.5, tol=1.0e-7):
+        o = st.Options(rtol=1e-8, floors=(1.0,) * 6, h0=1.0, h_min=1e-3, h_max=1e9, max_steps=9, event_tol=1e-12, event_rewalks=32)
+        f = lambda x, y: (0.0, way * slope, 0.0, 0.0, 0.0, 0.0)
+        ev, y0 = st.Event("seam", lambda x, y: y[1] - pc, scale=tol / 1e-12, terminal=False, seam=True, component=1), (1.0, pc - ahead, 1.0, 1.0, 0.0, 0.0)
+        s, k1, cnt = way * 4.0e5 / slope, f(0.0, y0), st.Counters()
+        return st._land(f, ev, 0.0, y0, k1, s, st._stepper(o, None)(f, 0.0, y0, s, k1), y0[1] - pc, o, cnt, last), cnt
+
+    def test_it_lands(self):
+        for way in (1.0, -1.0):
+            got, cnt = self.land(way)
+            self.assertNotIsInstance(got, st.Stop, got)
+            self.assertTrue(0.0 <= got[0][1][1] - 102531.5 <= 1.0e-7, got)
+            self.assertAlmostEqual(got[0][0] * 1.0e-14, way * 5.005e-6, delta=1.0e-7)
+            self.assertEqual(cnt.rewalks, 33)
+
+    def test_without_the_last_one_it_does_not(self):
+        got, cnt = self.land(last=False)
+        self.assertEqual((got.kind, cnt.rewalks), ("event_unlanded", 32))
+        self.assertGreater(got.record["g"], 1.0e-7)
+
+
 class RootWithinAnUlp(unittest.TestCase):
     """x at 2^60 (ulp 256 above it, 128 below) and a seam in y[1] 10 units ahead: the root rounds to x itself, in either
     direction, so the trial's replacement has length 0. Any seam event does this, whatever its curve."""
