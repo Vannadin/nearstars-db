@@ -363,21 +363,29 @@ class FromColumn(unittest.TestCase):
         d = g.state(res.y[1], res.y[2])
         self.assertGreater(abs(d["s"] - got.s0) * res.y[2] / d["c_p"], 0.5)
 
-    def test_c5_whole_or_restarted_gives_the_same_s0(self):
-        for g in (grid(), grid(status=(slice(10, 20), slice(14, 18)))):
-            col, seen = None, []
-            for p in (5.0e9, 1.1e10, 1.9e10, 3.3e10, 5.0e10, 8.0e10, 2.2e10, 6.1e10):
-                col, a = column(g, p, col=col)
-                b = column(g, p)[1]
-                self.assertEqual(a.s0 is None, b.s0 is None, p)
-                if a.s0 is not None:
-                    d = g.state(p, a.t)
-                    # a stretch from the surface: the same number. One begun behind the block starts at the column's own T there,
-                    # and differs by what that T differs between the two walks, with the watch or without
-                    self.assertLess(abs(a.s0 - b.s0) * a.t / d["c_p"], 1e-6 + 1.5 * abs(a.t - b.t), p)
-                    seen.append(a.s0)
-            self.assertGreater(col.restarts, 3)
-        self.assertGreater(len(set(seen)), 1)                          # the held block began a new stretch behind it
+    def test_c5_whole_or_restarted(self):
+        """C5a: a stretch begun at the surface, or at or before the node restarted from: the same number, bit for bit. C5b: begun anew
+        behind that node: within 1e-3 K. Each column makes one whole run and one restart."""
+        seen = {"surface": 0, "past the block": 0, "before the block": 0}
+        for g, starts in ((grid(), (3.0e9, 8.0e9, 3.0e10)), (grid(status=(slice(10, 20), slice(14, 18))), (3.0e9, 5.0e9, 3.0e10))):
+            top = float(g.state(P0, 1600.0)["s"])
+            for p1 in starts:
+                for p in (3.3e10, 8.0e10):
+                    col, _got = column(g, p1)
+                    at = max(c for c in col.checks if c[0] <= p)
+                    col, a = column(g, p, col=col)
+                    self.assertEqual((col.full_runs, col.restarts), (1, 1))
+                    b = column(g, p)[1]
+                    if b.s0 == top:
+                        kind = "surface"
+                    else:
+                        kind = "past the block" if col.s0_at[at[1]] not in (None, top) else "before the block"
+                    seen[kind] += 1
+                    if kind == "before the block":
+                        self.assertLess(abs(a.s0 - b.s0) * a.t / g.state(p, a.t)["c_p"], 1e-3)
+                    else:
+                        self.assertEqual(a.s0, b.s0, (kind, p1, p))
+        self.assertTrue(all(seen.values()), seen)
 
     def test_c5_a_stored_node_inside_a_held_block_restarts_without_a_stretch(self):
         g = grid(status=(slice(10, 20), slice(14, 18)))
