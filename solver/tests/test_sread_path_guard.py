@@ -1,4 +1,4 @@
-# s 읽기 길 지킴 시험 — 기록 경로 x0 풀이(화성·금성)가 실제로 읽는 칸의 인공물 갈래(열린 끝 너머·평평·단일 마디·s 없음·Δs 교환 행)와 만난 가장 큰 |Δs| 를 오늘 값에 고정; 산 길에서 늘면 빨강 (슬로 시험 일, 지휘석 판정 12-08)
+# s 읽기 길 지킴 시험 — 기록 경로 x0 풀이(화성·금성)가 실제로 읽는 칸의 인공물 갈래(열린 끝 너머·평평·단일 마디·s 없음·Δs 교환 행)와 만난 가장 큰 |Δs| 를 오늘 값에 고정; 가벼운 읽기는 등급마다 읽은 칸 수를 따로 고정; 선언한 기계에서는 움직이면 빨강, 거의 못 보면 어느 기계에서나 빨강 (지휘석 판정 12-08, 64 판정 12-24)
 """The s-read path guard (slow-test job, directing's ruling of 12-08 on test_s_read; artifacts
 pc/ea-kernel/formal/integration/slow-triage/job1/sread-desk-reading.md §3b).
 
@@ -6,8 +6,17 @@ test_s_read's table-wide counts (open ends, swap rows, |Δs|) were re-pinned aft
 unjudged. That re-pin is accepted only with this guard: the record route's two live paths, Mars's and Venus's
 crust_x0 solve (i) (`crust_x0 --check --route records` solves them the same way), are solved here, every cell of the
 record's table their s read evaluates is classed, and each class's count and the largest |Δs| met are pinned at the
-values of 12-08. A rise in any of them on a live path is red: the next rebuild cannot add an artefact cell to a path a
-body takes unseen. A fall is printed, not red (re-pin it on purpose).
+values of 12-08.
+
+Since the item 3 switch the two paths read their silicate through the light read (ReadView), and the table is met in a few
+cells only. So the light read has a count of its own: the distinct cells of its grid that a read of each grade fell in,
+every grade the view counts (a cell can hold several). Cells and not reads: the number of reads moves with the stepper's
+re-steps. The rules for both counts (audit 64, 12-24):
+- on the declaring platform the path is exact, so every count equals its pin; a move either way is red;
+- away from it a move is printed as DRIFT;
+- blindness is red on every platform: a pinned record that no read met, or fewer than half of its pinned cells;
+- a grade without a pin is red on every platform.
+The exact run is therefore the Mac's; a gate elsewhere guards against blindness and unknown grades only.
 
 Classing, per piece (r2 n1 on the probe: no representative-point shortcut). A read at (P, T) falls in cell (ia, k); on
 each of the cell's two T rows it falls in one phase region (`_partition(row).pbs`, as `_runs` assigns it). A piece is
@@ -33,14 +42,18 @@ from solver import material_assemblage as ma           # crust_x0 and kview are 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 BODIES = {"mars": "engine/bodies/mars.yaml", "venus": "engine/bodies/venus.yaml"}
 CLASSES = ("cells", "beyond_end", "flat", "one_node", "gap", "no_s", "swap", "swap_with_ds", "edge_cut")
-#: 12-08, the job tip (engine/ea-job1; tables of ea5e1e74), classed per piece: artifacts slow-triage/job1/
-#: reclass_pieces.out. The same path points on the tables before ea5e1e74 (928a8344) gave Mars the same and Venus
-#: beyond_end 50, no_s 35, edge_cut 19 (one cell more in each), the rest the same.
+#: The table's cells that the light read's x0 paths still meet (item 3 switch, Mac, 12-24). The pins of 12-08, Mars 143 cells
+#: and Venus 263, were the table read's own path; it is no longer the shipped one.
+#: None: not measured yet, which the guard calls red.
 PINNED = {
-    "mars": {"silicate_slb_mars_khan2022": {"cells": 143, "beyond_end": 17, "flat": 3, "one_node": 4, "gap": 0, "no_s": 2,
-                                            "swap": 3, "swap_with_ds": 3, "edge_cut": 14, "max_abs_delta_s": 4.547}},
-    "venus": {"silicate_slb_default_bse": {"cells": 263, "beyond_end": 49, "flat": 4, "one_node": 16, "gap": 0, "no_s": 34,
-                                           "swap": 4, "swap_with_ds": 4, "edge_cut": 18, "max_abs_delta_s": 5.443}},
+    "mars": None,
+    "venus": {"silicate_slb_default_bse": {"cells": 1, "beyond_end": 1, "flat": 0, "one_node": 0, "gap": 0, "no_s": 0, "swap": 0,
+                                           "swap_with_ds": 0, "edge_cut": 0, "max_abs_delta_s": 0.0}},
+}
+#: The light read's cells by grade on the same two paths; «cells» is all of them together.
+LIGHT = {
+    "mars": None,
+    "venus": {"silicate_slb_default_bse": {"cells": 471, "field": 339, "band": 59, "fade": 26, "handover": 73, "fallback": 1}},
 }
 
 
@@ -94,10 +107,11 @@ def classify(v, pieces):
 
 
 def path_cells(body_yaml):
-    """{record id: (view, {(ia, k, row, region): a P in it})}, and the count of reads at P ≤ 0, over the s reads of the record-route
-    solve (i) of body_yaml; the views are the solve's own (KView or AssemblageView with s_read on)."""
-    from solver import crust_x0, kview
-    seen, nonpos = {}, [0]
+    """(x0, {record id: (view, {(ia, k, row, region): a P in it})}, the count of reads at P ≤ 0, {record id: {grade: cells}}) over
+    the record-route solve (i) of body_yaml: the table's s reads (KView or AssemblageView with s_read on), and every read of a
+    ReadView, whose cell counts under each grade the view counted for it. The views are the solve's own."""
+    from solver import crust_x0, kview, read_view
+    seen, nonpos, light = {}, [0], {}
     reals = {}
 
     def wrap(cls_):
@@ -115,25 +129,42 @@ def path_cells(body_yaml):
                         got.setdefault((ia, k, row, reg_i), p)
             return real(self, p, t, guess_rho)
         cls_.state = state
+    props = read_view.ReadView.props
+
+    def graded(self, p, t):
+        before = dict(self.grades)
+        d = props(self, p, t)
+        for g, n in self.grades.items():
+            if n > before.get(g, 0):
+                light.setdefault(self.material_id, {}).setdefault(g, set()).add(self.read.cell_of(p, t))
+        return d
     try:
         wrap(ma.AssemblageView)
         wrap(kview.KView)
+        read_view.ReadView.props = graded              # every read of the view goes through it (state, density, served_state)
         doc = yaml.safe_load((ROOT / body_yaml).read_text(encoding="utf-8"))
         x0, ans = crust_x0.solve_i(doc, body_yaml, "records")
     finally:
         for cls_, real in reals.items():
             cls_.state = real
-    return x0, seen, nonpos[0]
+        read_view.ReadView.props = props
+    return x0, seen, nonpos[0], light
 
 
-#: the classes a rise in is red (edge_cut and cells are printed only: more region edges on a path is not an artefact)
-JUDGED = ("beyond_end", "flat", "one_node", "gap", "no_s", "swap", "swap_with_ds", "max_abs_delta_s")
+def light_counts(cells):
+    """{grade: number of cells, «cells»: of all grades together} of path_cells' {grade: cells}."""
+    return {**{g: len(c) for g, c in cells.items()}, "cells": len(set().union(*cells.values()))}
 
 
-def rises(got, want):
-    """The guard's verdict: the judged classes whose value on the path is above its pin (r2 H1: one helper, used by the
-    guard and driven red by its controls)."""
-    return [c for c in JUDGED if got[c] > want[c]]
+def faults(got, want, home):
+    """The guard's verdict on one record's counts, the table's or the light read's: (red, drift), lists of text. `got` is {} for a
+    record that no read met. One helper, used by the guard and driven red by its controls (r2 H1)."""
+    n, pin = got.get("cells", 0), want["cells"]
+    if n == 0 or 2 * n < pin:
+        return [f"blind: {n} cells of {pin}"], []
+    red = [f"{g}: {got[g]} without a pin" for g in sorted(set(got) - set(want))]
+    moved = [f"{g} {got.get(g, 0)} (pin {want[g]})" for g in want if got.get(g, 0) != want[g]]
+    return (red + moved, []) if home else (red, moved)
 
 
 def declared(body_yaml):
@@ -145,115 +176,133 @@ def declared(body_yaml):
 
 
 def guard(body, out=print):
-    """[(record id, rises)] for one body. On the declaring platform a changed x0 or record set is red and each class rise is
-    returned (the pins hold bit for bit). Off it (2-43, registration pc/2-43 b9a003bb §2 item 5) the path is still solved:
-    x0's move is crust_x0.machine_verdict's DRIFT line, and a changed record set or a class rise is printed as DRIFT naming
-    what moved, with no rise returned, until a set B is passed (then red). A declaration whose source names no platform
-    is red (r2 H1 on 79aec466)."""
+    """[(record id and count, what is red)] for one body, by `faults`. On the declaring platform a changed x0 or an unpinned record
+    is red too. Off it (2-43, registration pc/2-43 b9a003bb §2 item 5) the path is still solved, and x0's move is
+    crust_x0.machine_verdict's DRIFT line, red once a set B is passed. A declaration whose source names no platform is red (r2 H1
+    on 79aec466)."""
     from solver import crust_x0
     path = BODIES[body]
+    if PINNED[body] is None or LIGHT[body] is None:
+        raise AssertionError(f"{body}: its pins are open")
     dv, decl = declared(path)
     if decl is None:                                      # r2 H1 on 79aec466: refuse as crust_x0 does
         raise AssertionError(f"{body}: crust_inversion_x0_records' source names no platform; the guard cannot bind it "
                              "(re-declare with solver/crust_x0.py)")
     here = crust_x0.this_platform()
-    x0, seen, nonpos = path_cells(path)
+    x0, seen, nonpos, light = path_cells(path)
     if decl == here:
         if x0 != float(dv):                               # r2 n2: a path change is its own red, not moved classes
             raise AssertionError(f"{body}: solve (i) x0 {x0!r} is not the declared {dv!r}; the pins are for the declared path")
-        if sorted(seen) != sorted(PINNED[body]):
-            raise AssertionError(f"{body}: records read {sorted(seen)} ≠ pinned {sorted(PINNED[body])}")
     else:
         rc, line = crust_x0.machine_verdict(float(dv), x0, decl, here)
         out(f"  {body}: {line}")
         if rc:
             raise AssertionError(f"{body}: {line}")
-        if sorted(seen) != sorted(PINNED[body]):
-            out(f"  {body}: DRIFT: records read {sorted(seen)} ≠ pinned {sorted(PINNED[body])}")
     found = []
-    for rid, (v, pieces) in seen.items():
-        want = PINNED[body].get(rid)
-        if want is None:
-            continue                                      # off platform only: named in the DRIFT line above
-        got = classify(v, pieces)
-        out(f"  {body} · {rid}: x0 {x0!r} · reads at P ≤ 0 {nonpos} · " +
-            " · ".join(f"{c} {got[c]} (pin {want[c]})" for c in (*CLASSES, "max_abs_delta_s")))
-        up = rises(got, want)
-        if decl != here and up:
-            out(f"  {body} · {rid}: DRIFT: rose off the declaring platform: {up}")
-            up = []
-        found.append((rid, up))
+    for name, got, pins in (("table", {r: classify(*vp) for r, vp in seen.items()}, PINNED[body]),
+                            ("light", {r: light_counts(c) for r, c in light.items()}, LIGHT[body])):
+        for rid in sorted(set(got) | set(pins)):
+            if rid not in pins:
+                red, drift = ([f"no pin for this record: {got[rid]}"], []) if decl == here else ([], [f"unpinned record {got[rid]}"])
+            else:
+                red, drift = faults(got.get(rid, {}), pins[rid], decl == here)
+            out(f"  {body} · {rid} · {name}: x0 {x0!r} · reads at P ≤ 0 {nonpos} · {got.get(rid)}")
+            if drift:
+                out(f"  {body} · {rid} · {name}: DRIFT off the declaring platform: {drift}")
+            found.append((f"{rid} · {name}", red))
     return found
 
 
 class PathGuard(unittest.TestCase):
-    def test_no_rise_on_a_live_path(self):
+    def test_the_live_paths_meet_their_pinned_cells(self):
         for body in BODIES:
-            for rid, up in guard(body) or ():
-                with self.subTest(body=body, rid=rid):
-                    self.assertEqual(up, [], f"{body} {rid}: rose on a live path: {up}")
+            found = guard(body)
+            self.assertEqual({n.split(" · ")[1] for n, _red in found}, {"table", "light"}, body)
+            for name, red in found:
+                with self.subTest(body=body, name=name):
+                    self.assertEqual(red, [], f"{body} {name}: {red}")
 
 
 class Controls(unittest.TestCase):
     """The verdict and the class rules each go red on a planted artefact, and off the declaring platform a move is DRIFT; no solve
     (r2 H1 on 145c9ea3: a guard's control drives the guard's own verdict, not only its classifier)."""
 
-    def test_verdict_identity_then_a_planted_rise(self):
-        for body, recs in PINNED.items():
-            for rid, want in recs.items():
-                self.assertEqual(rises(dict(want), want), [], (body, rid))                     # identity
-                self.assertEqual(rises({**want, "beyond_end": want["beyond_end"] + 1}, want), ["beyond_end"])
-                self.assertEqual(rises({**want, "max_abs_delta_s": want["max_abs_delta_s"] + 0.001}, want),
-                                 ["max_abs_delta_s"])
-                self.assertEqual(rises({**want, "edge_cut": want["edge_cut"] + 5, "cells": want["cells"] + 5}, want), [])
-                self.assertEqual(rises({**want, "no_s": want["no_s"] - 1}, want), [])         # a fall is not red
-
-    def test_off_platform_solves_and_reports_drift(self):
-        """2-43 A2 for C3: off the declaring platform the path is solved (counted), x0 equal gives a DRIFT line r = 0."""
+    @staticmethod
+    def drive(home, table=None, light=None, body="venus"):
+        """guard() on doubles: path_cells gives the pinned counts, `table` / `light` change them by {key: change} or, as {}, empty
+        them; the platform is the declared one or, for home False, another (named from it, so it is foreign wherever x0 is made)."""
         from unittest import mock
         from solver import crust_x0
-        dv, _ = declared(BODIES["mars"])
-        calls, lines = [], []
+        dv, decl = declared(BODIES[body])
+        (rid, want), = PINNED[body].items()
+        (lrid, lwant), = LIGHT[body].items()
+        tab = {**want, **{k: want.get(k, 0) + d for k, d in (table or {}).items()}}
+        lit = {**lwant, **{k: lwant.get(k, 0) + d for k, d in (light or {}).items()}}
+        lines = []
+        with mock.patch.object(crust_x0, "this_platform", return_value=decl if home else f"not-{decl}"), \
+                mock.patch(f"{__name__}.path_cells", return_value=(float(dv), {} if table == {} else {rid: (None, None)}, 0,
+                                                                   {} if light == {} else {lrid: None})), \
+                mock.patch(f"{__name__}.classify", return_value=tab), mock.patch(f"{__name__}.light_counts", return_value=lit):
+            return dict(guard(body, lines.append)), lines, f"{rid} · table", f"{lrid} · light"
 
-        def fake_path_cells(path):
-            calls.append(path)
-            return float(dv), {}, 0
-        with mock.patch.object(crust_x0, "this_platform", return_value="Linux-x86_64"), \
-                mock.patch(f"{__name__}.path_cells", side_effect=fake_path_cells):
-            found = guard("mars", lines.append)
-        self.assertEqual(len(calls), 1)
-        self.assertTrue(lines[0].strip().startswith("mars: DRIFT:") and "|Δ|/x0 = 0.000e+00" in lines[0], lines)
-        self.assertEqual(found, [])
+    def test_identity_is_green_on_both_platforms(self):
+        for body in (b for b in BODIES if LIGHT[b] is not None):
+            for home in (True, False):
+                found, lines, tab, lit = self.drive(home, body=body)
+                self.assertEqual(found, {tab: [], lit: []}, (body, home))
+                self.assertFalse(any("DRIFT off" in x for x in lines), lines)
+                if not home:                              # 2-43 A2 for C3: x0 equal gives a DRIFT line r = 0
+                    self.assertTrue(lines[0].strip().startswith(f"{body}: DRIFT:") and "|Δ|/x0 = 0.000e+00" in lines[0], lines)
 
-    def test_n6_a_moved_cell_off_platform_is_drift_not_red(self):
-        """2-43 N6: guard() driven with path_cells (double: the pinned records, one class risen) and
-        crust_x0.this_platform (double) — off platform the rise is a DRIFT line naming it, no rise returned; on the
-        declaring platform the same rise is returned (red in PathGuard)."""
+    def test_a_small_move_is_red_at_home_and_drift_elsewhere(self):
+        """2-43 N6, and 64's ruling of 12-24: either way, in the table's count and in the light read's."""
+        for kw, at in (({"table": {"beyond_end": 1}}, 0), ({"light": {"field": 1}}, 1), ({"light": {"field": -1}}, 1),
+                       ({"light": {"field": -1, "fallback": 1}}, 1)):
+            for home in (True, False):
+                found, lines, *names = self.drive(home, **kw)
+                new = "fallback" in kw.get("light", {}) and "fallback" not in LIGHT["venus"][names[1].split(" · ")[0]]
+                self.assertEqual(bool(found[names[at]]), home or new, (kw, home, found))
+                self.assertEqual(found[names[1 - at]], [], (kw, home))
+                self.assertEqual(any("DRIFT off" in x for x in lines), not home, (kw, home, lines))
+
+    def test_a_grade_without_a_pin_is_red_everywhere(self):
+        for home in (True, False):
+            found, _lines, _tab, lit = self.drive(home, light={"a new grade": 1})
+            self.assertTrue(any("a new grade" in x for x in found[lit]), (home, found))
+
+    def test_a_blind_count_is_red_everywhere(self):
+        """No cell seen, or less than half of the pin; at half it is a move and not blindness."""
+        n = next(iter(LIGHT["venus"].values()))["cells"]
+        for home in (True, False):
+            for kw, at in (({"table": {}}, 0), ({"light": {}}, 1), ({"light": {"cells": -(n // 2 + 1)}}, 1)):
+                found, _lines, *names = self.drive(home, **kw)
+                self.assertTrue(found[names[at]] and found[names[at]][0].startswith("blind"), (home, kw, found))
+            found, _lines, _tab, lit = self.drive(home, light={"cells": -(n // 2)})
+            self.assertFalse(any(x.startswith("blind") for x in found[lit]), (home, found))
+
+    def test_the_light_counter_sees_the_view_and_is_taken_off_again(self):
+        """path_cells itself, its solve replaced by three reads of a real ReadView on a grid double: distinct cells by grade, not reads.
+        Without the counter in ReadView.props nothing is seen, which the guard calls blind."""
+        from types import SimpleNamespace as NS
         from unittest import mock
-        from solver import crust_x0
-        dv, decl = declared(BODIES["mars"])
-        rid = next(iter(PINNED["mars"]))
-        seen = {r: (object(), {}) for r in PINNED["mars"]}
+        from solver import crust_x0, read_view
+        from solver.tests._mutants import variant
+        grid = NS(state=lambda p, t: {"rho": 4e3, "dtdp": 1e-9, "field": "a", "grade": "field" if p < 3e9 else "band"},
+                  cell_of=lambda p, t: (int(t // 100), int(p // 1e9)))
 
-        risen = {r: dict(w) for r, w in PINNED["mars"].items()}
-        risen[rid]["beyond_end"] += 1
-        order = list(PINNED["mars"])
-        it = {"i": 0}
-
-        def cls(v, pieces):
-            r = order[it["i"] % len(order)]
-            it["i"] += 1
-            return risen[r]
-        for plat, expect_up in (("Linux-x86_64", []), (decl, ["beyond_end"])):
-            it["i"] = 0
-            lines = []
-            with mock.patch.object(crust_x0, "this_platform", return_value=plat), \
-                    mock.patch(f"{__name__}.path_cells", return_value=(float(dv), dict(seen), 0)), \
-                    mock.patch(f"{__name__}.classify", side_effect=cls):
-                found = dict(guard("mars", lines.append))
-            self.assertEqual(found[rid], expect_up, (plat, lines))
-            if plat != decl:
-                self.assertTrue(any("DRIFT: rose off the declaring platform: ['beyond_end']" in x for x in lines), lines)
+        def solve(_doc, _where, _route):
+            v = read_view.ReadView(grid, 1e5, "planted")
+            for p in (1.1e9, 1.2e9, 2.5e9, 3.5e9):
+                v.state(p, 1600.0)
+            return 0.1, None
+        real = read_view.ReadView.props
+        with mock.patch.object(crust_x0, "solve_i", solve):
+            light = path_cells(BODIES["mars"])[3]
+            blind = variant(path_cells, "        read_view.ReadView.props = graded ", "        pass ")(BODIES["mars"])[3]
+        self.assertEqual({r: light_counts(c) for r, c in light.items()}, {"planted": {"field": 2, "band": 1, "cells": 3}})
+        self.assertIs(read_view.ReadView.props, real)
+        self.assertEqual(blind, {})
+        self.assertEqual(faults({}, {"cells": 3}, False), (["blind: 0 cells of 3"], []))
 
     def test_a_declaration_with_no_platform_is_red_not_a_skip(self):
         from unittest import mock
@@ -261,7 +310,7 @@ class Controls(unittest.TestCase):
         with mock.patch(f"{__name__}.declared", return_value=(0.15982523090973674, None)), \
                 mock.patch(f"{__name__}.path_cells", side_effect=AssertionError("solved")):
             with self.assertRaises(AssertionError) as cm:
-                guard("mars", lines.append)
+                guard("venus", lines.append)
         self.assertIn("names no platform", str(cm.exception))
         self.assertEqual(lines, [])
 
@@ -295,8 +344,8 @@ class Controls(unittest.TestCase):
             del v._runs
         self.assertEqual(base["beyond_end"], 0, base)
         self.assertGreater(planted["beyond_end"], base["beyond_end"], planted)
-        self.assertEqual(rises(base, base), [])
-        self.assertIn("beyond_end", rises(planted, base))
+        self.assertEqual(faults(base, base, True), ([], []))
+        self.assertTrue(any(x.startswith("beyond_end") for x in faults(planted, base, True)[0]))
 
 
 if __name__ == "__main__":
