@@ -519,6 +519,8 @@
   globs: []
 "test_nanbisect.py":  # 2-20 PC reads e640bd08
   globs: []
+"test_z_root.py":  # reads the two edited modules as text for its in-memory mutants; measured with the reads hook, GATE_RUNNING=1 (Mac, 12-25)
+  globs: ["engine/samuel_model.py", "engine/thermal_stack.py"]
 "test_window_edge.py":  # 2-20 PC reads e640bd08
   globs: []
 "test_modularity.py":  # 2-20 PC reads e640bd08

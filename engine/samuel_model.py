@@ -55,6 +55,10 @@ class Refused(Exception):
     """A quantity this plate does not build yet. The message names it and says why."""
 
 
+class CapZero(Refused):
+    """δ_b's cap is 0 at this trial (Ra at Ra_c): the bracket scan reads it as «no value here»."""
+
+
 # ── Viscosity — 2019 SI eq. (1), PDF p1 ────────────────────────────────────────────────────────
 def viscosity(t_k: float, p_pa: float, eta0: float, e_star: float, v_star: float,
               t_ref: float, p_ref: float, r_gas: float) -> float:
@@ -121,6 +125,8 @@ def lower_layer(t_m: float, t_c: float, t_b: float, eta_m: float, eta_c: float, 
     raw = (kappa * eta_c * ra_db / (rho_m * alpha * g * gap)) ** (1.0 / 3.0) if gap > 0.0 else math.inf
     guarded = delta_b_cap is not None and raw > delta_b_cap
     delta_b = delta_b_cap if guarded else raw
+    if delta_b <= 0.0:
+        raise CapZero("δ_b cap is 0: the upper layer fills the mantle shell (Ra at Ra_c) — no lower boundary layer to evaluate")
     return {"ra_i": ra_i, "ra_delta_b": ra_db, "delta_b": delta_b, "delta_b_raw": raw, "guarded": guarded,
             "q_c": k_m * (t_c - t_b) / delta_b}
 

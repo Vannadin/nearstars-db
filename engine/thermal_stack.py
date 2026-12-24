@@ -42,6 +42,7 @@ BISECT_ITERS = 50                      # v2-17 supplement: bracket solves
 INNER_SCAN = 48
 OUTER_SCAN = 32
 ROOT_JUMP_M = 5e3
+ROOT_RESIDUAL_TOL = 1e-9               # Z defect §2.2: a δ_u root's own residual over the shell; max(1e-9, 100 × r_max), r_max ~1e-15
 STEP_FRACTION = 0.05                   # O8 (owner 10-30): h/2 with the callers' cap 5 Myr meets the band, h/1 did not (idx-55 note 2); was 0.1, core_history's Brief 157
 
 
@@ -95,6 +96,7 @@ class Stack:
         self.root_notes: list = []
         self.last_root_count = None
         self.path_checks: list = []
+        self.jump_brackets = 0                   # Z defect: the last scan's sign changes dropped as the Ra = Ra_c jump
         self.eval_count = 0
         self.layer_grid = None
         self.layer_q = None
@@ -223,8 +225,13 @@ def solve_boundary_layers(s: Stack, t_c: float, t_m: float, d_l: float, t_l: flo
     r_l = r_p - d_l
     layers = _layers_fn(s, t_c, t_m, d_l, t_l)
     if isinstance(prev, ft.Track) and branch == "nearest":
-        d_u, d_b = _continued(s, layers, r_l, r_c, prev)
-        up, lo, t_b, p_m, eta_m = layers(d_u, d_b)
+        try:
+            d_u, d_b = _continued(s, layers, r_l, r_c, prev)
+            up, lo, t_b, p_m, eta_m = layers(d_u, d_b)
+        except sm.CapZero:                           # Ra at Ra_c on a tracked trial: the root is lost, the step is halved (55 B2)
+            raise ft.Lost("δ_u", False) from None
+        if not abs(up["delta_u"] - d_u) <= ROOT_RESIDUAL_TOL * (r_l - r_c):
+            raise ft.Lost("δ_u", False)
         rts = [x for x in (prev.b.lo, d_b, prev.b.hi) if x is not None]
         return d_u, d_b, rts, up, lo, t_b, p_m, eta_m, ""
 
@@ -285,27 +292,57 @@ def solve_boundary_layers(s: Stack, t_c: float, t_m: float, d_l: float, t_l: flo
         return pick
 
     def outer(du):
-        db = choose(du, inner_roots(du))
-        return math.nan if db is None else layers(du, db)[0]["delta_u"] - du
+        try:
+            db = choose(du, inner_roots(du))
+            if db is None:
+                return math.nan
+            up_ = layers(du, db)[0]
+        except sm.CapZero:                           # Ra at Ra_c on this trial: no value here, not the whole solve's end
+            return math.nan
+        side[0] = up_["subcritical"]
+        return up_["delta_u"] - du
 
+    side = [None]
     top_u = r_l - r_c
     grid = [top_u * k / OUTER_SCAN for k in range(OUTER_SCAN + 1)]
-    vals = [outer(x) for x in grid]
+    vals, sides = [], []
+    for x in grid:
+        side[0] = None
+        vals.append(outer(x))
+        sides.append(side[0])
     brackets = [(grid[k], grid[k + 1], vals[k]) for k in range(OUTER_SCAN)
                 if not (math.isnan(vals[k]) or math.isnan(vals[k + 1])) and (vals[k] > 0) != (vals[k + 1] > 0)
                 and not (dead_u is not None and grid[k + 1] >= dead_u[0] and grid[k] <= dead_u[1])]
+    # Z defect: across Ra = Ra_c the layer jumps (δ_u = 0 ↔ the whole shell), so a sign change there is no root
+    n_all = len(brackets)
+    flat = {grid[k] for k in range(OUTER_SCAN) if sides[k] == sides[k + 1]}
+    brackets = [b for b in brackets if b[0] in flat]
+    s.jump_brackets = n_all - len(brackets)
     if not brackets:
         return None
     ref_u = prev[0] if prev is not None else None
-    a, b, fa = (min(brackets, key=lambda br: abs(0.5 * (br[0] + br[1]) - ref_u)) if ref_u is not None
-                else brackets[0])
-    d_u = bisect(outer, a, b, fa)
-    if d_u is None:                                  # a NaN probe: no root here, as for no bracket (NaN plan)
+    if ref_u is not None:
+        brackets.sort(key=lambda br: abs(0.5 * (br[0] + br[1]) - ref_u))
+    failed = []                                      # residuals of the brackets that held a jump, not a root
+    for a, b, fa in brackets:
+        note.clear()
+        d_u = bisect(outer, a, b, fa)
+        if d_u is None:                              # a NaN probe: no root in this bracket; the next one is tried (55 B1)
+            continue
+        try:
+            rts = inner_roots(d_u)
+            d_b = choose(d_u, rts, record=prev is None)
+            if d_b is None:
+                continue
+            up, lo, t_b, p_m, eta_m = layers(d_u, d_b)
+        except sm.CapZero:                           # the bisection ended on a cap of 0: a failed bracket (55 B1)
+            continue
+        if abs(up["delta_u"] - d_u) <= ROOT_RESIDUAL_TOL * (r_l - r_c):
+            return d_u, d_b, rts, up, lo, t_b, p_m, eta_m, "; ".join(note)
+        failed.append(abs(up["delta_u"] - d_u))
+    if not failed:
         return None
-    rts = inner_roots(d_u)
-    d_b = choose(d_u, rts, record=prev is None)
-    up, lo, t_b, p_m, eta_m = layers(d_u, d_b)
-    return d_u, d_b, rts, up, lo, t_b, p_m, eta_m, "; ".join(note)
+    raise sm.Refused(f"no δ_u root: {len(failed)} brackets held jumps, not roots (largest residual {max(failed):.3g} m)")
 
 
 def _heat(s: Stack, h_pm: float, v_sil: float, v_cr: float):
@@ -361,7 +398,8 @@ def state_terms(s: Stack, t_c: float, t_m: float, d_l: float, d_cr: float, t_gyr
     sol = solve_boundary_layers(s, t_c, t_m, d_l, t_l, prev, s.opt["root_branch"])
     if sol is None:
         s.fixed_point_limit_hits.append((t_gyr, math.nan, math.nan))
-        raise sm.Refused(f"no bracket for δ_u at t = {t_gyr:.4f} Gyr (v2-17 supplement)")
+        raise sm.Refused(f"no bracket for δ_u at t = {t_gyr:.4f} Gyr (v2-17 supplement)"
+                         + (f" ({s.jump_brackets} jump brackets dropped)" if s.jump_brackets else ""))
     d_u, d_b, rts, up, lo, t_b, p_m, eta_m, note = sol
     if note:
         s.root_notes.append(f"{t_gyr:.4f} Gyr: {note}")
@@ -375,7 +413,10 @@ def state_terms(s: Stack, t_c: float, t_m: float, d_l: float, d_cr: float, t_gyr
     s.last_root_count = len(rts)
     pce = s.opt["path_check_every"]
     if pce and s.eval_count % pce == 0 and len(s.path_checks) < 20:
-        cold = solve_boundary_layers(s, t_c, t_m, d_l, t_l, None, s.opt["root_branch"])
+        try:
+            cold = solve_boundary_layers(s, t_c, t_m, d_l, t_l, None, s.opt["root_branch"])
+        except sm.Refused:                           # a record only: its refusal is no reason to end the run (55 H1)
+            cold = None
         s.path_checks.append((t_gyr, len(rts), d_u, d_b, cold[0] if cold else math.nan,
                               cold[1] if cold else math.nan, [x for x in rts], t_c - t_b))
     s.eval_count += 1
