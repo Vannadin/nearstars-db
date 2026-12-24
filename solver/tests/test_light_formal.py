@@ -677,6 +677,16 @@ class R12SideEvents(unittest.TestCase):
                         self.assertIn(g, (None, y[e.component] - e.level))
             self.assertGreater(seen, 0)
 
+    def test_the_mantles_lines_are_marked(self):
+        """Of several of the mantle's grid lines crossed in one step only those that can be the first are landed (Event.line);
+        nothing else of the view is marked, and the lid marks its own (lid.near_lines)."""
+        v = rv.ReadView(_grid(field_check=9, frozen_fill="held"), 0.0, "r_x", "s")
+        marked = {ti: [bool((e.tag or {}).get("side")) == e.line for e in v.events(t_index=ti)] for ti in (2, 3)}
+        self.assertTrue(marked[2] and all(marked[2]))
+        self.assertTrue(marked[3] and not any(e.line for e in v.events(t_index=3)))
+        plain = variant(rv.ReadView.events, ", line=t_index == 2)", ")")
+        self.assertFalse(any(e.line for e in plain(v)))              # without the mark: red above
+
     def test_a_piece_keeps_the_lines_it_can_meet(self):
         from solver import lid
         evs = tuple(rv.ReadView(_grid(field_check=9, frozen_fill="held"), 0.0, "r_x", "s").events(t_index=3))
