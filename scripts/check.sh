@@ -1424,7 +1424,7 @@ step "test_fold_track.py" bash -c 'exec python3 engine/test_fold_track.py'
 step "test_item_a_contract.py" bash -c 'exec python3 engine/test_item_a_contract.py'
 step "test_melt_seams.py" bash -c 'exec python3 engine/test_melt_seams.py'
 step "test_nanbisect.py" bash -c 'exec python3 engine/test_nanbisect.py'
-# Z 결함 — δ_u 근 찾기가 Ra = Ra_c 의 뜀을 근으로 받지 않는지(240 점 개수·심은 일곱·변이 아홉). 맥 실측 3 초
+# Z 결함 — δ_u 근 찾기가 Ra = Ra_c 의 뜀을 근으로 받지 않는지(240 점 개수·심은 여덟·변이 아홉). 맥 실측 3 초
 step "test_z_root.py" bash -c 'exec python3 engine/test_z_root.py'
 step "test_window_edge.py" bash -c 'exec python3 engine/test_window_edge.py'
 step "test_modularity.py" bash -c 'exec python3 -m unittest nodes/tests/test_modularity.py'

@@ -1,4 +1,4 @@
-# δ_u 근 찾기가 Ra = Ra_c 의 뜀을 근으로 받지 않는지 — 240 점 훑기의 개수, 심은 층 함수 일곱 경우, 줄을 하나씩 뺀 변이 아홉이 빨강인지
+# δ_u 근 찾기가 Ra = Ra_c 의 뜀을 근으로 받지 않는지 — 240 점 훑기의 개수, 심은 여덟 경우, 줄을 하나씩 뺀 변이 아홉이 빨강인지
 """The Z defect (artifacts pc/ea-kernel/formal/z-root/registration.frozen.md 9203e0f4, post-freeze note 1): below Ra_c the
 upper layer is δ_u = 0, just above it the whole shell, so the δ_u scan sees a sign change that is no root; there δ_b's cap
 is 0 and q_c divided by it. Lines Z1 (counts), Z4, Z6 and N1–N9. The bit identity of the 100 roots is an artifacts run.
@@ -98,12 +98,21 @@ def two_steps(x):
     return .3 if x < .2 else -.2 if x < .35 else .2 if x < .41 else -.2
 
 
+def vanish(x):
+    """Two of three inner δ_b roots (120, 140, 190 km) vanish at x = .41, so «smallest» leaps from 120 to 190 km and δ_u's
+    residual changes sign with no δ_u root: samuel_run's Λ 20 «smallest» row (artifacts z-root/note-1225/jump_look.out)."""
+    def g_b(db):
+        return db - (1e-11 * (db - 120e3) * (db - 140e3) * (db - 190e3) if x < .41 else .1 * (db - 190e3))
+    return (lambda db: .003 if db < 130e3 else -.004), False, g_b
+
+
 #: (name, layer function, tracked root or None, the passing answers)
 CASES = [
     ("a no-value trial in the first bracket, roots at .5 and .7", hole(poly(.2, .5, .7), .202, .2035), None, lambda r: r in ("0.5", "0.7")),
     ("Z6 a jump and a root pair in one cell", pair, None, lambda r: r in ("0.502", "0.506", "no bracket, 1 dropped")),
     ("a step without a root", lambda x: (.3 if x < .41 else -.2, False), None, lambda r: r.startswith("Refused: no δ_u root: 1 ")),
     ("two steps and a no-value bracket: only the steps are counted", hole(two_steps, .202, .2035), None, lambda r: r.startswith("Refused: no δ_u root: 2 ")),
+    ("two inner roots vanish between trials", vanish, None, lambda r: r.startswith("Refused: no δ_u root: 1 ")),
     ("a tracked trial meets a cap of 0", hole(poly(.4), .39, .5), .4, lambda r: r == "Lost δ_u"),
     ("a tracked bracket holds a jump", lambda x: (.3, False) if x < .4005 else (-.2, True), .4, lambda r: r == "Lost δ_u"),
 ]
@@ -111,13 +120,14 @@ CASES = [
 
 def planted(mod, f, tracked):
     def layers(du, db):
-        v, sub = f(du / W)
-        return {"delta_u": du + v * W, "subcritical": sub}, {"delta_b": 1e3}, 1900.0, 2e10, 1e21
+        v, sub, *g_b = f(du / W)
+        return ({"delta_u": du + (v(db) if callable(v) else v) * W, "subcritical": sub},
+                {"delta_b": g_b[0](db) if g_b else 1e3}, 1900.0, 2e10, 1e21)
     keep, mod._layers_fn = mod._layers_fn, lambda *a: layers
     s = NS(r_p=3.4e6, r_base=2.3e6, carries=[])
     prev = None if tracked is None else ft.Track(ft.Root(tracked * W, dx=500.0), ft.Root(1e3, dx=1.0))
     try:
-        z = mod.solve_boundary_layers(s, 2100.0, 1700.0, 1e5, 1500.0, prev, "nearest")
+        z = mod.solve_boundary_layers(s, 2100.0, 1700.0, 1e5, 1500.0, prev, "smallest" if f is vanish else "nearest")
         return f"no bracket, {s.jump_brackets} dropped" if z is None else f"{z[0] / W:.6g}"
     except ft.Lost as e:
         return f"Lost {e.equation}"
@@ -170,6 +180,7 @@ def uncaught(comment):
 MUTANTS = [
     ("N1 the flip filter removed", [FILTER], "Z6"),
     ("N2 the residual check removed", [RESIDUAL], "a step without"),
+    ("N2 the residual check removed, for the vanishing inner roots", [RESIDUAL], "two inner roots"),
     ("N4 the tracked residual check removed", [('if not abs(up["delta_u"] - d_u) <= ROOT_RESIDUAL_TOL * (r_l - r_c):', "if False:")], "a tracked bracket"),
     ("N5 a cap of 0 escapes its trial", [uncaught("Ra at Ra_c on this trial")], "a no-value trial"),
     ("N6 filter and residual check removed", [FILTER, RESIDUAL], "Z6"),
