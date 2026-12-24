@@ -28,7 +28,7 @@ any of its pieces is in it, so a cell can hold several classes. swap: a swap cut
 lies in the cell (with_ds when it carries Δs). edge_cut counts the cells with pieces in two regions on some row. Reads
 at P ≤ 0 have no cell and are counted apart.
 
-    solver/.venv/bin/python -m unittest solver.tests.test_sread_path_guard      (about 10 min on the Mac)
+    solver/.venv/bin/python -m unittest solver.tests.test_sread_path_guard      (about 2 min on the Mac)
 """
 import bisect
 import math
@@ -46,13 +46,15 @@ CLASSES = ("cells", "beyond_end", "flat", "one_node", "gap", "no_s", "swap", "sw
 #: and Venus 263, were the table read's own path; it is no longer the shipped one.
 #: None: not measured yet, which the guard calls red.
 PINNED = {
-    "mars": None,
+    "mars": {"silicate_slb_mars_khan2022": {"cells": 3, "beyond_end": 1, "flat": 0, "one_node": 0, "gap": 0, "no_s": 1, "swap": 0,
+                                            "swap_with_ds": 0, "edge_cut": 1, "max_abs_delta_s": 0.0}},
     "venus": {"silicate_slb_default_bse": {"cells": 1, "beyond_end": 1, "flat": 0, "one_node": 0, "gap": 0, "no_s": 0, "swap": 0,
                                            "swap_with_ds": 0, "edge_cut": 0, "max_abs_delta_s": 0.0}},
 }
-#: The light read's cells by grade on the same two paths; «cells» is all of them together.
+#: The light read's cells by grade on the same two paths; «cells» is all of them together. A cell read under two grades counts in
+#: both, so the grades add up to more than «cells»: «fade», for one, is always counted beside the read's own grade.
 LIGHT = {
-    "mars": None,
+    "mars": {"silicate_slb_mars_khan2022": {"cells": 303, "field": 277, "band": 26}},
     "venus": {"silicate_slb_default_bse": {"cells": 471, "field": 339, "band": 59, "fade": 26, "handover": 73, "fallback": 1}},
 }
 
@@ -129,25 +131,31 @@ def path_cells(body_yaml):
                         got.setdefault((ia, k, row, reg_i), p)
             return real(self, p, t, guess_rho)
         cls_.state = state
-    props = read_view.ReadView.props
+    #: every read of the view that raises a grade: `props` (state, density and served_state go through it), and `pinned_state`,
+    #: which the T-jump hook calls directly
+    graded = {n: read_view.ReadView.__dict__[n] for n in ("props", "pinned_state")}
 
-    def graded(self, p, t):
-        before = dict(self.grades)
-        d = props(self, p, t)
-        for g, n in self.grades.items():
-            if n > before.get(g, 0):
-                light.setdefault(self.material_id, {}).setdefault(g, set()).add(self.read.cell_of(p, t))
-        return d
+    def count(real):
+        def read(self, p, t, *a):
+            before = dict(self.grades)
+            d = real(self, p, t, *a)
+            for g, n in self.grades.items():              # one read can raise two: «fade» or «melt» beside the solid's own
+                if n > before.get(g, 0):
+                    light.setdefault(self.material_id, {}).setdefault(g, set()).add(self.read.cell_of(p, t))
+            return d
+        return read
     try:
         wrap(ma.AssemblageView)
         wrap(kview.KView)
-        read_view.ReadView.props = graded              # every read of the view goes through it (state, density, served_state)
+        for name, real in graded.items():
+            setattr(read_view.ReadView, name, count(real))
         doc = yaml.safe_load((ROOT / body_yaml).read_text(encoding="utf-8"))
         x0, ans = crust_x0.solve_i(doc, body_yaml, "records")
     finally:
         for cls_, real in reals.items():
             cls_.state = real
-        read_view.ReadView.props = props
+        for name, real in graded.items():
+            setattr(read_view.ReadView, name, real)
     return x0, seen, nonpos[0], light
 
 
@@ -281,27 +289,38 @@ class Controls(unittest.TestCase):
             self.assertFalse(any(x.startswith("blind") for x in found[lit]), (home, found))
 
     def test_the_light_counter_sees_the_view_and_is_taken_off_again(self):
-        """path_cells itself, its solve replaced by three reads of a real ReadView on a grid double: distinct cells by grade, not reads.
-        Without the counter in ReadView.props nothing is seen, which the guard calls blind."""
+        """path_cells itself, its solve replaced by reads of a real ReadView on a grid double: distinct cells by grade, not reads;
+        a faded read counts under both its grades; a direct pinned read counts too. With the counter taken off the view before the
+        reads nothing is seen, which the guard calls blind."""
         from types import SimpleNamespace as NS
         from unittest import mock
         from solver import crust_x0, read_view
-        from solver.tests._mutants import variant
-        grid = NS(state=lambda p, t: {"rho": 4e3, "dtdp": 1e-9, "field": "a", "grade": "field" if p < 3e9 else "band"},
-                  cell_of=lambda p, t: (int(t // 100), int(p // 1e9)))
+        grid = NS(state=lambda p, t, field=None, pin=None: {"rho": 4e3, "dtdp": 1e-9, "field": "a",
+                                                            "grade": "field" if p < 3e9 else "band"},
+                  cell_of=lambda p, t: (int(t // 100), int(p // 1e9)), T=[1000.0, 2000.0],
+                  x=[math.log(p) for p in (1e9, 3e9, 4e9, 5e9)],
+                  folds=[{"zone": "z", "curve": "c", "walk_t_served_up": (1000.0, 2000.0)}])
+        above = NS(material_id="above", rho=lambda p: 4e3 + p / 1e6, thermal=lambda p, t: ((1e-9, 1e3, None), None))
+        real = {n: getattr(read_view.ReadView, n) for n in ("props", "pinned_state")}
 
-        def solve(_doc, _where, _route):
-            v = read_view.ReadView(grid, 1e5, "planted")
-            for p in (1.1e9, 1.2e9, 2.5e9, 3.5e9):
-                v.state(p, 1600.0)
-            return 0.1, None
-        real = read_view.ReadView.props
-        with mock.patch.object(crust_x0, "solve_i", solve):
+        def solve(attached):
+            def solve_i(_doc, _where, _route):
+                if not attached:
+                    for n, f in real.items():
+                        setattr(read_view.ReadView, n, f)
+                v = read_view.ReadView(grid, 1e5, "planted", handover=above, p_dataset=3e9)
+                for p in (1.1e9, 1.2e9, 2.5e9, 3.5e9, 5e9):     # two in one cell; one faded; one above the fade
+                    self.assertIsInstance(v.state(p, 1600.0), tuple, p)
+                v.pinned_state(0.5e9, 1600.0, "a", ("z", "c", "up"))
+                return 0.1, None
+            return mock.patch.object(crust_x0, "solve_i", solve_i)
+        with solve(True):
             light = path_cells(BODIES["mars"])[3]
-            blind = variant(path_cells, "        read_view.ReadView.props = graded ", "        pass ")(BODIES["mars"])[3]
-        self.assertEqual({r: light_counts(c) for r, c in light.items()}, {"planted": {"field": 2, "band": 1, "cells": 3}})
-        self.assertIs(read_view.ReadView.props, real)
-        self.assertEqual(blind, {})
+        self.assertEqual({r: light_counts(c) for r, c in light.items()},
+                         {"planted": {"field": 3, "band": 1, "fade": 1, "handover": 1, "cells": 5}})
+        self.assertEqual({n: getattr(read_view.ReadView, n) for n in real}, real)
+        with solve(False):
+            self.assertEqual(path_cells(BODIES["mars"])[3], {})
         self.assertEqual(faults({}, {"cells": 3}, False), (["blind: 0 cells of 3"], []))
 
     def test_a_declaration_with_no_platform_is_red_not_a_skip(self):
