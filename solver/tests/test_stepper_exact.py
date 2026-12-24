@@ -106,10 +106,12 @@ class ATryEndsJustShort(unittest.TestCase):
     end is only halved down. Planted with a step that starts 5e-6 before the seam and is 4e5 long, as a lid that starts at the
     surface met it on the light read's first pressure line; where the step starts does not matter for it."""
     @staticmethod
-    def land(way=1.0, last=True, slope=1.0e-14, ahead=5.005e-6, pc=102531.5, tol=1.0e-7):
+    def land(way=1.0, last=True, slope=1.0e-14, ahead=5.005e-6, pc=102531.5, tol=1.0e-7, hole=None):
         o = st.Options(rtol=1e-8, floors=(1.0,) * 6, h0=1.0, h_min=1e-3, h_max=1e9, max_steps=9, event_tol=1e-12, event_rewalks=32)
         f = lambda x, y: (0.0, way * slope, 0.0, 0.0, 0.0, 0.0)
         ev, y0 = st.Event("seam", lambda x, y: y[1] - pc, scale=tol / 1e-12, terminal=False, seam=True, component=1), (1.0, pc - ahead, 1.0, 1.0, 0.0, 0.0)
+        if hole:                                                           # a grid line with no edge on it for |x| in `hole`
+            ev = dataclasses.replace(ev, g=lambda x, y: None if hole[0] < abs(x) < hole[1] else y[1] - pc, level=pc)
         s, k1, cnt = way * 4.0e5 / slope, f(0.0, y0), st.Counters()
         return st._land(f, ev, 0.0, y0, k1, s, st._stepper(o, None)(f, 0.0, y0, s, k1), y0[1] - pc, o, cnt, last), cnt
 
@@ -125,6 +127,31 @@ class ATryEndsJustShort(unittest.TestCase):
         got, cnt = self.land(last=False)
         self.assertEqual((got.kind, cnt.rewalks), ("event_unlanded", 32))
         self.assertGreater(got.record["g"], 1.0e-7)
+
+    HOLE, BEFORE = (4.0e8, 6.0e8), (4.0e8, 5.004e8)                        # the line lies at |x| = 5.005e8: in the gap; behind it
+
+    def spent(self, hole):
+        """(what the landing gave, for each way): a Stop's kind, or how far past the start it landed, in P."""
+        out = []
+        for way in (1.0, -1.0):
+            got, cnt = self.land(way, hole=hole)
+            self.assertEqual(cnt.rewalks, 33)                              # the last one was asked for
+            out.append(got.kind if isinstance(got, st.Stop) else round(abs(got[0][0]) * 1.0e-14, 7))
+        return out
+
+    def test_the_last_one_passes_a_gap_and_lands_an_edge(self):
+        """The last one, too, follows a grid line through a gap: in the gap it passes the line, behind it it lands."""
+        self.assertEqual(self.spent(self.HOLE), ["no_edge_here"] * 2)
+        self.assertEqual(self.spent(self.BEFORE), self.spent(None))
+
+    def test_mutants_of_the_last_one_are_red(self):
+        """Without its look at the landed point the gap is landed on; without the line's plain value there the line is unlanded."""
+        no_look = ("if ev.g(x + s, o[0]) is None:", "if False:")
+        no_value = ("gs = None if isinstance(o, Stop) else g_at(x + s, o[0])", "gs = None if isinstance(o, Stop) else ev.g(x + s, o[0])")
+        landed = self.spent(None)
+        for pair, want in ((None, ["no_edge_here"] * 2), (no_look, landed), (no_value, ["event_unlanded"] * 2)):
+            with mock.patch.object(st, "_land", variant(st._land, *(pair or ()))):
+                self.assertEqual(self.spent(self.HOLE), want, pair)
 
 
 class FirstLineOnly(unittest.TestCase):
