@@ -84,7 +84,7 @@
   "solver/iapws95.py": "7dd0fe698435a506",
   "solver/kview.py": "3e67ea45fa047e83",
   "solver/legacy_materials.py": "7521494ccf577d9c",
-  "solver/lid.py": "c340ee77076efdd6",
+  "solver/lid.py": "627c8631edd964d1",
   "solver/lid_thickness.py": "a5c09bf56d184c9e",
   "solver/liquid_join.py": "73931d982b4cb056",
   "solver/material_assemblage.py": "1a72767daa9cd040",
@@ -100,22 +100,22 @@
   "solver/range_sites.py": "296cc1ccab5dcd0f",
   "solver/read_view.py": "14ce88b164cc8db1",
   "solver/reference_column.py": "840df07de33ea6be",
-  "solver/refusals.py": "77232f0060ec0292",
+  "solver/refusals.py": "88f52f629307031f",
   "solver/result.py": "2c9e1315c55b1a92",
   "solver/rhs.py": "5f8a3521d39314a1",
   "solver/seam_join.py": "7b0872049761d97a",
   "solver/served_state.py": "f794c5f2eb6db0f4",
   "solver/signs.py": "90724af70e9b8350",
   "solver/silicate_source.py": "230a5c7af745ef9e",
-  "solver/solve.py": "3f2ddac8daf6c38d",
-  "solver/stepper.py": "8ec14b6623b2fa2d",
+  "solver/solve.py": "80f9339da7b1ad5c",
+  "solver/stepper.py": "44cb698e987198e8",
   "solver/validate.py": "4687881a530c190f",
   "solver/yamlio.py": "7aa0bff0e93c4f9e"
  },
  "data": {
   "engine/bodies/earth.yaml": "16a8d09c26fbe6505108722beed86d14205f2f43",
-  "engine/bodies/mars.yaml": "2e2ad0650339eb3bfb65b81a5fad9d2cece9ce77",
-  "engine/bodies/venus.yaml": "1803e8cd8b520e7774c0fc0ec82ac7fd2ab83b2e",
+  "engine/bodies/mars.yaml": "1cd45e2842d85c993677f71704248312ad0ff808",
+  "engine/bodies/venus.yaml": "4e421d400810de2ade21d5bf928e40a10941a275",
   "engine/chain.yaml": "47dbeede2cbb0fdcd122b441a05ed3529a69e3a0",
   "solver/data/bse_ms95.yaml": "a069a6049a982a44490ade15114d596c32db7651",
   "solver/data/crust_analogs.yaml": "2d43defe5ccfef2b107f5f98f7a6d9201d89a823",
@@ -136,21 +136,21 @@
   "solver/materials/fe_prem_legacy.yaml": "0ea62c50c886ae104114936a14deca1be7e4a211",
   "solver/materials/h2o.yaml": "8edca082a238771a7f595ecc78106833409414f5",
   "solver/materials/silicate_prem_zeng2016.yaml": "5616947dbb203b044f4ef67f8bef29bf4b50a50b",
-  "solver/materials/silicate_slb_default_bse.yaml": "2dc3594756a5b5ac27a8977e117048674c30724c",
-  "solver/materials/silicate_slb_earth_dmm_wh2005.yaml": "44f37c6eace12f2cd82be4e188d198dc19c1fe82",
-  "solver/materials/silicate_slb_mars_khan2022.yaml": "c47b78d1c35727fd27b6757a64cefcfe5a7a1ad5"
+  "solver/materials/silicate_slb_default_bse.yaml": "b188cf95b889ff6d8f2c54c74a1e506da7224143",
+  "solver/materials/silicate_slb_earth_dmm_wh2005.yaml": "319321f109e1d5e698dc362e6230cfdd6670729d",
+  "solver/materials/silicate_slb_mars_khan2022.yaml": "02796e091e76a1aba70f6da13a4b6d41d2069e58"
  },
  "entry": "11-crust-cards",
  "external": {},
  "files": {
-  "solver/cards/crust/earth.crust-card.yaml": "d9ecf1841f46e34c5550beae3c09d8b0c07c5916",
-  "solver/cards/crust/mars.crust-card.yaml": "b9c5cbe63ce963504dd843d1eda217f11929110f",
-  "solver/cards/crust/venus.crust-card.yaml": "ea4e37ffe29a4a750f46af14d36d8d35d95856c6"
+  "solver/cards/crust/earth.crust-card.yaml": "625c38f9541f090b1cd4bc7bed1826314c03b88a",
+  "solver/cards/crust/mars.crust-card.yaml": "00c1bba159aedc89ecd38bbebcd45ce066bf4dfb",
+  "solver/cards/crust/venus.crust-card.yaml": "f810d5768e1fdad35b159fd55cc3755bdd517027"
  },
  "out_of_tree": {},
  "packages": {},
  "python": "3.12.16",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "rebuild:d9ecf1841f46e34c5550beae3c09d8b0c07c5916,b9c5cbe63ce963504dd843d1eda217f11929110f,ea4e37ffe29a4a750f46af14d36d8d35d95856c6"
+ "why": "rebuild:625c38f9541f090b1cd4bc7bed1826314c03b88a,00c1bba159aedc89ecd38bbebcd45ce066bf4dfb,f810d5768e1fdad35b159fd55cc3755bdd517027"
 }
