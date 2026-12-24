@@ -83,7 +83,7 @@
   "solver/iapws95.py": "7dd0fe698435a506",
   "solver/kview.py": "3e67ea45fa047e83",
   "solver/legacy_materials.py": "7521494ccf577d9c",
-  "solver/lid.py": "c340ee77076efdd6",
+  "solver/lid.py": "627c8631edd964d1",
   "solver/lid_thickness.py": "a5c09bf56d184c9e",
   "solver/liquid_join.py": "73931d982b4cb056",
   "solver/material_assemblage.py": "1a72767daa9cd040",
@@ -100,15 +100,15 @@
   "solver/range_sites.py": "296cc1ccab5dcd0f",
   "solver/read_view.py": "14ce88b164cc8db1",
   "solver/reference_column.py": "840df07de33ea6be",
-  "solver/refusals.py": "77232f0060ec0292",
+  "solver/refusals.py": "88f52f629307031f",
   "solver/result.py": "2c9e1315c55b1a92",
   "solver/rhs.py": "5f8a3521d39314a1",
   "solver/seam_join.py": "7b0872049761d97a",
   "solver/served_state.py": "f794c5f2eb6db0f4",
   "solver/signs.py": "90724af70e9b8350",
   "solver/silicate_source.py": "230a5c7af745ef9e",
-  "solver/solve.py": "3f2ddac8daf6c38d",
-  "solver/stepper.py": "8ec14b6623b2fa2d",
+  "solver/solve.py": "80f9339da7b1ad5c",
+  "solver/stepper.py": "44cb698e987198e8",
   "solver/tests/test_alloy_mix.py": "f2c2c4535f2ef6fc",
   "solver/tests/test_validate.py": "68db6cf34d2c1dc1",
   "solver/validate.py": "4687881a530c190f",
@@ -126,7 +126,7 @@
   "solver/materials/fe_alloy_2a.yaml": "faa2b25cee37e483d978a001492c26a3c5489e87"
  },
  "out_of_tree": {
-  "_ref": "refs/remotes/origin/main ab1ad4582d2ee10bd0cb84c302973d41e44ed529",
+  "_ref": "refs/remotes/origin/main 5f1a80b03744d4bd7230de9c065ace6ed2e99cf0",
   "rewrite/phase2-records/gen_fe_alloy_2a.py": "e14a9c2ff0cc4d8e390199ef22f96df8832f0718",
   "rewrite/phase2-records/huang2023-transcription.yaml": "d2e075ff436d62978a90cc5fef6ad86e0caccda6"
  },
@@ -134,5 +134,5 @@
  "python": "3.12.16",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "check:285c67196a5ad53e1dd730ca0aadc9f72f5fdda6"
+ "why": "check:685c0f17165bcaead738a025b6fb583d139cc97e"
 }
