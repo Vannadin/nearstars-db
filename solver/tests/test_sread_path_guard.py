@@ -53,9 +53,11 @@ PINNED = {
 }
 #: The light read's cells by grade on the same two paths; «cells» is all of them together. A cell read under two grades counts in
 #: both, so the grades add up to more than «cells»: «fade», for one, is always counted beside the read's own grade.
+#: Re-pinned 12-25 («field» and «cells» only; Mars 277 and 303, Venus 339 and 471 before): since 0a40fe74 a step lands only the grid
+#: lines that can be the first, so the discarded landings on farther lines no longer read their cells; no new point is read.
 LIGHT = {
-    "mars": {"silicate_slb_mars_khan2022": {"cells": 303, "field": 277, "band": 26}},
-    "venus": {"silicate_slb_default_bse": {"cells": 471, "field": 339, "band": 59, "fade": 26, "handover": 73, "fallback": 1}},
+    "mars": {"silicate_slb_mars_khan2022": {"cells": 299, "field": 273, "band": 26}},
+    "venus": {"silicate_slb_default_bse": {"cells": 470, "field": 338, "band": 59, "fade": 26, "handover": 73, "fallback": 1}},
 }
 
 
