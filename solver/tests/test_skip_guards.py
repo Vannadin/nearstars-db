@@ -170,6 +170,7 @@ REGISTRY = {
                                                 "fromlist=['load']).load().tables[BSE].get('boundaries', {})")),
     "test_bulk_water:Solved:skipUnless": ("tier", "NS_SLOW_TESTS"),
     "test_layer_t_pot:Solved:skipUnless": ("tier", "NS_SLOW_TESTS"),
+    "test_light_formal:LastDigits:skipUnless": ("tier", "NEARSTARS_HEAVY"),
     "test_surface_default:Surface:skipUnless": ("tier", "NS_SLOW_TESTS"),
     "test_surface_default:LidMeetsBoundary:skipUnless": ("tier", "NS_SLOW_TESTS"),
     "test_switchover:RecordEvents.test_edge_lands_at_its_p_scale:skipUnless": ("data", ("expr", "_shipped_bse()")),
