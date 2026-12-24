@@ -100,7 +100,7 @@
   "solver/partition.py": "6e32d364cc0794bc",
   "solver/phase_zones.py": "7242660230feab61",
   "solver/range_sites.py": "296cc1ccab5dcd0f",
-  "solver/read_view.py": "14ce88b164cc8db1",
+  "solver/read_view.py": "264bb2ed91ed8775",
   "solver/reference_column.py": "840df07de33ea6be",
   "solver/refusals.py": "88f52f629307031f",
   "solver/result.py": "2c9e1315c55b1a92",
@@ -110,7 +110,7 @@
   "solver/signs.py": "90724af70e9b8350",
   "solver/silicate_source.py": "230a5c7af745ef9e",
   "solver/solve.py": "80f9339da7b1ad5c",
-  "solver/stepper.py": "44cb698e987198e8",
+  "solver/stepper.py": "0662a34006beda9b",
   "solver/validate.py": "4687881a530c190f",
   "solver/yamlio.py": "7aa0bff0e93c4f9e"
  },
@@ -157,14 +157,14 @@
  "entry": "11-crust-cards",
  "external": {},
  "files": {
-  "solver/cards/crust/earth.crust-card.yaml": "625c38f9541f090b1cd4bc7bed1826314c03b88a",
-  "solver/cards/crust/mars.crust-card.yaml": "00c1bba159aedc89ecd38bbebcd45ce066bf4dfb",
-  "solver/cards/crust/venus.crust-card.yaml": "f810d5768e1fdad35b159fd55cc3755bdd517027"
+  "solver/cards/crust/earth.crust-card.yaml": "5340cfdf20d1cdace3b71f43cff465cfa2eabf56",
+  "solver/cards/crust/mars.crust-card.yaml": "da2b348e8a99d6361223874cdc3d7ca0b63e3f0f",
+  "solver/cards/crust/venus.crust-card.yaml": "6cd4afae228e0b14891236d883bccba5f438f2c8"
  },
  "out_of_tree": {},
  "packages": {},
  "python": "3.12.16",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "check:FRESH on all three cards (solver.crust_ground --check --all, Mac, 2026-12-24); the entry now names the light read"
+ "why": "rebuild:cards made again on the rebuilt sets, b1d12208: 12 of 646 values move, none physical; FRESH on all three (solver.crust_ground --check --all, Mac, 2026-12-25), log fd4f65572baacba610f565d42669766016e7adaa"
 }
