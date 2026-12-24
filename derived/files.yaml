@@ -267,7 +267,9 @@ entries:
     row: 11
     files: [solver/cards/crust/earth.crust-card.yaml, solver/cards/crust/mars.crust-card.yaml,
             solver/cards/crust/venus.crust-card.yaml]
-    code: [solver/crust_ground.py:main, solver/fall_sets.py]   # fall_sets: solver/__init__'s hook loads it (as 8d)
+    # fall_sets: solver/__init__'s hook loads it (as 8d). light_read: the loader the silicate records name (assemblage.read),
+    # opened by file name, so the import search cannot find it and the load census does not see it (12-24)
+    code: [solver/crust_ground.py:main, solver/fall_sets.py, solver/light_read.py:load_read]
     # measured (an «open» audit-hook trace of `crust_ground --check --all`, 12-06, ea): the bodies, the two crust data
     # files, the schema and solver/data inputs the loader reads, the chain, every material record, and two derived files
     data: [engine/bodies/earth.yaml, engine/bodies/mars.yaml, engine/bodies/venus.yaml, engine/chain.yaml,
@@ -279,7 +281,13 @@ entries:
     derived: [engine/reference_adiabats.json, engine/mantle_tables/0663e6a031cae4dc.json, solver/materials/fe_prem.yaml,
               solver/materials/fe_prem_legacy.yaml, solver/materials/h2o.yaml, solver/materials/silicate_prem_zeng2016.yaml,
               solver/materials/silicate_slb_default_bse.yaml, solver/materials/silicate_slb_earth_dmm_wh2005.yaml,
-              solver/materials/silicate_slb_mars_khan2022.yaml]
+              solver/materials/silicate_slb_mars_khan2022.yaml,
+              solver/materials/reads/default_bse/grid.json, solver/materials/reads/default_bse/grid.npz,
+              solver/materials/reads/default_bse/halo.npz, solver/materials/reads/default_bse/read-options.json,
+              solver/materials/reads/earth_dmm_wh2005/grid.json, solver/materials/reads/earth_dmm_wh2005/grid.npz,
+              solver/materials/reads/earth_dmm_wh2005/halo.npz, solver/materials/reads/earth_dmm_wh2005/read-options.json,
+              solver/materials/reads/mars_khan2022/grid.json, solver/materials/reads/mars_khan2022/grid.npz,
+              solver/materials/reads/mars_khan2022/halo.npz, solver/materials/reads/mars_khan2022/read-options.json]
     check: {kind: command, argv: ["{python}", -m, solver.crust_ground, --check, --all],
              tolerance: "exact declaration_hash, exact solve_id, exact solve-free values",
              reference_machine: "Darwin-arm64 (the declaring machine; solve_id equality is platform-free)"}
