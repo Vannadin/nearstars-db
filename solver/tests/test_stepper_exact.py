@@ -100,10 +100,10 @@ class FalsePositive(unittest.TestCase):
 
 
 # ── a root nearer than one ulp of x ────────────────────────────────────────────────────────────────────────────────
-class StartAHairBefore(unittest.TestCase):
-    """A step that starts a hair before a seam (g0 = -5e-6, a full step of 4e5): the secant ends one ulp of P short of it,
-    cannot move from there, and the far end is only halved down. A lid that starts at the surface met this on the light read's
-    first pressure line."""
+class ATryEndsJustShort(unittest.TestCase):
+    """One try of the landing ends just short of the seam, within the tolerance: the secant cannot move from there, and the far
+    end is only halved down. Planted with a step that starts 5e-6 before the seam and is 4e5 long, as a lid that starts at the
+    surface met it on the light read's first pressure line; where the step starts does not matter for it."""
     @staticmethod
     def land(way=1.0, last=True, slope=1.0e-14, ahead=5.005e-6, pc=102531.5, tol=1.0e-7):
         o = st.Options(rtol=1e-8, floors=(1.0,) * 6, h0=1.0, h_min=1e-3, h_max=1e9, max_steps=9, event_tol=1e-12, event_rewalks=32)
@@ -124,6 +124,83 @@ class StartAHairBefore(unittest.TestCase):
         got, cnt = self.land(last=False)
         self.assertEqual((got.kind, cnt.rewalks), ("event_unlanded", 32))
         self.assertGreater(got.record["g"], 1.0e-7)
+
+
+class FirstLineOnly(unittest.TestCase):
+    """Of several marked lines crossed in one step only those that can be the nearest are landed. The step: P = x^4, T = x, x
+    from 0 to 1, so a straight line puts a P line much too near."""
+    @staticmethod
+    def line(name, c, v, line=True, hole=None):
+        g = lambda x, y: None if hole and hole[0] < y[3] < hole[1] else y[c] - v
+        return st.Event(name, g, scale=1.0, terminal=False, seam=True, component=c, line=line)
+
+    @staticmethod
+    def f(x, y):
+        return (0.0, 4.0 * x ** 3, 0.0, 1.0, 0.0, 0.0)
+
+    def land(self, *evs, last=True):
+        o = st.Options(rtol=1e-8, floors=(1.0,) * 6, h0=1.0, h_min=1e-3, h_max=1e9, max_steps=9, event_tol=1e-12, event_rewalks=32)
+        y0 = (1.0, 0.0, 1.0, 0.0, 0.0, 0.0); k1 = self.f(0.0, y0); out = st._stepper(o, None)(self.f, 0.0, y0, 1.0, k1)
+        prev = {e.name: e.g(0.0, y0) for e in evs}
+        got = st._land_seams(self.f, evs, 0.0, y0, k1, 1.0, out, prev, o, st.Counters(), last=last)
+        for ev, g in got:                                                  # each landing is the one it was
+            self.assertEqual(g, st._land(self.f, ev, 0.0, y0, k1, 1.0, out, prev[ev.name], o, st.Counters(), last=last))
+        return {ev.name: g if isinstance(g, st.Stop) else g[0][0] for ev, g in got}
+
+    def test_a_wrong_first_guess_is_put_right(self):
+        p, t = self.line("p", 1, 0.1), self.line("t", 3, 0.3)              # guesses 0.1 and 0.3, zeros 0.562 and 0.3
+        for evs in ((p, t), (t, p)):
+            got = self.land(*evs, self.line("far", 3, 0.9))
+            self.assertEqual(list(got), [e.name for e in evs])
+            self.assertAlmostEqual(got["t"], 0.3, delta=1e-11)
+            self.assertAlmostEqual(got["p"], 0.1 ** 0.25, delta=1e-11)
+
+    def test_the_first_alone_when_the_others_lie_beyond(self):
+        self.assertEqual(list(self.land(self.line("b", 3, 0.5), self.line("a", 3, 0.2), self.line("c", 3, 0.9))), ["a"])
+        self.assertEqual(list(self.land(self.line("b", 3, 0.5, line=False), self.line("a", 3, 0.2, line=False))), ["b", "a"])
+        self.assertEqual(list(self.land(self.line("u", 3, 0.5, line=False), self.line("a", 3, 0.2), self.line("c", 3, 0.9))), ["u", "a"])
+
+    def test_a_corner_lands_both(self):
+        for d in (0.0, 1.0e-12, 3.0e-12):
+            self.assertEqual(set(self.land(self.line("a", 3, 0.3), self.line("b", 3, 0.3 + d))), {"a", "b"}, d)
+        self.assertEqual(set(self.land(self.line("a", 3, 0.3), self.line("b", 3, 0.3 + 1.0e-11))), {"a"})
+
+    def test_a_line_without_a_value_there_is_landed(self):
+        self.assertEqual(list(self.land(self.line("a", 3, 0.3), self.line("b", 3, 0.6, hole=(0.2, 0.4)))), ["a", "b"])
+        got = self.land(self.line("p", 1, 0.1), self.line("t", 3, 0.3, hole=(0.5, 0.6)))       # no value at p's 0.562, and nearer
+        self.assertEqual(min(got, key=got.get), "t")
+        self.assertAlmostEqual(got["t"], 0.3, delta=1e-11)
+
+    def test_a_first_line_that_fails(self):
+        bad, good, far = self.line("bad", 1, 1.0e-3, hole=(0.0005, 0.5)), self.line("good", 3, 0.3), self.line("far", 3, 0.9)
+        got = self.land(bad, good, far, last=False)                        # the look ahead goes on with the others
+        self.assertEqual((list(got), got["bad"].kind), (["bad", "good"], "event_undefined"))
+        self.assertAlmostEqual(got["good"], 0.3, delta=1e-11)
+        got = self.land(bad, good, far)                                    # an accepted step stops
+        self.assertEqual((list(got), got["bad"].kind), (["bad"], "event_undefined"))
+
+    def test_a_run_is_the_same_with_and_without_the_mark(self):
+        def go(line):
+            evs = [self.line("p", 1, 0.1, line), self.line("t", 3, 0.3, line), self.line("q", 1, 0.5, line), self.line("u", 3, 0.7, line)]
+            o = st.Options(rtol=1e-8, floors=(1.0,) * 6, h0=1.0, h_min=1e-9, h_max=1e9, max_steps=99, event_tol=1e-12, event_rewalks=32)
+            r = st.run(self.f, 0.0, (1.0, 0.0, 1.0, 0.0, 0.0, 0.0), 1.0, o, evs)
+            c = dict(vars(r.counters)); return (r.stop.kind, r.x, r.y, r.path, [e[:2] for e in r.events], {k: v for k, v in c.items() if k != "rewalks"}), c["rewalks"]
+        (a, n), (b, m) = go(True), go(False)
+        self.assertEqual(a, b)
+        self.assertEqual([e[0] for e in a[4]], ["t", "p", "u", "q"])
+        self.assertLess(n, m)
+
+    def test_fixed_steps_carry_the_mark(self):
+        from solver import fixed_grid
+        def go(line):
+            f = lambda m, y: (1.0, -1.0, 0.0, 0.0, 0.0, 0.0)               # r falls with m, P rises
+            evs = [self.line("b", 1, 0.2, line), self.line("a", 1, 0.1, line), self.line("c", 1, 0.7, line)]
+            r = fixed_grid.run_r(f, 1.0, (1.0, 0.0, 1.0, 1.0, 0.0, 0.0), 0.0, 0.05, "r_end", 0.25, evs)
+            c = dict(vars(r.counters)); return (r.stop.kind, r.event, r.x, r.y, r.path, r.events, {k: v for k, v in c.items() if k != "rewalks"}), c["rewalks"]
+        (a, n), (b, m) = go(True), go(False)
+        self.assertEqual(a, b)
+        self.assertEqual([e[0] for e in a[5]], ["a", "b", "c"])
+        self.assertLess(n, m)
 
 
 class RootWithinAnUlp(unittest.TestCase):

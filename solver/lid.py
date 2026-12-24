@@ -91,13 +91,14 @@ def floored(events_, floor):
 
 def near_lines(events_, p_top, t_top, t_base):
     """The events of one piece, without the read's grid lines (tag «line») it cannot meet: P rises inward from p_top, and T
-    runs from t_top to t_base along A/r + B. Every other event stays."""
+    runs from t_top to t_base along A/r + B. Every other event stays. The lines are marked: P and T are monotonic along the
+    piece, so a step crosses each once, and the stepper lands only those that can be the first (Event.line)."""
     lo, hi = min(t_top, t_base), max(t_top, t_base)
 
     def met(e):
         v = (e.tag or {}).get("line")
         return v is None or (v > p_top if e.component == 1 else lo < v < hi)
-    return tuple(e for e in events_ if met(e))
+    return tuple(e if (e.tag or {}).get("line") is None else dataclasses.replace(e, line=True) for e in events_ if met(e))
 
 
 def _cold_top(view, layer_id, a, b, r_top, r_end):

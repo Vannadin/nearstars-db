@@ -92,6 +92,8 @@ class Event:
                                   # at the landed node, the event stays in force (a grid line can be crossed again)
     new_side: str = "walk"        # step 3 note 4: how `_new_side_k1` leaves the seam value — "walk" (ulp by ulp, at most
                                   # NUDGE_MAX) or "jump" (one move of OLD_SIDE_MARGIN, a gibbs-form event's g = ΔG/Δv)
+    line: bool = False            # a lid piece's grid line (lid.near_lines): of several crossed in one step only those
+                                  # that look nearest are landed (_land_seams); one zero per line along a step is assumed
 
 
 
@@ -265,6 +267,8 @@ SEAM_NEAR_FRAC = 1e-9
 #: At exactly the seam value a curve seam (the 20 GPa Monteux join, −1 K) reads its new branch, so a clamp onto the seam
 #: itself left P(s) discontinuous and the landing chattered at |g| ≈ 20 Pa (Earth 2067–2131 K, 88 O9 points, fc0edb3a).
 OLD_SIDE_MARGIN = 4e-12
+#: a landed point lies up to one tolerance past its own line; a second line this many of its tolerances ahead is farther on
+LINE_MARGIN = 4.0
 
 
 def _old_side(f, ev: Event, g0: float):
@@ -305,8 +309,9 @@ def _land(f, ev: Event, x: float, y: Vec, k1: Vec, s_hi: float, out_hi, g0: floa
     Illinois-halved value (r2 S5 N). Returns ((x_e, y_e, k_e), (s_lo, out_lo)) — the landed new-side node and the
     last old-side re-step (None if none was taken) — or a Stop: "event_unlanded", or a re-step's refusal.
     `last`: when the re-steps are spent and the old side is within the tolerance already, one more aims at half the
-    tolerance past zero. A step that starts a hair before the curve is otherwise halved down from its far end and never
-    gets there. EXACT's look ahead does not ask for it: there an unlanded root is not a stop, and the step goes on."""
+    tolerance past zero. A try that ends just short of the curve otherwise repeats itself while the far end is only halved
+    down, wherever the step began. EXACT's look ahead does not ask for it: there an unlanded root is not a stop, and the
+    step goes on."""
     lo, g_lo = 0.0, g0
     g_lo_true = g0
     hi = s_hi
@@ -357,6 +362,47 @@ def _land(f, ev: Event, x: float, y: Vec, k1: Vec, s_hi: float, out_hi, g0: floa
             side = 1
     return Stop("event_unlanded", {"event": ev.name, "g": g_hi_true, "tol": tol, "rewalks": opt.event_rewalks,
                                    "x": x + hi})
+
+
+def _land_seams(f, seams, x: float, y: Vec, k1: Vec, h: float, out, g_prev: dict, opt: Options, cnt: Counters, last=False):
+    """The landings of the seams one step crossed, as (event, what _land gave), in the order given. Of the marked lines
+    (Event.line) first the one is landed that a straight line between the step's ends puts nearest, then, as long as there
+    is one, any that at the nearest line's landed point is not clearly on its old side yet (more than LINE_MARGIN
+    tolerances; a g without a value there is not clear). A line left out is on its old side where the step lands, so the
+    next step meets it. `last`: the step was accepted, and a landing that stops ends the search, as it ends the pass. In
+    the look ahead the others are still tried."""
+    lines = [ev for ev in seams if ev.line]
+    if len(lines) < 2:
+        lines = []
+    got = {}
+
+    def land(ev):
+        got[ev.name] = _land(f, ev, x, y, k1, h, out, g_prev[ev.name], opt, cnt, **({"last": True} if last else {}))
+        return last and isinstance(got[ev.name], Stop)
+
+    def done():
+        return [(ev, got[ev.name]) for ev in seams if ev.name in got]
+    for ev in seams:
+        if ev not in lines and land(ev):
+            return done()
+
+    def guess(ev):
+        g0, g1 = g_prev[ev.name], ev.g(x + h, out[0])
+        return g0 / (g0 - g1) if g0 != g1 else 0.0
+    near, left = None, sorted(lines, key=guess)
+
+    def may_be_nearest(ev):
+        if near is None:
+            return True
+        g0, g = g_prev[ev.name], ev.g(near[0], near[1])
+        return g is None or not (g * g0 > 0.0 and abs(g) > LINE_MARGIN * opt.event_tol * ev.scale)
+    while (ev := next(filter(may_be_nearest, left), None)) is not None:
+        left.remove(ev)
+        if land(ev):
+            return done()
+        if not isinstance(got[ev.name], Stop) and (near is None or abs(got[ev.name][0][0] - x) < abs(near[0] - x)):
+            near = got[ev.name][0]
+    return done()
 
 
 def _crossed(g0, g1) -> bool:
@@ -487,12 +533,11 @@ def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] 
             # path (events, guards, landing, coexist). After a landing the run restarts at the rejected trial's h; a
             # replacement that lands nothing is a plain step, its own error norm feeding the controller (68 n1)
             best_l, tried = None, False
-            for ev in live:
-                if ev.seam and _crossed(g_prev[ev.name], ev.g(x + h, y_new)):
-                    tried = True
-                    got = _land(f, ev, x, y, k1, h, out, g_prev[ev.name], opt, cnt)
-                    if not isinstance(got, Stop) and (best_l is None or abs(got[0][0] - x) < abs(best_l[1] - x)):
-                        best_l = (ev, got[0][0])
+            for ev, got in _land_seams(f, [ev for ev in live if ev.seam and _crossed(g_prev[ev.name], ev.g(x + h, y_new))],
+                                       x, y, k1, h, out, g_prev, opt, cnt):
+                tried = True
+                if not isinstance(got, Stop) and (best_l is None or abs(got[0][0] - x) < abs(best_l[1] - x)):
+                    best_l = (ev, got[0][0])
             if tried:
                 cnt.exact_tried += 1
                 if best_l is None:
@@ -558,8 +603,7 @@ def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] 
             seams = [ev for ev in crossing if ev.seam]
             limit = None                              # (s_lo, out_lo): the old-side end the other events may use
             best = None
-            for ev in seams:
-                got = _land(f, ev, x, y, k1, h, out, g_prev[ev.name], opt, cnt, last=True)
+            for ev, got in _land_seams(f, seams, x, y, k1, h, out, g_prev, opt, cnt, last=True):
                 if isinstance(got, Stop):
                     if got.kind == "event_unlanded":
                         return stop("chatter", {**got.record, "count": run_events, "cap_name": "EVENT_REWALKS",
