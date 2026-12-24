@@ -288,6 +288,33 @@ entries:
     # (crust grounding stage 1 §2.4): python -m solver.crust_ground engine/bodies/<b>.yaml, then
     # derived/check.py --restamp 11-crust-cards --why rebuild:<card blobs>
 
+  12-light-reads:
+    row: 12
+    files: [solver/materials/reads/default_bse/grid.json, solver/materials/reads/default_bse/grid.npz, solver/materials/reads/default_bse/halo.npz, solver/materials/reads/default_bse/read-options.json,
+            solver/materials/reads/earth_dmm_wh2005/grid.json, solver/materials/reads/earth_dmm_wh2005/grid.npz, solver/materials/reads/earth_dmm_wh2005/halo.npz, solver/materials/reads/earth_dmm_wh2005/read-options.json,
+            solver/materials/reads/mars_khan2022/grid.json, solver/materials/reads/mars_khan2022/grid.npz, solver/materials/reads/mars_khan2022/halo.npz, solver/materials/reads/mars_khan2022/read-options.json]
+    # Nine built files and three set by hand. grid.json, grid.npz and halo.npz are the PC's bytes: artifacts c50b9a5e
+    # (branch pc/item3-b5c-b735277f), return-c8-gb-tier-b5.tar.gz, pool/<record>-0.025-25/, all nine equal by git blob
+    # (12-24; two seats). That return ends in a STOP on one cell; the grids were accepted in pc/item3/b5-run4-acceptance.md
+    # a69bd853. read-options.json is no builder's output: the adopted options, by hand, pinned by light_read.ADOPTED.
+    # builder: pc/ea-kernel/solves/grid_build.py d94a5447 at artifacts b735277f (branch c8-gb-tier; main holds another
+    # version, so it is not under out_of_tree, which is read at main). Its inputs (ea, 12-24): the composition
+    # pc/ea-s3c-census/in/ref.json e547e9b9, the kernel rewrite/phase2-records/bmcpp/ d560af5c at the same commit with its
+    # compiled module 7db01fe3 (sha256, on the PC), burnman_cpp 0.21.0, and the other two records' unskipped grids as
+    # masks; nothing from the engine tree. A rebuild is about 10 min a record on the PC's 10 workers.
+    # the check loads each read as a solve does (the record's stamp over every byte, the grid contract, the options), and
+    # every file under solver/materials/reads/ is named by one record. It does not re-derive a value; only a rebuild does.
+    code: [solver/light_read.py:load_read, solver/tests/test_light_formal.py,
+           solver/tests/test_read_view.py, solver/tests/_mutants.py, solver/fall_sets.py]
+    data: ["solver/materials/*.yaml", engine/chain.yaml]
+    derived: [engine/reference_adiabats.json, solver/materials/silicate_slb_default_bse.yaml,
+              solver/materials/silicate_slb_earth_dmm_wh2005.yaml, solver/materials/silicate_slb_mars_khan2022.yaml,
+              solver/materials/silicate_prem_zeng2016.yaml, solver/materials/h2o.yaml, solver/materials/fe_prem.yaml,
+              solver/materials/fe_prem_legacy.yaml, solver/materials/fe_alloy_2a.yaml, solver/materials/fe_alloy_hp.yaml]
+    check: {kind: command, argv: ["{python}", -m, unittest, solver.tests.test_light_formal.ShippedReads],
+             tolerance: "exact sha256 of the declared files; the grid contract lg-grid-2",
+             reference_machine: "any machine (hashes and a contract; no solve)"}
+
 # tracked files under engine/ and solver/ that are neither source, documents nor listed: regex → reason (prereg §0)
 exempt:
   'engine/bodies/.*\.yaml': authored body declarations

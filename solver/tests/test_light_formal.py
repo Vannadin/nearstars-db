@@ -19,6 +19,7 @@ from pathlib import Path
 from unittest import mock
 
 import numpy as np
+import yaml
 
 from solver import context, light_contract, light_read as L
 from solver import material_assemblage as ma
@@ -2132,6 +2133,30 @@ class N14MeltAndHandOver(unittest.TestCase):
         v = rv.ReadView(FakeRead(), 0.0, "r_x", "s")
         self.assertEqual(v.props(2.0e9, 2500.0)["rho"], FakeRead().state(2.0e9, 2500.0)["rho"])
         self.assertEqual((v.onset_curves(2.0e9, 2500.0), v.typed_notes(2.0e9, 2500.0)), ([], ()))
+
+
+class ShippedReads(unittest.TestCase):
+    """The committed grids under solver/materials/reads/ (derived/files.yaml 12-light-reads, whose check this is)."""
+    def named(self):
+        out = {}
+        for y in sorted((ROOT / "solver" / "materials").glob("*.yaml")):
+            rd = ((yaml.safe_load(y.read_text(encoding="utf-8")) or {}).get("assemblage") or {}).get("read")
+            if rd and y.name != "schema.yaml":                 # the schema's `read` is the block's shape, not a read
+                out[y.stem] = rd
+        return out
+
+    def test_every_named_read_loads(self):
+        """rv.load is the solve's own way in: the declared stamp over every byte, the grid contract, the adopted options."""
+        for rid, rd in self.named().items():
+            with self.subTest(rid):
+                self.assertEqual(type(rv.load(rd["files"], rd["stamp"], ROOT)).__name__, "GridRead")   # the loader's own class
+
+    def test_every_committed_file_is_named_by_one_record(self):
+        named = sorted(f for rd in self.named().values() for f in rd["files"] if not f.endswith(".py"))
+        here = sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "solver" / "materials" / "reads").rglob("*")
+                      if p.is_file())
+        self.assertTrue(here)
+        self.assertEqual(named, here)
 
 
 if __name__ == "__main__":
