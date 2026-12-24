@@ -272,7 +272,7 @@
   "engine/water_hot.py": "623cde7253fdc0a5a6419c6069c771eae98b33bb",
   "scripts/build_docs.py": "3c4a2b42746fc88efee914dc95ce26f31e970c40",
   "scripts/build_sitemap.py": "9b72b8fdba05795d4b7cc2a8ab43862696b1312e",
-  "scripts/c143_guard.py": "bc0f96bee8993de73dfe21e4f88f20b114ba31b1",
+  "scripts/c143_guard.py": "769eb5e0bc632b9a8b8457c74e006ba6238eaf31",
   "scripts/c143_naive_sum/sitecustomize.py": "0c923da39bfa47ebe256d2b36c8cd00c8437bce9",
   "scripts/check_build_freshness.py": "531fc82830325a99e220643072f6c0ee3cd2ed66",
   "scripts/check_citation_links.py": "05ddbaa1f341f60fad52ef862e68f6f0e5a24c33",
@@ -419,5 +419,5 @@
  "python": "3.12.16",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "check:75ad4a50"
+ "why": "check:5ea8a7a1f1f237b161689df7f55956b9eb013117"
 }
