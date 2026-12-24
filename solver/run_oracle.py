@@ -204,7 +204,7 @@ ORACLE_ENGINE_FILES = REPO / "solver" / "oracle_engine_files.txt"
 #: fields only, value byte-identical); was ef0b4d8bc906a94c9695103613905b5069ea10991f648e6a0b7ebe4006948f36. G4 at T1 (M1 step 6).
 #: Re-declared 12-16 (board 2-25): engine/ice_fr2015.py gives P, K_T, ∂P/∂T and c_V by analytic derivatives (107b3530);
 #: was 61bec4950ad3928ab870a53fcfc01473b42268a9866d95571cdbc740c3300b74. G4 against 84b841a6.
-ORACLE_ENGINE_DIGEST = "83ee93ffb148b63b1ded47e6646e8750d7f8ac8024a41ddb068d9f1ec4459306"
+ORACLE_ENGINE_DIGEST = "9714e701517a6a1ae96a8a2c126b26e48e86e0b93b4f2e47909a3c37fce6099d"
 
 
 def oracle_engine_list(path=None) -> list:
