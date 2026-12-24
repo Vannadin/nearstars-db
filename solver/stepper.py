@@ -94,6 +94,8 @@ class Event:
                                   # NUDGE_MAX) or "jump" (one move of OLD_SIDE_MARGIN, a gibbs-form event's g = ΔG/Δv)
     line: bool = False            # a lid piece's grid line (lid.near_lines): of several crossed in one step only those
                                   # that look nearest are landed (_land_seams); one zero per line along a step is assumed
+    level: float | None = None    # g = y[component] − level on the stretches where a cell edge lies on this grid line, None
+                                  # between them: the last landing follows the line through a gap, and lands only on an edge
 
 
 
@@ -322,9 +324,15 @@ def _land(f, ev: Event, x: float, y: Vec, k1: Vec, s_hi: float, out_hi, g0: floa
     old_side = None
     side = 0
     tol = opt.event_tol * ev.scale
+
+    def g_at(x_, y_):
+        g = ev.g(x_, y_)
+        return y_[ev.component] - ev.level if g is None and last and ev.level is not None else g
     for it in range(opt.event_rewalks + 1):
         if g_hi_true is not None and abs(g_hi_true) <= tol and g_hi_true * g0 <= 0.0:
             s_e, (y_e, _err, k_e) = best
+            if ev.g(x + s_e, y_e) is None:
+                return Stop("no_edge_here", {"event": ev.name, "x": x + s_e})
             return (x + s_e, y_e, k_e), old_side
         if it == opt.event_rewalks:
             if not last or g_hi_true is None or abs(g_lo_true) > tol or g_hi_true * g0 > 0.0:
@@ -332,9 +340,11 @@ def _land(f, ev: Event, x: float, y: Vec, k1: Vec, s_hi: float, out_hi, g0: floa
             s = lo + (math.copysign(0.5 * tol, -g0) - g_lo_true) * (hi - lo) / (g_hi_true - g_lo_true)
             cnt.rewalks += 1
             o = stepf(f, x, y, s, k1)
-            gs = None if isinstance(o, Stop) else ev.g(x + s, o[0])
+            gs = None if isinstance(o, Stop) else g_at(x + s, o[0])
             if gs is None or not (gs * g0 <= 0.0 and abs(gs) <= tol):
                 break
+            if ev.g(x + s, o[0]) is None:
+                return Stop("no_edge_here", {"event": ev.name, "x": x + s})
             return (x + s, o[0], o[2]), old_side
         s = hi - g_hi * (hi - lo) / (g_hi - g_lo)
         if not (min(lo, hi) < s < max(lo, hi)):
@@ -343,7 +353,7 @@ def _land(f, ev: Event, x: float, y: Vec, k1: Vec, s_hi: float, out_hi, g0: floa
         o = stepf(f, x, y, s, k1)
         if isinstance(o, Stop):
             return o
-        gs = ev.g(x + s, o[0])
+        gs = g_at(x + s, o[0])
         if gs is None:                         # note 17 §6 (G1-R-07): the curve's domain, not the rewalk cap
             return Stop("event_undefined", {"event": ev.name, "x": x + s, "rewalks": it})
         if gs * g0 > 0.0:                     # still on the old side
@@ -377,8 +387,11 @@ def _land_seams(f, seams, x: float, y: Vec, k1: Vec, h: float, out, g_prev: dict
     got = {}
 
     def land(ev):
-        got[ev.name] = _land(f, ev, x, y, k1, h, out, g_prev[ev.name], opt, cnt, **({"last": True} if last else {}))
-        return last and isinstance(got[ev.name], Stop)
+        res = _land(f, ev, x, y, k1, h, out, g_prev[ev.name], opt, cnt, **({"last": True} if last else {}))
+        if isinstance(res, Stop) and res.kind == "no_edge_here":
+            return False                              # the path passes the line in a gap: nothing is crossed there
+        got[ev.name] = res
+        return last and isinstance(res, Stop)
 
     def done():
         return [(ev, got[ev.name]) for ev in seams if ev.name in got]
@@ -400,7 +413,7 @@ def _land_seams(f, seams, x: float, y: Vec, k1: Vec, h: float, out, g_prev: dict
         left.remove(ev)
         if land(ev):
             return done()
-        if not isinstance(got[ev.name], Stop) and (near is None or abs(got[ev.name][0][0] - x) < abs(near[0] - x)):
+        if ev.name in got and not isinstance(got[ev.name], Stop) and (near is None or abs(got[ev.name][0][0] - x) < abs(near[0] - x)):
             near = got[ev.name][0]
     return done()
 
@@ -597,13 +610,16 @@ def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] 
                 g_new = {e_.name: e_.g(x_new, y_new) for e_ in live}
                 crossing = [e_ for e_ in live if _crossed(g_prev[e_.name], g_new[e_.name])]
                 break
+        landings = _land_seams(f, [ev for ev in crossing if ev.seam], x, y, k1, h, out, g_prev, opt, cnt, last=True) \
+            if crossing else []
+        if not landings:                              # no seam crossed, or each in a gap of its line
+            crossing = [ev for ev in crossing if not ev.seam]
         if crossing:
             # seams first (r2 S5 B2): land the earliest seam crossed in this step; other events are then tested only
             # on the old side of it, so a curve whose branch changes at the seam is never read across it
-            seams = [ev for ev in crossing if ev.seam]
             limit = None                              # (s_lo, out_lo): the old-side end the other events may use
             best = None
-            for ev, got in _land_seams(f, seams, x, y, k1, h, out, g_prev, opt, cnt, last=True):
+            for ev, got in landings:
                 if isinstance(got, Stop):
                     if got.kind == "event_unlanded":
                         return stop("chatter", {**got.record, "count": run_events, "cap_name": "EVENT_REWALKS",

@@ -5,6 +5,7 @@ lines: R2, R3, R5, R6, R7, R8, R10, R11, R12. R1 and R4 (the six block-6 grids a
 Every mutant is preceded by its identity copy (tests/_mutants.variant). No solve."""
 import ast
 import copy
+import dataclasses
 import json
 import inspect
 import math
@@ -22,14 +23,19 @@ import numpy as np
 import yaml
 
 from solver import context, light_contract, light_read as L
+from solver import material_registry as mr
+from solver import member as mb
 from solver import material_assemblage as ma
 from solver import phase_zones as pz
 from solver import read_view as rv
 from solver import result
+from solver import run_oracle as ro
 from solver import solve as sv
 from solver import stepper as st
 from solver.tests._mutants import variant
 from solver.tests.test_read_view import FakeRegistry, _body
+
+HEAVY = os.environ.get("NEARSTARS_HEAVY") == "1"
 
 ROOT = Path(__file__).resolve().parents[2]
 ENV = {"LG_V_LIMIT": "1", "LG_MIN_FRAG": "2", "LG_FIELD_CHECK": "0", "LG_FROZEN_FILL": "status4-compare"}
@@ -653,6 +659,23 @@ class R12SideEvents(unittest.TestCase):
         self.assertFalse(want <= {e.name for e in g2.events(2)})
         ev = next(e for e in g2.events(3) if e.name == "lgside:c1")
         self.assertLess(ev.g(0.0, (0.0, 0.5 * ev.tag["line"], -1.0, cold)), 0.0)
+
+    def test_every_line_says_where_it_lies(self):
+        """The view gives each grid line its plain value (Event.level): where the line is an edge, g is the state less that
+        value. A curve gets none."""
+        v = rv.ReadView(_grid(field_check=9, frozen_fill="held"), 0.0, "r_x", "s")
+        for ti in (2, 3):
+            seen = 0
+            for e in v.events(t_index=ti):
+                line = (e.tag or {}).get("side")
+                self.assertEqual(e.level, e.tag["line"] if line else None, e.name)
+                for p in np.exp(v.read.x[:-1]) * 1.01 if line else ():
+                    for t in v.read.T[:-1] + 1.0:
+                        y = (0.0, float(p), float(t), float(t))
+                        g = e.g(0.0, y)
+                        seen += g is not None
+                        self.assertIn(g, (None, y[e.component] - e.level))
+            self.assertGreater(seen, 0)
 
     def test_a_piece_keeps_the_lines_it_can_meet(self):
         from solver import lid
@@ -2133,6 +2156,74 @@ class N14MeltAndHandOver(unittest.TestCase):
         v = rv.ReadView(FakeRead(), 0.0, "r_x", "s")
         self.assertEqual(v.props(2.0e9, 2500.0)["rho"], FakeRead().state(2.0e9, 2500.0)["rho"])
         self.assertEqual((v.onset_curves(2.0e9, 2500.0), v.typed_notes(2.0e9, 2500.0)), ([], ()))
+
+
+@unittest.skipUnless(HEAVY, "NEARSTARS_HEAVY=1 (PC job)")
+class LastDigits(unittest.TestCase):
+    """The outcome of a shipped body does not turn on the last digits of a declared number. Until the stepper followed a grid line
+    through its gaps, a hot state on the light read answered or refused (solve.event_undefined) by them: Earth at 2083 K
+    answered on the Mac and refused on the PC. LINE is a guard against another path, not a line of precision: near 2083 K, with
+    the gaps followed or not, the last digits scatter nmoi by 5e-7 and the centre's pressure by 1.4e-4 (audit 64); the lines are 6
+    and 4 times that."""
+    HOT = (0.0, 1e-12, 1e-10, 1e-9, -1e-9, 1e-8, 1e-4)
+    SHIPPED = (0.0, 1e-12, -1e-9, 1e-4)
+    LINE = {"radius": 1e-6, "nmoi": 3e-6, "core_pressure": 5e-4}
+
+    @classmethod
+    def setUpClass(cls):
+        cls.reg = mr.load()
+        cls.opt = context.Options(sensitivity_dt=0.0, materials="registry", silicate_records=True)
+        cls.bodies = {}
+
+    def body(self, stem, t_pot, m=0.0, t_s=0.0):
+        """The body at a potential temperature; `m` (relative) and `t_s` (K, for a body that declares one) shift its mass and its
+        surface temperature."""
+        if stem not in self.bodies:
+            b = ro.load_body(f"engine/bodies/{stem}.yaml", self.reg, True)
+            got = mb.member_of(b, self.opt.materials, self.reg, True, self.opt.x0_strict)
+            self.bodies[stem] = b if got is None else got[0]
+        b = self.bodies[stem]
+        s = b.surface
+        return dataclasses.replace(b, surface=dataclasses.replace(s, t_pot=t_pot, m=s.m * (1.0 + m), t_s=s.t_s + t_s if t_s else s.t_s))
+
+    def solve(self, body):
+        return sv.solve(body, self.opt, registry=self.reg)[0]
+
+    def together(self, stem, bodies):
+        out = [self.solve(b) for b in bodies]
+        self.assertEqual([getattr(o, "id", type(o).__name__) for o in out], ["Answer"] * len(out), stem)
+        for key, line in self.LINE.items():
+            v = [next(q.point for q in o.quantities if q.key == key) for o in out]
+            self.assertLess(max(v) / min(v) - 1.0, line, (stem, key, v))
+
+    def test_hot_states(self):
+        for stem, t in (("earth", 2083.0), ("venus", 2200.0), ("pandora", 2200.0)):
+            with self.subTest(body=stem):
+                self.together(stem, [self.body(stem, t + d) for d in self.HOT])
+
+    def test_shipped_states(self):
+        for stem in ("earth", "mars", "venus", "pandora"):
+            with self.subTest(body=stem):
+                t = self.body(stem, 1.0) and self.bodies[stem].surface.t_pot
+                self.together(stem, [self.body(stem, t + d) for d in self.SHIPPED])
+
+    def test_mass_and_surface_temperature(self):
+        t = self.body("earth", 1.0) and self.bodies["earth"].surface.t_pot
+        shifts = [{}] + [{k: s * d} for k in ("m", "t_s") for d in (1e-12, 1e-8) for s in (1.0, -1.0)]
+        self.together("earth", [self.body("earth", t, **kw) for kw in shifts])
+
+    def test_without_the_lines_value_hot_states_refuse(self):
+        """Control: the lines' plain value taken from the landing, Venus and Pandora at 2200 K refuse at one shift at least;
+        so a green above is the mend's. Which shifts refuse depends on the last digits, so on the machine."""
+        real = st._land
+
+        def land(f, ev, *a, **kw):
+            return real(f, dataclasses.replace(ev, level=None), *a, **kw)
+        with mock.patch.object(st, "_land", land):
+            for stem in ("venus", "pandora"):
+                got = [getattr(self.solve(self.body(stem, 2200.0 + d)), "id", "Answer") for d in self.SHIPPED]
+                print(f"{stem} without the line's value: refused at {got.count('solve.event_undefined')} of {len(got)} shifts", flush=True)
+                self.assertIn("solve.event_undefined", got, stem)
 
 
 class ShippedReads(unittest.TestCase):
