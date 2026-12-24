@@ -140,7 +140,7 @@ entries:
     # closure modules load chain.yaml and reference_adiabats.json at import (import trace, sg-gate note 2 §13 (3))
     data: [solver/materials/schema.yaml, solver/materials/sources.yaml, engine/chain.yaml]
     derived: [engine/reference_adiabats.json]
-    out_of_tree: [rewrite/phase2-records/gen_h2o.py]
+    out_of_tree: [rewrite/phase2-records/gen_h2o.py, rewrite/phase2-records/gen_iapws95.py]   # gen_h2o loads gen_iapws95 (load census, 12-24)
     packages: [SeaFreeze]
     census: {where: pc, how: "the go-live PC block runs the generator under derived/load_census.py (A-time)"}
   8b-fe-prem:
