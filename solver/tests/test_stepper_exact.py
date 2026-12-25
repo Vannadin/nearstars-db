@@ -317,6 +317,86 @@ class LineWithGaps(unittest.TestCase):
                 self.assertEqual(got, want)
 
 
+class EdgeWithNoValueAtAnEnd(unittest.TestCase):
+    """A step passes a grid line on a stretch that has an edge, but at the step's start, at its end or at both the line has no
+    value: the step goes round the corner of a cell. The run lands on it all the same (board 2-66). One step of length 1:
+    P = x + x^2/4, T = x; the line P = 0.5 is crossed at x = 0.449."""
+    AT = 2.0 * (math.sqrt(1.5) - 1.0)
+    STRETCH = {"end": (-1.0, 0.6), "start": (0.3, 2.0), "both": (0.3, 0.6)}         # in T: where the line is an edge
+
+    @staticmethod
+    def line(name, v, edge, c=1, line=False):
+        g = lambda x, y: y[c] - v if edge[0] < y[3] < edge[1] else None
+        return st.Event(name, g, scale=1.0, terminal=False, seam=True, component=c, line=line, level=v)
+
+    @staticmethod
+    def go(*evs, p0=0.0):
+        o = st.Options(rtol=1e-8, floors=(1.0,) * 6, h0=1.0, h_min=1e-9, h_max=1e9, max_steps=99, event_tol=1e-12, event_rewalks=32)
+        r = st.run(lambda x, y: (0.0, 1.0 + 0.5 * x, 0.0, 1.0, 0.0, 0.0), 0.0, (1.0, p0, 1.0, 0.0, 0.0, 0.0), 1.0, o, evs)
+        return r, [(e[0], e[1]) for e in r.events]
+
+    def landed(self, *evs, **kw):
+        r, got = self.go(*evs, **kw)
+        self.assertEqual(r.stop.kind, "end")
+        return got
+
+    def test_the_edge_is_landed(self):
+        for where, edge in self.STRETCH.items():
+            for line in (False, True):
+                with self.subTest(where=where, line=line):
+                    got = self.landed(self.line("p", 0.5, edge, line=line))
+                    self.assertEqual([n for n, _x in got], ["p"])
+                    self.assertAlmostEqual(got[0][1], self.AT, delta=1e-11)
+
+    def test_a_corner_between_two_lines(self):
+        """The step enters a cell through its P line and leaves it through its T line: neither has a value at both ends."""
+        for line in (False, True):
+            got = self.landed(self.line("t", 0.6, (0.449, 0.7), c=3, line=line), self.line("p", 0.5, (0.3, 0.6), line=line))
+            self.assertEqual([n for n, _x in got], ["p", "t"])
+            self.assertAlmostEqual(got[1][1], 0.6, delta=1e-11)
+
+    def test_no_edge_where_it_is_crossed_costs_nothing(self):
+        bare, _ = self.go()
+        for edge in ((-1.0, 0.3), (0.6, 2.0), (0.1, 0.3)):
+            r, got = self.go(self.line("p", 0.5, edge))
+            self.assertEqual((got, r.path, r.counters.rewalks), ([], bare.path, 0), edge)
+
+    def test_a_line_at_the_start_is_not_met_again(self):
+        """A landing may end a hair short of its line, within the tolerance; the next step then passes the line it stands on."""
+        self.assertEqual(self.landed(self.line("p", 0.5, self.STRETCH["end"]), p0=0.5 - 5e-13), [])
+
+    def test_a_curve_without_a_value_is_still_not_seen(self):
+        """Only a grid line says where it lies (Event.level); a phase curve that ends between is no crossing."""
+        for edge in self.STRETCH.values():
+            self.assertEqual(self.landed(dataclasses.replace(self.line("p", 0.5, edge), level=None)), [])
+
+    def test_mutants_are_red(self):
+        def seen():
+            return {w: [n for n, _x in self.go(self.line("p", 0.5, e))[1]] for w, e in self.STRETCH.items()}
+        every, look = {w: ["p"] for w in self.STRETCH}, st._passed_unseen
+        with mock.patch.object(st, "_passed_unseen", variant(look)):
+            self.assertEqual(seen(), every)
+        skip = "if g_prev[ev.name] is not None and g_new[ev.name] is not None:"
+        for text, missed in (("if g_new[ev.name] is not None:", {"start"}), ("if g_prev[ev.name] is not None:", {"end"}), ("if True:", set(every))):
+            with mock.patch.object(st, "_passed_unseen", variant(look, skip, text)):
+                self.assertEqual({w for w, got in seen().items() if not got}, missed, text)
+        with mock.patch.object(st, "_passed_unseen", variant(look, "abs(g0) > tol * ev.scale and ", "")):
+            self.assertEqual([n for n, _x in self.go(self.line("p", 0.5, self.STRETCH["end"]), p0=0.5 - 5e-13)[1]], ["p"])
+        with mock.patch.object(st, "_passed_unseen", variant(look, " and _edge_on(ev, x, y, k1, x_new, y_new, k7)", "")):
+            r, got = self.go(self.line("p", 0.5, (-1.0, 0.3)))
+            self.assertEqual(got, [])                                      # the landing still says there is none ...
+            self.assertGreater(r.counters.rewalks, 0)                      # ... at the cost of its re-steps
+        value = "g_hi = g_hi_true = out_hi[0][ev.component] - ev.level"
+        with mock.patch.object(st, "_land", variant(st._land, value, "pass")):
+            with self.assertRaises(TypeError):
+                self.go(self.line("p", 0.5, self.STRETCH["end"]))
+        two = [self.line(n, v, (-1.0, 0.6), line=True) for n, v in (("p", 0.5), ("q", 0.55))]     # two marked lines: the nearer is guessed
+        self.assertEqual([n for n, _x in self.go(*two)[1]], ["p", "q"])
+        with mock.patch.object(st, "_land_seams", variant(st._land_seams, "g1 = out[0][ev.component] - ev.level", "pass")):
+            with self.assertRaises(TypeError):
+                self.go(*two)
+
+
 class RootWithinAnUlp(unittest.TestCase):
     """x at 2^60 (ulp 256 above it, 128 below) and a seam in y[1] 10 units ahead: the root rounds to x itself, in either
     direction, so the trial's replacement has length 0. Any seam event does this, whatever its curve."""

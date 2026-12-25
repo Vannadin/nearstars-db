@@ -18,6 +18,7 @@ re-checks against scipy). B5 = b̂ (5th order, propagated), B4 = b (4th order, e
 """
 from __future__ import annotations
 
+import bisect
 import math
 from dataclasses import dataclass, field
 from fractions import Fraction as Fr
@@ -320,6 +321,8 @@ def _land(f, ev: Event, x: float, y: Vec, k1: Vec, s_hi: float, out_hi, g0: floa
     # P1R-G1-R-05: both modes; a landing re-step's stages read the old side, so none straddles the seam (§A1.3)
     stepf = _stepper(opt, _old_side(f, ev, g0) if ev.component is not None and g0 else None)
     g_hi = g_hi_true = ev.g(x + hi, out_hi[0])
+    if g_hi is None and last and ev.level is not None:    # a grid line without a value at the step's end: its plain distance
+        g_hi = g_hi_true = out_hi[0][ev.component] - ev.level
     best = (hi, out_hi)
     old_side = None
     side = 0
@@ -401,6 +404,8 @@ def _land_seams(f, seams, x: float, y: Vec, k1: Vec, h: float, out, g_prev: dict
 
     def guess(ev):
         g0, g1 = g_prev[ev.name], ev.g(x + h, out[0])
+        if g1 is None:                                # a grid line without a value at the step's end: its plain distance
+            g1 = out[0][ev.component] - ev.level
         return g0 / (g0 - g1) if g0 != g1 else 0.0
     near, left = None, sorted(lines, key=guess)
 
@@ -423,6 +428,54 @@ def _crossed(g0, g1) -> bool:
     if g0 is None or g1 is None:
         return False
     return g0 * g1 < 0.0 or (g1 == 0.0 and g0 != 0.0)
+
+
+def _edge_on(ev: Event, x0: float, y0: Vec, d0: Vec, x1: float, y1: Vec, d1: Vec) -> bool:
+    """Whether an edge lies on the grid line `ev` (Event.level) where the step crosses it. The place is taken from the cubic
+    through the step's ends and their derivatives: false position on the one component, the kept end's weight halved."""
+    c, level, h = ev.component, ev.level, x1 - x0
+    p, q, r, s = y0[c] - level, d0[c], y1[c] - level, d1[c]
+    lo, hi, g_lo, g_hi, side = 0.0, 1.0, p, r, 0
+    for _ in range(60):
+        t = hi - g_hi * (hi - lo) / (g_hi - g_lo) if g_hi != g_lo else 0.5 * (lo + hi)
+        if not lo < t < hi:
+            break
+        g = (1 + 2 * t) * (1 - t) ** 2 * p + h * t * (1 - t) ** 2 * q + t * t * (3 - 2 * t) * r + h * t * t * (t - 1) * s
+        if abs(g) <= 1e-13 * level:
+            break
+        if (g < 0.0) == (p < 0.0):
+            lo, g_lo, g_hi, side = t, g, g_hi * 0.5 if side == -1 else g_hi, -1
+        else:
+            hi, g_hi, g_lo, side = t, g, g_lo * 0.5 if side == 1 else g_lo, 1
+    t = min(max(t, 0.0), 1.0)
+    w = (1 + 2 * t) * (1 - t) ** 2, h * t * (1 - t) ** 2, t * t * (3 - 2 * t), h * t * t * (t - 1)
+    z = tuple(level if j == c else w[0] * a + w[1] * b + w[2] * e + w[3] * d for j, (a, b, e, d) in enumerate(zip(y0, d0, y1, d1)))
+    return ev.g(x0 + t * h, z) is not None
+
+
+def _lines(live) -> list:
+    """The grid lines (Event.level) among the events in force, by component: [(component, levels in order, their events)]."""
+    by = {}
+    for ev in live:
+        if ev.level is not None and ev.seam:
+            by.setdefault(ev.component, []).append(ev)
+    return [(c, [e.level for e in evs], evs) for c, evs in ((c, sorted(evs, key=lambda e: e.level)) for c, evs in by.items())]
+
+
+def _passed_unseen(lines, g_prev: dict, g_new: dict, x: float, y: Vec, k1: Vec, x_new: float, y_new: Vec, k7: Vec, tol: float) -> dict:
+    """The grid lines a step passed that `_crossed` cannot see, since g has no value at one of its ends, and that have an edge
+    where the step crosses them: name → the state's plain distance to the line at the step's start. A line within the landing
+    tolerance of the start is the one just landed, or as good as landed, and is left out."""
+    out = {}
+    for c, levels, evs in lines:
+        lo, hi = sorted((y[c], y_new[c]))
+        for ev in evs[bisect.bisect_left(levels, lo):bisect.bisect_right(levels, hi)]:
+            if g_prev[ev.name] is not None and g_new[ev.name] is not None:
+                continue
+            g0, g1 = y[c] - ev.level, y_new[c] - ev.level
+            if abs(g0) > tol * ev.scale and _crossed(g0, g1) and _edge_on(ev, x, y, k1, x_new, y_new, k7):
+                out[ev.name] = g0
+    return out
 
 
 def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] = (),
@@ -449,6 +502,7 @@ def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] 
     cnt = Counters()
     stepf = _stepper(opt)
     live = list(events)                             # note 4 S2: the events in force (a segment swaps its curve's out)
+    lines, lines_of = [], None                      # the grid lines among them, and the list they were taken from
     seg = None                                      # (curve event, token, material f, exit name, old-side g sign)
     h_restart = None                                # A1 impl note 9: the rejected trial's h, used after the landing
     still = None                                    # the x of a replacement of length 0 that was taken, until the run lands or moves
@@ -596,7 +650,12 @@ def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] 
             h_restart = None                          # 68 B2 on C2: a halved replacement is abandoned (counted
             continue                                  # replaced and band_halved); the next trial is a plain one
         g_new = {ev.name: ev.g(x_new, y_new) for ev in live}
-        crossing = [ev for ev in live if _crossed(g_prev[ev.name], g_new[ev.name])]
+        if lines_of is not live:
+            lines, lines_of = _lines(live), live
+        unseen = _passed_unseen(lines, g_prev, g_new, x, y, k1, x_new, y_new, k7, opt.event_tol) if lines else {}
+        if unseen:                                    # g has no value at an end: the line's own place stands in for it, and the
+            g_prev = {**g_prev, **unseen}             # landing decides, as for any other line, whether an edge is there
+        crossing = [ev for ev in live if ev.name in unseen or _crossed(g_prev[ev.name], g_new[ev.name])]
         for ev in [ev for ev in crossing if opt.fixed and ev.seam and ev.component is not None and g_prev[ev.name]]:
             # 2-24, design note 7: a fixed step holds T at its start, so on a curve steep in T its stages may meet the
             # new side where the step's end does not. Re-taken on the old side, as every landing re-step is, the whole

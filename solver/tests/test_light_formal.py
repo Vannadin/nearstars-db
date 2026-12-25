@@ -2236,6 +2236,120 @@ class LastDigits(unittest.TestCase):
                 self.assertIn("solve.event_undefined", got, stem)
 
 
+@unittest.skipUnless(HEAVY, "NEARSTARS_HEAVY=1 (PC job)")
+class UnseenEdges(unittest.TestCase):
+    """Board 2-66: a step that goes round the corner of a cell passes an edge whose line has no value at one end of the step.
+    Earth at 2083 K goes round the corner of c477 and r90 near 15.1 GPa: until the stepper looked at such lines, a pass landed on
+    both or on neither by its last digits, and F took one of two values 1.67e-7 apart. In the lid at 1600 K three lines were
+    passed the same way. The passes are taken at fixed radii, so no root search is between the read and the test."""
+    CORNER = {"lgside:c477", "lgside:r90"}
+    RADII = {2083.0: 6496714.045, 1600.0: 6373940.775}
+
+    @classmethod
+    def setUpClass(cls):
+        reg = mr.load()
+        cls.opt = context.Options(sensitivity_dt=0.0, materials="registry", silicate_records=True)
+        b = ro.load_body("engine/bodies/earth.yaml", reg, True)
+        got = mb.member_of(b, cls.opt.materials, reg, True, cls.opt.x0_strict)
+        cls.earth, cls.reg, cls.kits = b if got is None else got[0], reg, {}
+
+    def at(self, t):
+        """(body, views) as the solve at `t` hands them to its first pass."""
+        if t not in self.kits:
+            class Got(Exception):
+                pass
+
+            def first(body, views, x, opt, want_graze=True):
+                self.kits[t] = body, views, x
+                raise Got
+            s = self.earth.surface
+            with mock.patch.object(sv, "inward", first), self.assertRaises(Got):
+                sv.solve(dataclasses.replace(self.earth, surface=dataclasses.replace(s, t_pot=t)), self.opt, registry=self.reg)
+        return self.kits[t][:2]
+
+    def one(self, t, x):
+        body, views = self.at(t)
+        sv._COLUMNS.set({})
+        out = sv.inward(body, sv._views_at(body, views, x), x, self.opt, want_graze=False)
+        self.assertNotIsInstance(out, st.Stop)
+        return out, views
+
+    def unseen(self, out, views):
+        """The lines with an edge that a step of the pass goes over, by layer."""
+        got = {}
+        for layer, v in views.items():
+            if getattr(v, "hold", None) is None:
+                continue
+            lines = st._lines(v.events(t_index=3 if layer == "lithosphere" else 2))
+            path = list(out.profiles.get(layer, ()))
+            for (xa, ya, da), (xb, yb, db) in zip(path, path[1:]):
+                for c, _levels, evs in lines if xa != xb else ():
+                    lo, hi = sorted((ya[c], yb[c]))
+                    for ev in evs:
+                        if lo * (1 + 1e-9) < ev.level < hi * (1 - 1e-9) and st._edge_on(ev, xa, ya, da, xb, yb, db):
+                            got.setdefault(layer, set()).add(ev.name)
+        return got
+
+    @staticmethod
+    def blind():
+        """The stepper as it was: no look at a line without a value at an end."""
+        return mock.patch.object(st, "_passed_unseen", lambda *a: {})
+
+    def test_the_corner_is_seen_at_every_radius(self):
+        xs = [self.RADII[2083.0] + 0.4 * k for k in range(-4, 5)]
+        out = [self.one(2083.0, x) for x in xs]
+        self.assertEqual([self.unseen(*o) for o in out], [{}] * len(xs))
+        with self.blind():
+            old = [self.unseen(*self.one(2083.0, x)).get("mantle", set()) for x in xs]
+        print("radii at which the corner is passed unseen without the look:", sum(self.CORNER <= o for o in old), "of", len(xs), flush=True)
+        self.assertTrue(any(self.CORNER <= o for o in old), old)
+
+    def test_the_lid(self):
+        self.assertEqual(self.unseen(*self.one(1600.0, self.RADII[1600.0])), {})
+        with self.blind():
+            self.assertTrue(self.unseen(*self.one(1600.0, self.RADII[1600.0])).get("lithosphere"))
+
+    def test_the_look_overlooks_no_edge(self):
+        """Every passed line without a value sent to the landing, whatever the step's cubic says: the same pass, to the last bit."""
+        for t, x in self.RADII.items():
+            want = self.one(t, x)[0]
+            with mock.patch.object(st, "_edge_on", lambda *a: True):
+                got = self.one(t, x)[0]
+            self.assertEqual((got.F, got.y, got.profiles), (want.F, want.y, want.profiles), t)
+            self.assertGreater(got.counters["rewalks"], want.counters["rewalks"])
+            with mock.patch.object(st, "_edge_on", lambda *a: False):      # control: a look that sees nothing is told apart
+                self.assertNotEqual(self.one(t, x)[0].profiles, want.profiles, t)
+
+    def scatter(self, t):
+        """Fifteen temperatures within 1e-6 K of t, solved whole: (spread of central pressure, states whose first closing pass
+        did not close and that answered only after the solve was made again with finer steps)."""
+        s, v, again, real = self.earth.surface, [], 0, sv.inward
+        for d in (-1e-6, -8e-7, -6e-7, -4e-7, -2e-7, -1e-7, -1e-8, 0.0, 3e-10, 1e-7, 2e-7, 4e-7, 6e-7, 8e-7, 1e-6):
+            closing = []
+
+            def watched(body, views, x, opt, want_graze=True):
+                closing.append(1) if want_graze else None
+                return real(body, views, x, opt, want_graze)
+            with mock.patch.object(sv, "inward", watched):
+                o = sv.solve(dataclasses.replace(self.earth, surface=dataclasses.replace(s, t_pot=t + d)), self.opt, registry=self.reg)[0]
+            self.assertEqual(getattr(o, "id", type(o).__name__), "Answer", d)
+            v.append(next(q.point for q in o.quantities if q.key == "core_pressure"))
+            again += len(closing) > 1
+        print(f"{t} K: spread {max(v) / min(v) - 1.0:.1e}, made again {again} of 15", flush=True)
+        return max(v) / min(v) - 1.0, again
+
+    def test_2083_no_longer_scatters(self):
+        """Mac, 12-25: 1.4e-6 with the look, 1.76e-4 without. The line leaves room for one step whose error the integrator
+        misjudges (board 2-68), which alone moved a neighbour at 2060 K by 1.4e-5."""
+        self.assertLess(self.scatter(2083.0)[0], 3e-5)
+
+    def test_1927_closes_at_the_first_try(self):
+        """Mac, 12-25: 5.2e-6 with the look and none made again; 4.8e-5 and 12 of 15 without."""
+        spread, again = self.scatter(1927.0)
+        self.assertLess(spread, 3e-5)
+        self.assertEqual(again, 0)
+
+
 class ShippedReads(unittest.TestCase):
     """The committed grids under solver/materials/reads/ (derived/files.yaml 12-light-reads, whose check this is)."""
     def named(self):
