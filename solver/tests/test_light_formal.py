@@ -2224,11 +2224,15 @@ class LastDigits(unittest.TestCase):
 
     def test_without_the_lines_value_hot_states_refuse(self):
         """Control: the lines' plain value taken from the landing, Venus and Pandora at 2200 K refuse at one shift at least;
-        so a green above is the mend's. Which shifts refuse depends on the last digits, so on the machine."""
+        so a green above is the mend's. Which shifts refuse depends on the last digits, so on the machine. A line found by
+        the stepper's look (_passed_unseen, board 2-66) has no value at the step's end; it keeps its level, since it was found
+        through it and the landing starts from it."""
         real = st._land
 
-        def land(f, ev, *a, **kw):
-            return real(f, dataclasses.replace(ev, level=None), *a, **kw)
+        def land(f, ev, x, y, k1, s_hi, out_hi, *a, **kw):
+            if ev.g(x + s_hi, out_hi[0]) is not None:
+                ev = dataclasses.replace(ev, level=None)
+            return real(f, ev, x, y, k1, s_hi, out_hi, *a, **kw)
         with mock.patch.object(st, "_land", land):
             for stem in ("venus", "pandora"):
                 got = [getattr(self.solve(self.body(stem, 2200.0 + d)), "id", "Answer") for d in self.SHIPPED]

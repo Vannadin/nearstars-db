@@ -370,6 +370,23 @@ class EdgeWithNoValueAtAnEnd(unittest.TestCase):
         for edge in self.STRETCH.values():
             self.assertEqual(self.landed(dataclasses.replace(self.line("p", 0.5, edge), level=None)), [])
 
+    def test_no_event_without_a_value_or_a_level_reaches_the_landing(self):
+        """The landing needs g or the plain distance at the step's end. A line that has neither is never handed to it; the same
+        line with its level is."""
+        real, given = st._land, []
+
+        def land(f, ev, x, y, k1, s_hi, out_hi, *a, **kw):
+            given.append((ev.name, ev.level is not None or ev.g(x + s_hi, out_hi[0]) is not None))
+            return real(f, ev, x, y, k1, s_hi, out_hi, *a, **kw)
+        with mock.patch.object(st, "_land", land):
+            for edge in self.STRETCH.values():
+                for line in (False, True):
+                    p = self.line("p", 0.5, edge, line=line)
+                    for level, want in ((None, set()), (0.5, {("p", True)})):
+                        given.clear()
+                        self.go(dataclasses.replace(p, level=level))
+                        self.assertEqual(set(given), want, (edge, line, level))
+
     def test_mutants_are_red(self):
         def seen():
             return {w: [n for n, _x in self.go(self.line("p", 0.5, e))[1]] for w, e in self.STRETCH.items()}
