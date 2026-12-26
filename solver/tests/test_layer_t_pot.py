@@ -6,6 +6,7 @@ Run from the worktree root:  PY -B -m unittest solver.tests.test_layer_t_pot
 """
 import dataclasses
 import os
+import platform
 import unittest
 from unittest import mock
 
@@ -195,9 +196,16 @@ class Solved(unittest.TestCase):
         self.assertIsInstance(ans, result.Answer, ans)
         q = {x.key: x.point for x in ans.quantities}
         floor = next(x for x in ans.boundaries if x.name == "mantle/ocean")
-        for key, want in A5.items():
-            self.assertLess(abs(q[key] / want - 1.0), 1e-9, key)
-        self.assertLess(abs(floor.p / A5_P_FLOOR - 1.0), 1e-9)
+        # A5's numbers were made on the PC (Linux x86_64): there the line is 1e-9. Another machine moves the last digits
+        # (the Mac gives +1.18e-9 on T_CMB): there 1e-8 relative (2-47 note 2; owner 12-14, «machine differences pass»)
+        home = platform.system() == "Linux" and platform.machine() == "x86_64"
+        rel = {key: q[key] / want - 1.0 for key, want in A5.items()}
+        rel["mantle/ocean P"] = floor.p / A5_P_FLOOR - 1.0
+        if not home:
+            print(f"\n  [2-47 A5] {platform.system()} {platform.machine()}: "
+                  + ", ".join(f"{k} {v:+.2e}" for k, v in rel.items()), flush=True)
+        for key, d in rel.items():
+            self.assertLess(abs(d), 1e-9 if home else 1e-8, key)
         note = [n for n in ans.notes if n.kind == "layer_potential_temperature"]
         self.assertEqual(len(note), 1)
         self.assertEqual(dict(note[0].fields["layers"]), {"core": 1600.0, "mantle": 1600.0})
