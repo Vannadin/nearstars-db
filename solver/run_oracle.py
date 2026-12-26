@@ -178,7 +178,10 @@ ORACLE_TREE = "097a8aa3cfaf0b42f0b8c3a451a391095cc5c6cc"
 #: Re-declared at this engine/ tree.
 #: Report tools (12-27): engine/tools/samuel_a0_report.py and samuel_a_report.py take thermal_stack by default. Both are off
 #: the list, so ORACLE_ENGINE_DIGEST is unmoved and its G4 stands. Tree re-declared.
-ORACLE_ENGINE_TREE = "7a224a70ec81e6980e36471f0be9c4eec1cc6039"
+#: Used stacks (12-27, board 2-74, artifacts pc/ea-kernel/2-74/registration.frozen.md): engine/ changes in thermal_stack.py
+#: and thermal_ale.py (both runs refuse a stack that was already used), plus test_thermal_stack.py, which is off the list.
+#: G4 at ORACLE_ENGINE_DIGEST. Re-declared at this engine/ tree.
+ORACLE_ENGINE_TREE = "78910b93d4f93de6a7028e0f042efb5e11d56931"
 REPO = Path(lm._ENGINE).parent
 
 
@@ -212,7 +215,10 @@ ORACLE_ENGINE_FILES = REPO / "solver" / "oracle_engine_files.txt"
 #: Re-declared 12-26 (Z defect): engine/thermal_stack.py and samuel_model.py, the δ_u root search (076c332a, e5f8c285); was
 #: 9714e701517a6a1ae96a8a2c126b26e48e86e0b93b4f2e47909a3c37fce6099d. G4 against 1dde89a3: run.py earth, mars and venus
 #: print the same output, byte for byte (number fields Earth 189, Mars 403, Venus 344).
-ORACLE_ENGINE_DIGEST = "5df26d557c37a90478c3ab9d335115ddcde603cf84862fbcfae8b199ef7ed55b"
+#: Re-declared 12-27 (board 2-74): engine/thermal_stack.py and thermal_ale.py, the refusal of a used stack (c115eadd); was
+#: 5df26d557c37a90478c3ab9d335115ddcde603cf84862fbcfae8b199ef7ed55b. G4: run.py earth, mars and venus print the same output,
+#: byte for byte, as at e5f8c285, whose 78 listed files give that digest, as those of the parent 0c81edff do.
+ORACLE_ENGINE_DIGEST = "8c0dc868625f165f77bdad5780b2ae01b7bebe6cf3fc10d32b1d5edf96a9580e"
 
 
 def oracle_engine_list(path=None) -> list:
