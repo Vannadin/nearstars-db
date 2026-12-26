@@ -81,7 +81,7 @@ input.rng{width:90px;vertical-align:middle;margin:0 4px}.f input.rng{width:100%;
   </div></div>
   <div id="stackpane" style="display:none">
   <div class="card bodies"><h2>천체</h2><div id="bodies"></div></div>
-  <div class="card"><h2>빠른 입력 <button class="sec" id="reset" style="float:right">기본값으로</button></h2><div id="fields"></div>
+  <div class="card"><h2>빠른 입력 <button class="sec" id="reset" style="float:right">기본값으로</button></h2><div id="fields"></div><div id="corenote"></div>
     <div class="mut">슬라이더 범위는 화면 편의일 뿐임. 숫자 칸에는 범위 밖 값도 넣을 수 있고, 받을지 말지는 solver 가 정함. 빠른 칸을 바꾸면 «고급»은 그 값으로 다시 채워짐.</div></div>
   </div>
   <div class="card"><h2>최근 풀이</h2><div id="hist" class="mut">아직 없음</div>
@@ -106,6 +106,14 @@ input.rng{width:90px;vertical-align:middle;margin:0 4px}.f input.rng{width:100%;
 // ── 옛 읽기 표시: 기본은 새 암석 읽기. 고급에서 빠른 옛 읽기를 고른 풀이에만 한 줄 붙음 (단테의 다공성 암석은 두 읽기가 같은 길이라 빠짐) ──
 const isOld=o=>o.silicate_records!==true||o.materials==='legacy';
 const oldRead=(s,tag='')=>s.mode==='bulk'||s.preset==='dante'||!isOld(s.options||{})||!(s.layers||s.meta||[]).some(l=>l.material==='silicate')?'':`<div class="oldread">${tag}빠른 옛 읽기를 골라 푼 값. 기본인 새 읽기의 값과 다름.</div>`;
+// 다공도를 찾는 풀이는 새 읽기를 켜도 엔진이 그 층을 옛 읽기로 풂 (solver/solve.py SILICATE_LEGACY_AXES)
+const poreRead=s=>s.preset!=='dante'&&!isOld(s.options||{})&&(s.body||{}).closure_name==='initial_porosity'?'<div class="oldread">빈틈 비율을 찾을 때는 엔진이 그 암석층을 아직 옛 읽기로만 풂. 새 읽기의 값이 아님.</div>':'';
+// ── 화성·금성: 핵 값은 파일의 질량·온도·반지름에 맞춰 찾아 둔 것. 그 입력을 바꿨는데 핵은 그대로면 한 줄 붙임 ──
+const FILE={},coreKey=L=>{const c=(L||[]).find(l=>l.role==='core');return c?JSON.stringify([c.material,c.extent_kind,Number(c.extent_value),c.composition||null]):''};
+const near=(a,b)=>Math.abs(a-b)<=1e-9*Math.abs(b);
+function heldCore(s,tag=''){const f=FILE[s.preset],q=s.quick||{},b=s.body||{};if(!f||coreKey(s.layers)!==f.core)return'';
+  const ch=[q.mass_earth!=null&&!near(q.mass_earth,f.mass)?'질량':'',q.t_pot!=null&&!near(q.t_pot,f.t_pot)?'포텐셜 온도':'',b.closure_kind==='R'||!near(Number(b.radius),f.radius)?'반지름':''].filter(Boolean);
+  return ch.length?`<div class="oldread">${tag}핵은 실제 ${f.name}에 맞춰 찾아 둔 값 그대로임. 바꾼 입력(${ch.join('·')})에 맞춰 다시 찾지 않음.</div>`:''}
 const MAJ=['Fe','O','Si','Mg','Al','Ca','Na','S','Ni'];
 let FRESH=true,RAD={mine:false,choice:'bm',km:null,pre:{}};
 let MODE='bulk',BSTART=null,BMETA=null,D={},PRESET=null,HIST=[],PICK=new Set(),shown=0,timer=null,BASE=null;
@@ -139,6 +147,8 @@ const qv=(o,k)=>{const q=(o.quantities||[]).find(q=>q.key===k);return q?q.point:
 async function init(){D=await j('/api/bodies');
   $('bodies').innerHTML=Object.entries(D.presets).map(([k,c])=>`<button data-k="${k}">${esc(c.label)}<br><small>${esc(c.slow)}</small></button>`).join('');
   document.querySelectorAll('.bodies button').forEach(b=>b.onclick=()=>pick(b.dataset.k));
+  for(const [k,c] of Object.entries(D.presets))if(c.records_only){const d=await j('/api/describe',{method:'POST',body:JSON.stringify({preset:k,quick:c.quick})});
+    if(!d.error)FILE[k]={name:c.label.split(' (')[0],mass:d.body.mass_earth,t_pot:d.body.t_pot,radius:d.body.radius,core:coreKey(d.layers)}}
   pick(Object.keys(D.presets)[0]);
   $('b_start').innerHTML=Object.entries(D.bulk_starts).map(([k,v])=>`<option value="${k}">${esc(v)}</option>`).join('');
   $('b_start').onchange=bulkStart;await bulkStart();
@@ -241,7 +251,7 @@ function drawAdv(d){const V=D.vocab,mats=[...Object.keys(V.records),...V.legacy]
    <button class="sec" data-c="density_factor">반지름 주고 → 맨틀 밀도 배율을 찾게</button>
    <button class="sec" data-c="S">반지름 주고 → 핵 황(S) 함량을 찾게</button>
    <button class="sec" data-c="initial_porosity">반지름 주고 → 다공도를 찾게</button></div>
-   <div class="mut" style="width:100%">지금 엔진에서는 전도 뚜껑·지각이 있는 천체에 «반지름 주기»를 쓰면 두 방식 모두 거절됨(crust_on_inversion · lid_on_inversion). 빠른 입력에서 뚜껑을 끄면 됨. 황(S)은 합금 핵 기록(fe_alloy_2a/hp)에서만 찾을 수 있어, 그 버튼은 핵을 fe_alloy_hp 로 바꿈.</div>
+   <div class="mut" style="width:100%">전도 뚜껑이 있는 천체는 반지름을 줄 수 없음(lid_on_inversion). 지구와 물 천체는 빠른 입력에서 뚜껑을 끄면 됨. 지각만 있는 화성·금성은 반지름을 주고 맨틀 밀도 배율을 찾을 수 있고, 다른 값은 거절됨(crust_on_inversion). 새 암석 읽기에서 밀도 배율은 화성·금성만 찾음. 황(S)은 합금 핵 기록(fe_alloy_2a/hp)에서만 찾을 수 있어, 그 버튼은 핵을 fe_alloy_hp 로 바꿈.</div>
    <label>방식 ${sel('closure_kind',V.closure_kinds,B.closure_kind)}</label>
    <label>찾는 값(조성일 때) ${sel('closure_name',['',...Object.keys(V.closure_names)],B.closure_name??'')}</label>
    <label>층 <input type="text" data-k="closure_layer" value="${esc(B.closure_layer??'')}"></label>
@@ -253,9 +263,9 @@ function drawAdv(d){const V=D.vocab,mats=[...Object.keys(V.records),...V.legacy]
    <label>표면 압력 (Pa) <input type="text" data-k="p_s" value="${B.p_s??''}"></label>
    <label>지표 온도 T_s (K, 전도 뚜껑이 읽음) <input type="text" data-k="t_s" value="${B.t_s??''}"></label>
    ${d.layers.slice(1).map((l,i)=>d.layers[i].id+'/'+l.id).map(n=>`<label>경계 ${esc(n)} 온도 차이 (K, 안쪽이 더 뜨거움) <input type="text" data-j="${esc(n)}" value="${B.jumps[n]??''}"></label>`).join('')}`;
-  $('options').innerHTML=Object.entries(D.options).map(([k,o])=>o.choices?`<label>${esc(o.label)} <select data-k="opt_${k}">${o.choices.filter(c=>c[0]!==false||!D.presets[PRESET].records_only).map(c=>`<option value="${c[0]}" ${String(c[0])===String(d.options?.[k]??o.choices[0][0])?'selected':''}>${esc(c[1])}</option>`).join('')}</select></label>`
+  $('options').innerHTML=Object.entries(D.options).map(([k,o])=>o.choices?`<label>${esc(o.label)} <select data-k="opt_${k}">${o.choices.filter(c=>!D.presets[PRESET].records_only||(c[0]!==false&&c[0]!=='legacy')).filter(c=>c[0]!=='legacy'||PRESET!=='water').map(c=>`<option value="${c[0]}" ${String(c[0])===String(d.options?.[k]??o.choices[0][0])?'selected':''}>${esc(c[1])}</option>`).join('')}</select></label>`
     :`<label>${esc(o.label)} <input type="text" data-k="opt_${k}" value="${d.options?.[k]??''}" placeholder="기본"></label>`).join('')+
-    `<div class="mut" style="width:100%">${Object.values(D.options).filter(o=>o.note).map(o=>esc(o.note)).join(' · ')}. 허용오차·반복 횟수는 엔진의 등록 상수라 여기 없음.</div>`;
+    `<div class="mut" style="width:100%">${Object.values(D.options).filter(o=>o.note).map(o=>esc(o.note)).join(' · ')}. 옛 물질은 옛 읽기에서만 풀려서, 고르면 새 암석 읽기가 함께 꺼짐. 허용오차·반복 횟수는 엔진의 등록 상수라 여기 없음.</div>`;
   document.querySelectorAll('#closure button[data-c]').forEach(bt=>bt.onclick=()=>setClosure(bt.dataset.c));
   document.querySelectorAll('#adv input,#adv select').forEach(x=>x.oninput=x.onchange=mark);advSliders();mark()}
 // 닫힘 버튼: 화면 칸만 채움 (판단은 solver). 반지름이 비었으면 파일의 반지름을 넣음
@@ -289,7 +299,11 @@ function readAll(){const g=k=>{const x=document.querySelector(`#adv [data-k=${k}
   const options={};for(const [k,o] of Object.entries(D.options)){let v=g('opt_'+k);if(v==='')continue;
     options[k]=o.choices?(v==='true'?true:v==='false'?false:v):Number(v)}
   return {layers:readLayers(),body,options}}
-function mark(){const a=readAll(),b=BASE;const same=JSON.stringify(a.layers.map(stripL))===JSON.stringify(b.layers.map(stripL));
+function mark(){let a=readAll();const b=BASE,W=b.options||{};
+  // 옛 물질은 옛 읽기에서만 풀림: 하나를 고르면 다른 하나도 맞춰 바꿈
+  if(a.options.materials==='legacy'&&a.options.silicate_records===true){const [k,v]=W.materials==='legacy'?['materials','registry']:['silicate_records','false'];document.querySelector(`#adv [data-k=opt_${k}]`).value=v;a=readAll()}
+  $('corenote').innerHTML=heldCore({preset:PRESET,quick:quick(),layers:a.layers,body:a.body});
+const same=JSON.stringify(a.layers.map(stripL))===JSON.stringify(b.layers.map(stripL));
   const was=JSON.stringify(b.options),now=JSON.stringify(a.options);b.options=a.options;if(was&&was!==now&&RAD.mine)radPre(false);
   $('advmark').textContent=same?'':'· 층을 바꿨음'}
 const stripL=l=>({id:l.id,role:l.role,material:l.material,k:l.extent_kind??'rest',v:l.extent_value??null,t:l.thermal,td:l.t_declared??null,c:l.composition??null,p:l.params&&Object.keys(l.params).length?l.params:{}});
@@ -402,7 +416,7 @@ function render(r,spec){
       <details><summary>evidence</summary><pre>${esc(JSON.stringify(o.evidence,null,1))}</pre></details>${triesHtml(r.trials,(o.evidence||{}).x,true,(o.evidence||{}).scan_sides&&{...o.evidence.scan_sides,bulk:spec.mode==='bulk',text:o.text})}</div>
       <div class="mut" style="margin-top:6px">${fmtT(r.wall_s)}</div></div>`+ctCard(r)}
   if(r.type==='NoAnswer')return head+`<div class="refuse"><div class="ko">답 없음: ${esc(o.reason)}</div><div class="verb">${esc(JSON.stringify(o,null,1))}</div>${triesHtml(r.trials,null,true,(o.evidence||{}).scan_sides&&{...o.evidence.scan_sides,bulk:spec.mode==='bulk',text:o.text})}</div></div>`+ctCard(r);
-  let h=head+oldRead(spec);
+  let h=head+oldRead(spec)+poreRead(spec)+heldCore(spec);
   // 옛 읽기의 규산염 밀도는 그 자리 온도가 아니라 포텐셜 온도로 읽음 (engine/eos.py, t_ref_kind «adiabat») → 뚜껑의 차가움이 밀도에 안 들어감 (바다 50 % 켬·끔 풀이: 반지름 차이 2 mm)
   {const O=spec.options||{},l=(spec.layers||spec.meta||[]).find(l=>l.id==='lithosphere');if(spec.preset==='water'&&l&&l.material==='silicate'&&(O.silicate_records!==true||O.materials==='legacy'))h+='<div class="oldread">빠른 옛 읽기는 암석 밀도를 그 자리의 온도가 아니라 맨틀 포텐셜 온도로 읽음. 그래서 차가운 암석권은 온도 그래프에는 나오지만 반지름은 거의 바꾸지 않음.</div>'}{const g=(o.notes.find(n=>n.kind==='radius_scan_gap')||{}).fields;if(g)h+=`<div class="oldread">처음 훑은 반지름들로는 답을 못 찾아서, 거절된 ${(g.lo/1e3).toFixed(0)} km 와 ${(g.hi/1e3).toFixed(0)} km 사이를 엔진이 ${g.shots}번 더 시험해 찾은 답임. 답이 이것 하나뿐이라고 증명된 것은 아님.</div>`}
   const cl=r.closure||{};
@@ -444,7 +458,7 @@ async function hist(){HIST=await j('/api/history');
     while(PICK.size>2)PICK.delete([...PICK][0]);hist();compare()})}
 function compare(){$('cmp')?.remove();if(PICK.size!==2)return;const [a,b]=[...PICK].sort().map(n=>HIST.find(x=>x.n===n));if(!a||!b)return;
   const A=a.result.outcome||{},B=b.result.outcome||{};
-  let h=`<div class="card" id="cmp"><h2>비교 #${a.n} ↔ #${b.n}</h2>${[a,b].filter(x=>x.result.type==='Answer').map(x=>oldRead(x.spec,`#${x.n}: `)).join('')}<table><tr><th></th><th>#${a.n}</th><th>#${b.n}</th><th>차이</th></tr>`;
+  let h=`<div class="card" id="cmp"><h2>비교 #${a.n} ↔ #${b.n}</h2>${[a,b].filter(x=>x.result.type==='Answer').map(x=>oldRead(x.spec,`#${x.n}: `)+heldCore(x.spec,`#${x.n}: `)).join('')}<table><tr><th></th><th>#${a.n}</th><th>#${b.n}</th><th>차이</th></tr>`;
   const ins=new Set([...Object.keys(a.spec.quick||{}),...Object.keys(b.spec.quick||{})]);
   h+=`<tr><td>천체</td><td>${esc(a.spec.preset)}</td><td>${esc(b.spec.preset)}</td><td></td></tr>`;
   for(const k of ins)h+=`<tr><td class="mut">입력 ${esc(k)}</td><td>${esc((a.spec.quick||{})[k]??'파일 값')}</td><td>${esc((b.spec.quick||{})[k]??'파일 값')}</td><td></td></tr>`;

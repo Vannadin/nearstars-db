@@ -32,7 +32,7 @@ seems to allow it, but no run checked it).
 | A15 | One boundary jump for the whole body (`boundary_temperature_jump`) next to named jumps | **different input**: named jumps per interface only | `solve._jump` |
 | A16 | Isothermal layers | **refuses**: `thermal_isothermal_not_in_phase1` | `solver/solve.py:1339` |
 | A17 | A layer sized as "thickness above another" | **refuses**: `thickness_above_not_in_phase1` | `solver/solve.py:1343` |
-| A18 | A conductive lid on a body whose radius is inverted (Mars style), and a crust on top | **refuses**: `lid_on_inversion`, `crust_on_inversion` | `_not_yet` in `solver/solve.py`. v2 «뚜껑·지각 끄고 풀기» |
+| A18 | A conductive lid on a body whose radius is inverted (Mars style), and a crust on top | lid: **refuses**, `lid_on_inversion`. Crust without a lid: solves for the mantle's density factor (Mars, Venus), **refuses** any other closure, `crust_on_inversion` | `_not_yet` in `solver/solve.py`. v2 «뚜껑·지각 끄고 풀기» |
 | A19 | Bulk start for any composition: the old path built its own silicate per call | **refuses** unless a mantle table was built for that exact composition: `input.no_table_for_composition`. Only the Khan Mars-like start resolves. A 3e-19 shortfall refuses with `input.bulk_core_draw_short`. | 12-21 runs (selfcheck_1221_slow.log) |
 
 ## B. Outputs the old page showed that the new Answer does not carry

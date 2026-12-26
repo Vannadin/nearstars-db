@@ -22,11 +22,14 @@ It uses the gate's Python 3.12 read-only (`PG2_PYTHON` overrides). The old playg
   lithosphere under the ocean), Pandora (`pandora.yaml`), Dante (`dante_fixture.yaml`).
 - **The read**: every preset solves on the new silicate read (`silicate_records` on), as the shipped bodies do
   (`solver/data/silicate_routes.yaml`). «고급» can switch it off for the old read, which takes seconds and gives other
-  values; such a result carries one line saying so. Mars and Venus are loaded for the new read only (their core value was found on
+  values; such a result carries one line saying so. The legacy materials solve on the old read only, so the page
+  switches the two together. It does not offer them for Mars and Venus, nor for the water body (they have no `h2o`). Mars and Venus are loaded for the new read only (their core value was found on
   it), so the page does not offer the switch for them; a spec that turns it off gets the solver's refusal `crust_x0_route`.
 - **Mars and Venus** come with the radius given: the solver finds the mantle's density factor, and the core keeps the file's own
-  value. «엔진이 계산» drops that fit and solves for the radius. On the new read no other preset can look for the density
-  factor (`crust_x0_route`); the chooser greys it out and says to switch the read.
+  value. «엔진이 계산» drops that fit and solves for the radius. When mass, potential T or radius differs
+  from the file, the page says that the core stays as found for the real planet. On the new read no other preset can look for the density
+  factor (`crust_x0_route`); the chooser greys it out and says to switch the read. When the porosity is
+  what the solver looks for, that layer is on the old read even with the new one on (`SILICATE_LEGACY_AXES`); the result says so.
 - **Quick fields** up front: mass, mantle potential T or ocean surface T, core mass fraction, ocean fraction, lid on/off.
 - **Radius on the front row**, under mass: «엔진이 계산» (closure R) or «내가 정함» (slider + km). With «내가 정함» the
   page offers what the engine finds instead (core mass fraction, density_factor, S on an fe_alloy_hp core, initial
@@ -53,8 +56,8 @@ It uses the gate's Python 3.12 read-only (`PG2_PYTHON` overrides). The old playg
 - **Radius given**: buttons set the closure. The solver then finds one free quantity: a layer's mass fraction
   (boundary_mass), or a composition value (mantle density factor, core S on an alloy record, initial porosity). The
   found value is shown first. It is the root `solve()` returns as its second value, because density_factor and S are
-  not Answer quantities. Today a body with a conductive lid or crust refuses both closures (`crust_on_inversion`,
-  `lid_on_inversion`).
+  not Answer quantities. A body with a conductive lid refuses both closures
+  (`lid_on_inversion`). A body with a crust and no lid (Mars, Venus) takes only the density factor (`crust_on_inversion`).
 - **Live view**: `run_one.py` wraps `solve.inward` (one trial pass) in its own child process only. It calls the
   original, logs x, F, R, boundaries and thinned profiles per pass to `<out>.live`, and returns the same object. The
   page redraws the cross-section (layers by role and material, radii to scale), P/T profiles and the trial-R trail
