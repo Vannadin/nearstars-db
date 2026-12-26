@@ -46,7 +46,7 @@
   "engine/run.py": "f172f1fbd972e6fb",
   "engine/samuel_layer.py": "5d076aa46ad6cdfc",
   "engine/samuel_lid.py": "f6d5eeb89435bc76",
-  "engine/samuel_model.py": "303be1e9bd4c1fa4",
+  "engine/samuel_model.py": "91881687b7873c53",
   "engine/samuel_stack.py": "06d20a781ceedb95",
   "engine/samuel_thermal.py": "1807796d3b50c026",
   "engine/smooth_table.py": "79167410413c0b53",
@@ -58,7 +58,7 @@
   "engine/test_ice_giant.py": "a1a5fbbf666ee50a",
   "engine/test_mars_sulphur.py": "46509c030c92e8a2",
   "engine/thermal_ale.py": "e450c887e0d73846",
-  "engine/thermal_stack.py": "db3e8e7ec5a3ec03",
+  "engine/thermal_stack.py": "ea3e6296cc031df8",
   "engine/tidal_heating.py": "9586f3a9a56adaed",
   "engine/tidal_locking.py": "83efdccff59e1dde",
   "engine/tidal_response.py": "d220a59a0d01fb68",
@@ -92,5 +92,5 @@
  "python": "3.12.16",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "check:PC long check at 83734fe3, pc/hooked-83734fe3 9e770eb232ab530459d8de6b0d26600bdbbacf83 long.txt 1a5b99acfecbc286b469d9819f5740937f627dd8: [GREEN], rc 0; the two body files that moved are the same blobs there and here"
+ "why": "check:GREEN on the PC at 5e21dc0c with the rebuilt sets, return 250030d5a5138ca5ea8e04204d89dc3efe8e2172, long-4-mars-sulphur-anchor.txt 8f43815c66842be8fd992787f2cce25620b3f18e"
 }

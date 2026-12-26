@@ -46,7 +46,7 @@
   "engine/run.py": "f172f1fbd972e6fb",
   "engine/samuel_layer.py": "5d076aa46ad6cdfc",
   "engine/samuel_lid.py": "f6d5eeb89435bc76",
-  "engine/samuel_model.py": "303be1e9bd4c1fa4",
+  "engine/samuel_model.py": "91881687b7873c53",
   "engine/samuel_stack.py": "06d20a781ceedb95",
   "engine/samuel_thermal.py": "1807796d3b50c026",
   "engine/smooth_table.py": "79167410413c0b53",
@@ -56,7 +56,7 @@
   "engine/structure_grid.py": "a587f90918b63095",
   "engine/tectonic_regime.py": "8b0426c79ee81179",
   "engine/thermal_ale.py": "e450c887e0d73846",
-  "engine/thermal_stack.py": "db3e8e7ec5a3ec03",
+  "engine/thermal_stack.py": "ea3e6296cc031df8",
   "engine/tidal_heating.py": "9586f3a9a56adaed",
   "engine/tidal_locking.py": "83efdccff59e1dde",
   "engine/tidal_response.py": "d220a59a0d01fb68",
@@ -80,5 +80,5 @@
  "python": "3.12.16",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "check:PC P0 64fd64503c950d4aff2849a3efc97d42e374a05a derived.log 814b26e10786626b0eac4e94527d03ee62cc6562: [GREEN] 2-reference-adiabats — stamp moved (code engine/ice_fr2015.py moved); check: rc 0 · [LOAD] 2-reference-adiabats — 22 project modules loaded (children in"
+ "why": "check:GREEN on the PC at 5e21dc0c with the rebuilt sets, return 250030d5a5138ca5ea8e04204d89dc3efe8e2172, long-2-reference-adiabats.txt 198b98083c30012117214c6a21376e7989c3a3eb"
 }

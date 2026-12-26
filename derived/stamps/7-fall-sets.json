@@ -46,7 +46,7 @@
   "engine/run.py": "f172f1fbd972e6fb",
   "engine/samuel_layer.py": "5d076aa46ad6cdfc",
   "engine/samuel_lid.py": "f6d5eeb89435bc76",
-  "engine/samuel_model.py": "303be1e9bd4c1fa4",
+  "engine/samuel_model.py": "91881687b7873c53",
   "engine/samuel_stack.py": "06d20a781ceedb95",
   "engine/samuel_thermal.py": "1807796d3b50c026",
   "engine/smooth_table.py": "79167410413c0b53",
@@ -56,7 +56,7 @@
   "engine/structure_grid.py": "a587f90918b63095",
   "engine/tectonic_regime.py": "8b0426c79ee81179",
   "engine/thermal_ale.py": "e450c887e0d73846",
-  "engine/thermal_stack.py": "db3e8e7ec5a3ec03",
+  "engine/thermal_stack.py": "ea3e6296cc031df8",
   "engine/tidal_heating.py": "9586f3a9a56adaed",
   "engine/tidal_locking.py": "83efdccff59e1dde",
   "engine/tidal_response.py": "d220a59a0d01fb68",
@@ -89,7 +89,7 @@
   "solver/seam_join.py": "7b0872049761d97a",
   "solver/served_state.py": "f794c5f2eb6db0f4",
   "solver/signs.py": "90724af70e9b8350",
-  "solver/stepper.py": "aa249afeb2b332e2",
+  "solver/stepper.py": "674da6205ffe14b9",
   "solver/validate.py": "4687881a530c190f",
   "solver/yamlio.py": "7aa0bff0e93c4f9e"
  },
@@ -124,9 +124,9 @@
  "entry": "7-fall-sets",
  "external": {},
  "files": {
-  "solver/materials/fall_sets/silicate_slb_default_bse.json.gz": "b6e93592fbd1dab3fb4b31686c3a961be520778d",
-  "solver/materials/fall_sets/silicate_slb_earth_dmm_wh2005.json.gz": "650e97479187b4f77f009056b2fbbb85a6b20848",
-  "solver/materials/fall_sets/silicate_slb_mars_khan2022.json.gz": "50e3c2738b4bd4c4d40626407923558df60aa280"
+  "solver/materials/fall_sets/silicate_slb_default_bse.json.gz": "a00eb449d3d125bddb4262bea6926f91b536f4f6",
+  "solver/materials/fall_sets/silicate_slb_earth_dmm_wh2005.json.gz": "3d7abbfe6d579d236b52dd53810c33fac7e3d359",
+  "solver/materials/fall_sets/silicate_slb_mars_khan2022.json.gz": "7ef529c189470980d41b556419c0bb67609095df"
  },
  "out_of_tree": {},
  "packages": {},
@@ -203,9 +203,9 @@
   "solver/seam_join.py": "1d3d07117611f54d9392e2a9ed4ef6c3c5dccfa8",
   "solver/served_state.py": "5d3a3092af2546f2a8847b9dcea6734cb2c4ba08",
   "solver/signs.py": "ba343d389546930338679fbed5ec487d2bfc5754",
-  "solver/stepper.py": "10f2d507a5d2e7a04159d5372d37ab430fd44610",
+  "solver/stepper.py": "49ab3f2fb9881e21c20444fe2c2770ee55ec3dce",
   "solver/yamlio.py": "b6bcd2f5a5eae8dad29c9cf238ffbf906b643f48"
  },
  "stamp_rule": "source-v1",
- "why": "rebuild:PC sets rebuilt at d754fe02, return f9cdd7e0dfc6105184c579f0049acfb07dd1b86d, stamp 7 PASS, contents equal; committed at 54fc5dfd"
+ "why": "rebuild:PC sets rebuilt at 5e21dc0c, return 250030d5a5138ca5ea8e04204d89dc3efe8e2172, stamp 7 PASS, contents equal; committed at 16867055"
 }

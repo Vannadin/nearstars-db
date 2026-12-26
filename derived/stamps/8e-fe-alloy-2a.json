@@ -46,7 +46,7 @@
   "engine/run.py": "f172f1fbd972e6fb",
   "engine/samuel_layer.py": "5d076aa46ad6cdfc",
   "engine/samuel_lid.py": "f6d5eeb89435bc76",
-  "engine/samuel_model.py": "303be1e9bd4c1fa4",
+  "engine/samuel_model.py": "91881687b7873c53",
   "engine/samuel_stack.py": "06d20a781ceedb95",
   "engine/samuel_thermal.py": "1807796d3b50c026",
   "engine/smooth_table.py": "79167410413c0b53",
@@ -56,7 +56,7 @@
   "engine/structure_grid.py": "a587f90918b63095",
   "engine/tectonic_regime.py": "8b0426c79ee81179",
   "engine/thermal_ale.py": "e450c887e0d73846",
-  "engine/thermal_stack.py": "db3e8e7ec5a3ec03",
+  "engine/thermal_stack.py": "ea3e6296cc031df8",
   "engine/tidal_heating.py": "9586f3a9a56adaed",
   "engine/tidal_locking.py": "83efdccff59e1dde",
   "engine/tidal_response.py": "d220a59a0d01fb68",
@@ -108,7 +108,7 @@
   "solver/signs.py": "90724af70e9b8350",
   "solver/silicate_source.py": "230a5c7af745ef9e",
   "solver/solve.py": "80f9339da7b1ad5c",
-  "solver/stepper.py": "aa249afeb2b332e2",
+  "solver/stepper.py": "674da6205ffe14b9",
   "solver/tests/test_alloy_mix.py": "f2c2c4535f2ef6fc",
   "solver/tests/test_validate.py": "68db6cf34d2c1dc1",
   "solver/validate.py": "4687881a530c190f",
@@ -134,5 +134,5 @@
  "python": "3.12.16",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "check:a9b0eb1f8a4bc9a5311d79a4bcc7a98842cdd2b5"
+ "why": "check:5796e4fd0bd23cb58dc2c87365121596cc99c579"
 }
