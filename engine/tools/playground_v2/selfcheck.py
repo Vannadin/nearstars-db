@@ -1,7 +1,6 @@
 # 놀이터 v2 자체 점검 — 같은 천체를 solver 직접 호출과 놀이터 일꾼(run_one.py)으로 풀어 정규 바이트가 같은지 본다 (입력 묶음마다 한 건)
 """Run from the worktree root with the gate 3.12 python and PYTHONPATH=.:engine.
-    selfcheck.py              every case except the slow ones
-    selfcheck.py --slow       also the slow cases (silicate_records: can take 10+ min)
+    selfcheck.py              every case (about an hour on one core; name some cases to split it)
     selfcheck.py --map-only   only the checks without a solve (refusal map, scan_sides wording, bulk bodies)
     selfcheck.py NAME…        only the named cases (substring match)
 
@@ -23,9 +22,9 @@ PLAY = "playground v2 (owner edit)"         # bodies.PLAY_SOURCE, spelled out so
 
 
 # ── direct side (no bodies.py) ────────────────────────────────────────────
-def _v1(name):
+def _v1(name, records=False):
     from solver import from_v1
-    return from_v1.load_v1(f"engine/bodies/{name}.yaml")[0]
+    return from_v1.load_v1(f"engine/bodies/{name}.yaml", silicate_records=records)[0]
 
 
 def _d(value):
@@ -136,13 +135,17 @@ def d_dante(tsd, ts):
 
 
 # ── adapter side (what the page sends) ────────────────────────────────────
+NEW = {"silicate_records": True}            # the page's default read; a case without options is on the old read
+
+
 def page_spec(preset, quick=None, edit=None, options=None):
     import bodies
     q = dict(bodies.PRESETS[preset]["quick"], **(quick or {}))
     d = json.loads(json.dumps(bodies.describe(bodies.preset(preset, q))))
     if edit:
         edit(d)
-    return {"preset": preset, "quick": q, "layers": d["layers"], "body": d["body"], "options": options or {}}
+    return {"preset": preset, "quick": q, "layers": d["layers"], "body": d["body"],
+            "options": options or {"silicate_records": False}}
 
 
 def _row(d, lid):
@@ -204,6 +207,27 @@ def d_close(preset, kind, layer, name, lo, hi, r, edit=None):
             body = edit(body)
         return dataclasses.replace(_rad(body, r), closure=b.Closure(kind, lo, hi, layer, name))
     return f
+
+
+def d_shipped(name, **ch):
+    """The body as run_oracle loads it for the records route; `ch`: Closure or radius (m) typed on the page."""
+    def f(tsd, ts):
+        body = _v1(name, records=True)
+        if "radius" in ch:
+            body = _rad(body, ch["radius"])
+        return dataclasses.replace(body, closure=ch["closure"]()) if "closure" in ch else body
+    return f
+
+
+def d_mars_r(tsd, ts):
+    """Mars with the radius as the answer: no fit on the mantle, the file's core sulphur kept."""
+    from solver import body as b
+    return dataclasses.replace(_lay(_v1("mars", records=True), "mantle", params={}), closure=b.Closure("R", 318550.0, 191130000.0))
+
+
+def e_mars_r(d):
+    _row(d, "mantle")["params"] = {}
+    d["body"].update(closure_kind="R", closure_layer=None, closure_name=None, closure_lo=318550.0, closure_hi=191130000.0)
 
 
 def e_close(kind, layer, name, lo, hi, r, edit=None):
@@ -281,56 +305,76 @@ def _opts(**kw):
     return dataclasses.replace(context.Options(), **kw)
 
 
-# (name, direct body builder, direct Options or None, page spec builder, slow)
+# (name, direct body builder, direct Options or None, page spec builder)
 CASES = [
-    ("water f0.3 T300", d_wet(0.3, 300.0), None, lambda: page_spec("water", {"f_ocean": 0.3, "t_top": 300.0}), False),
+    ("water f0.3 T300", d_wet(0.3, 300.0), None, lambda: page_spec("water", {"f_ocean": 0.3, "t_top": 300.0})),
     ("water, step declared by hand", d_wet_step(0.3, 300.0, 1300.0), None,
-     lambda: page_spec("water", {"f_ocean": 0.3, "t_top": 300.0, "lid": 0}, e_wet_step(1300.0)), False),
+     lambda: page_spec("water", {"f_ocean": 0.3, "t_top": 300.0, "lid": 0}, e_wet_step(1300.0))),
     ("water, answer between two scanned radii (board 2-51)", d_wet_step(0.5, 455.0, 1145.0, GAP_JUMP), None,
-     lambda: page_spec("water", {"f_ocean": 0.5, "t_top": 455.0, "lid": 0}, e_wet_step(1145.0, GAP_JUMP)), False),
-    ("earth.yaml as declared", lambda tsd, ts: ts.earth(), None, lambda: page_spec("earth"), False),
+     lambda: page_spec("water", {"f_ocean": 0.5, "t_top": 455.0, "lid": 0}, e_wet_step(1145.0, GAP_JUMP))),
+    ("earth.yaml as declared", lambda tsd, ts: ts.earth(), None, lambda: page_spec("earth")),
     ("every tried radius refused (earth, range too small)", d_range, None,
-     lambda: page_spec("earth", edit=lambda d: d["body"].update(closure_lo=3.0e5, closure_hi=2.4e6)), False),
+     lambda: page_spec("earth", edit=lambda d: d["body"].update(closure_lo=3.0e5, closure_hi=2.4e6))),
     ("water boils (refuses)", d_wet(0.3, 450.0, p_s=1.0e5), None,
-     lambda: page_spec("water", {"f_ocean": 0.3, "t_top": 450.0}, lambda d: d["body"].update(p_s=1.0e5)), False),
-    ("alloy core composition", d_alloy, None, lambda: page_spec("pandora", edit=e_alloy), False),
-    ("oxide mantle composition", d_oxide, None, lambda: page_spec("pandora", edit=e_oxide), False),
-    ("closure boundary_mass", d_bmass, None, lambda: page_spec("earth", {"lid": 0}, e_bmass), False),
-    ("lid thickness", d_lid, None, lambda: page_spec("earth", edit=e_lid), False),
-    ("surface T_s and jump", d_surface, None, lambda: page_spec("earth", edit=e_surface), False),
+     lambda: page_spec("water", {"f_ocean": 0.3, "t_top": 450.0}, lambda d: d["body"].update(p_s=1.0e5))),
+    ("alloy core composition", d_alloy, None, lambda: page_spec("pandora", edit=e_alloy)),
+    ("oxide mantle composition", d_oxide, None, lambda: page_spec("pandora", edit=e_oxide)),
+    ("closure boundary_mass", d_bmass, None, lambda: page_spec("earth", {"lid": 0}, e_bmass)),
+    ("lid thickness", d_lid, None, lambda: page_spec("earth", edit=e_lid)),
+    ("surface T_s and jump", d_surface, None, lambda: page_spec("earth", edit=e_surface)),
     ("options sensitivity_dt 0", lambda tsd, ts: ts.earth(), {"sensitivity_dt": 0.0},
-     lambda: page_spec("earth", options={"sensitivity_dt": 0}), False),
+     lambda: page_spec("earth", options={"sensitivity_dt": 0})),
     ("options materials legacy", lambda tsd, ts: ts.earth(), {"materials": "legacy"},
-     lambda: page_spec("earth", options={"materials": "legacy"}), False),
-    ("new layer: envelope", d_envelope, None, lambda: page_spec("pandora", edit=e_envelope), False),
-    ("new layer: ice + T_pot", d_ice, None, lambda: page_spec("pandora", {"t_pot": 280.0}, e_ice), False),
-    ("dante porosity cap", d_dante, None, lambda: page_spec("dante", edit=e_dante), False),
+     lambda: page_spec("earth", options={"materials": "legacy"})),
+    ("new layer: envelope", d_envelope, None, lambda: page_spec("pandora", edit=e_envelope)),
+    ("new layer: ice + T_pot", d_ice, None, lambda: page_spec("pandora", {"t_pot": 280.0}, e_ice)),
+    ("dante porosity cap", d_dante, None, lambda: page_spec("dante", edit=e_dante)),
     ("radius given: boundary_mass core (earth no lid)",
      d_close("earth", "boundary_mass", "core", None, 0.05, 0.7, 6371000.0), None,
-     lambda: page_spec("earth", {"lid": 0}, e_close("boundary_mass", "core", None, 0.05, 0.7, 6371000.0)), False),
+     lambda: page_spec("earth", {"lid": 0}, e_close("boundary_mass", "core", None, 0.05, 0.7, 6371000.0))),
     ("radius given: boundary_mass core (pandora)",
      d_close("pandora", "boundary_mass", "core", None, 0.05, 0.7, 5700000.0), None,
-     lambda: page_spec("pandora", edit=e_close("boundary_mass", "core", None, 0.05, 0.7, 5700000.0)), False),
+     lambda: page_spec("pandora", edit=e_close("boundary_mass", "core", None, 0.05, 0.7, 5700000.0))),
     ("radius given: density_factor (pandora)",
      d_close("pandora", "composition", "mantle", "density_factor", 0.9, 1.1, 5700000.0, _fit("mantle", "density_factor")),
      None, lambda: page_spec("pandora", edit=e_close("composition", "mantle", "density_factor", 0.9, 1.1, 5700000.0,
-                                                       _efit("mantle", "density_factor"))), False),
+                                                       _efit("mantle", "density_factor")))),
     ("radius given: S on fe_alloy_hp core (pandora)",
      d_close("pandora", "composition", "core", "S", 0.0, 0.3, 5650000.0, _alloy_s), None,
-     lambda: page_spec("pandora", edit=e_close("composition", "core", "S", 0.0, 0.3, 5650000.0, _ealloy_s)), False),
+     lambda: page_spec("pandora", edit=e_close("composition", "core", "S", 0.0, 0.3, 5650000.0, _ealloy_s))),
     ("radius given: initial_porosity (pandora)",
      d_close("pandora", "composition", "mantle", "initial_porosity", 0.0, 0.6, 5700000.0, _fit("mantle", "initial_porosity")),
      None, lambda: page_spec("pandora", edit=e_close("composition", "mantle", "initial_porosity", 0.0, 0.6, 5700000.0,
-                                                       _efit("mantle", "initial_porosity"))), False),
+                                                       _efit("mantle", "initial_porosity")))),
     ("radius given with lid: refuses (earth)",
      d_close("earth_lid", "boundary_mass", "core", None, 0.05, 0.7, 6371000.0), None,
-     lambda: page_spec("earth", edit=e_close("boundary_mass", "core", None, 0.05, 0.7, 6371000.0)), False),
-    ("bulk full solve: Mars-like (Khan), silicate_records (slow)", d_bulk_mars, {"silicate_records": True},
-     lambda: bulk_spec("mars_khan"), True),
+     lambda: page_spec("earth", edit=e_close("boundary_mass", "core", None, 0.05, 0.7, 6371000.0))),
+    ("bulk full solve: Mars-like (Khan), silicate_records", d_bulk_mars, {"silicate_records": True},
+     lambda: bulk_spec("mars_khan")),
     ("bulk: Earth (Wang) has no table (refuses)", d_bulk_earth(), {"silicate_records": True},
-     lambda: bulk_spec("earth_wang"), False),
-    ("options silicate_records (slow)", lambda tsd, ts: ts.earth(), {"silicate_records": True},
-     lambda: page_spec("earth", options={"silicate_records": True}), True),
+     lambda: bulk_spec("earth_wang")),
+    # the page's default: the new read
+    ("new read: earth.yaml as shipped", d_shipped("earth"), NEW, lambda: page_spec("earth", options=NEW)),
+    ("new read: mars.yaml as shipped", d_shipped("mars"), NEW, lambda: page_spec("mars", options=NEW)),
+    ("new read: venus.yaml as shipped", d_shipped("venus"), NEW, lambda: page_spec("venus", options=NEW)),
+    ("new read: Mars, radius 3400 km typed", d_shipped("mars", radius=3400000.0), NEW,
+     lambda: page_spec("mars", edit=lambda d: d["body"].update(radius=3400000.0), options=NEW)),
+    ("new read: Mars, the engine finds the radius", d_mars_r, NEW, lambda: page_spec("mars", edit=e_mars_r, options=NEW)),
+    ("Mars with the new read off (refuses)", d_shipped("mars"), None, lambda: page_spec("mars")),
+    ("new read: water f0.3 T300", d_wet(0.3, 300.0), NEW,
+     lambda: page_spec("water", {"f_ocean": 0.3, "t_top": 300.0}, options=NEW)),
+    ("new read: boundary_mass core (pandora)", d_close("pandora", "boundary_mass", "core", None, 0.05, 0.7, 5700000.0), NEW,
+     lambda: page_spec("pandora", edit=e_close("boundary_mass", "core", None, 0.05, 0.7, 5700000.0), options=NEW)),
+    ("new read: density_factor (pandora, refuses)",
+     d_close("pandora", "composition", "mantle", "density_factor", 0.9, 1.1, 5700000.0, _fit("mantle", "density_factor")), NEW,
+     lambda: page_spec("pandora", edit=e_close("composition", "mantle", "density_factor", 0.9, 1.1, 5700000.0,
+                                               _efit("mantle", "density_factor")), options=NEW)),
+    ("new read: S on fe_alloy_hp core (pandora)", d_close("pandora", "composition", "core", "S", 0.0, 0.3, 5650000.0, _alloy_s), NEW,
+     lambda: page_spec("pandora", edit=e_close("composition", "core", "S", 0.0, 0.3, 5650000.0, _ealloy_s), options=NEW)),
+    ("new read: initial_porosity (pandora)",
+     d_close("pandora", "composition", "mantle", "initial_porosity", 0.0, 0.6, 5700000.0, _fit("mantle", "initial_porosity")), NEW,
+     lambda: page_spec("pandora", edit=e_close("composition", "mantle", "initial_porosity", 0.0, 0.6, 5700000.0,
+                                               _efit("mantle", "initial_porosity")), options=NEW)),
 ]
 
 
@@ -491,13 +535,12 @@ def main():
         if names and all("core T" in n for n in names):
             print("SELFCHECK PASS (core T)")
             return
-    slow = "--slow" in sys.argv
     from solver import context, result, solve as sv
     from solver.tests import test_solve as ts, test_surface_default as tsd
     tmp = Path(tempfile.mkdtemp(prefix="pg2check-"))
     ok_all, ran = True, 0
-    for i, (name, direct_body, direct_opts, spec_of, is_slow) in enumerate(CASES):
-        if (names and not any(n in name for n in names)) or (is_slow and not slow and not names):
+    for i, (name, direct_body, direct_opts, spec_of) in enumerate(CASES):
+        if names and not any(n in name for n in names):
             continue
         ran += 1
         opts = _opts(**direct_opts) if direct_opts else context.Options()

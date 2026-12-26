@@ -16,15 +16,23 @@ It uses the gate's Python 3.12 read-only (`PG2_PYTHON` overrides). The old playg
 
 ## What works
 
-- **Presets** (bodies as the solver's own loaders give them): Earth-type (`earth.yaml`), water body (a body document
+- **Presets** (bodies as the solver's own loaders give them): Earth-type (`earth.yaml`), Mars (`mars.yaml`), Venus
+  (`venus.yaml`), water body (a body document
   with an ocean on top and the mantle on its own potential temperature, read by `solver.validate`, which adds the
   lithosphere under the ocean), Pandora (`pandora.yaml`), Dante (`dante_fixture.yaml`).
+- **The read**: every preset solves on the new silicate read (`silicate_records` on), as the shipped bodies do
+  (`solver/data/silicate_routes.yaml`). «고급» can switch it off for the old read, which takes seconds and gives other
+  values; such a result carries one line saying so. Mars and Venus are loaded for the new read only (their core value was found on
+  it), so the page does not offer the switch for them; a spec that turns it off gets the solver's refusal `crust_x0_route`.
+- **Mars and Venus** come with the radius given: the solver finds the mantle's density factor, and the core keeps the file's own
+  value. «엔진이 계산» drops that fit and solves for the radius. On the new read no other preset can look for the density
+  factor (`crust_x0_route`); the chooser greys it out and says to switch the read.
 - **Quick fields** up front: mass, mantle potential T or ocean surface T, core mass fraction, ocean fraction, lid on/off.
 - **Radius on the front row**, under mass: «엔진이 계산» (closure R) or «내가 정함» (slider + km). With «내가 정함» the
   page offers what the engine finds instead (core mass fraction, density_factor, S on an fe_alloy_hp core, initial
   porosity). Each choice is built as the «고급» closure buttons build it, then checked by `/api/precheck`, which calls
   the steps `solve._solve` runs before the first pass, in its order (Body checks, `_not_yet`, `registry_for`, `_views`,
-  `surface_start`). A refused choice is greyed out with the solver's id and text. «ok» means not refused before the
+  the x₀ route guard, `surface_start`). A refused choice is greyed out with the solver's id and text. «ok» means not refused before the
   first pass. When the refusal is crust/lid_on_inversion, «뚜껑·지각 끄고 풀기» sets the lid switch off and solves.
   selfcheck checks every case: a precheck refusal must be the solve's own refusal, same id and text.
 - **Sliders** on every numeric field (quick, «고급», bulk), each next to its number box. The slider ranges are display
@@ -76,7 +84,10 @@ It uses the gate's Python 3.12 read-only (`PG2_PYTHON` overrides). The old playg
   the same layer (one-sided at a layer's ends). So ρ blurs a jump inside a layer over the points next to it. The
   surface gravity card and the compare row use the outermost point. The page marks these values as its own.
 - **Phase zones** (`Answer.zones`) are drawn as dashed sub-bands inside a layer and listed with Korean names, marked
-  as computed results, not inputs. Two stacked silicate layers are accepted by the solver and can be built in the
+  as computed results, not inputs. The new read gives one zone per mineral set, plus «band:» strips where it blends sets. The page
+  joins neighbours that get the same name (upper mantle, transition zone, lower mantle, D″) and shows a strip that blends two
+  names as «A·B 섞임»; the table lists every zone. It names only what the answer names. A strip is as wide as the read's grid
+  cells, so its edge is not the exact place of a phase change; the page says so. Two stacked silicate layers are accepted by the solver and can be built in the
   editor.
 - The page is in Korean: sliders with units (slider range is display only; the solver decides), key numbers first
   with the raw solver value under each, collapsible tables, the last 6 runs with a two-run compare. A refusal shows
@@ -85,12 +96,12 @@ It uses the gate's Python 3.12 read-only (`PG2_PYTHON` overrides). The old playg
   group only (TERM, KILL after 3 s). Stopping the server stops its running solve too.
 - `selfcheck.py`: one case per input group, each solved directly (bodies built by hand from the solver's loaders and
   test helpers, not through `bodies.py`) and through the adapter with the page's own spec; canonical bytes
-  (`result.canonical`) must be identical and refusal text verbatim. `--slow` adds silicate_records; `--map-only`
+  (`result.canonical`) must be identical and refusal text verbatim. Cases named «new read» are on the page's default read,
+  the others on the old one. `--map-only`
   checks the Korean refusal map against `solver.refusals.REGISTRY`.
 
 ## What does not
 
-- Mars and Venus: their new read waits for board item 3 (step B4k).
 - Old-page fields with no Body input behind them are dropped, not faked (see `INPUTS_TABLE.ko.md`).
 - Europa / Jupiter / Uranus anchors: no body files in the new engine; a similar stack can be built in the editor.
 - No live trial curves (the old `hooks.py`); the page shows elapsed time only.

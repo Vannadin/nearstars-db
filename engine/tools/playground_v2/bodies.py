@@ -9,7 +9,8 @@
   (its Declared provenance included). A row with "from": null is a new layer built here, grade "declared".
 - "body" edits closure, radius, surface P / T and boundary jumps; "options" edits the allowed solver Options.
 Anything the solver does not accept is not checked here: the solver refuses it, and the page shows the refusal.
-Mars and Venus are not presets: their new read waits for board item 3 (step B4k).
+Mars and Venus are loaded on the records route (from_v1 silicate_records=True), as they ship. With the option silicate_records
+off the solver refuses them (rule crust_x0_route), and the page does not offer that choice for them.
 """
 from __future__ import annotations
 
@@ -28,25 +29,24 @@ QUICK = {
 }
 
 PRESETS = {
-    "earth": {"label": "지구형 암석 천체 (earth.yaml)", "slow": "수 초–수십 초",
+    "earth": {"label": "지구형 암석 천체 (earth.yaml)", "slow": "1분 안팎",
               "quick": {"mass_earth": 1.0, "t_pot": 1600.0, "core_mf": 0.325, "lid": 1}},
-    "water": {"label": "물 천체 (지구 핵·맨틀 + 바다)", "slow": "30 % 바다는 약 3–4분",
+    "mars": {"label": "화성 (mars.yaml)", "slow": "1분 안팎", "records_only": True,
+             "quick": {"mass_earth": None, "t_pot": 1600.0}},
+    "venus": {"label": "금성 (venus.yaml)", "slow": "1분 안팎", "records_only": True,
+              "quick": {"mass_earth": None, "t_pot": 1600.0, "core_mf": None}},
+    "water": {"label": "물 천체 (지구 핵·맨틀 + 바다)", "slow": "30 % 바다는 3분 안팎",
               "quick": {"mass_earth": 1.0, "f_ocean": 0.3, "t_top": 300.0, "t_pot": 1600.0, "lid": 1}},
-    "pandora": {"label": "판도라 (pandora.yaml, 핵 + 맨틀)", "slow": "수 초–수십 초",
+    "pandora": {"label": "판도라 (pandora.yaml, 핵 + 맨틀)", "slow": "1분 안쪽",
                 "quick": {"mass_earth": None, "t_pot": 1600.0, "core_mf": 0.325}},
     "dante": {"label": "단테 (dante_fixture.yaml, 다공성 암석 한 층)", "slow": "수 초",
               "quick": {"mass_earth": None}},
 }
 
-NOT_OFFERED = {
-    "mars": "화성은 새 읽기가 보드 3번(B4k 단계)을 기다림",
-    "venus": "금성은 새 읽기가 보드 3번(B4k 단계)을 기다림",
-}
-
-# 계산 선택: 놀이터가 바꾸게 하는 것만. 허용오차·반복 횟수는 엔진의 등록 상수라 내놓지 않음.
+# 계산 선택: 놀이터가 바꾸게 하는 것만. choices 의 첫 항목이 화면의 기본값. 허용오차·반복 횟수는 엔진의 등록 상수라 내놓지 않음.
 OPTIONS = {
-    "silicate_records": {"label": "새 암석 읽기 (규산염 표 기록)", "choices": [[False, "끔"], [True, "켬"]],
-                         "note": "켜면 규산염 층이 표 기록을 읽음. 10분 넘게 걸릴 수 있음"},
+    "silicate_records": {"label": "새 암석 읽기 (규산염 표 기록)", "choices": [[True, "켬 (기본)"], [False, "끔 (빠른 옛 읽기)"]],
+                         "note": "새 암석 읽기를 끄면 몇 초 만에 풀리지만 값이 다름. 화성·금성은 새 읽기로만 풂"},
     "materials": {"label": "물질 출처", "choices": [["registry", "기록 우선"], ["legacy", "옛 물질(비교용)"]]},
     "sensitivity_dt": {"label": "민감도 추가 풀이 (K, 0 = 끔)", "unit": "K", "min": 0, "max": 50, "step": 1},
     "fixed_dr": {"label": "고정 격자 간격 (m, 0 = 적응 걸음)", "unit": "m", "min": 0, "max": 100000, "step": 1000},
@@ -55,10 +55,23 @@ OPTIONS = {
 CLOSURE_NAMES = {"density_factor": "맨틀 밀도 배율", "S": "핵 황(S) 함량", "initial_porosity": "초기 다공도"}
 
 
+_REG = None
+
+
+def registry():
+    """The solver's records, loaded once for the page's vocabulary and prechecks (a load takes seconds). A solve runs in its own
+    child and loads its own."""
+    global _REG
+    if _REG is None:
+        from solver import material_registry as mr
+        _REG = mr.load()
+    return _REG
+
+
 def vocab():
     """Choices the page offers, read from the solver's own tables (nothing typed here)."""
     from solver import body as b, legacy_materials as lm, material_registry as mr, solve as sv
-    reg = mr.load()
+    reg = registry()
     records = {k: {"label": v.get("label"), "role_hint": v.get("role_hint"), "system": v.get("system"),
                    "requires_switch": v.get("requires_switch")} for k, v in reg.records.items()}
     legacy = sorted(k for k in lm.interior.MATERIALS if k not in lm.NOT_PORTED and k not in records)
@@ -71,9 +84,9 @@ def vocab():
 
 
 # ── presets ───────────────────────────────────────────────────────────────
-def _v1(name):
+def _v1(name, records=False):
     from solver import from_v1
-    body, _aside = from_v1.load_v1(f"engine/bodies/{name}.yaml")
+    body, _aside = from_v1.load_v1(f"engine/bodies/{name}.yaml", silicate_records=records)
     return body
 
 
@@ -115,8 +128,10 @@ def preset(name: str, q: dict):
         body = _v1("pandora")
     elif name == "dante":
         body = _v1("dante_fixture")
+    elif name in ("mars", "venus"):
+        body = _v1(name, records=True)
     else:
-        raise ValueError(f"preset {name!r} is not offered: {NOT_OFFERED.get(name, 'unknown')}")
+        raise ValueError(f"preset {name!r} is not offered")
     lay = []
     for l in body.layers:
         if l.role == "core" and q.get("core_mf") not in (None, "") \
@@ -411,8 +426,8 @@ _PRE_LOCK = None
 
 def precheck(spec):
     """{"ok": True} when solve's pre-pass steps accept the body, else {"id", "text", "stage"} as the solver words it.
-    Steps, in _solve's order: Body checks (ValueError), _not_yet, registry_for, _views, surface_start. The lid's x₀
-    guard and anything inside the passes are not run, so «ok» means «not refused before the first pass». Also skipped:
+    Steps, in _solve's order: Body checks (ValueError), _not_yet, registry_for, _views, _x0_guard (only its
+    «route» case refuses; the solve recomputes the other two), surface_start. Anything inside the passes is not run, so «ok» means «not refused before the first pass». Also skipped:
     _solve's INERT_OPTIONS NotImplementedError and input.declared_grade_not_wired; neither is reachable from the page
     (OPTIONS offers no inert key, and no shipped record is user-declared)."""
     import threading
@@ -432,12 +447,15 @@ def precheck(spec):
         return {"stage": "pre", "id": r.id, "rule": nyi[0], "text": r.text}
     with _PRE_LOCK:                       # the legacy engine state is process-wide; solves run in their own child
         lm.reset_engine_state()
-        reg = sv.registry_for(body, opts)
+        reg = sv.registry_for(body, opts, registry())       # the solver's own rule for a caller's load
         if isinstance(reg, result.Refusal):
             return {"stage": "pre", "id": reg.id, "text": reg.text}
         views = sv._views(body, registry=reg, silicate=opts.silicate_records)
         if isinstance(views, result.Refusal):
             return {"stage": "pre", "id": views.id, "text": views.text}
+        case, stale = sv._x0_guard(body, opts, views)
+        if case == "route":
+            return {"stage": "pre", "id": stale.id, "rule": stale.evidence.get("rule"), "text": stale.text}
         start = sv.surface_start(body, views[body.layers[-1].id])
         if isinstance(start, result.Refusal):
             return {"stage": "pre", "id": start.id, "text": start.text}

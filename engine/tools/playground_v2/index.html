@@ -80,7 +80,7 @@ input.rng{width:90px;vertical-align:middle;margin:0 4px}.f input.rng{width:100%;
     <div class="mut" style="margin-top:8px" id="b_missing"></div>
   </div></div>
   <div id="stackpane" style="display:none">
-  <div class="card bodies"><h2>천체</h2><div id="bodies"></div><div class="mut" id="notoffered"></div></div>
+  <div class="card bodies"><h2>천체</h2><div id="bodies"></div></div>
   <div class="card"><h2>빠른 입력 <button class="sec" id="reset" style="float:right">기본값으로</button></h2><div id="fields"></div>
     <div class="mut">슬라이더 범위는 화면 편의일 뿐임. 숫자 칸에는 범위 밖 값도 넣을 수 있고, 받을지 말지는 solver 가 정함. 빠른 칸을 바꾸면 «고급»은 그 값으로 다시 채워짐.</div></div>
   </div>
@@ -103,13 +103,11 @@ input.rng{width:90px;vertical-align:middle;margin:0 4px}.f input.rng{width:100%;
 </main>
 <script src="/vendor/uplot/uPlot.iife.min.js"></script>
 <script>
-// ── 옛 읽기 표시: 출하 경로가 새 암석 읽기(solver/data/silicate_routes.yaml: records)인데 여기서는 빠른 옛 읽기로 푸는 천체.
-//    값 = 출하 반지름 (solver/cards/crust/earth.crust-card.yaml 의 radius_m; 판도라는 카드가 없어 숫자 없음). 보드 3번에서 경로를 바꾸면 지움 ──
-const SHIPPED={earth:'6374.2 km',pandora:null};
-const oldRead=(s,tag='')=>{const o=s.options||{};if(!(s.preset in SHIPPED)||(o.silicate_records===true&&o.materials!=='legacy')||!(s.layers||s.meta||[]).some(l=>l.material==='silicate'))return'';
-  const R=SHIPPED[s.preset];return `<div class="oldread">${tag}빠른 옛 읽기로 푼 값, 출하 값과 다름.${R?` 기본 입력의 출하 반지름은 ${R}.`:''}</div>`};
+// ── 옛 읽기 표시: 기본은 새 암석 읽기. 고급에서 빠른 옛 읽기를 고른 풀이에만 한 줄 붙음 (단테의 다공성 암석은 두 읽기가 같은 길이라 빠짐) ──
+const isOld=o=>o.silicate_records!==true||o.materials==='legacy';
+const oldRead=(s,tag='')=>s.mode==='bulk'||s.preset==='dante'||!isOld(s.options||{})||!(s.layers||s.meta||[]).some(l=>l.material==='silicate')?'':`<div class="oldread">${tag}빠른 옛 읽기를 골라 푼 값. 기본인 새 읽기의 값과 다름.</div>`;
 const MAJ=['Fe','O','Si','Mg','Al','Ca','Na','S','Ni'];
-let RAD={mine:false,choice:'bm',km:null,pre:{}};
+let FRESH=true,RAD={mine:false,choice:'bm',km:null,pre:{}};
 let MODE='bulk',BSTART=null,BMETA=null,D={},PRESET=null,HIST=[],PICK=new Set(),shown=0,timer=null,BASE=null;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -139,9 +137,8 @@ const KEYS=[['radius','반지름',v=>(v/1e3).toFixed(1)+' km'],['core_radius','�
 const qv=(o,k)=>{const q=(o.quantities||[]).find(q=>q.key===k);return q?q.point:null};
 
 async function init(){D=await j('/api/bodies');
-  $('bodies').innerHTML=Object.entries(D.presets).map(([k,c])=>`<button data-k="${k}">${esc(c.label)}<br><small>${esc(c.slow)}${k in SHIPPED?`<br>빠른 옛 읽기로 풂, 출하 값과 다름${SHIPPED[k]?` (출하 반지름 ${SHIPPED[k]})`:''}`:''}</small></button>`).join('');
+  $('bodies').innerHTML=Object.entries(D.presets).map(([k,c])=>`<button data-k="${k}">${esc(c.label)}<br><small>${esc(c.slow)}</small></button>`).join('');
   document.querySelectorAll('.bodies button').forEach(b=>b.onclick=()=>pick(b.dataset.k));
-  $('notoffered').innerHTML='아직 없는 천체 — '+Object.values(D.not_offered).map(esc).join(' · ');
   pick(Object.keys(D.presets)[0]);
   $('b_start').innerHTML=Object.entries(D.bulk_starts).map(([k,v])=>`<option value="${k}">${esc(v)}</option>`).join('');
   $('b_start').onchange=bulkStart;await bulkStart();
@@ -199,7 +196,7 @@ text: ${esc(r.body_refusal.text)}</div></div>`;
   document.querySelectorAll('[data-bse]').forEach(b=>b.onclick=async()=>{const bs={...bulkSpec(),mantle_default_bse:true};
     const m=(BMETA||[]).map(l=>l.material==='silicate_decl'?{...l,material:'silicate (default_bse 표)'}:l);
     const q=await j('/api/solve',{method:'POST',body:JSON.stringify({mode:'bulk',bulk:bs,options:{},meta:m})});if(q.error)alert(q.error);poll()})};
-function pick(k){PRESET=k;document.querySelectorAll('.bodies button').forEach(b=>b.classList.toggle('on',b.dataset.k===k));fields();describe()}
+function pick(k){PRESET=k;FRESH=true;document.querySelectorAll('.bodies button').forEach(b=>b.classList.toggle('on',b.dataset.k===k));fields();describe()}
 function fields(){const q=D.presets[PRESET].quick;$('fields').innerHTML=Object.keys(q).map(key=>{const f=D.quick[key];
   const v=q[key]??'';const u=f.unit?` <span class="mut">${esc(f.unit)}</span>`:'';
   if(f.choices)return `<div class="f"><div class="top"><span>${esc(f.label)}</span></div>${f.choices.map(([cv,cl])=>`<label><input type="radio" name="f_${key}" value="${cv}" ${cv==v?'checked':''}> ${esc(cl)}</label> `).join('')}</div>`;
@@ -219,7 +216,12 @@ function parseKv(s){s=s.trim();if(!s)return null;const o={};for(const p of s.spl
   if(!k.trim())continue;o[k.trim()]=v!==''&&!isNaN(Number(v))?Number(v):v}return o}
 async function describe(){const d=await j('/api/describe',{method:'POST',body:JSON.stringify({preset:PRESET,quick:quick()})});
   if(d.error){$('out').innerHTML=`<div class="card err">${esc(d.error)}</div>`;return}
-  BASE=JSON.parse(JSON.stringify(d));drawAdv(d);RAD.km=null;radBox();ctBox();if(RAD.mine)radPre()}
+  if(!FRESH&&BASE)d.options=BASE.options;          // 빠른 칸을 바꿔도 고른 계산 선택은 남음
+  BASE=JSON.parse(JSON.stringify(d));drawAdv(d);RAD.km=null;
+  if(FRESH){const B=d.body;RAD.mine=B.closure_kind!=='R';RAD.choice=B.closure_kind==='composition'?B.closure_name:'bm';FRESH=false}
+  // 비워 둔 빠른 칸(파일 값)은 그 값을 흐리게 보이고 슬라이더를 거기에 둠. 칸은 비어 있어 파일 값이 그대로 나감
+  const co=d.layers.find(l=>l.role==='core');for(const [k,v] of [['mass_earth',d.body.mass_earth],['core_mf',co&&co.extent_kind==='mass_fraction'?co.extent_value:null]]){const n=$('f_'+k);if(n&&n.value===''&&v!=null){n.placeholder='파일 '+Number(v).toPrecision(4);$('r_'+k).value=v}}
+  radBox();ctBox();RAD.mine?radPre():applyRad()}
 function drawAdv(d){const V=D.vocab,mats=[...Object.keys(V.records),...V.legacy];
   $('layers').innerHTML=d.layers.map((l,i)=>`<tr data-i="${i}" data-from="${esc(l.from??'')}">
    <td><input class="w" data-k="id" value="${esc(l.id)}"></td><td>${sel('role',V.roles,l.role)}</td>
@@ -251,7 +253,7 @@ function drawAdv(d){const V=D.vocab,mats=[...Object.keys(V.records),...V.legacy]
    <label>표면 압력 (Pa) <input type="text" data-k="p_s" value="${B.p_s??''}"></label>
    <label>지표 온도 T_s (K, 전도 뚜껑이 읽음) <input type="text" data-k="t_s" value="${B.t_s??''}"></label>
    ${d.layers.slice(1).map((l,i)=>d.layers[i].id+'/'+l.id).map(n=>`<label>경계 ${esc(n)} 온도 차이 (K, 안쪽이 더 뜨거움) <input type="text" data-j="${esc(n)}" value="${B.jumps[n]??''}"></label>`).join('')}`;
-  $('options').innerHTML=Object.entries(D.options).map(([k,o])=>o.choices?`<label>${esc(o.label)} ${sel('opt_'+k,o.choices.map(c=>String(c[0])),String(d.options?.[k]??o.choices[0][0]))}</label>`
+  $('options').innerHTML=Object.entries(D.options).map(([k,o])=>o.choices?`<label>${esc(o.label)} <select data-k="opt_${k}">${o.choices.filter(c=>c[0]!==false||!D.presets[PRESET].records_only).map(c=>`<option value="${c[0]}" ${String(c[0])===String(d.options?.[k]??o.choices[0][0])?'selected':''}>${esc(c[1])}</option>`).join('')}</select></label>`
     :`<label>${esc(o.label)} <input type="text" data-k="opt_${k}" value="${d.options?.[k]??''}" placeholder="기본"></label>`).join('')+
     `<div class="mut" style="width:100%">${Object.values(D.options).filter(o=>o.note).map(o=>esc(o.note)).join(' · ')}. 허용오차·반복 횟수는 엔진의 등록 상수라 여기 없음.</div>`;
   document.querySelectorAll('#closure button[data-c]').forEach(bt=>bt.onclick=()=>setClosure(bt.dataset.c));
@@ -259,7 +261,7 @@ function drawAdv(d){const V=D.vocab,mats=[...Object.keys(V.records),...V.legacy]
 // 닫힘 버튼: 화면 칸만 채움 (판단은 solver). 반지름이 비었으면 파일의 반지름을 넣음
 function setClosure(c){drawAdv(closureSpec(readAll(),c));$('adv').open=true}
 function closureSpec(a,c){const B=a.body,L=a.layers;const core=L.find(l=>l.role.startsWith('core')),man=L.find(l=>l.role==='mantle');
-  for(const l of L)for(const k of ['density_factor','initial_porosity'])if(l.params&&l.params[k]==='fit'&&l.from&&!(BASE.layers.find(x=>x.from===l.from)?.params||{})[k])delete l.params[k];
+  for(const l of L)for(const k of ['density_factor','initial_porosity'])if(l.params&&l.params[k]==='fit'&&l.from&&k!==c)delete l.params[k];
   B.radius=B.radius||BASE.body.radius;
   if(c==='R'){Object.assign(B,{closure_kind:'R',closure_name:null,closure_layer:null,closure_lo:318550,closure_hi:191130000})}
   else if(c==='bm'){Object.assign(B,{closure_kind:'boundary_mass',closure_name:null,closure_layer:core?.id,closure_lo:0.05,closure_hi:0.7})}
@@ -268,6 +270,7 @@ function closureSpec(a,c){const B=a.body,L=a.layers;const core=L.find(l=>l.role.
     Object.assign(B,{closure_kind:'composition',closure_name:'S',closure_layer:core?.id,closure_lo:0,closure_hi:0.3})}
   else{if(man){man.params={...(man.params||{}),[c]:'fit'}}
     Object.assign(B,c==='density_factor'?{closure_lo:0.9,closure_hi:1.1}:{closure_lo:0,closure_hi:0.6});Object.assign(B,{closure_kind:'composition',closure_name:c,closure_layer:man?.id})}
+  {const b=BASE.body;if(b.closure_kind===B.closure_kind&&(b.closure_name||null)===B.closure_name&&b.closure_layer===B.closure_layer){B.closure_lo=b.closure_lo;B.closure_hi=b.closure_hi}}   // 파일이 이미 이 값을 찾는 천체면 파일의 범위 그대로
   return {layers:L,body:{...B,boundaries:[]},options:a.options}}
 function readLayers(){return [...document.querySelectorAll('#layers tr')].map(tr=>{const g=k=>tr.querySelector(`[data-k=${k}]`).value.trim();
   return {from:tr.dataset.from||null,id:g('id'),role:g('role'),material:g('material'),extent_kind:g('extent_kind'),
@@ -287,11 +290,11 @@ function readAll(){const g=k=>{const x=document.querySelector(`#adv [data-k=${k}
     options[k]=o.choices?(v==='true'?true:v==='false'?false:v):Number(v)}
   return {layers:readLayers(),body,options}}
 function mark(){const a=readAll(),b=BASE;const same=JSON.stringify(a.layers.map(stripL))===JSON.stringify(b.layers.map(stripL));
-  const n=(same?0:1)+(Object.keys(a.options).length&&JSON.stringify(a.options)!==JSON.stringify({silicate_records:false,materials:'registry'})?1:0);
+  const was=JSON.stringify(b.options),now=JSON.stringify(a.options);b.options=a.options;if(was&&was!==now&&RAD.mine)radPre(false);
   $('advmark').textContent=same?'':'· 층을 바꿨음'}
 const stripL=l=>({id:l.id,role:l.role,material:l.material,k:l.extent_kind??'rest',v:l.extent_value??null,t:l.thermal,td:l.t_declared??null,c:l.composition??null,p:l.params&&Object.keys(l.params).length?l.params:{}});
 $('addlayer').onclick=()=>{const a=readAll();a.layers.push({from:null,id:'new'+(a.layers.length+1),role:'mantle',material:'silicate',extent_kind:'mass_fraction',extent_value:0.1,thermal:'adiabatic',t_declared:null,composition:null,params:{}});drawAdv({...a,body:{...a.body,jumps:a.body.jumps,boundaries:BASE.body.boundaries}})};
-$('reset').onclick=()=>{fields();describe()};
+$('reset').onclick=()=>{FRESH=true;fields();describe()};
 $('go').onclick=async()=>{if(MODE==='bulk'){const r=await j('/api/solve',{method:'POST',body:JSON.stringify({mode:'bulk',bulk:bulkSpec(),options:{},meta:BMETA})});
     if(r.error){$('out').innerHTML=`<div class="card err">${esc(r.error)}</div>`;return}return poll()}
   const a=readAll();const spec={preset:PRESET,quick:quick(),layers:a.layers,body:a.body,options:a.options,meta:a.layers.map(l=>({id:l.id,role:l.role,material:l.material}))};
@@ -303,17 +306,22 @@ $('stop').onclick=async()=>{await j('/api/stop',{method:'POST'});poll()};
 const ROLE_COL={core:'#b5523b','core.inner':'#8e3a2a','core.outer':'#c96a4c',basal_layer:'#8a6d3b',mantle:'#d9955a',lid:'#8c6a4f',crust:'#a88f72',ice:'#cfe8f5',ocean:'#2f7fc1',envelope:'#e6d3a3'};
 const ROLE_KO={core:'핵','core.inner':'내핵','core.outer':'외핵',basal_layer:'기저층',mantle:'맨틀',lid:'암석권',crust:'지각',ice:'얼음',ocean:'바다',envelope:'외피'};
 // 상 구역 이름(계산 결과): solver 가 돌려준 label → 한국어. 모르는 label 은 원문 그대로
-const ZONE_KO={mgsio3_en:'상부 맨틀 (휘석 계열)',mgsio3_prem:'하부 맨틀 (PREM 맞춤)',mgsio3_pv:'하부 맨틀 (브리지마나이트)',water1:'액체 물',Ih:'얼음 Ih',II:'얼음 II',III:'얼음 III',V:'얼음 V',VI:'얼음 VI',VII:'얼음 VII',fe_prem:'철 핵 (PREM)',slb_assemblage:'규산염 광물 조합 (표 기록)'};
-const zko=l=>ZONE_KO[l]||l;
-// 광물 조합 표 기록(slb_assemblage) 한 구역 안의 전이(crossings)를 광물 이름으로 묶어 띠로 나눔.
-// 규칙(이름 붙이기만, 물리 아님): 전이 뒤 조합에 ppv → «D″·포스트페로브스카이트», bg → «하부 맨틀», wa·ri → «전이대», ol → «상부 맨틀»
-const MIN_KO={ol:'감람석',opx:'사방휘석',cpx:'단사휘석',c2c:'고압 휘석',gt:'석류석',wa:'와즐리아이트',ri:'링우다이트',il:'일메나이트형',bg:'브리지마나이트',fp:'페리클레이스',capv:'Ca-페로브스카이트',ppv:'포스트페로브스카이트'};
+const ZONE_KO={mgsio3_en:'상부 맨틀 (휘석 계열)',mgsio3_prem:'하부 맨틀 (PREM 맞춤)',mgsio3_pv:'하부 맨틀 (브리지마나이트)',water1:'액체 물',Ih:'얼음 Ih',II:'얼음 II',III:'얼음 III',V:'얼음 V',VI:'얼음 VI',VII:'얼음 VII',fe_prem:'철 핵 (PREM)'};
+const MIN_KO={ol:'감람석',opx:'사방휘석',cpx:'단사휘석',c2c:'고압 휘석',gt:'석류석',wa:'와즐리아이트',ri:'링우다이트',il:'일메나이트형',bg:'브리지마나이트',fp:'페리클레이스',capv:'Ca-페로브스카이트',ppv:'포스트페로브스카이트',plg:'사장석',st:'스티쇼바이트',cf:'CF 상',nal:'NAL 상'};
+const asmKo=a=>a.split('+').map(x=>MIN_KO[x]||x).join('·');
+// 새 암석 읽기의 구역 이름 세 꼴: «ol+wa+gt» (광물 조합), «band:A|B» (조합이 바뀌는 구간), «frozen (…)» (차가워서 조합이 굳은 곳). 다른 이름이면 null
+const FROZEN_KO='차가운 암석 (광물 조합이 굳음)';
+function asms(l){if(l.startsWith('frozen'))return[];const a=l.replace(/^band:/,'').split('|');return a.every(x=>x.split('+').some(m=>m in MIN_KO))?a:null}
+const zko=l=>{if(ZONE_KO[l])return ZONE_KO[l];const a=asms(l);return !a?l:!a.length?FROZEN_KO:a.map(asmKo).join(' ↔ ')+(l.startsWith('band:')?' (바뀌는 구간)':'')};
+
 function mclass(asm){const a=asm.split('+');return a.includes('ppv')?'D″ (포스트페로브스카이트)':a.includes('bg')?'하부 맨틀':(a.includes('wa')||a.includes('ri'))?'전이대':a.includes('ol')?'상부 맨틀':'기타'}
-function mantleBands(z,prof){const cr=(z.crossings||[]).filter(c=>/^phase:/.test(c[0]));if(!cr.length||!prof||!prof.m)return null;
-  const rOf=m=>{const M=prof.m,R=prof.r;for(let i=1;i<M.length;i++){if((M[i-1]-m)*(M[i]-m)<=0){const f=(m-M[i-1])/((M[i]-M[i-1])||1);return R[i-1]+f*(R[i]-R[i-1])}}return null};
-  const first=cr[0][0].split(':').pop().split('|')[0];let cur=mclass(first),top=z.top[1],out=[],asm=first;
-  for(const c of cr){const to=c[0].split(':').pop().split('|')[1];const k=mclass(to);if(k!==cur){const r=rOf(c[1]);out.push({name:cur,asm,top,base:r,p:c[2]});cur=k;top=r;asm=to}}
-  out.push({name:cur,asm,top,base:z.base[1]});return out}
+// 층 하나의 구역들을 이름이 같은 것끼리 묶음. 규칙(이름 붙이기만, 물리 아님): ppv → «D″», bg → «하부 맨틀», wa·ri → «전이대», ol → «상부 맨틀».
+// 이름이 다른 조합이 섞인 «band:» 구간은 «A·B 섞임» 한 줄로 따로 둠. 끝 반지름은 엔진 구역의 끝 그대로
+const CLASSES=['상부 맨틀','전이대','하부 맨틀','D″ (포스트페로브스카이트)','기타'];
+function mantleBands(zs){if(!zs.length||!zs.every(z=>asms(z.label)))return null;const out=[];
+  for(const z of zs){const a=asms(z.label),c=CLASSES.filter(k=>a.some(x=>mclass(x)===k)),n=!a.length?FROZEN_KO:c.length===1?c[0]:c.join('·')+' 섞임';
+    const b=out[out.length-1];if(b&&b.name===n){b.base=z.base[1];b.asm+=' / '+zko(z.label)}else out.push({name:n,asm:zko(z.label),top:z.top[1],base:z.base[1]})}
+  return out}
 // 핵 상태: 엔진이 액체/고체 핵을 나누어 돌려주는지. 나누지 않으면 그렇다고만 적음 (놀이터가 T·P 로 상태를 추정하지 않음)
 const CORE_KO=[[/^fe_prem/,'PREM 핵 밀도 맞춤 하나(내핵·외핵을 한 식으로 맞춘 것). 액체·고체 구분 없음.'],
  [/^fe_alloy_2a/,'기록 이름이 «fe_alloy_liquid» — 핵 전체를 액체 합금 하나로 계산함. 고체 내핵 없음.'],
@@ -322,30 +330,30 @@ function coreNote(o,spec){const zs=(o.zones||[]).filter(z=>z.layer.startsWith('c
   const roles=(spec.meta||[]).map(l=>l.role);if(roles.includes('core.inner'))return `<div class="mut" style="flex-basis:100%">내핵·외핵은 입력에서 층 두 개(core.inner / core.outer)로 직접 나눈 것임. 엔진이 계산한 상태 경계가 아님.</div>`;
   const z=zs[0],t=(CORE_KO.find(([re])=>re.test(z.material))||[0,'이 물질의 핵 상태 정보는 엔진 결과에 없음.'])[1];
   return `<div class="mut" style="flex-basis:100%;color:#7a4b12">핵 (${esc(z.material)}): 이 엔진은 아직 액체 외핵·고체 내핵을 나누지 않음 — 결과의 핵 구역은 «${esc(z.label)}» 하나뿐이고, 내핵 경계(ICB)·녹는점 비교 값도 없음. ${esc(t)} 놀이터는 온도·압력으로 상태를 추정하지 않음. 고급 편집기에서 역할 core.inner / core.outer 로 층을 둘로 나눠 선언할 수는 있음(그건 입력이지 계산 결과가 아님).</div>`}
-const asmKo=a=>a.split('+').map(x=>MIN_KO[x]||x).join('·');
 function zoneRings(zones,sc,C){if(!zones||!zones.length)return'';let g='';
   for(const z of zones){const r=z.top[1];g+=`<circle cx="${C}" cy="${C}" r="${r*sc}" fill="none" stroke="#fff" stroke-dasharray="3 3" stroke-width="1"/>`}return g}
-function section(profiles,meta,R,title,zones){const W=330,C=W/2,ids=Object.keys(profiles);if(!ids.length)return'';const HH=Math.max(W,40+ids.length*34+((zones||[]).length)*15)+16;
+function section(profiles,meta,R,title,zones){const W=330,C=W/2,ids=Object.keys(profiles);if(!ids.length)return'';const zs=zones||[],BANDS={};for(const id of ids){const b=mantleBands(zs.filter(z=>z.layer===id));if(b)BANDS[id]=b}
+  const HH=Math.max(W,40+ids.length*34+ids.reduce((n,id)=>n+(BANDS[id]||zs.filter(z=>z.layer===id)).length,0)*15)+16;
   const span=id=>{const r=profiles[id].r;return [Math.min(...r),Math.max(...r)]};
   const Rmax=R||Math.max(...ids.map(id=>span(id)[1]));const sc=(C-8)/Rmax;
   const rows=ids.map(id=>({id,lo:span(id)[0],hi:span(id)[1],m:(meta||[]).find(l=>l.id===id)||{}})).sort((a,b)=>b.hi-a.hi);
-  let g=`<svg width="${W+230}" height="${HH}"><title>${esc(title||'')}</title>`;
+  let g=`<svg width="${W+330}" height="${HH}"><title>${esc(title||'')}</title>`;
   for(const L of rows)g+=`<circle cx="${C}" cy="${C}" r="${L.hi*sc}" fill="${ROLE_COL[L.m.role]||'#9a9a9a'}" stroke="#fff" stroke-width="1"/>`;
-  g+=zoneRings((zones||[]).filter(z=>(zones||[]).filter(y=>y.layer===z.layer).length>1),sc,C);
-  const BANDS={};for(const z of (zones||[])){const b=mantleBands(z,profiles[z.layer]);if(b&&b.length>1){BANDS[z.layer]=b;for(const x of b.slice(1))if(x.top)g+=`<circle cx="${C}" cy="${C}" r="${x.top*sc}" fill="none" stroke="#fff" stroke-dasharray="4 3" stroke-width="1.2"/>`}}
-  const zs=zones||[];let zi=0;
+  g+=zoneRings(zs.filter(z=>!BANDS[z.layer]&&zs.filter(y=>y.layer===z.layer).length>1),sc,C);
+  for(const b of Object.values(BANDS))for(const x of b.slice(1))g+=`<circle cx="${C}" cy="${C}" r="${x.top*sc}" fill="none" stroke="#fff" stroke-dasharray="4 3" stroke-width="1.2"/>`;
+  let zi=0;
   rows.forEach((L,i)=>{const y=18+i*34+zi*15;const mine=zs.filter(z=>z.layer===L.id);g+=`<rect x="${W+8}" y="${y-10}" width="12" height="12" fill="${ROLE_COL[L.m.role]||'#9a9a9a'}"/><text x="${W+26}" y="${y}" font-size="12">${esc(ROLE_KO[L.m.role]||L.m.role||L.id)} · ${esc(L.m.material||'')}</text><text x="${W+26}" y="${y+14}" font-size="11" fill="#6b7280">${(L.lo/1e3).toFixed(0)}–${(L.hi/1e3).toFixed(0)} km</text>`;
-    if(BANDS[L.id]){BANDS[L.id].forEach((b,k)=>{zi++;g+=`<text x="${W+34}" y="${y+14+15*(k+1)}" font-size="11" fill="#444"><title>${esc(asmKo(b.asm))} — 이름은 놀이터 규칙, 경계 반지름은 놀이터 보간</title>└ ${esc(b.name)} ${b.base?(b.base/1e3).toFixed(0):'?'}–${b.top?(b.top/1e3).toFixed(0):'?'} km</text>`})}
+    if(BANDS[L.id]){BANDS[L.id].forEach((b,k)=>{zi++;g+=`<text x="${W+34}" y="${y+14+15*(k+1)}" font-size="11" fill="#444"><title>${esc(b.asm)} — 이름은 놀이터 규칙</title>└ ${esc(b.name)} ${(b.base/1e3).toFixed(0)}–${(b.top/1e3).toFixed(0)} km</text>`})}
     else if(mine.length>1)mine.forEach(z=>{zi++;g+=`<text x="${W+34}" y="${y+14+15*(mine.indexOf(z)+1)}" font-size="11" fill="#444">└ ${esc(zko(z.label))} ${(z.base[1]/1e3).toFixed(0)}–${(z.top[1]/1e3).toFixed(0)} km</text>`})});
   if(Object.keys(BANDS).length||zs.some(z=>zs.filter(y=>y.layer===z.layer).length>1))g+=`<text x="${W+8}" y="${W-6}" font-size="10" fill="#6b7280">└ 층 안의 상 구역 = 계산 결과 (입력 아님), 점선</text>`;
-  if(Object.keys(BANDS).length)g+=`<text x="${W+8}" y="${W+8}" font-size="10" fill="#b45309"><title>띠 이름은 놀이터 규칙, 경계 반지름은 놀이터 보간 (아래 설명)</title>└ 맨틀 띠 이름·반지름: 놀이터 (아래 설명)</text>`;
+  if(Object.keys(BANDS).length)g+=`<text x="${W+8}" y="${W+8}" font-size="10" fill="#b45309">└ 맨틀 띠 이름: 놀이터 (아래 설명)</text>`;
   return g+'</svg>'}
 function trailPlot(tr){const pts=tr.filter(t=>t.R!=null);if(pts.length<2)return'';const W=330,H=120,L=50;
   const xs=pts.map(t=>t.pass),ys=pts.map(t=>t.R/1e3),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys)||1;
   const X=x=>L+(x-x0)/((x1-x0)||1)*(W-L-8),Y=y=>H-20-(y-y0)/((y1-y0)||1)*(H-30);
   return `<svg width="${W}" height="${H}"><text x="${W/2}" y="${H-4}" font-size="10" text-anchor="middle">패스 번호</text><text x="4" y="12" font-size="10">시도 반지름 (km)</text><text x="${L-4}" y="${Y(y1)+3}" font-size="9" text-anchor="end">${y1.toFixed(0)}</text><text x="${L-4}" y="${Y(y0)+3}" font-size="9" text-anchor="end">${y0.toFixed(0)}</text><polyline fill="none" stroke="#2f6fdf" stroke-width="1.3" points="${pts.map(t=>X(t.pass)+','+Y(t.R/1e3)).join(' ')}"/></svg>`}
 function liveCard(s){const lv=s.live||{},last=lv.last;
-  let h=`<div class="card"><h2><span class="run"></span>풀이 중 — ${esc(plabel(s.spec))} <span class="mut">· 패스 ${lv.passes||0}번 · ${esc(s.spec.mode==='bulk'?'수 초–1분':D.presets[s.spec.preset]?.slow||'')}${s.spec.options&&s.spec.options.silicate_records?' · 새 암석 읽기 켬: 10분 넘게 걸릴 수 있음':''} · 언제든 멈춤 가능</span></h2>`;
+  let h=`<div class="card"><h2><span class="run"></span>풀이 중 — ${esc(plabel(s.spec))} <span class="mut">· 패스 ${lv.passes||0}번 · ${esc(s.spec.mode==='bulk'?'수 초–1분':D.presets[s.spec.preset]?.slow||'')} · 언제든 멈춤 가능</span></h2>`;
   if(!last)return h+`<div class="mut">${lv.passes?`시도 ${lv.passes}번 — 아직 중심까지 내려간 패스가 없음(벽에 막힌 시도는 그림이 없음).`:'첫 패스를 기다리는 중.'}</div>${trailPlot(lv.trail||[])}</div>`;
   h+=`<div class="mut">지금 보이는 것은 엔진이 시도 중인 패스임(닫힘 값 x = ${esc(last.x)}, 중심 잔차 F = ${esc(last.F)}). 최종 답이 아님.</div>`;
   h+=`<div class="plots">${section(last.profiles,lv.layers,last.R,'시도 단면')}${trailPlot(lv.trail||[])}</div>`;
@@ -407,14 +415,14 @@ function render(r,spec){
   const sg=surfG(o);if(sg!=null)h+=`<div class="kpi"><div class="l">표면 중력</div><div class="v">${sg.toFixed(2)} m/s²</div><div class="raw">${esc(sg)} m/s²<br>엔진의 질량·반지름으로 놀이터가 구한 값</div></div>`;
   h+='</div></div>';
   h+=ctCard(r)+oldCoreCard(r);
-  h+=`<div class="card"><h2>단면 · 프로필</h2><div class="plots">${section(o.profiles,metaOf(spec),qv(o,'radius'),'최종 단면',o.zones)}${coreNote(o,spec)}${(o.zones||[]).some(z=>(z.crossings||[]).some(c=>/^phase:/.test(c[0])))?`<div class="mut" style="flex-basis:100%;color:#b45309">맨틀 띠(상부 맨틀/전이대/하부 맨틀/D″)는 엔진 출력이 아니라 놀이터가 붙인 이름임. 엔진이 준 것은 광물 조합과 그 전이 지점(crossings)뿐. 이름 규칙: 전이 뒤 조합에 ppv 가 있으면 D″, bg 가 있으면 하부 맨틀, wa·ri 가 있으면 전이대, ol 이 있으면 상부 맨틀. 띠 경계는 엔진의 전이 지점이고, 그 반지름은 놀이터가 전이 질량을 프로필에 선형 보간해 구함.</div>`:''}${chartBox('result',[plotRun(plabel(spec),o.profiles,metaOf(spec),o.zones)])}</div></div>`;
+  h+=`<div class="card"><h2>단면 · 프로필</h2><div class="plots">${section(o.profiles,metaOf(spec),qv(o,'radius'),'최종 단면',o.zones)}${coreNote(o,spec)}${(o.zones||[]).some(z=>(asms(z.label)||[]).length)?`<div class="mut" style="flex-basis:100%;color:#b45309">맨틀 띠(상부 맨틀/전이대/하부 맨틀/D″)는 놀이터가 붙인 이름임. 엔진이 준 것은 광물 조합 구역과 그 끝 반지름이고, 아래 «상 구역» 표에 모두 있음. 이름 규칙: 조합에 ppv 가 있으면 D″, bg 가 있으면 하부 맨틀, wa·ri 가 있으면 전이대, ol 이 있으면 상부 맨틀. <b>띠의 끝은 상이 바뀌는 정확한 자리가 아님.</b> 엔진이 광물 표를 격자 칸 단위로 읽어서, «섞임» 띠는 그 칸만큼 넓고 실제 변화는 그 안이나 가까이에서 일어남.</div>`:''}${chartBox('result',[plotRun(plabel(spec),o.profiles,metaOf(spec),o.zones)])}</div></div>`;
   h+='<div class="card">';
   if(o.missing.length)h+=`<details open><summary>못 낸 값 (${o.missing.length})</summary>${o.missing.map(([k,w])=>`<div class="verb">${esc(k)}: ${esc(JSON.stringify(w,null,1))}</div>`).join('')}</details>`;
   h+=`<details><summary>모든 값 · 등급 (${o.quantities.length})</summary><table><tr><th>key</th><th>위치</th><th>값(원값)</th><th>단위</th><th>등급</th><th>띠</th><th>민감도</th></tr>`+
     o.quantities.map(q=>`<tr><td>${esc(q.key)}</td><td>${esc(where(q.where))}</td><td>${num(q.point)}</td><td>${esc(q.unit)}</td><td>${esc(q.provenance.grade)}</td><td>${q.band?num(JSON.stringify([q.band.lo,q.band.hi])):esc(q.band_reason)}</td><td>${q.sensitivity==null?'':num(q.sensitivity)}</td></tr>`).join('')+'</table></details>';
   h+=`<details><summary>층 경계 (${o.boundaries.length})</summary><table><tr><th>이름</th><th>종류</th><th>m (kg)</th><th>r (m)</th><th>P (Pa)</th><th>T (K)</th></tr>`+
     o.boundaries.map(b=>`<tr><td>${esc(b.name)}</td><td>${esc(b.kind)}</td><td>${num(b.m)}</td><td>${num(b.r)}</td><td>${num(b.p)}</td><td>${num(b.t)}</td></tr>`).join('')+'</table></details>';
-  if(o.zones&&o.zones.length)h+=`<details><summary>상 구역 — 계산 결과 (${o.zones.length})</summary><table><tr><th>층</th><th>물질</th><th>상</th><th>위 끝</th><th>아래 끝</th></tr>`+o.zones.map(z=>`<tr><td>${esc(z.layer)}</td><td>${esc(z.material)}</td><td>${esc(zko(z.label))} <span class="mut">${esc(z.label)}</span>${z.crossings&&z.crossings.length?'<br><span class=mut>전이: '+z.crossings.map(c=>esc(c[0])+' @ '+(c[2]/1e9).toFixed(1)+' GPa').join(', ')+'</span>':''}</td><td>${esc(z.top_by)}</td><td>${esc(z.base_by)}</td></tr>`).join('')+'</table></details>';
+  if(o.zones&&o.zones.length)h+=`<details><summary>상 구역 — 계산 결과 (${o.zones.length})</summary>${o.zones.some(z=>(asms(z.label)||[]).length)?'<div class="mut">광물 조합이 다를 때마다 한 줄씩 적은 목록이라 줄이 많음. 층이 그만큼 많다는 뜻이 아님. 끝은 격자 칸의 가장자리라 정확한 변화 자리가 아님.</div>':''}<table><tr><th>층</th><th>물질</th><th>상</th><th>위 끝</th><th>아래 끝</th></tr>`+o.zones.map(z=>`<tr><td>${esc(z.layer)}</td><td>${esc(z.material)}</td><td>${esc(zko(z.label))} <span class="mut">${esc(z.label)}</span>${z.crossings&&z.crossings.length?'<br><span class=mut>전이: '+z.crossings.map(c=>esc(c[0])+' @ '+(c[2]/1e9).toFixed(1)+' GPa').join(', ')+'</span>':''}</td><td>${esc(z.top_by)}</td><td>${esc(z.base_by)}</td></tr>`).join('')+'</table></details>';
   h+=`<details><summary>노트 (${o.notes.length})</summary><table><tr><th>kind</th><th>text</th><th>fields</th></tr>`+o.notes.map(n=>`<tr><td>${esc(n.kind)}</td><td>${esc(n.text)}</td><td><pre>${esc(JSON.stringify(n.fields))}</pre></td></tr>`).join('')+'</table></details>';
   h+=`<details><summary>범위 표시</summary><pre>${esc(JSON.stringify(o.range,null,1))}</pre></details>`;
   h+=`<details><summary>원문 JSON</summary><pre>${esc(JSON.stringify(o,null,1))}</pre></details></div>`;
@@ -422,7 +430,7 @@ function render(r,spec){
 function specText(spec){if(spec.mode==='bulk'){const b=spec.bulk||{};return `${b.mantle_default_bse?'⚠ 맨틀은 지구 기본 BSE 표의 조성으로 바꿔 풂 (내 조성 아님) · ':''}질량 ${b.mass_earth} M⊕ · T_pot ${b.potential_temperature||'—'} K · 반지름 ${b.radius_km?b.radius_km+' km (측정값)':'찾음'} · 핵 ${b.params?.core_material||'fe_prem'}${b.lithosphere_thickness_km?' · 뚜껑 '+b.lithosphere_thickness_km+' km':''}`}
   const q=spec.quick||{};const t=Object.entries(q).map(([k,v])=>{const f=D.quick[k];if(!f)return k+' '+v;
   const c=f.choices?(f.choices.find(x=>x[0]==v)||[0,v])[1]:(v??'파일 값');return `${f.label} ${c}${f.unit&&v!=null?' '+f.unit:''}`});
-  const o=Object.entries(spec.options||{}).filter(([k,v])=>!(k==='silicate_records'&&v===false)&&!(k==='materials'&&v==='registry')).map(([k,v])=>`${k}=${v}`);
+  const o=Object.entries(spec.options||{}).filter(([k,v])=>!(k==='silicate_records'&&v===true)&&!(k==='materials'&&v==='registry')).map(([k,v])=>k==='silicate_records'?'빠른 옛 읽기':`${k}=${v}`);
   const L=(spec.layers||[]).map(l=>`${l.id}:${l.material}`).join(' / ');
   if(spec.core_t)t.unshift(spec.core_t.mode==='abs'?`핵 쪽 경계 ${spec.core_t.value} K 로 정함 (놀이터가 여러 번 풀어 맞춤)`:`핵-맨틀 경계 온도 턱 ${spec.core_t.value} K`);
   const B=spec.body||{};if(B.closure_kind&&B.closure_kind!=='R'){const nm=B.closure_kind==='boundary_mass'?`«${B.closure_layer}» 질량 비 (빠른 칸의 값 대신)`:(D.vocab.closure_names[B.closure_name]||B.closure_name);t.unshift(`반지름 ${(Number(B.radius)/1e3).toFixed(0)} km 정함 → 엔진이 찾음: ${nm}`)}
@@ -468,8 +476,8 @@ function plotRun(name,profiles,meta,zones,slot=0){const L=[];
   for(const l of L){const ko=ROLE_KO[l.role]||l.id;l.name=L.filter(x=>x.role===l.role).length>1?`${ko} (${l.id})`:ko;l.lo=l.r[0];l.hi=l.r[l.r.length-1];
     // 층 안의 상 구역: 단면 그림과 같은 이름·경계
     const zs=(zones||[]).filter(z=>z.layer===l.id);l.zones=[];
-    for(const z of zs){const b=mantleBands(z,profiles[l.id]);
-      if(b&&b.length>1)for(const x of b)l.zones.push({name:x.name,lo:x.base/1e3,hi:x.top/1e3});else l.zones.push({name:zko(z.label),lo:z.base[1]/1e3,hi:z.top[1]/1e3})}
+    const b=mantleBands(zs);
+    if(b)for(const x of b)l.zones.push({name:x.name,lo:x.base/1e3,hi:x.top/1e3});else for(const z of zs)l.zones.push({name:zko(z.label),lo:z.base[1]/1e3,hi:z.top[1]/1e3});
     l.zones=l.zones.filter(z=>z.hi>z.lo);if(l.zones.length<2)l.zones=[]}
   L.sort((a,b)=>a.hi-b.hi);if(L.length)L[0].lo=0;return {name,slot,L}}
 function chartBox(key,runs){PEND[key]=runs;return `<div class="pbox" data-plot="${key}"></div>`}
@@ -554,15 +562,15 @@ init().then(hist);
 const CH=[['bm','핵 질량 비','핵의 질량 비를 반지름에 맞춰 찾음 (boundary_mass)'],['density_factor','암석 밀도 보정','맨틀 밀도에 곱할 배율을 찾음'],
  ['S','핵의 황','핵을 합금(fe_alloy_hp)으로 바꾸고 황 비율을 찾음'],['initial_porosity','빈틈 비율','암석의 초기 다공도를 찾음']];
 const deep=o=>JSON.parse(JSON.stringify(o));
-const RULE_KO={crust_on_inversion:'지각 층이 있어서 엔진이 거절',lid_on_inversion:'전도 뚜껑이 있어서 엔진이 거절',body_rejected:'층 선언이 맞지 않음'};
+const RULE_KO={crust_on_inversion:'지각 층이 있어서 엔진이 거절',lid_on_inversion:'전도 뚜껑이 있어서 엔진이 거절',body_rejected:'층 선언이 맞지 않음',crust_x0_route:'새 암석 읽기에서는 화성·금성만 이 값을 찾음. 고급의 «새 암석 읽기»를 끄면 됨'};
 function r0km(){const R=BASE&&BASE.body.radius;if(R)return R/1e3;const m=Number(($('f_mass_earth')||{}).value)||1;return 6371*Math.pow(m,0.27)}
-function radBox(){const box=$('radbox');if(!box||!BASE)return;const R0=r0km();if(RAD.km==null)RAD.km=Math.round(R0);
+function radBox(){const box=$('radbox');if(!box||!BASE)return;const R0=r0km();if(RAD.km==null)RAD.km=BASE.body.radius?R0:Math.round(R0);
   const mn=Math.round(R0*0.5),mx=Math.round(R0*1.5);const lidQ='lid' in D.presets[PRESET].quick;
   let h=`<div class="top" style="display:flex;justify-content:space-between"><b>반지름</b><span><label><input type="radio" name="radm" value="0" ${RAD.mine?'':'checked'}> 엔진이 계산</label> <label><input type="radio" name="radm" value="1" ${RAD.mine?'checked':''}> 내가 정함</label></span></div>`;
   h+=`<div style="display:flex;align-items:center;gap:6px;${RAD.mine?'':'opacity:.45'}"><input type="range" class="rng" style="flex:1" id="rad_r" min="${mn}" max="${mx}" step="1" value="${RAD.km}" ${RAD.mine?'':'disabled'}><input type="number" id="rad_n" value="${RAD.km}" step="1" style="width:80px" ${RAD.mine?'':'disabled'}> <span class="mut">km</span></div>
    <div class="mut" style="display:flex;justify-content:space-between"><span>${mn}</span><span>파일 값 ${BASE.body.radius?(BASE.body.radius/1e3).toFixed(0)+' km':'없음'}</span><span>${mx}</span></div>`;
-  if(!RAD.mine)h+=`<div class="mut">지금은 반지름이 엔진이 찾는 답임.</div>`;
-  else{const lidRef=Object.values(RAD.pre).some(p=>p&&/(crust|lid)_on_inversion/.test(p.rule||''));
+  if(!RAD.mine)h+=`<div class="mut">지금은 반지름이 엔진이 찾는 답임.${BASE.body.closure_name?` 파일이 반지름에 맞춰 찾던 «${esc(D.vocab.closure_names[BASE.body.closure_name]||BASE.body.closure_name)}»은 빼고 풂.`:''}</div>`;
+  else{const lidRef=!Object.values(RAD.pre).some(p=>p&&p.ok)&&Object.values(RAD.pre).some(p=>p&&/(crust|lid)_on_inversion/.test(p.rule||''));
     if(lidRef)h+=`<div class="refuse" style="margin:6px 0;padding:8px 10px"><div style="font-weight:600">이 천체는 전도 뚜껑·지각이 있어서 엔진이 «반지름 정하기»를 받지 않음.</div>${lidQ?'<button class="sec" id="rad_nolid" style="margin-top:4px">뚜껑·지각 끄고 풀기</button>':'<span class="mut">이 천체는 빠른 칸에 뚜껑 스위치가 없음. 고급에서 층을 지워야 함.</span>'}</div>`;
     h+=`<div class="mut" style="margin:4px 0">질량과 반지름을 둘 다 정하면 천체가 너무 많이 정해짐. 그래서 엔진이 대신 하나를 찾아야 함. 고르기 →</div>`;
     for(const [c,lab,what] of CH){const p=RAD.pre[c];const ok=p&&p.ok;const wait=!p;
@@ -573,12 +581,14 @@ function radBox(){const box=$('radbox');if(!box||!BASE)return;const R0=r0km();if
   const r=$('rad_r'),n=$('rad_n');if(r){r.oninput=()=>{n.value=r.value};r.onchange=()=>{RAD.km=Number(r.value);applyRad()};n.onchange=()=>{RAD.km=Number(n.value);r.value=n.value;applyRad()}}
   document.querySelectorAll('input[name=radc]').forEach(x=>x.onchange=()=>{RAD.choice=x.value;applyRad()});
   const nl=$('rad_nolid');if(nl)nl.onclick=async()=>{const z=document.querySelector('input[name=f_lid][value="0"]');if(z)z.checked=true;await describe();if(RAD.pre[RAD.choice]&&RAD.pre[RAD.choice].ok)$('go').click()}}
-async function radPre(){const a=deep(BASE);const specs={};
-  for(const [c] of CH){const b=closureSpec(deep(a),c);b.body.radius=RAD.km*1e3;specs[c]={preset:PRESET,quick:quick(),layers:b.layers,body:b.body,options:b.options||{}}}
-  RAD.pre={};radBox();const r=await j('/api/precheck',{method:'POST',body:JSON.stringify({specs})});if(r.error){$('out').innerHTML=`<div class="card err">${esc(r.error)}</div>`;return}
-  RAD.pre=r;if(!(r[RAD.choice]||{}).ok){const f=CH.find(([c])=>(r[c]||{}).ok);if(f)RAD.choice=f[0]}radBox();applyRad()}
-function applyRad(){if(!BASE)return;if(!RAD.mine){drawAdv(deep(BASE));return}
-  const b=closureSpec(deep(BASE),RAD.choice);b.body.radius=RAD.km*1e3;drawAdv(b)}
+async function radPre(apply=true){const a=deep(BASE);const specs={};
+  for(const [c] of CH){const b=closureSpec(deep(a),c);b.body.radius=radM();specs[c]={preset:PRESET,quick:quick(),layers:b.layers,body:b.body,options:b.options||{}}}
+  RAD.pre={};radBox();if(apply)applyRad();            // 고른 값은 검사를 기다리지 않고 바로 넣음
+  const no=RAD.no=(RAD.no||0)+1;const r=await j('/api/precheck',{method:'POST',body:JSON.stringify({specs})});if(no!==RAD.no||!RAD.mine)return;if(r.error){$('out').innerHTML=`<div class="card err">${esc(r.error)}</div>`;return}
+  RAD.pre=r;const was=RAD.choice;if(!(r[was]||{}).ok){const f=CH.find(([c])=>(r[c]||{}).ok);if(f)RAD.choice=f[0]}radBox();if(was!==RAD.choice)applyRad()}
+const radM=()=>RAD.km===r0km()&&BASE.body.radius?BASE.body.radius:RAD.km*1e3;   // 손대지 않은 반지름은 파일 값 그대로(m)
+function applyRad(){if(!BASE)return;if(!RAD.mine){drawAdv(BASE.body.closure_kind==='R'?deep(BASE):closureSpec(deep(BASE),'R'));return}
+  const b=closureSpec(deep(BASE),RAD.choice);b.body.radius=radM();drawAdv(b)}
 // ── 슬라이더: 숫자 칸마다. 범위는 화면 범위(엔진이 정한 범위가 아님). 칸에는 범위 밖 값도 넣을 수 있고 그대로 보냄 ──
 function addRange(inp,mn,mx,st,unit){if(!inp||inp.dataset.rg)return;inp.dataset.rg=1;const r=document.createElement('input');r.type='range';r.className='rng';
   r.min=mn;r.max=mx;r.step=st;r.value=inp.value===''?mn:inp.value;r.title=`화면 범위 ${mn} – ${mx}${unit?' '+unit:''} (칸에는 범위 밖 값도 됨)`;
@@ -607,9 +617,9 @@ function ctBox(){const box=$('ctbox');if(!box)return;if(!hasCore()){box.style.di
   if(CT.mode==='jump')h+=`<div style="display:flex;align-items:center;gap:6px"><input type="range" class="rng" style="flex:1" id="ct_r" min="0" max="3000" step="10" value="${CT.dT}"><input type="number" id="ct_n" value="${CT.dT}" step="10" style="width:80px"> <span class="mut">K</span></div>
     <div class="mut">핵-맨틀 경계에서 핵 쪽이 이만큼 더 뜨거움. 엔진 입력 Body.jumps 에 그대로 들어감(고급의 «경계 … 온도 차이» 칸과 같은 값, 이쪽이 우선).</div>`;
   if(CT.mode==='abs')h+=`<div style="display:flex;align-items:center;gap:6px"><input type="range" class="rng" style="flex:1" id="ct_r" min="1000" max="7000" step="10" value="${CT.T}"><input type="number" id="ct_n" value="${CT.T}" step="10" style="width:80px"> <span class="mut">K</span></div>
-    <div><button class="sec" data-ctp="3760">지구 3760 K</button> <button class="sec" data-ctp="2000">화성 2000 K</button> <span class="mut">옛 엔진의 선언값 (화성 천체 자체는 아직 B4k 대기)</span></div>
+    <div><button class="sec" data-ctp="3760">지구 3760 K</button> <button class="sec" data-ctp="2000">화성 2000 K</button> <span class="mut">옛 엔진의 선언값</span></div>
     <div class="mut">엔진에는 «핵 쪽 온도» 입력이 없고 경계의 온도 턱만 있음. 그래서 <b>놀이터가 여러 번 풀어서 맞춤</b>: 턱 없이 한 번 풀어 맨틀 끝 온도를 읽고, 턱 = 정한 값 − 맨틀 끝 온도로 다시 풂. 맨틀 끝이 조금 움직이면 핵 쪽이 정한 값 ±0.5 K 안에 들 때까지 반복(최대 6번). 매번의 숫자를 결과에 보임.</div>`;
-  if(CT.mode==='none')h+=`<div class="mut">지금 엔진은 맨틀 단열선을 핵까지 그대로 이음(턱 0). 그래서 핵이 차가움(지구 맨틀 끝 약 2500 K, 옛 엔진 선언 핵 쪽 3760 K).</div>`;
+  if(CT.mode==='none')h+=`<div class="mut">지금 엔진은 맨틀 단열선을 핵까지 그대로 이음(턱 0). 그래서 핵이 차가움(지구 맨틀 끝 약 2700 K, 옛 엔진 선언 핵 쪽 3760 K).</div>`;
   if(CT.mode!=='none')h+=`<div class="mut">결과에 «턱 없음 대비» 줄이 붙음 — 같은 천체를 턱 0 으로 먼저 한 번 풂.</div>`;
   box.innerHTML=h;
   document.querySelectorAll('input[name=ctm]').forEach(x=>x.onchange=()=>{CT.mode=x.value;ctBox()});

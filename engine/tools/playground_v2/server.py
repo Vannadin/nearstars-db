@@ -160,7 +160,7 @@ class H(BaseHTTPRequestHandler):
         if self.path == "/api/bodies":
             return self._send(200, {"bulk_starts": bodies.BULK_STARTS, "bulk_missing": bodies.BULK_MISSING,
                                     "presets": bodies.PRESETS, "quick": bodies.QUICK, "options": bodies.OPTIONS,
-                                    "not_offered": bodies.NOT_OFFERED, "vocab": VOCAB})
+                                    "vocab": VOCAB})
         if self.path == "/api/history":
             with LOCK:
                 return self._send(200, list(HISTORY))
