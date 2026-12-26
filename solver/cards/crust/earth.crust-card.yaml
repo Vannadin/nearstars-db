@@ -5,8 +5,8 @@ crust_grounding_card:
     crust_bounds.yaml: 7b1578a6eb1743b5586322353cc69b16241b228d
   declaration_hash: d29a237e8ffd6b5cd0082166cec4290a6f6704b8c4b0add3a91bd8f6a65f6a0c
   solve:
-    solve_id: ba93200ab2937b92b99bfac17f4cf8d7c0b613d9075abf48e155f3553a8a68bd
-    tree: 6a040b0dc33492c860ebbb35033ca8d862979f4d
+    solve_id: 5185a632a8adb1e15c328bffa88d90c642924695e0cc4320647d22556ae39512
+    tree: 54fc5dfd660a8e465ec2966862259598ae9b58e5
     platform: Darwin-arm64
   solve_free:
     declared:
@@ -112,14 +112,14 @@ crust_grounding_card:
         grade: printed
         source: 'Saito et al. 2016 (P:2016Tectp.677..218S): velocities intrinsic at ~0.60 GPa; Table 2 φ'
   solve_dependent:
-    solve_id: ba93200ab2937b92b99bfac17f4cf8d7c0b613d9075abf48e155f3553a8a68bd
-    radius_m: 6373940.775150683
-    nmoi: 0.3314107937918812
-    g_m_s2: 9.810914141557923
+    solve_id: 5185a632a8adb1e15c328bffa88d90c642924695e0cc4320647d22556ae39512
+    radius_m: 6373940.775287584
+    nmoi: 0.33141079379256944
+    g_m_s2: 9.810914141136477
     lid_base:
-      p_pa: 4317917063.036664
-      t_k: 1667.9984361958163
-      r_m: 6238940.775150683
+      p_pa: 4317917069.140084
+      t_k: 1667.9984362833727
+      r_m: 6238940.775287584
     bound_a:
       verdict: 'unchecked: class other'
     bound_b:
@@ -127,21 +127,21 @@ crust_grounding_card:
       - p_close_gpa: 0.25
         grade: relay
         source: Kern 1990 (Terra Nova 2, 617) via Vance 2018 (P:2018JGRE..123..180V ll. 771–772)
-        z_km: 9.384534040728058
+        z_km: 9.38453404113119
       - p_close_gpa: 0.6
         grade: printed
         source: 'Saito et al. 2016 (P:2016Tectp.677..218S): velocities intrinsic at ~0.60 GPa; Table 2 φ'
-        z_km: 22.52288169774734
+        z_km: 22.52288169871485
       implied_porosity:
       - rock_density: 2700.0
         implied_mean_porosity: -0.005666666666666709
         per_edge:
         - p_close_gpa: 0.25
-          phi_above_z_if_all_pores_there: -0.014733461039898458
+          phi_above_z_if_all_pores_there: -0.01473346103926555
           needs_pores_below_z: false
           label: 'column denser than this rock edge: no porosity reading; printed only, no verdict reads it'
         - p_close_gpa: 0.6
-          phi_above_z_if_all_pores_there: -0.006138942099957689
+          phi_above_z_if_all_pores_there: -0.00613894209969398
           needs_pores_below_z: false
           label: 'column denser than this rock edge: no porosity reading; printed only, no verdict reads it'
         reading: 'column denser than this rock edge: no porosity reading; printed only, no verdict reads it'
@@ -149,11 +149,11 @@ crust_grounding_card:
         implied_mean_porosity: 0.030249999999999888
         per_edge:
         - p_close_gpa: 0.25
-          phi_above_z_if_all_pores_there: 0.07865068172769236
+          phi_above_z_if_all_pores_there: 0.07865068172431376
           needs_pores_below_z: false
           label: possible only with φ ≤ 1 in the layer above z; printed only, no verdict reads it
         - p_close_gpa: 0.6
-          phi_above_z_if_all_pores_there: 0.03277111738653848
+          phi_above_z_if_all_pores_there: 0.032771117385130735
           needs_pores_below_z: false
           label: possible only with φ ≤ 1 in the layer above z; printed only, no verdict reads it
         reading: porosity
@@ -164,7 +164,7 @@ crust_grounding_card:
         heat flux after pore generation (wet diabase: >50 km at ~20 mW m−2, ~10 km above 120 mW m−2). Direction of bias relative
         to the true porous-layer base: not established.'
     bound_c:
-      upper_rho_below_moho: 3251.4399285316067
+      upper_rho_below_moho: 3251.4399285286695
       lower: 'unchecked: no porosity declared'
       verdict_upper: buoyant
       relayed_rock_densities:
@@ -190,25 +190,25 @@ crust_grounding_card:
         anchor: p. 4
       relay_source: Broquet 2025 (P:2025JGRE..13009139B), relayed rock grain densities
     consistency:
-      crust_mass_kg: 3.3695350620335116e+22
-      crust_mass_fraction_of_m: 0.005642222140042718
-      crust_mass_fraction_of_silicate: 0.0083588476148781
+      crust_mass_kg: 3.3695350621785654e+22
+      crust_mass_fraction_of_m: 0.005642222140285608
+      crust_mass_fraction_of_silicate: 0.008358847615237938
       moho:
-        r_m: 6349540.775150683
-        p_pa: 650657982.6315291
-        t_k: 537.1893979021637
+        r_m: 6349540.775287584
+        p_pa: 650657982.6034453
+        t_k: 537.1893979177612
         below_layer: lithosphere
       buoyancy: buoyant
       walk:
-        rho_m: 3250.8960094897916
+        rho_m: 3250.896009488386
         layer: lithosphere
         thermal: conductive
         steps: 200
-        p_at_h_pa: 781192384.1016879
-        t_at_h_k: 537.1894004743517
+        p_at_h_pa: 781192384.0677302
+        t_at_h_k: 537.189400489995
       shell_estimate:
-        delta_r_km: 4.032887498710305
-        h_prime_km: 20.367112501289697
+        delta_r_km: 4.032887498700991
+        h_prime_km: 20.367112501299008
         label: estimate, not a paired solve
   verdict:
     a: 'unchecked: class other'
@@ -230,7 +230,7 @@ crust_grounding_card:
       (wet diabase: >50 km at ~20 mW m−2, ~10 km above 120 mW m−2). Direction of bias relative to the true porous-layer base:
       not established.'
   grade: authored
-  source: crust_ground stage 1 on solve ba93200ab2937b92b99bfac17f4cf8d7c0b613d9075abf48e155f3553a8a68bd; analog rows; bound
+  source: crust_ground stage 1 on solve 5185a632a8adb1e15c328bffa88d90c642924695e0cc4320647d22556ae39512; analog rows; bound
     anchors (crust_bounds.yaml)
   counter_evidence_searched:
   - 'bound b 0.25 GPa (relay): h 24.4 km vs z 9.38 km — Kern 1990 (Terra Nova 2, 617) via Vance 2018 (P:2018JGRE..123..180V
