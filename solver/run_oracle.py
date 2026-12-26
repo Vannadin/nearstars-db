@@ -176,7 +176,9 @@ ORACLE_TREE = "097a8aa3cfaf0b42f0b8c3a451a391095cc5c6cc"
 #: Z defect (12-26, artifacts pc/ea-kernel/formal/z-root/registration.frozen.md): engine/ changes in thermal_stack.py and
 #: samuel_model.py (the δ_u root search), plus the new test_z_root.py, which is off the list. G4 at ORACLE_ENGINE_DIGEST.
 #: Re-declared at this engine/ tree.
-ORACLE_ENGINE_TREE = "76cad3d6454fd92c45ea884fa21a714bb42734ef"
+#: Report tools (12-27): engine/tools/samuel_a0_report.py and samuel_a_report.py take thermal_stack by default. Both are off
+#: the list, so ORACLE_ENGINE_DIGEST is unmoved and its G4 stands. Tree re-declared.
+ORACLE_ENGINE_TREE = "7a224a70ec81e6980e36471f0be9c4eec1cc6039"
 REPO = Path(lm._ENGINE).parent
 
 
