@@ -112,9 +112,9 @@
   "solver/signs.py": "90724af70e9b8350",
   "solver/silicate_source.py": "230a5c7af745ef9e",
   "solver/solve.py": "80f9339da7b1ad5c",
-  "solver/stepper.py": "0662a34006beda9b",
+  "solver/stepper.py": "aa249afeb2b332e2",
   "solver/tests/_mutants.py": "95e32dc5f32f4fa8",
-  "solver/tests/test_light_formal.py": "4e3135c1480b4d77",
+  "solver/tests/test_light_formal.py": "24a88bafd8927ec4",
   "solver/tests/test_read_view.py": "1723c9b7a3931003",
   "solver/validate.py": "4687881a530c190f",
   "solver/yamlio.py": "7aa0bff0e93c4f9e"
@@ -159,5 +159,5 @@
  "python": "3.12.16",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "check:ShippedReads 2 of 2 on the Mac, log fd4f65572baacba610f565d42669766016e7adaa; the grids themselves are unchanged"
+ "why": "check:ShippedReads 2 of 2 on the Mac, log a9b0eb1f8a4bc9a5311d79a4bcc7a98842cdd2b5; the grids themselves are unchanged"
 }
