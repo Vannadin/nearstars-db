@@ -3,10 +3,10 @@ crust_grounding_card:
   data:
     crust_analogs.yaml: 2d43defe5ccfef2b107f5f98f7a6d9201d89a823
     crust_bounds.yaml: 7b1578a6eb1743b5586322353cc69b16241b228d
-  declaration_hash: b2c3847319a81cebb9e65d8c02045508c903913a6f2faf099f4a6641fa757769
+  declaration_hash: c0ea4ee131d53b30b57b6221333887e6d6f9199b183e1cc94ebd0c450e7ef868
   solve:
-    solve_id: 3fd381b6c0496093b5f446adc3a6937b89aa8005649c6a0ad5802a0dabf13949
-    tree: 49729fe149e215fcb4adefe827ba9b1a89c18ebc
+    solve_id: a3e67b8d9ccc7a48e204b48d4ad42f96467f7aaf2a5e5e2b92077c0c177a7512
+    tree: 54fc5dfd660a8e465ec2966862259598ae9b58e5
     platform: Darwin-arm64
   solve_free:
     declared:
@@ -112,9 +112,9 @@ crust_grounding_card:
         grade: printed
         source: 'Saito et al. 2016 (P:2016Tectp.677..218S): velocities intrinsic at ~0.60 GPa; Table 2 φ'
   solve_dependent:
-    solve_id: 3fd381b6c0496093b5f446adc3a6937b89aa8005649c6a0ad5802a0dabf13949
+    solve_id: a3e67b8d9ccc7a48e204b48d4ad42f96467f7aaf2a5e5e2b92077c0c177a7512
     radius_m: 3389372.0
-    nmoi: 0.36089249867988726
+    nmoi: 0.3608600000081014
     g_m_s2: 3.7264159434413027
     lid_base: null
     bound_a:
@@ -226,7 +226,7 @@ crust_grounding_card:
         heat flux after pore generation (wet diabase: >50 km at ~20 mW m−2, ~10 km above 120 mW m−2). Direction of bias relative
         to the true porous-layer base: not established.'
     bound_c:
-      upper_rho_below_moho: 3242.707289044605
+      upper_rho_below_moho: 3242.7086169226754
       lower: 'unchecked: no porosity declared'
       verdict_upper: buoyant
       relayed_rock_densities:
@@ -254,7 +254,7 @@ crust_grounding_card:
     consistency:
       crust_mass_kg: 1.4753737156545214e+22
       crust_mass_fraction_of_m: 0.02300265477963771
-      crust_mass_fraction_of_silicate: 0.029166017327257283
+      crust_mass_fraction_of_silicate: 0.029171691219594797
       moho:
         r_m: 3344182.0
         p_pa: 386641519.6402643
@@ -262,8 +262,8 @@ crust_grounding_card:
         below_layer: mantle
       buoyancy: buoyant
       inversion:
-        k: 1.012272663231693
-        k_minus_1: 0.01227266323169296
+        k: 1.0122729393067484
+        k_minus_1: 0.012272939306748443
   verdict:
     a:
     - row: 5
@@ -291,7 +291,7 @@ crust_grounding_card:
       (wet diabase: >50 km at ~20 mW m−2, ~10 km above 120 mW m−2). Direction of bias relative to the true porous-layer base:
       not established.'
   grade: authored
-  source: crust_ground stage 1 on solve 3fd381b6c0496093b5f446adc3a6937b89aa8005649c6a0ad5802a0dabf13949; analog rows; bound
+  source: crust_ground stage 1 on solve a3e67b8d9ccc7a48e204b48d4ad42f96467f7aaf2a5e5e2b92077c0c177a7512; analog rows; bound
     anchors (crust_bounds.yaml)
   counter_evidence_searched:
   - 'bound b 0.25 GPa (relay): h 45.19 km vs z 29.27 km — Kern 1990 (Terra Nova 2, 617) via Vance 2018 (P:2018JGRE..123..180V

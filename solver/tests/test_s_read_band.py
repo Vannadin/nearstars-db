@@ -382,14 +382,22 @@ class PlantedSwitch(unittest.TestCase):
         self.assertLess(n_band, self.N / 100)
 
 
+def table_route():
+    """The record route with every silicate view on its record's table, as before the records named a read."""
+    real = sv._assemblage_view
+    return mock.patch.object(sv, "_assemblage_view", lambda *a, **kw: real(*a, **{**kw, "table_only": True}))
+
+
 class CrossingsOnRealPaths(unittest.TestCase):
-    """Note 7 on the records: single passes that cross each of the three zones of the default table, and what the note says."""
+    """Note 7 on the records: single passes that cross each of the three zones of the default table, and what the note says.
+    On the record's table: the zones are the table read's own (s_read); the shipped ReadView has none."""
 
     @staticmethod
     def one(mass, radius, t_pot, **kw):
         from solver.tests import test_solver_lithosphere as tl
-        got = tl.one_pass(tl.ColdTop.rock(293.0, mass_earth=mass, potential_temperature=t_pot), radius,
-                          context.Options(sensitivity_dt=0.0, silicate_records=True, **kw))
+        with table_route():
+            got = tl.one_pass(tl.ColdTop.rock(293.0, mass_earth=mass, potential_temperature=t_pot), radius,
+                              context.Options(sensitivity_dt=0.0, silicate_records=True, **kw))
         assert isinstance(got[2], sv.PassOut), got[2]
         return got
 

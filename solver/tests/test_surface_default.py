@@ -239,28 +239,28 @@ class EveryViewClass(unittest.TestCase):
 
     def test_surface_start_and_field_lookup_on_the_record_route_views(self):
         from solver import from_v1
-        from solver import material_view as mv
+        from solver import material_view as mv, read_view
         seen = set()
         for name in ("earth", "venus"):
             body, _ = from_v1.load_v1(f"engine/bodies/{name}.yaml")
             opt = context.Options(silicate_records=True)
             views = sv._views(body, registry=sv.registry_for(body, opt), silicate=True)
             for lid, v in views.items():
-                if not isinstance(v, mv.RecordView):
+                if not isinstance(v, (mv.RecordView, read_view.ReadView)):
                     continue
                 seen.add(type(v).__name__)
                 got = sv.surface_start(body, v)                 # raised AttributeError before the fix
-                self.assertIsNone(v.water_surface(body.surface.t_pot or 288.0), (name, lid))     # not water: no join
+                self.assertIsNone(getattr(v, "water_surface", lambda _t: None)(body.surface.t_pot or 288.0), (name, lid))     # not water: no join
                 want = body.surface.p_s if body.surface.p_s is not None else sv.surface_floor(body, v)
                 self.assertEqual(got, (want, None), (name, lid))  # r2 B1: what it returns, not only that it returns
-                if type(v)._field_at is mv.RecordView._field_at:
+                if getattr(type(v), "_field_at", None) is mv.RecordView._field_at:
                     try:
                         v._field_at(1.0e9, 2000.0)
                     except AttributeError:
                         raise
                     except Exception:                       # a refusal or out-of-range is not this test's subject
                         pass
-        self.assertGreaterEqual(seen, {"KView", "CrustView"})
+        self.assertGreaterEqual(seen, {"ReadView", "CrustView"})
 
 
 @unittest.skipUnless(os.environ.get("NS_SLOW_TESTS") == "1", "slow tier: two passes of a lidded wet body")

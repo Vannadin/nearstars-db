@@ -289,6 +289,13 @@ class PlantedMaxima(unittest.TestCase):
         self.assertLess(abs(events.curve_p_scale(v, c) / want - 1.0), 1e-12)
 
 
+def table_route():
+    """The record route with every silicate view on its record's table, as before the records named a read."""
+    from solver import solve as sv
+    real = sv._assemblage_view
+    return mock.patch.object(sv, "_assemblage_view", lambda *a, **kw: real(*a, **{**kw, "table_only": True}))
+
+
 @unittest.skipUnless(HEAVY, "NEARSTARS_HEAVY=1 (PC job)")
 class OffUnchanged(unittest.TestCase):
     """Records «off» read no assemblage curve: every off solve here is bit-identical with the slope term removed
@@ -335,11 +342,15 @@ class OffUnchanged(unittest.TestCase):
         """Why test_on_control runs on the crust-free Venus (crust record-route step, 12-05; zero-solve): at T_pot
         2284.29 K the pocket curve ol+opx+plg|plg+ol+opx+cpx lands at 0.063 GPa, inside the shipped Venus crust's
         0–0.40 GPa, which the record-route crust card covers and whose solid–solid curves it does not export (§1 (a1)).
-        So the crusted member has no such event, and the planted chatter there has no subject."""
+        So the crusted member has no such event, and the planted chatter there has no subject. The curve is the record's
+        table's; the shipped light read has no curves (item 3), and its crust exports none either."""
         from solver import from_v1, solve as sv
         reg = mr.load()
         body, _ = from_v1.load_v1("engine/bodies/venus.yaml", registry=reg, silicate_records=True)
-        views = sv._views(body, registry=reg, silicate=True)
+        shipped = sv._views(body, registry=reg, silicate=True)
+        self.assertEqual((type(shipped["mantle"]).__name__, shipped["crust"].transitions()), ("ReadView", ()))
+        with table_route():
+            views = sv._views(body, registry=reg, silicate=True)
         pocket = [c for c in views["mantle"]._events
                   if f"{c.rows[0]['left_label']}|{c.rows[0]['right_label']}" == "ol+opx+plg|plg+ol+opx+cpx"
                   and c.t0 <= 2284.29 <= c.t1]
@@ -349,7 +360,8 @@ class OffUnchanged(unittest.TestCase):
 
     def test_on_control(self):
         """On the crust-free Venus (the crusted member covers the pocket curve with its crust card, see the test above):
-        the subject is the term against planted round-off at the pocket curve, unchanged."""
+        the subject is the term against planted round-off at the pocket curve, unchanged. The curve and its slope are the
+        record's table's, so the solves run on the table; the light read's counterpart is the next test."""
         import tempfile
         import yaml
         from pathlib import Path
@@ -362,13 +374,31 @@ class OffUnchanged(unittest.TestCase):
         self.addCleanup(td.cleanup)
         venus = str(Path(td.name) / "venus.yaml")
         Path(venus).write_text(yaml.safe_dump(doc, allow_unicode=True, sort_keys=False), encoding="utf-8")
-        old, new = self._solve("venus", 2284.29, True, False, venus), self._solve("venus", 2284.29, True, True, venus)
+        with table_route():
+            old, new = self._solve("venus", 2284.29, True, False, venus), self._solve("venus", 2284.29, True, True, venus)
         self.assertEqual([(r["outcome_kind"], (r["refusal"] or {}).get("id")) for r in (old, new)], [("answer", None)] * 2)
-        old, new = (self._solve_planted("venus", 2284.29, True, False, venus),
-                    self._solve_planted("venus", 2284.29, True, True, venus))
+        with table_route():
+            old, new = (self._solve_planted("venus", 2284.29, True, False, venus),
+                        self._solve_planted("venus", 2284.29, True, True, venus))
         self.assertEqual((old["outcome_kind"], old["refusal"]["id"]), ("refusal", "solve.event_chatter"))
         self.assertIn("ol+opx+plg|plg+ol+opx+cpx", old["refusal"]["evidence"]["event_name"])   # by labels (ids renumber)
         self.assertEqual(new["outcome_kind"], "answer")
+
+    def test_light_read_lands_under_the_planted_round_off(self):
+        """The light read's counterpart of test_on_control (item 3): its lines lie at one P or one T, so there is no
+        slope to count, but a landing on them must survive the same planted round-off in T_ad. Venus's own body on the
+        light read answers with it. The view is the light read's and its lines are landed on, else the run proves nothing."""
+        from solver import solve as sv
+        seen, real = [], sv._drop_side_events
+
+        def drop(view, res):
+            if type(view).__name__ == "ReadView":
+                seen.append(sum(str(e[0]).startswith("lgside:") for e in res.events))
+            return real(view, res)
+        with mock.patch.object(sv, "_drop_side_events", drop):
+            got = self._solve_planted("venus", None, True, True)
+        self.assertEqual((got["outcome_kind"], (got["refusal"] or {}).get("id")), ("answer", None))
+        self.assertGreater(sum(seen), 0)
 
 
 if __name__ == "__main__":

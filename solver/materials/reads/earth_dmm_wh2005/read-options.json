@@ -1,0 +1,7 @@
+{
+ "band_mode": "bilin-sall",
+ "field_check": 9,
+ "frozen_fill": "held",
+ "v_limit": false,
+ "min_frag": 0
+}

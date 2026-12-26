@@ -16,6 +16,16 @@ tiers:
       - solver.tests.test_curve_scale.OffUnchanged.test_off_bit_identical
       - solver.tests.test_curve_scale.OffUnchanged.test_on_control
       - solver.tests.test_curve_scale.OffUnchanged.test_crusted_venus_puts_the_pocket_curve_in_the_crust
+      - solver.tests.test_curve_scale.OffUnchanged.test_light_read_lands_under_the_planted_round_off
+      - solver.tests.test_light_formal.LastDigits.test_hot_states
+      - solver.tests.test_light_formal.LastDigits.test_shipped_states
+      - solver.tests.test_light_formal.LastDigits.test_mass_and_surface_temperature
+      - solver.tests.test_light_formal.LastDigits.test_without_the_lines_value_hot_states_refuse
+      - solver.tests.test_light_formal.UnseenEdges.test_1927_closes_at_the_first_try
+      - solver.tests.test_light_formal.UnseenEdges.test_2083_no_longer_scatters
+      - solver.tests.test_light_formal.UnseenEdges.test_the_corner_is_seen_at_every_radius
+      - solver.tests.test_light_formal.UnseenEdges.test_the_lid
+      - solver.tests.test_light_formal.UnseenEdges.test_the_look_overlooks_no_edge
       - solver.tests.test_melt_window.GradeNoteAnswers.test_planted_on_and_off
       - solver.tests.test_melt_window.SeamNoteAnswers.test_planted_on_and_off
       - solver.tests.test_melt_window.SeamNoteAnswers.test_off_declared_notes_unchanged

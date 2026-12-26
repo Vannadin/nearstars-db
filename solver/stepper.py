@@ -18,6 +18,7 @@ re-checks against scipy). B5 = b̂ (5th order, propagated), B4 = b (4th order, e
 """
 from __future__ import annotations
 
+import bisect
 import math
 from dataclasses import dataclass, field
 from fractions import Fraction as Fr
@@ -92,6 +93,10 @@ class Event:
                                   # at the landed node, the event stays in force (a grid line can be crossed again)
     new_side: str = "walk"        # step 3 note 4: how `_new_side_k1` leaves the seam value — "walk" (ulp by ulp, at most
                                   # NUDGE_MAX) or "jump" (one move of OLD_SIDE_MARGIN, a gibbs-form event's g = ΔG/Δv)
+    line: bool = False            # a lid piece's grid line (lid.near_lines): of several crossed in one step only those
+                                  # that look nearest are landed (_land_seams); one zero per line along a step is assumed
+    level: float | None = None    # g = y[component] − level on the stretches where a cell edge lies on this grid line, None
+                                  # between them: the last landing follows the line through a gap, and lands only on an edge
 
 
 
@@ -265,6 +270,8 @@ SEAM_NEAR_FRAC = 1e-9
 #: At exactly the seam value a curve seam (the 20 GPa Monteux join, −1 K) reads its new branch, so a clamp onto the seam
 #: itself left P(s) discontinuous and the landing chattered at |g| ≈ 20 Pa (Earth 2067–2131 K, 88 O9 points, fc0edb3a).
 OLD_SIDE_MARGIN = 4e-12
+#: a landed point lies up to one tolerance past its own line; a second line this many of its tolerances ahead is farther on
+LINE_MARGIN = 4.0
 
 
 def _old_side(f, ev: Event, g0: float):
@@ -298,27 +305,50 @@ def next_h(h: float, en: float, accepted: bool) -> float:
     return h * max(0.2, 0.9 * en ** -0.25)
 
 
-def _land(f, ev: Event, x: float, y: Vec, k1: Vec, s_hi: float, out_hi, g0: float, opt: Options, cnt: Counters):
+def _land(f, ev: Event, x: float, y: Vec, k1: Vec, s_hi: float, out_hi, g0: float, opt: Options, cnt: Counters, last=False):
     """Locate g = 0 inside a step of signed length s_hi from (x, y), g(x, y) = g0, and land just past it.
     Secant/Illinois on real DP steps of length s (no interpolant), at most `event_rewalks` re-steps; `out_hi` is
     the full step already taken. Convergence is judged on the **true** g of the new-side iterate, never on the
     Illinois-halved value (r2 S5 N). Returns ((x_e, y_e, k_e), (s_lo, out_lo)) — the landed new-side node and the
-    last old-side re-step (None if none was taken) — or a Stop: "event_unlanded", or a re-step's refusal."""
+    last old-side re-step (None if none was taken) — or a Stop: "event_unlanded", or a re-step's refusal.
+    `last`: when the re-steps are spent and the old side is within the tolerance already, one more aims at half the
+    tolerance past zero. A try that ends just short of the curve otherwise repeats itself while the far end is only halved
+    down, wherever the step began. EXACT's look ahead does not ask for it: there an unlanded root is not a stop, and the
+    step goes on."""
     lo, g_lo = 0.0, g0
+    g_lo_true = g0
     hi = s_hi
     # P1R-G1-R-05: both modes; a landing re-step's stages read the old side, so none straddles the seam (§A1.3)
     stepf = _stepper(opt, _old_side(f, ev, g0) if ev.component is not None and g0 else None)
     g_hi = g_hi_true = ev.g(x + hi, out_hi[0])
+    if g_hi is None and last and ev.level is not None:    # a grid line without a value at the step's end: its plain distance
+        g_hi = g_hi_true = out_hi[0][ev.component] - ev.level
     best = (hi, out_hi)
     old_side = None
     side = 0
     tol = opt.event_tol * ev.scale
+
+    def g_at(x_, y_):
+        g = ev.g(x_, y_)
+        return y_[ev.component] - ev.level if g is None and last and ev.level is not None else g
     for it in range(opt.event_rewalks + 1):
         if g_hi_true is not None and abs(g_hi_true) <= tol and g_hi_true * g0 <= 0.0:
             s_e, (y_e, _err, k_e) = best
+            if ev.g(x + s_e, y_e) is None:
+                return Stop("no_edge_here", {"event": ev.name, "x": x + s_e})
             return (x + s_e, y_e, k_e), old_side
         if it == opt.event_rewalks:
-            break
+            if not last or g_hi_true is None or abs(g_lo_true) > tol or g_hi_true * g0 > 0.0:
+                break
+            s = lo + (math.copysign(0.5 * tol, -g0) - g_lo_true) * (hi - lo) / (g_hi_true - g_lo_true)
+            cnt.rewalks += 1
+            o = stepf(f, x, y, s, k1)
+            gs = None if isinstance(o, Stop) else g_at(x + s, o[0])
+            if gs is None or not (gs * g0 <= 0.0 and abs(gs) <= tol):
+                break
+            if ev.g(x + s, o[0]) is None:
+                return Stop("no_edge_here", {"event": ev.name, "x": x + s})
+            return (x + s, o[0], o[2]), old_side
         s = hi - g_hi * (hi - lo) / (g_hi - g_lo)
         if not (min(lo, hi) < s < max(lo, hi)):
             s = 0.5 * (lo + hi)
@@ -326,11 +356,12 @@ def _land(f, ev: Event, x: float, y: Vec, k1: Vec, s_hi: float, out_hi, g0: floa
         o = stepf(f, x, y, s, k1)
         if isinstance(o, Stop):
             return o
-        gs = ev.g(x + s, o[0])
+        gs = g_at(x + s, o[0])
         if gs is None:                         # note 17 §6 (G1-R-07): the curve's domain, not the rewalk cap
             return Stop("event_undefined", {"event": ev.name, "x": x + s, "rewalks": it})
         if gs * g0 > 0.0:                     # still on the old side
             lo, g_lo = s, gs
+            g_lo_true = gs
             old_side = (s, o)
             if side == -1:
                 g_hi *= 0.5                    # Illinois (the secant weight only)
@@ -346,11 +377,105 @@ def _land(f, ev: Event, x: float, y: Vec, k1: Vec, s_hi: float, out_hi, g0: floa
                                    "x": x + hi})
 
 
+def _land_seams(f, seams, x: float, y: Vec, k1: Vec, h: float, out, g_prev: dict, opt: Options, cnt: Counters, last=False):
+    """The landings of the seams one step crossed, as (event, what _land gave), in the order given. Of the marked lines
+    (Event.line) first the one is landed that a straight line between the step's ends puts nearest, then, as long as there
+    is one, any that at the nearest line's landed point is not clearly on its old side yet (more than LINE_MARGIN
+    tolerances; a g without a value there is not clear). A line left out is on its old side where the step lands, so the
+    next step meets it. `last`: the step was accepted, and a landing that stops ends the search, as it ends the pass. In
+    the look ahead the others are still tried."""
+    lines = [ev for ev in seams if ev.line]
+    if len(lines) < 2:
+        lines = []
+    got = {}
+
+    def land(ev):
+        res = _land(f, ev, x, y, k1, h, out, g_prev[ev.name], opt, cnt, **({"last": True} if last else {}))
+        if isinstance(res, Stop) and res.kind == "no_edge_here":
+            return False                              # the path passes the line in a gap: nothing is crossed there
+        got[ev.name] = res
+        return last and isinstance(res, Stop)
+
+    def done():
+        return [(ev, got[ev.name]) for ev in seams if ev.name in got]
+    for ev in seams:
+        if ev not in lines and land(ev):
+            return done()
+
+    def guess(ev):
+        g0, g1 = g_prev[ev.name], ev.g(x + h, out[0])
+        if g1 is None:                                # a grid line without a value at the step's end: its plain distance
+            g1 = out[0][ev.component] - ev.level
+        return g0 / (g0 - g1) if g0 != g1 else 0.0
+    near, left = None, sorted(lines, key=guess)
+
+    def may_be_nearest(ev):
+        if near is None:
+            return True
+        g0, g = g_prev[ev.name], ev.g(near[0], near[1])
+        return g is None or not (g * g0 > 0.0 and abs(g) > LINE_MARGIN * opt.event_tol * ev.scale)
+    while (ev := next(filter(may_be_nearest, left), None)) is not None:
+        left.remove(ev)
+        if land(ev):
+            return done()
+        if ev.name in got and not isinstance(got[ev.name], Stop) and (near is None or abs(got[ev.name][0][0] - x) < abs(near[0] - x)):
+            near = got[ev.name][0]
+    return done()
+
+
 def _crossed(g0, g1) -> bool:
     """A sign change of g; an event whose g is undefined at either end (None: no curve there) does not cross."""
     if g0 is None or g1 is None:
         return False
     return g0 * g1 < 0.0 or (g1 == 0.0 and g0 != 0.0)
+
+
+def _edge_on(ev: Event, x0: float, y0: Vec, d0: Vec, x1: float, y1: Vec, d1: Vec) -> bool:
+    """Whether an edge lies on the grid line `ev` (Event.level) where the step crosses it. The place is taken from the cubic
+    through the step's ends and their derivatives: false position on the one component, the kept end's weight halved."""
+    c, level, h = ev.component, ev.level, x1 - x0
+    p, q, r, s = y0[c] - level, d0[c], y1[c] - level, d1[c]
+    lo, hi, g_lo, g_hi, side = 0.0, 1.0, p, r, 0
+    for _ in range(60):
+        t = hi - g_hi * (hi - lo) / (g_hi - g_lo) if g_hi != g_lo else 0.5 * (lo + hi)
+        if not lo < t < hi:
+            break
+        g = (1 + 2 * t) * (1 - t) ** 2 * p + h * t * (1 - t) ** 2 * q + t * t * (3 - 2 * t) * r + h * t * t * (t - 1) * s
+        if abs(g) <= 1e-13 * level:
+            break
+        if (g < 0.0) == (p < 0.0):
+            lo, g_lo, g_hi, side = t, g, g_hi * 0.5 if side == -1 else g_hi, -1
+        else:
+            hi, g_hi, g_lo, side = t, g, g_lo * 0.5 if side == 1 else g_lo, 1
+    t = min(max(t, 0.0), 1.0)
+    w = (1 + 2 * t) * (1 - t) ** 2, h * t * (1 - t) ** 2, t * t * (3 - 2 * t), h * t * t * (t - 1)
+    z = tuple(level if j == c else w[0] * a + w[1] * b + w[2] * e + w[3] * d for j, (a, b, e, d) in enumerate(zip(y0, d0, y1, d1)))
+    return ev.g(x0 + t * h, z) is not None
+
+
+def _lines(live) -> list:
+    """The grid lines (Event.level) among the events in force, by component: [(component, levels in order, their events)]."""
+    by = {}
+    for ev in live:
+        if ev.level is not None and ev.seam:
+            by.setdefault(ev.component, []).append(ev)
+    return [(c, [e.level for e in evs], evs) for c, evs in ((c, sorted(evs, key=lambda e: e.level)) for c, evs in by.items())]
+
+
+def _passed_unseen(lines, g_prev: dict, g_new: dict, x: float, y: Vec, k1: Vec, x_new: float, y_new: Vec, k7: Vec, tol: float) -> dict:
+    """The grid lines a step passed that `_crossed` cannot see, since g has no value at one of its ends, and that have an edge
+    where the step crosses them: name → the state's plain distance to the line at the step's start. A line within the landing
+    tolerance of the start is the one just landed, or as good as landed, and is left out."""
+    out = {}
+    for c, levels, evs in lines:
+        lo, hi = sorted((y[c], y_new[c]))
+        for ev in evs[bisect.bisect_left(levels, lo):bisect.bisect_right(levels, hi)]:
+            if g_prev[ev.name] is not None and g_new[ev.name] is not None:
+                continue
+            g0, g1 = y[c] - ev.level, y_new[c] - ev.level
+            if abs(g0) > tol * ev.scale and _crossed(g0, g1) and _edge_on(ev, x, y, k1, x_new, y_new, k7):
+                out[ev.name] = g0
+    return out
 
 
 def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] = (),
@@ -377,8 +502,10 @@ def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] 
     cnt = Counters()
     stepf = _stepper(opt)
     live = list(events)                             # note 4 S2: the events in force (a segment swaps its curve's out)
+    lines, lines_of = [], None                      # the grid lines among them, and the list they were taken from
     seg = None                                      # (curve event, token, material f, exit name, old-side g sign)
     h_restart = None                                # A1 impl note 9: the rejected trial's h, used after the landing
+    still = None                                    # the x of a replacement of length 0 that was taken, until the run lands or moves
     retired = {}                                    # note 6: name → (event, P_m, band_pa, hook, new-side sign of g)
     for ev in events:                               # note 6 step 5: one stepper run = one mantle pass; no pin carries
         rs_ = getattr(ev.coexist, "run_start", None)
@@ -473,17 +600,21 @@ def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] 
             # path (events, guards, landing, coexist). After a landing the run restarts at the rejected trial's h; a
             # replacement that lands nothing is a plain step, its own error norm feeding the controller (68 n1)
             best_l, tried = None, False
-            for ev in live:
-                if ev.seam and _crossed(g_prev[ev.name], ev.g(x + h, y_new)):
-                    tried = True
-                    got = _land(f, ev, x, y, k1, h, out, g_prev[ev.name], opt, cnt)
-                    if not isinstance(got, Stop) and (best_l is None or abs(got[0][0] - x) < abs(best_l[1] - x)):
-                        best_l = (ev, got[0][0])
+            for ev, got in _land_seams(f, [ev for ev in live if ev.seam and _crossed(g_prev[ev.name], ev.g(x + h, y_new))],
+                                       x, y, k1, h, out, g_prev, opt, cnt):
+                tried = True
+                if not isinstance(got, Stop) and (best_l is None or abs(got[0][0] - x) < abs(best_l[1] - x)):
+                    best_l = (ev, got[0][0])
             if tried:
                 cnt.exact_tried += 1
                 if best_l is None:
                     cnt.exact_unlanded += 1
-            if best_l is not None:
+            # a root nearer than one ulp of x makes a replacement of length 0: x and y stay, k1 is read again, and h_min is
+            # tried next. If that trial is rejected with its root at x again, the state is the one already tried, so
+            # replacing it would come back for ever: it is rejected as any other trial, and h_min gives its named stop
+            if best_l is not None and best_l[1] == x and x == still:
+                cnt.exact_failed += 1
+            elif best_l is not None:
                 ev, x_e = best_l
                 g0e = g_prev[ev.name]                   # every stage, k7 included, on the old side (note 9 §1),
                 fo = _old_side(f, ev, g0e) if ev.component is not None and g0e else f    # under _land's guard (68 n1)
@@ -493,6 +624,7 @@ def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] 
                     cnt.exact_failed += 1
                 else:
                     cnt.exact_replaced += 1
+                    still = x if x_e == x else None     # only one that was taken: a failed one left h and k1 as they were
                     cnt.rejected += 1                   # the replaced trial
                     h_restart = h
                     k7n = f(x_e, o2[0])                 # the FSAL k7 re-read unclamped at the root
@@ -518,7 +650,12 @@ def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] 
             h_restart = None                          # 68 B2 on C2: a halved replacement is abandoned (counted
             continue                                  # replaced and band_halved); the next trial is a plain one
         g_new = {ev.name: ev.g(x_new, y_new) for ev in live}
-        crossing = [ev for ev in live if _crossed(g_prev[ev.name], g_new[ev.name])]
+        if lines_of is not live:
+            lines, lines_of = _lines(live), live
+        unseen = _passed_unseen(lines, g_prev, g_new, x, y, k1, x_new, y_new, k7, opt.event_tol) if lines else {}
+        if unseen:                                    # g has no value at an end: the line's own place stands in for it, and the
+            g_prev = {**g_prev, **unseen}             # landing decides, as for any other line, whether an edge is there
+        crossing = [ev for ev in live if ev.name in unseen or _crossed(g_prev[ev.name], g_new[ev.name])]
         for ev in [ev for ev in crossing if opt.fixed and ev.seam and ev.component is not None and g_prev[ev.name]]:
             # 2-24, design note 7: a fixed step holds T at its start, so on a curve steep in T its stages may meet the
             # new side where the step's end does not. Re-taken on the old side, as every landing re-step is, the whole
@@ -532,14 +669,16 @@ def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] 
                 g_new = {e_.name: e_.g(x_new, y_new) for e_ in live}
                 crossing = [e_ for e_ in live if _crossed(g_prev[e_.name], g_new[e_.name])]
                 break
+        landings = _land_seams(f, [ev for ev in crossing if ev.seam], x, y, k1, h, out, g_prev, opt, cnt, last=True) \
+            if crossing else []
+        if not landings:                              # no seam crossed, or each in a gap of its line
+            crossing = [ev for ev in crossing if not ev.seam]
         if crossing:
             # seams first (r2 S5 B2): land the earliest seam crossed in this step; other events are then tested only
             # on the old side of it, so a curve whose branch changes at the seam is never read across it
-            seams = [ev for ev in crossing if ev.seam]
             limit = None                              # (s_lo, out_lo): the old-side end the other events may use
             best = None
-            for ev in seams:
-                got = _land(f, ev, x, y, k1, h, out, g_prev[ev.name], opt, cnt)
+            for ev, got in landings:
                 if isinstance(got, Stop):
                     if got.kind == "event_unlanded":
                         return stop("chatter", {**got.record, "count": run_events, "cap_name": "EVENT_REWALKS",
@@ -574,7 +713,7 @@ def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] 
                 others = [ev for ev in crossing]
                 s_end, out_end = h, out
             for ev in others:
-                got = _land(f, ev, x, y, k1, s_end, out_end, g_prev[ev.name], opt, cnt)
+                got = _land(f, ev, x, y, k1, s_end, out_end, g_prev[ev.name], opt, cnt, last=True)
                 if isinstance(got, Stop):
                     if got.kind == "event_unlanded":
                         return stop("chatter", {**got.record, "count": run_events, "cap_name": "EVENT_REWALKS",
@@ -612,6 +751,7 @@ def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] 
                 if got is not None:
                     grazes.append(got)
             x, y, k1 = x_e, y_e, k_e
+            still = None
             # impl note 10 item 5: a melting curve's kink, landed as a row of its segment; the hook takes the next branch
             # (before k1 is read) and says whether φ passed 1 in the kink's step, which ends the segment at this node
             seg_over = seg is not None and fired.name.startswith("coexist-row:") and hasattr(seg[0].coexist, "row_exit") \

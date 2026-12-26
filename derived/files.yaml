@@ -140,7 +140,7 @@ entries:
     # closure modules load chain.yaml and reference_adiabats.json at import (import trace, sg-gate note 2 §13 (3))
     data: [solver/materials/schema.yaml, solver/materials/sources.yaml, engine/chain.yaml]
     derived: [engine/reference_adiabats.json]
-    out_of_tree: [rewrite/phase2-records/gen_h2o.py]
+    out_of_tree: [rewrite/phase2-records/gen_h2o.py, rewrite/phase2-records/gen_iapws95.py]   # gen_h2o loads gen_iapws95 (load census, 12-24)
     packages: [SeaFreeze]
     census: {where: pc, how: "the go-live PC block runs the generator under derived/load_census.py (A-time)"}
   8b-fe-prem:
@@ -267,7 +267,9 @@ entries:
     row: 11
     files: [solver/cards/crust/earth.crust-card.yaml, solver/cards/crust/mars.crust-card.yaml,
             solver/cards/crust/venus.crust-card.yaml]
-    code: [solver/crust_ground.py:main, solver/fall_sets.py]   # fall_sets: solver/__init__'s hook loads it (as 8d)
+    # fall_sets: solver/__init__'s hook loads it (as 8d). light_read: the loader the silicate records name (assemblage.read),
+    # opened by file name, so the import search cannot find it and the load census does not see it (12-24)
+    code: [solver/crust_ground.py:main, solver/fall_sets.py, solver/light_read.py:load_read]
     # measured (an «open» audit-hook trace of `crust_ground --check --all`, 12-06, ea): the bodies, the two crust data
     # files, the schema and solver/data inputs the loader reads, the chain, every material record, and two derived files
     data: [engine/bodies/earth.yaml, engine/bodies/mars.yaml, engine/bodies/venus.yaml, engine/chain.yaml,
@@ -279,7 +281,13 @@ entries:
     derived: [engine/reference_adiabats.json, engine/mantle_tables/0663e6a031cae4dc.json, solver/materials/fe_prem.yaml,
               solver/materials/fe_prem_legacy.yaml, solver/materials/h2o.yaml, solver/materials/silicate_prem_zeng2016.yaml,
               solver/materials/silicate_slb_default_bse.yaml, solver/materials/silicate_slb_earth_dmm_wh2005.yaml,
-              solver/materials/silicate_slb_mars_khan2022.yaml]
+              solver/materials/silicate_slb_mars_khan2022.yaml,
+              solver/materials/reads/default_bse/grid.json, solver/materials/reads/default_bse/grid.npz,
+              solver/materials/reads/default_bse/halo.npz, solver/materials/reads/default_bse/read-options.json,
+              solver/materials/reads/earth_dmm_wh2005/grid.json, solver/materials/reads/earth_dmm_wh2005/grid.npz,
+              solver/materials/reads/earth_dmm_wh2005/halo.npz, solver/materials/reads/earth_dmm_wh2005/read-options.json,
+              solver/materials/reads/mars_khan2022/grid.json, solver/materials/reads/mars_khan2022/grid.npz,
+              solver/materials/reads/mars_khan2022/halo.npz, solver/materials/reads/mars_khan2022/read-options.json]
     check: {kind: command, argv: ["{python}", -m, solver.crust_ground, --check, --all],
              tolerance: "exact declaration_hash, exact solve_id, exact solve-free values",
              reference_machine: "Darwin-arm64 (the declaring machine; solve_id equality is platform-free)"}
@@ -287,6 +295,33 @@ entries:
     # body file reddens this entry until the three cards are rebuilt (one solve each) and restamped in the same landing
     # (crust grounding stage 1 §2.4): python -m solver.crust_ground engine/bodies/<b>.yaml, then
     # derived/check.py --restamp 11-crust-cards --why rebuild:<card blobs>
+
+  12-light-reads:
+    row: 12
+    files: [solver/materials/reads/default_bse/grid.json, solver/materials/reads/default_bse/grid.npz, solver/materials/reads/default_bse/halo.npz, solver/materials/reads/default_bse/read-options.json,
+            solver/materials/reads/earth_dmm_wh2005/grid.json, solver/materials/reads/earth_dmm_wh2005/grid.npz, solver/materials/reads/earth_dmm_wh2005/halo.npz, solver/materials/reads/earth_dmm_wh2005/read-options.json,
+            solver/materials/reads/mars_khan2022/grid.json, solver/materials/reads/mars_khan2022/grid.npz, solver/materials/reads/mars_khan2022/halo.npz, solver/materials/reads/mars_khan2022/read-options.json]
+    # Nine built files and three set by hand. grid.json, grid.npz and halo.npz are the PC's bytes: artifacts c50b9a5e
+    # (branch pc/item3-b5c-b735277f), return-c8-gb-tier-b5.tar.gz, pool/<record>-0.025-25/, all nine equal by git blob
+    # (12-24; two seats). That return ends in a STOP on one cell; the grids were accepted in pc/item3/b5-run4-acceptance.md
+    # a69bd853. read-options.json is no builder's output: the adopted options, by hand, pinned by light_read.ADOPTED.
+    # builder: pc/ea-kernel/solves/grid_build.py d94a5447 at artifacts b735277f (branch c8-gb-tier; main holds another
+    # version, so it is not under out_of_tree, which is read at main). Its inputs (ea, 12-24): the composition
+    # pc/ea-s3c-census/in/ref.json e547e9b9, the kernel rewrite/phase2-records/bmcpp/ d560af5c at the same commit with its
+    # compiled module 7db01fe3 (sha256, on the PC), burnman_cpp 0.21.0, and the other two records' unskipped grids as
+    # masks; nothing from the engine tree. A rebuild is about 10 min a record on the PC's 10 workers.
+    # the check loads each read as a solve does (the record's stamp over every byte, the grid contract, the options), and
+    # every file under solver/materials/reads/ is named by one record. It does not re-derive a value; only a rebuild does.
+    code: [solver/light_read.py:load_read, solver/tests/test_light_formal.py,
+           solver/tests/test_read_view.py, solver/tests/_mutants.py, solver/fall_sets.py]
+    data: ["solver/materials/*.yaml", engine/chain.yaml]
+    derived: [engine/reference_adiabats.json, solver/materials/silicate_slb_default_bse.yaml,
+              solver/materials/silicate_slb_earth_dmm_wh2005.yaml, solver/materials/silicate_slb_mars_khan2022.yaml,
+              solver/materials/silicate_prem_zeng2016.yaml, solver/materials/h2o.yaml, solver/materials/fe_prem.yaml,
+              solver/materials/fe_prem_legacy.yaml, solver/materials/fe_alloy_2a.yaml, solver/materials/fe_alloy_hp.yaml]
+    check: {kind: command, argv: ["{python}", -m, unittest, solver.tests.test_light_formal.ShippedReads],
+             tolerance: "exact sha256 of the declared files; the grid contract lg-grid-2",
+             reference_machine: "any machine (hashes and a contract; no solve)"}
 
 # tracked files under engine/ and solver/ that are neither source, documents nor listed: regex → reason (prereg §0)
 exempt:

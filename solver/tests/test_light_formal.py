@@ -4,9 +4,12 @@ lines: R2, R3, R5, R6, R7, R8, R10, R11, R12. R1 and R4 (the six block-6 grids a
 175eb84f) run in the artifacts tool step2_read_identity.py, because the grids and the old read live outside the repo.
 Every mutant is preceded by its identity copy (tests/_mutants.variant). No solve."""
 import ast
+import copy
+import dataclasses
 import json
 import inspect
 import math
+import re
 import os
 import shutil
 import subprocess
@@ -17,15 +20,22 @@ from pathlib import Path
 from unittest import mock
 
 import numpy as np
+import yaml
 
 from solver import context, light_contract, light_read as L
+from solver import material_registry as mr
+from solver import member as mb
 from solver import material_assemblage as ma
 from solver import phase_zones as pz
 from solver import read_view as rv
+from solver import result
+from solver import run_oracle as ro
 from solver import solve as sv
 from solver import stepper as st
 from solver.tests._mutants import variant
 from solver.tests.test_read_view import FakeRegistry, _body
+
+HEAVY = os.environ.get("NEARSTARS_HEAVY") == "1"
 
 ROOT = Path(__file__).resolve().parents[2]
 ENV = {"LG_V_LIMIT": "1", "LG_MIN_FRAG": "2", "LG_FIELD_CHECK": "0", "LG_FROZEN_FILL": "status4-compare"}
@@ -517,7 +527,15 @@ class R8PhaseZones(unittest.TestCase):
         self.assertFalse(mut(v))
 
 
-# ── R10: no record carries a read at this landing ───────────────────────────────────────────────────────────────
+# ── R10: which records carry a read ─────────────────────────────────────────────────────────────────────────────
+def without_read(text: str) -> str:
+    """A shipped record's text without the read block it names, for the tests that plant their own."""
+    out, n = re.subn(r"^  read:\n(?:    .*\n)+", "", text, flags=re.M)
+    if n != 1:
+        raise AssertionError(f"the record names {n} reads, not one")
+    return out
+
+
 def records_with_read(mdir) -> list:
     from solver import yamlio
     out = []
@@ -529,16 +547,19 @@ def records_with_read(mdir) -> list:
     return out
 
 
-class R10NoRecordReads(unittest.TestCase):
-    def test_no_shipped_record_names_a_read(self):
-        self.assertEqual(records_with_read(ROOT / "solver" / "materials"), [])
+class R10RecordReads(unittest.TestCase):
+    def test_the_three_silicate_records_name_a_read(self):
+        self.assertEqual(records_with_read(ROOT / "solver" / "materials"),
+                         [f"silicate_slb_{r}.yaml" for r in ("default_bse", "earth_dmm_wh2005", "mars_khan2022")])
 
     def test_a_planted_read_is_caught(self):
         d = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, d, True)
         src = ROOT / "solver" / "materials" / "silicate_slb_default_bse.yaml"
-        text = src.read_text(encoding="utf-8")
+        text = without_read(src.read_text(encoding="utf-8"))
         self.assertIn("\nassemblage:\n", text)
+        (d / src.name).write_text(text)
+        self.assertEqual(records_with_read(d), [])
         (d / src.name).write_text(text.replace("\nassemblage:\n", "\nassemblage:\n  read: {files: [x.py], stamp: s}\n", 1))
         self.assertEqual(records_with_read(d), [src.name])
 
@@ -572,6 +593,11 @@ class R11OverTableView(unittest.TestCase):
 
 
 # ── R12: the read's side events leave the run's events and are counted ────────────────────────────────────────
+def lid_result(**k):
+    from solver import lid
+    return lid.LidResult(1.0, (0.0,) * 6, 1.0, 0.0, 1.0, 1.0, (), (), {}, **k)
+
+
 class R12SideEvents(unittest.TestCase):
     def res(self):
         return st.Result(1.0, (0.0,) * 6, st.Stop("end"), events=(("lgside:c3", 1.0, ()), ("phase:x", 2.0, ()),
@@ -613,8 +639,73 @@ class R12SideEvents(unittest.TestCase):
         g = _grid(field_check=9, frozen_fill="held")
         v = rv.ReadView(g, 0.0, "r_x", "s")
         self.assertEqual(len(v.events(t_index=2, conductive=True)), 0)
-        self.assertEqual(len(v.events(t_index=3)), 0)
         self.assertEqual(len(v.events()), len(g.events(2)))
+
+    def test_the_lids_own_t_gets_the_lines(self):
+        """Item 3's lid-edge registration: t_index 3 has the mantle's lines at y[3], and the frozen cells' edges with them."""
+        g = _grid(field_check=9, frozen_fill="held")
+        two, three = {e.name: e for e in g.events(2)}, {e.name: e for e in g.events(3)}
+        self.assertTrue(two and set(two) <= set(three))
+        self.assertEqual({e.component for e in three.values()}, {1, 3})
+        j = len(g.x) // 2
+        t, p = 0.5 * float(g.T[3] + g.T[4]), math.exp(float(g.x[j]))
+        name = f"lgside:c{j}"
+        self.assertEqual(two[name].g(0.0, (0.0, 1.5 * p, t, -1.0)), three[name].g(0.0, (0.0, 1.5 * p, -1.0, t)))
+        g2 = _grid(field_check=9, frozen_fill="held")
+        g2.status = g2.status.copy(); g2.status[:2, :] = 5                   # two cold rows held: every column line has an edge there
+        cold = 0.5 * float(g2.T[0] + g2.T[1])
+        want = {f"lgside:c{k}" for k in range(1, len(g2.x) - 1)}
+        self.assertTrue(want <= {e.name for e in g2.events(3)})
+        self.assertFalse(want <= {e.name for e in g2.events(2)})
+        ev = next(e for e in g2.events(3) if e.name == "lgside:c1")
+        self.assertLess(ev.g(0.0, (0.0, 0.5 * ev.tag["line"], -1.0, cold)), 0.0)
+
+    def test_every_line_says_where_it_lies(self):
+        """The view gives each grid line its plain value (Event.level): where the line is an edge, g is the state less that
+        value. A curve gets none."""
+        v = rv.ReadView(_grid(field_check=9, frozen_fill="held"), 0.0, "r_x", "s")
+        for ti in (2, 3):
+            seen = 0
+            for e in v.events(t_index=ti):
+                line = (e.tag or {}).get("side")
+                self.assertEqual(e.level, e.tag["line"] if line else None, e.name)
+                for p in np.exp(v.read.x[:-1]) * 1.01 if line else ():
+                    for t in v.read.T[:-1] + 1.0:
+                        y = (0.0, float(p), float(t), float(t))
+                        g = e.g(0.0, y)
+                        seen += g is not None
+                        self.assertIn(g, (None, y[e.component] - e.level))
+            self.assertGreater(seen, 0)
+
+    def test_the_mantles_lines_are_marked(self):
+        """Of several of the mantle's grid lines crossed in one step only those that can be the first are landed (Event.line);
+        nothing else of the view is marked, and the lid marks its own (lid.near_lines)."""
+        v = rv.ReadView(_grid(field_check=9, frozen_fill="held"), 0.0, "r_x", "s")
+        marked = {ti: [bool((e.tag or {}).get("side")) == e.line for e in v.events(t_index=ti)] for ti in (2, 3)}
+        self.assertTrue(marked[2] and all(marked[2]))
+        self.assertTrue(marked[3] and not any(e.line for e in v.events(t_index=3)))
+        plain = variant(rv.ReadView.events, ", line=t_index == 2)", ")")
+        self.assertFalse(any(e.line for e in plain(v)))              # without the mark: red above
+
+    def test_a_piece_keeps_the_lines_it_can_meet(self):
+        from solver import lid
+        evs = tuple(rv.ReadView(_grid(field_check=9, frozen_fill="held"), 0.0, "r_x", "s").events(t_index=3))
+        other = st.Event("moho", lambda m, y: 1.0)
+        ps, ts = (sorted(e.tag["line"] for e in evs if (e.component == 1) == c) for c in (True, False))
+        self.assertTrue(len(ps) > 1 or len(ts) > 1)
+        p0, t0, t1 = ps[0], ts[0] if ts else 0.0, ts[-1] if ts else 1.0
+        got = lid.near_lines((*evs, other), p0, t0, t1)
+        self.assertEqual(got[-1].name, "moho")
+        self.assertEqual(sorted(e.tag["line"] for e in got[:-1] if e.component == 1), ps[1:])
+        self.assertEqual(sorted(e.tag["line"] for e in got[:-1] if e.component == 3), ts[1:-1])
+        self.assertEqual([e.name for e in lid.near_lines(got, p0, t1, t0)], [e.name for e in got])     # T may fall inward
+
+    def test_the_lids_landed_lines_leave_its_events(self):
+        v = rv.ReadView(FakeRead(), 0.0, "r_x", "s")
+        got = lid_result(events=self.res().events, upper_events=self.res().events)
+        out = sv._drop_side_events(v, sv._drop_side_events(v, got), "upper_events")
+        self.assertEqual([[e[0] for e in x] for x in (out.events, out.upper_events)], [["phase:x"], ["phase:x"]])
+        self.assertEqual(v.side_events_landed, 4)
 
 
 
@@ -635,7 +726,7 @@ class S3ARecordRoute(_R3Base):
         self.mdir = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.mdir, True)
         copy_shipped(self.mdir)
-        self.src = (self.mdir / f"{GRADE_REC}.yaml").read_text(encoding="utf-8")
+        self.src = without_read((self.mdir / f"{GRADE_REC}.yaml").read_text(encoding="utf-8"))
         self.assertEqual(self.src.count("\nassemblage:\n"), 1)
 
     def plant(self, grades='[field, band, frozen]', files=None, stamp=None):
@@ -682,11 +773,46 @@ class S3ARecordRoute(_R3Base):
         v, one = stamp(reg)
         tab, fail = sv._assemblage_view(_body(), _body().layers[1], GRADE_REC, 0.0, reg, table_only=True)
         self.assertIsNone(fail)
-        self.assertEqual(one, sv.views_stamp({"mantle": tab})["mantle"] + f"+read@{v.stamp}")
+        two = sv.views_stamp({"mantle": tab})["mantle"]
+        self.assertEqual(one.split("+values@")[0], two.split("+values@")[0])      # the same table
+        self.assertTrue(one.endswith(f"+read@{v.stamp}"))
+        self.assertNotIn("+read@", two)
         self.assertEqual(v.stamp, rv.stamp_of(self.files, self.root))
         with open(self.root / "solver" / "light_read.py", "a", encoding="utf-8") as f:
             f.write("# one more line\n")
         self.assertNotEqual(stamp(self.registry())[1], one)
+
+    def test_1c_the_x0_stamp_sees_every_value_key_of_the_block(self):
+        """Board 2-49 (64's form): each key a solve can read for a value moves the x₀ stamp, each named text or check key does not, and a
+        key on no list does. The real builder's views; only the record's block is changed. `read` moves the read view's stamp alone."""
+        reg = self.registry()
+        v, fail = self.view(reg)
+        self.assertIsNone(fail)
+        tab, fail = sv._assemblage_view(_body(), _body().layers[1], GRADE_REC, 0.0, reg, table_only=True)
+        self.assertIsNone(fail)
+        plain = result.plain(v.record)
+
+        def stamp(view, *path, value):
+            rec = copy.deepcopy(plain)
+            at = rec["assemblage"]
+            for k in path[:-1]:
+                at = at[k]
+            at[path[-1]] = value
+            with mock.patch.object(view, "record", rec):
+                return sv.views_stamp({"m": view})["m"]
+        for view, served in ((v, True), (tab, False)):
+            base = sv.views_stamp({"m": view})["m"]
+            self.assertEqual(stamp(view, "melt_variant", value=plain["assemblage"]["melt_variant"]), base)   # the plain copy itself
+            for path, value in ((("melt_variant",), "chondritic"), (("p_dataset",), 1.0e11), (("dtdp", "read"), "other"),
+                                (("dtdp", "field"), "other"), (("interpolation",), "other"), (("nobody_thought_of",), 1),
+                                (("dtdp", "nobody_thought_of"), 1)):
+                with self.subTest(served=served, moves=path):
+                    self.assertNotEqual(stamp(view, *path, value=value), base)
+            for path in [(k,) for k in sv.STAMP_LEAVES_OUT[""]] + [("dtdp", k) for k in sv.STAMP_LEAVES_OUT["dtdp"]]:
+                with self.subTest(served=served, stays=path):
+                    self.assertEqual(stamp(view, *path, value=["another text"]), base)
+            with self.subTest(served=served, grades=True):
+                self.assertEqual(stamp(view, "read", "grades", value=["field"]) != base, served)
 
     def test_1a_schema_refuses_bad_grades_by_name(self):
         for grades in ("[field, delegated]", "[field, bnad]", "[]", None):
@@ -1000,7 +1126,7 @@ class B4Fallback(_R3Base):
         self.mdir = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.mdir, True)
         copy_shipped(self.mdir)
-        self.src = (self.mdir / f"{GRADE_REC}.yaml").read_text(encoding="utf-8")
+        self.src = without_read((self.mdir / f"{GRADE_REC}.yaml").read_text(encoding="utf-8"))
 
     def plant_status(self, code):
         z = dict(np.load(self.gd / "grid.npz"))
@@ -2040,6 +2166,216 @@ class N14MeltAndHandOver(unittest.TestCase):
         v = rv.ReadView(FakeRead(), 0.0, "r_x", "s")
         self.assertEqual(v.props(2.0e9, 2500.0)["rho"], FakeRead().state(2.0e9, 2500.0)["rho"])
         self.assertEqual((v.onset_curves(2.0e9, 2500.0), v.typed_notes(2.0e9, 2500.0)), ([], ()))
+
+
+@unittest.skipUnless(HEAVY, "NEARSTARS_HEAVY=1 (PC job)")
+class LastDigits(unittest.TestCase):
+    """The outcome of a shipped body does not turn on the last digits of a declared number. Until the stepper followed a grid line
+    through its gaps, a hot state on the light read answered or refused (solve.event_undefined) by them: Earth at 2083 K
+    answered on the Mac and refused on the PC. LINE is a guard against another path, not a line of precision: near 2083 K, with
+    the gaps followed or not, the last digits scatter nmoi by 5e-7 and the centre's pressure by 1.4e-4 (audit 64); the lines are 6
+    and 4 times that."""
+    HOT = (0.0, 1e-12, 1e-10, 1e-9, -1e-9, 1e-8, 1e-4)
+    SHIPPED = (0.0, 1e-12, -1e-9, 1e-4)
+    LINE = {"radius": 1e-6, "nmoi": 3e-6, "core_pressure": 5e-4}
+
+    @classmethod
+    def setUpClass(cls):
+        cls.reg = mr.load()
+        cls.opt = context.Options(sensitivity_dt=0.0, materials="registry", silicate_records=True)
+        cls.bodies = {}
+
+    def body(self, stem, t_pot, m=0.0, t_s=0.0):
+        """The body at a potential temperature; `m` (relative) and `t_s` (K, for a body that declares one) shift its mass and its
+        surface temperature."""
+        if stem not in self.bodies:
+            b = ro.load_body(f"engine/bodies/{stem}.yaml", self.reg, True)
+            got = mb.member_of(b, self.opt.materials, self.reg, True, self.opt.x0_strict)
+            self.bodies[stem] = b if got is None else got[0]
+        b = self.bodies[stem]
+        s = b.surface
+        return dataclasses.replace(b, surface=dataclasses.replace(s, t_pot=t_pot, m=s.m * (1.0 + m), t_s=s.t_s + t_s if t_s else s.t_s))
+
+    def solve(self, body):
+        return sv.solve(body, self.opt, registry=self.reg)[0]
+
+    def together(self, stem, bodies):
+        out = [self.solve(b) for b in bodies]
+        self.assertEqual([getattr(o, "id", type(o).__name__) for o in out], ["Answer"] * len(out), stem)
+        for key, line in self.LINE.items():
+            v = [next(q.point for q in o.quantities if q.key == key) for o in out]
+            self.assertLess(max(v) / min(v) - 1.0, line, (stem, key, v))
+
+    def test_hot_states(self):
+        for stem, t in (("earth", 2083.0), ("venus", 2200.0), ("pandora", 2200.0)):
+            with self.subTest(body=stem):
+                self.together(stem, [self.body(stem, t + d) for d in self.HOT])
+
+    def test_shipped_states(self):
+        for stem in ("earth", "mars", "venus", "pandora"):
+            with self.subTest(body=stem):
+                t = self.body(stem, 1.0) and self.bodies[stem].surface.t_pot
+                self.together(stem, [self.body(stem, t + d) for d in self.SHIPPED])
+
+    def test_mass_and_surface_temperature(self):
+        t = self.body("earth", 1.0) and self.bodies["earth"].surface.t_pot
+        shifts = [{}] + [{k: s * d} for k in ("m", "t_s") for d in (1e-12, 1e-8) for s in (1.0, -1.0)]
+        self.together("earth", [self.body("earth", t, **kw) for kw in shifts])
+
+    def test_without_the_lines_value_hot_states_refuse(self):
+        """Control: the lines' plain value taken from the landing, Venus and Pandora at 2200 K refuse at one shift at least;
+        so a green above is the mend's. Which shifts refuse depends on the last digits, so on the machine. A line found by
+        the stepper's look (_passed_unseen, board 2-66) has no value at the step's end; it keeps its level, since it was found
+        through it and the landing starts from it."""
+        real = st._land
+
+        def land(f, ev, x, y, k1, s_hi, out_hi, *a, **kw):
+            if ev.g(x + s_hi, out_hi[0]) is not None:
+                ev = dataclasses.replace(ev, level=None)
+            return real(f, ev, x, y, k1, s_hi, out_hi, *a, **kw)
+        with mock.patch.object(st, "_land", land):
+            for stem in ("venus", "pandora"):
+                got = [getattr(self.solve(self.body(stem, 2200.0 + d)), "id", "Answer") for d in self.SHIPPED]
+                print(f"{stem} without the line's value: refused at {got.count('solve.event_undefined')} of {len(got)} shifts", flush=True)
+                self.assertIn("solve.event_undefined", got, stem)
+
+
+@unittest.skipUnless(HEAVY, "NEARSTARS_HEAVY=1 (PC job)")
+class UnseenEdges(unittest.TestCase):
+    """Board 2-66: a step that goes round the corner of a cell passes an edge whose line has no value at one end of the step.
+    Earth at 2083 K goes round the corner of c477 and r90 near 15.1 GPa: until the stepper looked at such lines, a pass landed on
+    both or on neither by its last digits, and F took one of two values 1.67e-7 apart. In the lid at 1600 K three lines were
+    passed the same way. The passes are taken at fixed radii, so no root search is between the read and the test."""
+    CORNER = {"lgside:c477", "lgside:r90"}
+    RADII = {2083.0: 6496714.045, 1600.0: 6373940.775}
+
+    @classmethod
+    def setUpClass(cls):
+        reg = mr.load()
+        cls.opt = context.Options(sensitivity_dt=0.0, materials="registry", silicate_records=True)
+        b = ro.load_body("engine/bodies/earth.yaml", reg, True)
+        got = mb.member_of(b, cls.opt.materials, reg, True, cls.opt.x0_strict)
+        cls.earth, cls.reg, cls.kits = b if got is None else got[0], reg, {}
+
+    def at(self, t):
+        """(body, views) as the solve at `t` hands them to its first pass."""
+        if t not in self.kits:
+            class Got(Exception):
+                pass
+
+            def first(body, views, x, opt, want_graze=True):
+                self.kits[t] = body, views, x
+                raise Got
+            s = self.earth.surface
+            with mock.patch.object(sv, "inward", first), self.assertRaises(Got):
+                sv.solve(dataclasses.replace(self.earth, surface=dataclasses.replace(s, t_pot=t)), self.opt, registry=self.reg)
+        return self.kits[t][:2]
+
+    def one(self, t, x):
+        body, views = self.at(t)
+        sv._COLUMNS.set({})
+        out = sv.inward(body, sv._views_at(body, views, x), x, self.opt, want_graze=False)
+        self.assertNotIsInstance(out, st.Stop)
+        return out, views
+
+    def unseen(self, out, views):
+        """The lines with an edge that a step of the pass goes over, by layer."""
+        got = {}
+        for layer, v in views.items():
+            if getattr(v, "hold", None) is None:
+                continue
+            lines = st._lines(v.events(t_index=3 if layer == "lithosphere" else 2))
+            path = list(out.profiles.get(layer, ()))
+            for (xa, ya, da), (xb, yb, db) in zip(path, path[1:]):
+                for c, _levels, evs in lines if xa != xb else ():
+                    lo, hi = sorted((ya[c], yb[c]))
+                    for ev in evs:
+                        if lo * (1 + 1e-9) < ev.level < hi * (1 - 1e-9) and st._edge_on(ev, xa, ya, da, xb, yb, db):
+                            got.setdefault(layer, set()).add(ev.name)
+        return got
+
+    @staticmethod
+    def blind():
+        """The stepper as it was: no look at a line without a value at an end."""
+        return mock.patch.object(st, "_passed_unseen", lambda *a: {})
+
+    def test_the_corner_is_seen_at_every_radius(self):
+        xs = [self.RADII[2083.0] + 0.4 * k for k in range(-4, 5)]
+        out = [self.one(2083.0, x) for x in xs]
+        self.assertEqual([self.unseen(*o) for o in out], [{}] * len(xs))
+        with self.blind():
+            old = [self.unseen(*self.one(2083.0, x)).get("mantle", set()) for x in xs]
+        print("radii at which the corner is passed unseen without the look:", sum(self.CORNER <= o for o in old), "of", len(xs), flush=True)
+        self.assertTrue(any(self.CORNER <= o for o in old), old)
+
+    def test_the_lid(self):
+        self.assertEqual(self.unseen(*self.one(1600.0, self.RADII[1600.0])), {})
+        with self.blind():
+            self.assertTrue(self.unseen(*self.one(1600.0, self.RADII[1600.0])).get("lithosphere"))
+
+    def test_the_look_overlooks_no_edge(self):
+        """Every passed line without a value sent to the landing, whatever the step's cubic says: the same pass, to the last bit."""
+        for t, x in self.RADII.items():
+            want = self.one(t, x)[0]
+            with mock.patch.object(st, "_edge_on", lambda *a: True):
+                got = self.one(t, x)[0]
+            self.assertEqual((got.F, got.y, got.profiles), (want.F, want.y, want.profiles), t)
+            self.assertGreater(got.counters["rewalks"], want.counters["rewalks"])
+            with mock.patch.object(st, "_edge_on", lambda *a: False):      # control: a look that sees nothing is told apart
+                self.assertNotEqual(self.one(t, x)[0].profiles, want.profiles, t)
+
+    def scatter(self, t):
+        """Fifteen temperatures within 1e-6 K of t, solved whole: (spread of central pressure, states whose first closing pass
+        did not close and that answered only after the solve was made again with finer steps)."""
+        s, v, again, real = self.earth.surface, [], 0, sv.inward
+        for d in (-1e-6, -8e-7, -6e-7, -4e-7, -2e-7, -1e-7, -1e-8, 0.0, 3e-10, 1e-7, 2e-7, 4e-7, 6e-7, 8e-7, 1e-6):
+            closing = []
+
+            def watched(body, views, x, opt, want_graze=True):
+                closing.append(1) if want_graze else None
+                return real(body, views, x, opt, want_graze)
+            with mock.patch.object(sv, "inward", watched):
+                o = sv.solve(dataclasses.replace(self.earth, surface=dataclasses.replace(s, t_pot=t + d)), self.opt, registry=self.reg)[0]
+            self.assertEqual(getattr(o, "id", type(o).__name__), "Answer", d)
+            v.append(next(q.point for q in o.quantities if q.key == "core_pressure"))
+            again += len(closing) > 1
+        print(f"{t} K: spread {max(v) / min(v) - 1.0:.1e}, made again {again} of 15", flush=True)
+        return max(v) / min(v) - 1.0, again
+
+    def test_2083_no_longer_scatters(self):
+        """Mac, 12-25: 1.4e-6 with the look, 1.76e-4 without. The line leaves room for one step whose error the integrator
+        misjudges (board 2-68), which alone moved a neighbour at 2060 K by 1.4e-5."""
+        self.assertLess(self.scatter(2083.0)[0], 3e-5)
+
+    def test_1927_closes_at_the_first_try(self):
+        """Mac, 12-25: 5.2e-6 with the look and none made again; 4.8e-5 and 12 of 15 without."""
+        spread, again = self.scatter(1927.0)
+        self.assertLess(spread, 3e-5)
+        self.assertEqual(again, 0)
+
+
+class ShippedReads(unittest.TestCase):
+    """The committed grids under solver/materials/reads/ (derived/files.yaml 12-light-reads, whose check this is)."""
+    def named(self):
+        out = {}
+        for y in sorted((ROOT / "solver" / "materials").glob("*.yaml")):
+            rd = ((yaml.safe_load(y.read_text(encoding="utf-8")) or {}).get("assemblage") or {}).get("read")
+            if rd and y.name != "schema.yaml":                 # the schema's `read` is the block's shape, not a read
+                out[y.stem] = rd
+        return out
+
+    def test_every_named_read_loads(self):
+        """rv.load is the solve's own way in: the declared stamp over every byte, the grid contract, the adopted options."""
+        for rid, rd in self.named().items():
+            with self.subTest(rid):
+                self.assertEqual(type(rv.load(rd["files"], rd["stamp"], ROOT)).__name__, "GridRead")   # the loader's own class
+
+    def test_every_committed_file_is_named_by_one_record(self):
+        named = sorted(f for rd in self.named().values() for f in rd["files"] if not f.endswith(".py"))
+        here = sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "solver" / "materials" / "reads").rglob("*")
+                      if p.is_file())
+        self.assertTrue(here)
+        self.assertEqual(named, here)
 
 
 if __name__ == "__main__":

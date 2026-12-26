@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import bisect
 import dataclasses
+import math
 from dataclasses import dataclass
 
 from solver import fixed_grid, reference_column, rhs
@@ -86,6 +87,18 @@ def floored(events_, floor):
     def at(g):
         return lambda m, y: g(m, y if not 0.0 < y[3] < floor else (*y[:3], floor, *y[4:]))
     return tuple(dataclasses.replace(e, g=at(e.g)) for e in events_)
+
+
+def near_lines(events_, p_top, t_top, t_base):
+    """The events of one piece, without the read's grid lines (tag «line») it cannot meet: P rises inward from p_top, and T
+    runs from t_top to t_base along A/r + B. Every other event stays. The lines are marked: P and T are monotonic along the
+    piece, so a step crosses each once, and the stepper lands only those that can be the first (Event.line)."""
+    lo, hi = min(t_top, t_base), max(t_top, t_base)
+
+    def met(e):
+        v = (e.tag or {}).get("line")
+        return v is None or (v > p_top if e.component == 1 else lo < v < hi)
+    return tuple(e if (e.tag or {}).get("line") is None else dataclasses.replace(e, line=True) for e in events_ if met(e))
 
 
 def _cold_top(view, layer_id, a, b, r_top, r_end):
@@ -290,6 +303,7 @@ def lid_pass(view, mass: float, radius: float, depth: float, p_s: float, t_s, t_
 
     def piece(v, a, b, m0, y0, r_end, name, evs, cap, check, accept):
         f, call = _lid_rhs(v, a, b), None if accept is None else accept()
+        evs = near_lines(evs, y0[1], a / y0[0] + b, a / r_end + b if r_end > 0.0 else math.inf)
         if opt.fixed_dr > 0.0:                   # the grid restarts with the full dr at the Moho (68 H2)
             return fixed_grid.run_r(f, m0, y0, m_end, r_end, name, opt.fixed_dr, evs, on_accept=call,
                                     max_steps=opt.max_steps, event_min_progress=opt.event_min_progress * r_scale,

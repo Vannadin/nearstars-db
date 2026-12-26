@@ -220,18 +220,18 @@ def _band(view):
 SIDE_PREFIX = "lgside:"     # light-grid formal step 2 (d): the light read's band-cell edge seam events
 
 
-def _drop_side_events(view, res):
+def _drop_side_events(view, res, field="events"):
     """Light-grid formal step 2 (d): a read view's landed «lgside:» seam events are removed from the run's events and
     counted on the view (its read counts), as c8's lg_solve_side did under LG_SIDE=1 (block 6), so the boundary sets,
     the T_pot + δ compare and the output see what they see without them."""
-    evs = getattr(res, "events", None)
+    evs = getattr(res, field, None)
     if not evs or not rv.is_read_view(view):
         return res
     keep = tuple(e for e in evs if not str(e[0]).startswith(SIDE_PREFIX))   # x3-ok: an event name, not a refusal
     if len(keep) == len(evs):
         return res
     view.side_events_landed += len(evs) - len(keep)
-    return dataclasses.replace(res, events=keep)
+    return dataclasses.replace(res, **{field: keep})
 
 
 def _segment(view, mass, m0, y0, end, r_scale, opt, monitor, extra_events=()):
@@ -432,6 +432,9 @@ def _lid_layer(body, views, x, opt, out, j, m, y, rs, p_s, want_graze):
     if got.capped and upper is not None and r_t - got.y[0] < CRUST_ROOM * upper.depth:
         return st.Stop("crust_reaches_core", {"layer_id": upper.layer_id, "crust_depth_m": upper.depth,
                                               "limit_depth_m": r_t - got.y[0]})
+    got = _drop_side_events(lv_, got)               # the lid's own grid lines, as the mantle's
+    if upper is not None:
+        got = _drop_side_events(upper.view, got, "upper_events")
     if cols is not None:
         cols[memo] = got.guess
     m, y = got.m, got.y
@@ -1194,13 +1197,32 @@ def _requires_switch(registry, rid) -> bool:
     return isinstance(rec, Mapping) and rec.get("requires_switch") == "silicate_records"
 
 
+#: the keys of a record's assemblage block that no solve reads for a value: texts that go into notes (disclosures, dataset,
+#: floor_band, dtdp.band_origin), what the load checks read (b3, pins, dtdp.band_floor, dtdp.refused_count), what only a test or
+#: nothing reads (transition_check, frozen_classes, dtdp.sidecar). Every other key, one nobody thought of included, is in the x₀ stamp
+STAMP_LEAVES_OUT = MappingProxyType({"": ("b3", "dataset", "disclosures", "floor_band", "frozen_classes", "pins", "transition_check"),
+                                     "dtdp": ("band_floor", "band_origin", "refused_count", "sidecar")})
+
+
+def _assemblage_stamp(asm, served) -> str:
+    """sha256 of the canonical JSON of the block's value keys (board 2-49). `served`: the view reads the block's named read; a
+    table view does not, so `read` is left out of its stamp."""
+    import hashlib
+    import json
+    kept = {k: v for k, v in result.plain(asm).items() if k not in STAMP_LEAVES_OUT[""] and (served or k != "read")}
+    if isinstance(kept.get("dtdp"), dict):
+        kept["dtdp"] = {k: v for k, v in kept["dtdp"].items() if k not in STAMP_LEAVES_OUT["dtdp"]}
+    return hashlib.sha256(json.dumps(kept, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
 def views_stamp(views) -> dict:
     """The record-family views' identity, {layer id: stamp} (crust record-route §1.1, note 1 B; one function for the
     `crust_x0 --route records` block and the solve's entry guard, r2 R2/R3): an assemblage record is «id@its table
-    sha256», with «+handover id@its table sha256» when the view holds one; any other record view is «id@sha256 of the
+    sha256», with «+values@» and the hash of the block's other value keys (_assemblage_stamp: melt variant, dataset top, the
+    grades served, …) and «+handover id@its table sha256» when the view holds one; any other record view is «id@sha256 of the
     record's canonical JSON» (as _material_bytes hashes it). A view that serves the record's named read adds «+read@»
     and the read's stamp, the hash of its files (loader, grid, options): the table's hash is the same on both reads, so
-    without it an x₀ solved on one read passed on the other (board 2-49). A table view's stamp is unchanged.
+    without it an x₀ solved on one read passed on the other (board 2-49).
     The crust card is left out: solve (i) has no crust.
     Legacy views carry no record and are left out (solver-code drift is G6's --check)."""
     import hashlib
@@ -1213,7 +1235,7 @@ def views_stamp(views) -> dict:
             continue
         asm = rec.get("assemblage") if hasattr(rec, "get") else None
         if asm is not None:
-            stamp = f"{rec['id']}@{asm['sha256']}"
+            stamp = f"{rec['id']}@{asm['sha256']}+values@{_assemblage_stamp(asm, rv.is_read_view(v))}"
         else:
             canon = json.dumps(result.plain(rec), sort_keys=True, separators=(",", ":")).encode()
             stamp = f"{rec['id']}@{hashlib.sha256(canon).hexdigest()}"
@@ -1957,14 +1979,16 @@ def _regions(out) -> list:
 
 def _straddled_wall(out):
     """G2-R-04: the located wall between two solved neighbours whose F have opposite signs, else None. The root then lies
-    inside the refusing stretch, so that wall's refusal is the outcome, not «F does not change sign»."""
+    inside the refusing stretch, so that wall's refusal is the outcome, not «F does not change sign». A stretch can refuse for
+    another reason at each end: the wall named is the one nearer to where the line between the two solved F is zero."""
     order = sorted((t for t in out.trials if t.kind != "isolated"), key=lambda t: t.x)
     solved = [t for t in order if t.F is not None]
     for a, b in zip(solved, solved[1:]):
         if a.F * b.F < 0.0 and any(a.x < t.x < b.x and t.F is None for t in order):
             inside = [w for w in out.walls if a.x <= w.x <= b.x]
             if inside:
-                return min(inside, key=lambda w: w.x)
+                zero = a.x - a.F * (b.x - a.x) / (b.F - a.F)
+                return min(inside, key=lambda w: (abs(w.x - zero), w.x))
     return None
 
 

@@ -25,6 +25,12 @@ def setUpModule():
     REG = mr.load()
 
 
+def table_route():
+    """The record route with every silicate view on its record's table, as before the records named a read."""
+    real = sv._assemblage_view
+    return mock.patch.object(sv, "_assemblage_view", lambda *a, **kw: real(*a, **{**kw, "table_only": True}))
+
+
 def view(rid=DMM, t_pot=420.0, make=kview.view):
     return make(mv.thaw_plain(REG.get(rid)), REG.tables[rid], t_pot)
 
@@ -118,15 +124,16 @@ class ThePass(unittest.TestCase):
     def test_the_two_bodies_go_past_the_region(self):
         """A1: 421 K crosses the region on its path, 400 K only with a trial point; both raised in this pass."""
         for t_pot in (421.0, 400.0):
-            with self.subTest(t_pot=t_pot):
+            with self.subTest(t_pot=t_pot), table_route():
                 _b, _v, got = tl.one_pass(body(t_pot), SMALL_R, OPT)
                 self.assertIsInstance(got, st.Stop)             # the radius is far too small, so the pass still ends
                 self.assertGreater(got.state["P"], 1.1e10)
 
     def test_an_unlisted_region_is_a_named_refusal(self):
         """A7: the plain sentence first, and no false direction: 318.55 km is too small (0.1 Earth masses need about
-        3000 km); from a pass at that size there is no direction."""
-        with unlisted():
+        3000 km); from a pass at that size there is no direction. On the record's table: the shipped read has no
+        such region (next test)."""
+        with unlisted(), table_route():
             for r, side in ((SMALL_R, "low"), (3.0e6, None)):
                 b, vs, got = tl.one_pass(body(421.0), r, OPT)
                 rec = got.record.record                         # the stepper's Stop holds the view's
@@ -135,6 +142,14 @@ class ThePass(unittest.TestCase):
                 ref = sv._to_refusal(got, "b", r, "R", "scan")
                 self.assertEqual((ref.id, ref.evidence["material_id"]), ("solve.material_record", DMM))
                 self.assertEqual(sv._trial_side(b, vs, r, got), side)
+
+    def test_the_shipped_read_does_not_meet_the_region(self):
+        """The record's light read passes 1.1e10 Pa with the list emptied: the table's overlap is not in its grid."""
+        with unlisted():
+            _b, vs, got = tl.one_pass(body(421.0), SMALL_R, OPT)
+        self.assertEqual(type(vs["mantle"]).__name__, "ReadView")
+        self.assertIsInstance(got, st.Stop)                 # the radius is far too small, so the pass still ends
+        self.assertGreater(got.state["P"], 1.1e10)
 
 
 class TheNote(unittest.TestCase):

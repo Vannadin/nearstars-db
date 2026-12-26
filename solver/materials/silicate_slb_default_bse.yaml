@@ -68,10 +68,25 @@ assemblage:
   - '(∂s/∂T)_P > 0 of the s read checked at build time on 155236 of 222879 sample points (minimum 0.08724 J/kg/K² at 131.6
     GPa, 3125.0 K; 67643 skipped: frozen stencil or refusing read), and on 400 of them at load (seed in the block): sample
     evidence, not a proof (s-read §3.4)'
+  - 'the light read (a grid of 0.025 in ln P by 25 K, read inside cells) steps in s at some cell edges: over 1 K, taken as T, at the middle of 25 edges between 3 and 140 GPa above 1200 K, at most 2.67 K over the three records; the read''s grade does not warn of it (item 3 note 10). An adiabatic layer takes these steps out at each edge it crosses; inside melt and with fixed steps they stay (item 3 note 16)'
+  - 'the light read spreads a density step about 10 MPa wide near 23.5 GPa over about 0.47 GPa, the table read over about 0.33 GPa (10-90 % of the rise, measured on Earth; item 3 note 19)'
+  - 'inside some other density steps too the light read is farther from the minimiser than the table read, although it is nearer over the whole mantle on every path measured (item 3, table edition 5, section 2)'
   floor_band:
     origin: 'the floor node''s own compressibility: |dρ|/ρ ≤ (1e5 Pa)/K_T, K_T = ρ·∂P/∂ρ over the first two P nodes at fixed
       T (§3.1, r2 N2)'
   handover: silicate_prem_zeng2016
+  read:
+    files:
+    - solver/light_read.py
+    - solver/materials/reads/default_bse/grid.json
+    - solver/materials/reads/default_bse/grid.npz
+    - solver/materials/reads/default_bse/halo.npz
+    - solver/materials/reads/default_bse/read-options.json
+    stamp: f43b5969451ec79dd0e069de1241ab628550e96071a33b61230b0620b0cd800c
+    grades:
+    - field
+    - band
+    - frozen
   b3:
     gamma_tolerance: 1.0e-09
     frozen_alpha_tolerance: 0.02

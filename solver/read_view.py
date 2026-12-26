@@ -560,6 +560,8 @@ class ReadView:
         for ev in evs:
             ev = dataclasses.replace(ev, t_index=t_index)
             tag = ev.tag or {}
+            if tag.get("side"):
+                ev = dataclasses.replace(ev, level=tag["line"], line=t_index == 2)      # the lid marks its own (near_lines)
             if tag.get("side") and self.hold is not None and t_index == 2 and not conductive:     # item 3 note 16
                 ev = dataclasses.replace(ev, move=eh.EdgeMove(self, ev.name.split(":", 1)[1]))
             if tag.get("tagged"):

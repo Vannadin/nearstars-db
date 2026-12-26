@@ -16,6 +16,7 @@ import yaml
 from solver import context, crust_x0, from_v1, legacy_materials as lm, material_registry as mr, refusals, result
 from solver import material_assemblage as ma
 from solver import material_view as mv
+from solver import read_view
 from solver import solve as sv
 from solver.tests import test_material_assemblage as T
 
@@ -635,7 +636,7 @@ class LidEvents(unittest.TestCase):
             views = sv._views(b, registry=reg, silicate=sil)
             lv = views[lt.id]
             if sil:
-                self.assertIsInstance(lv, ma.AssemblageView)
+                self.assertIsInstance(lv, (ma.AssemblageView, read_view.ReadView))
             opt = context.Options(silicate_records=sil)
             M, R = b.mass, 6.371e6
             rs = rhs.r_scale_of(M, 3.0 * M / (4.0 * math.pi * R ** 3))
@@ -777,7 +778,7 @@ class LidEvents(unittest.TestCase):
             views = sv._views(b, registry=reg, silicate=sil)
             lv = views[lt.id]
             if sil:
-                self.assertIsInstance(lv, ma.AssemblageView)
+                self.assertIsInstance(lv, (ma.AssemblageView, read_view.ReadView))
             opt = context.Options(silicate_records=sil)
             M, R = b.mass, 6.371e6
             rs = rhs.r_scale_of(M, 3.0 * M / (4.0 * math.pi * R ** 3))

@@ -6,6 +6,7 @@ mutant on the same globals and shows it fails (68 B1 on 1ccbfe91).
 
 Run from the worktree root:  PY -B -m unittest solver.tests.test_stepper_exact
 """
+import dataclasses
 import math
 import unittest
 from unittest import mock
@@ -97,6 +98,401 @@ class FalsePositive(unittest.TestCase):
         with mock.patch.object(st, "run", mut):
             with self.assertRaises(AssertionError):
                 self.planted_case()
+
+
+# ── a root nearer than one ulp of x ────────────────────────────────────────────────────────────────────────────────
+class ATryEndsJustShort(unittest.TestCase):
+    """One try of the landing ends just short of the seam, within the tolerance: the secant cannot move from there, and the far
+    end is only halved down. Planted with a step that starts 5e-6 before the seam and is 4e5 long, as a lid that starts at the
+    surface met it on the light read's first pressure line; where the step starts does not matter for it."""
+    @staticmethod
+    def land(way=1.0, last=True, slope=1.0e-14, ahead=5.005e-6, pc=102531.5, tol=1.0e-7, hole=None):
+        o = st.Options(rtol=1e-8, floors=(1.0,) * 6, h0=1.0, h_min=1e-3, h_max=1e9, max_steps=9, event_tol=1e-12, event_rewalks=32)
+        f = lambda x, y: (0.0, way * slope, 0.0, 0.0, 0.0, 0.0)
+        ev, y0 = st.Event("seam", lambda x, y: y[1] - pc, scale=tol / 1e-12, terminal=False, seam=True, component=1), (1.0, pc - ahead, 1.0, 1.0, 0.0, 0.0)
+        if hole:                                                           # a grid line with no edge on it for |x| in `hole`
+            ev = dataclasses.replace(ev, g=lambda x, y: None if hole[0] < abs(x) < hole[1] else y[1] - pc, level=pc)
+        s, k1, cnt = way * 4.0e5 / slope, f(0.0, y0), st.Counters()
+        return st._land(f, ev, 0.0, y0, k1, s, st._stepper(o, None)(f, 0.0, y0, s, k1), y0[1] - pc, o, cnt, last), cnt
+
+    def test_it_lands(self):
+        for way in (1.0, -1.0):
+            got, cnt = self.land(way)
+            self.assertNotIsInstance(got, st.Stop, got)
+            self.assertTrue(0.0 <= got[0][1][1] - 102531.5 <= 1.0e-7, got)
+            self.assertAlmostEqual(got[0][0] * 1.0e-14, way * 5.005e-6, delta=1.0e-7)
+            self.assertEqual(cnt.rewalks, 33)
+
+    def test_without_the_last_one_it_does_not(self):
+        got, cnt = self.land(last=False)
+        self.assertEqual((got.kind, cnt.rewalks), ("event_unlanded", 32))
+        self.assertGreater(got.record["g"], 1.0e-7)
+
+    HOLE, BEFORE = (4.0e8, 6.0e8), (4.0e8, 5.004e8)                        # the line lies at |x| = 5.005e8: in the gap; behind it
+
+    def spent(self, hole):
+        """(what the landing gave, for each way): a Stop's kind, or how far past the start it landed, in P."""
+        out = []
+        for way in (1.0, -1.0):
+            got, cnt = self.land(way, hole=hole)
+            self.assertEqual(cnt.rewalks, 33)                              # the last one was asked for
+            out.append(got.kind if isinstance(got, st.Stop) else round(abs(got[0][0]) * 1.0e-14, 7))
+        return out
+
+    def test_the_last_one_passes_a_gap_and_lands_an_edge(self):
+        """The last one, too, follows a grid line through a gap: in the gap it passes the line, behind it it lands."""
+        self.assertEqual(self.spent(self.HOLE), ["no_edge_here"] * 2)
+        self.assertEqual(self.spent(self.BEFORE), self.spent(None))
+
+    def test_mutants_of_the_last_one_are_red(self):
+        """Without its look at the landed point the gap is landed on; without the line's plain value there the line is unlanded."""
+        no_look = ("if ev.g(x + s, o[0]) is None:", "if False:")
+        no_value = ("gs = None if isinstance(o, Stop) else g_at(x + s, o[0])", "gs = None if isinstance(o, Stop) else ev.g(x + s, o[0])")
+        landed = self.spent(None)
+        for pair, want in ((None, ["no_edge_here"] * 2), (no_look, landed), (no_value, ["event_unlanded"] * 2)):
+            with mock.patch.object(st, "_land", variant(st._land, *(pair or ()))):
+                self.assertEqual(self.spent(self.HOLE), want, pair)
+
+
+class FirstLineOnly(unittest.TestCase):
+    """Of several marked lines crossed in one step only those that can be the nearest are landed. The step: P = x^4, T = x, x
+    from 0 to 1, so a straight line puts a P line much too near."""
+    @staticmethod
+    def line(name, c, v, line=True, hole=None):
+        g = lambda x, y: None if hole and hole[0] < y[3] < hole[1] else y[c] - v
+        return st.Event(name, g, scale=1.0, terminal=False, seam=True, component=c, line=line)
+
+    @staticmethod
+    def f(x, y):
+        return (0.0, 4.0 * x ** 3, 0.0, 1.0, 0.0, 0.0)
+
+    def land(self, *evs, last=True):
+        o = st.Options(rtol=1e-8, floors=(1.0,) * 6, h0=1.0, h_min=1e-3, h_max=1e9, max_steps=9, event_tol=1e-12, event_rewalks=32)
+        y0 = (1.0, 0.0, 1.0, 0.0, 0.0, 0.0); k1 = self.f(0.0, y0); out = st._stepper(o, None)(self.f, 0.0, y0, 1.0, k1)
+        prev = {e.name: e.g(0.0, y0) for e in evs}
+        got = st._land_seams(self.f, evs, 0.0, y0, k1, 1.0, out, prev, o, st.Counters(), last=last)
+        for ev, g in got:                                                  # each landing is the one it was
+            self.assertEqual(g, st._land(self.f, ev, 0.0, y0, k1, 1.0, out, prev[ev.name], o, st.Counters(), last=last))
+        return {ev.name: g if isinstance(g, st.Stop) else g[0][0] for ev, g in got}
+
+    def test_a_wrong_first_guess_is_put_right(self):
+        p, t = self.line("p", 1, 0.1), self.line("t", 3, 0.3)              # guesses 0.1 and 0.3, zeros 0.562 and 0.3
+        for evs in ((p, t), (t, p)):
+            got = self.land(*evs, self.line("far", 3, 0.9))
+            self.assertEqual(list(got), [e.name for e in evs])
+            self.assertAlmostEqual(got["t"], 0.3, delta=1e-11)
+            self.assertAlmostEqual(got["p"], 0.1 ** 0.25, delta=1e-11)
+
+    def test_the_first_alone_when_the_others_lie_beyond(self):
+        self.assertEqual(list(self.land(self.line("b", 3, 0.5), self.line("a", 3, 0.2), self.line("c", 3, 0.9))), ["a"])
+        self.assertEqual(list(self.land(self.line("b", 3, 0.5, line=False), self.line("a", 3, 0.2, line=False))), ["b", "a"])
+        self.assertEqual(list(self.land(self.line("u", 3, 0.5, line=False), self.line("a", 3, 0.2), self.line("c", 3, 0.9))), ["u", "a"])
+
+    def test_a_corner_lands_both(self):
+        for d in (0.0, 1.0e-12, 3.0e-12):
+            self.assertEqual(set(self.land(self.line("a", 3, 0.3), self.line("b", 3, 0.3 + d))), {"a", "b"}, d)
+        self.assertEqual(set(self.land(self.line("a", 3, 0.3), self.line("b", 3, 0.3 + 1.0e-11))), {"a"})
+
+    def test_a_line_without_a_value_there_is_landed(self):
+        self.assertEqual(list(self.land(self.line("a", 3, 0.3), self.line("b", 3, 0.6, hole=(0.2, 0.4)))), ["a", "b"])
+        got = self.land(self.line("p", 1, 0.1), self.line("t", 3, 0.3, hole=(0.5, 0.6)))       # no value at p's 0.562, and nearer
+        self.assertEqual(min(got, key=got.get), "t")
+        self.assertAlmostEqual(got["t"], 0.3, delta=1e-11)
+
+    def test_a_first_line_that_fails(self):
+        bad, good, far = self.line("bad", 1, 1.0e-3, hole=(0.0005, 0.5)), self.line("good", 3, 0.3), self.line("far", 3, 0.9)
+        got = self.land(bad, good, far, last=False)                        # the look ahead goes on with the others
+        self.assertEqual((list(got), got["bad"].kind), (["bad", "good"], "event_undefined"))
+        self.assertAlmostEqual(got["good"], 0.3, delta=1e-11)
+        got = self.land(bad, good, far)                                    # an accepted step stops
+        self.assertEqual((list(got), got["bad"].kind), (["bad"], "event_undefined"))
+
+    def test_a_run_is_the_same_with_and_without_the_mark(self):
+        def go(line):
+            evs = [self.line("p", 1, 0.1, line), self.line("t", 3, 0.3, line), self.line("q", 1, 0.5, line), self.line("u", 3, 0.7, line)]
+            o = st.Options(rtol=1e-8, floors=(1.0,) * 6, h0=1.0, h_min=1e-9, h_max=1e9, max_steps=99, event_tol=1e-12, event_rewalks=32)
+            r = st.run(self.f, 0.0, (1.0, 0.0, 1.0, 0.0, 0.0, 0.0), 1.0, o, evs)
+            c = dict(vars(r.counters)); return (r.stop.kind, r.x, r.y, r.path, [e[:2] for e in r.events], {k: v for k, v in c.items() if k != "rewalks"}), c["rewalks"]
+        (a, n), (b, m) = go(True), go(False)
+        self.assertEqual(a, b)
+        self.assertEqual([e[0] for e in a[4]], ["t", "p", "u", "q"])
+        self.assertLess(n, m)
+
+    def test_fixed_steps_carry_the_mark(self):
+        from solver import fixed_grid
+        def go(line):
+            f = lambda m, y: (1.0, -1.0, 0.0, 0.0, 0.0, 0.0)               # r falls with m, P rises
+            evs = [self.line("b", 1, 0.2, line), self.line("a", 1, 0.1, line), self.line("c", 1, 0.7, line)]
+            r = fixed_grid.run_r(f, 1.0, (1.0, 0.0, 1.0, 1.0, 0.0, 0.0), 0.0, 0.05, "r_end", 0.25, evs)
+            c = dict(vars(r.counters)); return (r.stop.kind, r.event, r.x, r.y, r.path, r.events, {k: v for k, v in c.items() if k != "rewalks"}), c["rewalks"]
+        (a, n), (b, m) = go(True), go(False)
+        self.assertEqual(a, b)
+        self.assertEqual([e[0] for e in a[5]], ["a", "b", "c"])
+        self.assertLess(n, m)
+
+
+
+class LineWithGaps(unittest.TestCase):
+    """A grid line is an edge on stretches only; between them its event has no value (Event.level says where the line lies). A
+    landing follows the line through a gap: it lands on an edge and passes the line anywhere else. The step is FirstLineOnly's:
+    P = x^4, T = x, x from 0 to 1; a P line's first try falls much too near."""
+    GAP = (0.2, 0.7)                                                       # in T, so in x
+
+    def line(self, name, v, level=True, hole=GAP, c=1, line=False):
+        ev = FirstLineOnly.line(name, c, v, line=line, hole=hole)
+        return dataclasses.replace(ev, level=v) if level else ev
+
+    def seams(self, *evs, last=True):
+        o = st.Options(rtol=1e-8, floors=(1.0,) * 6, h0=1.0, h_min=1e-3, h_max=1e9, max_steps=9, event_tol=1e-12, event_rewalks=32)
+        f, y0 = FirstLineOnly.f, (1.0, 0.0, 1.0, 0.0, 0.0, 0.0)
+        k1 = f(0.0, y0); out = st._stepper(o, None)(f, 0.0, y0, 1.0, k1)
+        got = st._land_seams(f, evs, 0.0, y0, k1, 1.0, out, {e.name: e.g(0.0, y0) for e in evs}, o, st.Counters(), last=last)
+        return {ev.name: g.kind if isinstance(g, st.Stop) else g[0][0] for ev, g in got}
+
+    def test_an_edge_behind_the_gap_is_landed(self):
+        for line in (False, True):
+            got = self.seams(self.line("p", 0.4, line=line))              # x = 0.795
+            self.assertAlmostEqual(got["p"], 0.4 ** 0.25, delta=1e-11)
+
+    def test_a_line_crossed_in_its_gap_is_passed(self):
+        for line in (False, True):
+            self.assertEqual(self.seams(self.line("p", 0.1, line=line)), {})     # x = 0.562
+
+    def test_the_others_of_the_step_are_landed_still(self):
+        for line in (False, True):
+            got = self.seams(self.line("p", 0.1, line=line), self.line("t", 0.8, hole=None, c=3, line=line))
+            self.assertEqual(list(got), ["t"])
+            self.assertAlmostEqual(got["t"], 0.8, delta=1e-11)
+
+    def test_a_curve_without_a_value_stops_as_before(self):
+        self.assertEqual(self.seams(self.line("p", 0.1, level=False)), {"p": "event_undefined"})
+
+    def test_the_look_ahead_is_as_before(self):
+        self.assertEqual(self.seams(self.line("p", 0.1), last=False), {"p": "event_undefined"})
+
+    def go(self, *evs):
+        o = st.Options(rtol=1e-8, floors=(1.0,) * 6, h0=1.0, h_min=1e-9, h_max=1e9, max_steps=99, event_tol=1e-12, event_rewalks=32)
+        f = lambda x, y: (0.0, 1.0 + 0.5 * x, 0.0, 1.0, 0.0, 0.0)          # smooth enough for one step of length 1
+        r = st.run(f, 0.0, (1.0, 0.0, 1.0, 0.0, 0.0, 0.0), 1.0, o, evs)
+        return r, (r.stop.kind, r.x, r.y, r.path)
+
+    def test_a_passed_line_leaves_the_run_as_without_it(self):
+        """The Stop «no_edge_here» stays inside: no landing is counted, the step stands, and an event later in it still ends the run."""
+        bare, passed = self.go(), self.go(self.line("p", 0.5))             # P = x + x²/4: 0.5 at x = 0.449
+        self.assertEqual(passed[1], bare[1])
+        self.assertEqual((passed[0].stop.kind, passed[0].events, passed[0].counters.events), ("end", (), 0))
+        self.assertGreater(passed[0].counters.rewalks, 0)
+        end = st.Event("end", lambda x, y: y[3] - 0.9, scale=1.0, component=3)
+        r, _ = self.go(self.line("p", 0.5), end)
+        self.assertEqual((r.stop.kind, r.event), ("event", "end"))
+        self.assertAlmostEqual(r.x, 0.9, delta=1e-11)
+
+    def test_every_place_of_the_line_answers(self):
+        """No place of the zero, before, inside or behind the gap, ends the run by «no_edge_here» or «event_undefined»."""
+        for v in [0.01 * k for k in range(1, 125)]:
+            x = 2.0 * (math.sqrt(1.0 + v) - 1.0)
+            if min(abs(x - e) for e in self.GAP) < 1e-9:                    # the gap's own end: either is right
+                continue
+            r, _ = self.go(self.line("p", v))
+            self.assertEqual((r.stop.kind, len(r.events)), ("end", 0 if self.GAP[0] < x < self.GAP[1] else 1), v)
+
+    def test_mutants_are_red(self):
+        """Without the line's plain value the gap is a stop again; without the look at the landed point the gap is landed on."""
+        near, far, t = self.line("p", 0.1), self.line("q", 0.4), self.line("t", 0.8, hole=None, c=3)
+        cases = (([near], []), ([far], ["q"]), ([near, t], ["t"]))         # passed; an edge behind the gap; the nearer one passed
+        no_value = ("return y_[ev.component] - ev.level if g is None and last and ev.level is not None else g", "return g")
+        no_look = ("if ev.g(x + s_e, y_e) is None:", "if False:")
+        for pair, right in ((None, True), (no_value, False)):
+            with mock.patch.object(st, "_land", variant(st._land, *(pair or ()))):
+                for evs, landed in cases:
+                    got = self.seams(*evs)
+                    self.assertEqual(list(got) == landed and "event_undefined" not in got.values(), right, (evs[0].name, got))
+        for pair, want in ((None, {}), (no_value, {"p": "event_undefined"}), (no_look, {"p": 0.1 ** 0.25})):
+            with mock.patch.object(st, "_land", variant(st._land, *(pair or ()))):
+                got = self.seams(self.line("p", 0.1))
+            self.assertEqual(list(got), list(want))
+            if want and not isinstance(want["p"], str):
+                self.assertAlmostEqual(got["p"], want["p"], delta=1e-11)
+            else:
+                self.assertEqual(got, want)
+
+
+class EdgeWithNoValueAtAnEnd(unittest.TestCase):
+    """A step passes a grid line on a stretch that has an edge, but at the step's start, at its end or at both the line has no
+    value: the step goes round the corner of a cell. The run lands on it all the same (board 2-66). One step of length 1:
+    P = x + x^2/4, T = x; the line P = 0.5 is crossed at x = 0.449."""
+    AT = 2.0 * (math.sqrt(1.5) - 1.0)
+    STRETCH = {"end": (-1.0, 0.6), "start": (0.3, 2.0), "both": (0.3, 0.6)}         # in T: where the line is an edge
+
+    @staticmethod
+    def line(name, v, edge, c=1, line=False):
+        g = lambda x, y: y[c] - v if edge[0] < y[3] < edge[1] else None
+        return st.Event(name, g, scale=1.0, terminal=False, seam=True, component=c, line=line, level=v)
+
+    @staticmethod
+    def go(*evs, p0=0.0):
+        o = st.Options(rtol=1e-8, floors=(1.0,) * 6, h0=1.0, h_min=1e-9, h_max=1e9, max_steps=99, event_tol=1e-12, event_rewalks=32)
+        r = st.run(lambda x, y: (0.0, 1.0 + 0.5 * x, 0.0, 1.0, 0.0, 0.0), 0.0, (1.0, p0, 1.0, 0.0, 0.0, 0.0), 1.0, o, evs)
+        return r, [(e[0], e[1]) for e in r.events]
+
+    def landed(self, *evs, **kw):
+        r, got = self.go(*evs, **kw)
+        self.assertEqual(r.stop.kind, "end")
+        return got
+
+    def test_the_edge_is_landed(self):
+        for where, edge in self.STRETCH.items():
+            for line in (False, True):
+                with self.subTest(where=where, line=line):
+                    got = self.landed(self.line("p", 0.5, edge, line=line))
+                    self.assertEqual([n for n, _x in got], ["p"])
+                    self.assertAlmostEqual(got[0][1], self.AT, delta=1e-11)
+
+    def test_a_corner_between_two_lines(self):
+        """The step enters a cell through its P line and leaves it through its T line: neither has a value at both ends."""
+        for line in (False, True):
+            got = self.landed(self.line("t", 0.6, (0.449, 0.7), c=3, line=line), self.line("p", 0.5, (0.3, 0.6), line=line))
+            self.assertEqual([n for n, _x in got], ["p", "t"])
+            self.assertAlmostEqual(got[1][1], 0.6, delta=1e-11)
+
+    def test_no_edge_where_it_is_crossed_costs_nothing(self):
+        bare, _ = self.go()
+        for edge in ((-1.0, 0.3), (0.6, 2.0), (0.1, 0.3)):
+            r, got = self.go(self.line("p", 0.5, edge))
+            self.assertEqual((got, r.path, r.counters.rewalks), ([], bare.path, 0), edge)
+
+    def test_a_line_at_the_start_is_not_met_again(self):
+        """A landing may end a hair short of its line, within the tolerance; the next step then passes the line it stands on."""
+        self.assertEqual(self.landed(self.line("p", 0.5, self.STRETCH["end"]), p0=0.5 - 5e-13), [])
+
+    def test_a_curve_without_a_value_is_still_not_seen(self):
+        """Only a grid line says where it lies (Event.level); a phase curve that ends between is no crossing."""
+        for edge in self.STRETCH.values():
+            self.assertEqual(self.landed(dataclasses.replace(self.line("p", 0.5, edge), level=None)), [])
+
+    def test_no_event_without_a_value_or_a_level_reaches_the_landing(self):
+        """The landing needs g or the plain distance at the step's end. A line that has neither is never handed to it; the same
+        line with its level is."""
+        real, given = st._land, []
+
+        def land(f, ev, x, y, k1, s_hi, out_hi, *a, **kw):
+            given.append((ev.name, ev.level is not None or ev.g(x + s_hi, out_hi[0]) is not None))
+            return real(f, ev, x, y, k1, s_hi, out_hi, *a, **kw)
+        with mock.patch.object(st, "_land", land):
+            for edge in self.STRETCH.values():
+                for line in (False, True):
+                    p = self.line("p", 0.5, edge, line=line)
+                    for level, want in ((None, set()), (0.5, {("p", True)})):
+                        given.clear()
+                        self.go(dataclasses.replace(p, level=level))
+                        self.assertEqual(set(given), want, (edge, line, level))
+
+    def test_mutants_are_red(self):
+        def seen():
+            return {w: [n for n, _x in self.go(self.line("p", 0.5, e))[1]] for w, e in self.STRETCH.items()}
+        every, look = {w: ["p"] for w in self.STRETCH}, st._passed_unseen
+        with mock.patch.object(st, "_passed_unseen", variant(look)):
+            self.assertEqual(seen(), every)
+        skip = "if g_prev[ev.name] is not None and g_new[ev.name] is not None:"
+        for text, missed in (("if g_new[ev.name] is not None:", {"start"}), ("if g_prev[ev.name] is not None:", {"end"}), ("if True:", set(every))):
+            with mock.patch.object(st, "_passed_unseen", variant(look, skip, text)):
+                self.assertEqual({w for w, got in seen().items() if not got}, missed, text)
+        with mock.patch.object(st, "_passed_unseen", variant(look, "abs(g0) > tol * ev.scale and ", "")):
+            self.assertEqual([n for n, _x in self.go(self.line("p", 0.5, self.STRETCH["end"]), p0=0.5 - 5e-13)[1]], ["p"])
+        with mock.patch.object(st, "_passed_unseen", variant(look, " and _edge_on(ev, x, y, k1, x_new, y_new, k7)", "")):
+            r, got = self.go(self.line("p", 0.5, (-1.0, 0.3)))
+            self.assertEqual(got, [])                                      # the landing still says there is none ...
+            self.assertGreater(r.counters.rewalks, 0)                      # ... at the cost of its re-steps
+        value = "g_hi = g_hi_true = out_hi[0][ev.component] - ev.level"
+        with mock.patch.object(st, "_land", variant(st._land, value, "pass")):
+            with self.assertRaises(TypeError):
+                self.go(self.line("p", 0.5, self.STRETCH["end"]))
+        two = [self.line(n, v, (-1.0, 0.6), line=True) for n, v in (("p", 0.5), ("q", 0.55))]     # two marked lines: the nearer is guessed
+        self.assertEqual([n for n, _x in self.go(*two)[1]], ["p", "q"])
+        with mock.patch.object(st, "_land_seams", variant(st._land_seams, "g1 = out[0][ev.component] - ev.level", "pass")):
+            with self.assertRaises(TypeError):
+                self.go(*two)
+
+
+class RootWithinAnUlp(unittest.TestCase):
+    """x at 2^60 (ulp 256 above it, 128 below) and a seam in y[1] 10 units ahead: the root rounds to x itself, in either
+    direction, so the trial's replacement has length 0. Any seam event does this, whatever its curve."""
+    X, P, AHEAD, SPAN = 2.0 ** 60, 1.0e10, 10.0, 1.0e8
+
+    def go(self, way, h_min, after):
+        pc = self.P + self.AHEAD
+        f = lambda x, y: (0.0, way * (1.0 if y[1] < pc else after), 0.0, 0.0, 0.0, 0.0)
+        o = st.Options(rtol=1e-8, floors=(1.0,) * 6, h0=1.0e6, h_min=h_min, h_max=1.0e9, max_steps=2000, event_tol=1e-12,
+                       event_rewalks=32, event_min_progress=0.0)
+        ev = st.Event("seam", lambda x, y: y[1] - pc, scale=self.P, terminal=False, seam=True, component=1)
+        r = st.run(f, self.X, (1.0, self.P, 1.0, 1.0, 0.0, 0.0), self.X + way * self.SPAN, o, [ev])
+        c = r.counters
+        self.assertEqual(c.exact_tried, c.exact_unlanded + c.exact_failed + c.exact_replaced)
+        return r
+
+    def passable(self, way=1.0):
+        """h_min passes the error test across the seam: one replacement of length 0, then the seam lands, and nothing up to
+        the end is left out. The new rule does not act."""
+        r = self.go(way, 256.0, 3.0)
+        self.assertEqual((r.stop.kind, [e[0] for e in r.events], r.counters.exact_failed), ("end", ["seam"], 0))
+        self.assertEqual([x for x, _y, _k in r.path][:2], [self.X, self.X])
+        self.assertEqual((r.path[0][0], r.x), (self.X, self.X + way * self.SPAN))
+        want = self.P + self.AHEAD + 3.0 * (self.SPAN - self.AHEAD)
+        self.assertLess(abs(r.y[1] - want), 3e-8 * self.P)
+        return r
+
+    def impassable(self, way=1.0):
+        """h_min does not pass: the named stop where the run is, after one replacement of length 0, not the whole budget."""
+        r = self.go(way, 1.0e4, 100.0)
+        self.assertEqual((r.stop.kind, r.x, r.y[1], r.counters.exact_failed), ("h_min", self.X, self.P, 1))
+        self.assertEqual(len(r.path), 2)
+        self.assertLess(r.counters.accepted + r.counters.rejected, 10)
+
+    def test_both_ways(self):
+        for way in (1.0, -1.0):
+            with self.subTest(way=way):
+                self.passable(way)
+                self.impassable(way)
+
+    def test_identity_passes_mutant_fails(self):
+        """Without the rule: the run that ends is the same to the last bit, the other spends every step."""
+        want = self.passable()
+        with mock.patch.object(st, "run", variant(st.run)):
+            self.passable()
+            self.impassable()
+        with mock.patch.object(st, "run", variant(st.run, "best_l[1] == x and x == still:", "False:")):
+            got = self.passable()
+            self.assertEqual((got.path, got.y, got.events), (want.path, want.y, want.events))
+            with self.assertRaisesRegex(AssertionError, "max_steps"):
+                self.impassable()
+
+    def failed_first(self, h_min=256.0, after=3.0):
+        """The first replacement of length 0 refuses in its stages (once), so it is not taken."""
+        real, left = st._stepper, [1]
+
+        def stepper(opt, *a):
+            if a == (None,) and left[0]:                 # run() builds only the replacement's step this way
+                left[0] = 0
+                return lambda *_: st.Stop("planted", {})
+            return real(opt, *a)
+        with mock.patch.object(st, "_stepper", stepper):
+            r = self.go(1.0, h_min, after)
+        self.assertEqual(left, [0])
+        return r
+
+    def test_a_failed_one_does_not_count(self):
+        """One that failed leaves the next trial free to take its own: a run that ends is the same as without the rule."""
+        key = lambda r: (r.stop.kind, r.path, r.y, r.events, r.counters)
+        got = self.failed_first()
+        self.assertEqual((got.stop.kind, got.counters.exact_failed), ("end", 1))
+        self.assertEqual(self.failed_first(1.0e4, 100.0).stop.kind, "h_min")
+        with mock.patch.object(st, "run", variant(st.run, "best_l[1] == x and x == still:", "False:")):
+            want = self.failed_first()
+            self.assertEqual(self.failed_first(1.0e4, 100.0).stop.kind, "max_steps")
+        self.assertEqual(key(got), key(want))
+        with mock.patch.object(st, "run", variant(st.run, "                ev, x_e = best_l\n",
+                                                  "                ev, x_e = best_l\n                still = x if x_e == x else None\n")):
+            self.assertNotEqual(key(self.failed_first()), key(want))
 
 
 # ── E1 and N1, N2 on the kink (dP/dx 1 → 3 at the seam) ───────────────────────────────────────────────────────────

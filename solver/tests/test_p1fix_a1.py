@@ -13,6 +13,7 @@ from solver import closure as cl, context, from_v1, legacy_materials as lm, mate
 from solver import material_view as mv, refusals, solve as sv
 from solver import stepper as st
 from solver.from_v1 import thaw
+from solver.tests._mutants import variant
 
 
 def _earth():
@@ -200,6 +201,17 @@ class ScanEvidence(unittest.TestCase):
         self.assertIs(sv._straddled_wall(out), wall)
         same = NS(trials=[_trial(1.0, 1.0), _trial(2.0, 0.5), _trial(3.0, None), _trial(4.0, 0.5)], walls=[wall])
         self.assertIsNone(sv._straddled_wall(same))                     # control: no sign change, no wall outcome
+
+    def test_of_two_walls_the_one_nearer_the_zero(self):
+        """A refusing stretch from 2 to 9 with its own reason at each end: the line between the solved F says where the root is."""
+        low, high = cl.Wall(2.5, st.Stop("chatter"), 2.0), cl.Wall(8.5, st.Stop("lid_unconverged"), 9.0)
+        for f_lo, f_hi, want in ((-1.0, 0.1, high), (-0.1, 1.0, low), (-0.5, 0.5, low)):     # zeros at 8.4, 2.6 and 5.5 (a tie)
+            out = NS(trials=[_trial(1.0, 2 * f_lo), _trial(2.0, f_lo), _trial(2.5, None), _trial(8.5, None), _trial(9.0, f_hi)],
+                     walls=[high, low])
+            self.assertIs(sv._straddled_wall(out), want, (f_lo, f_hi))
+        old = variant(sv._straddled_wall, "key=lambda w: (abs(w.x - zero), w.x)", "key=lambda w: w.x")
+        out.trials[0], out.trials[1], out.trials[-1] = _trial(1.0, -2.0), _trial(2.0, -1.0), _trial(9.0, 0.1)
+        self.assertEqual((sv._straddled_wall(out), old(out)), (high, low))
 
 
 if __name__ == "__main__":
