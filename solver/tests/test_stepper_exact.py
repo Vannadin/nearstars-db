@@ -414,6 +414,81 @@ class EdgeWithNoValueAtAnEnd(unittest.TestCase):
                 self.go(*two)
 
 
+class OtherEventBeforeAnAlmostLandedLine(unittest.TestCase):
+    """A step ends past a line, but within the landing tolerance of it: the step's own end is the landing. Another event of the
+    same step, before the line, is met all the same (board 2-69). One step of length 1; the line lies `over` short of its end,
+    the tolerance is 1e-8, the other event is at x = 0.6. P = x + bend x (x - 1). «A secant point»: the search for the line stopped
+    once short of it, at x = 0.21157, before it landed at 0.21389; the other event lies between the two."""
+
+    @staticmethod
+    def go(over=5e-9, terminal=False, bend=0.0, gap=False, at=0.6, level=None, rtol=1e-3):
+        level = 1.0 - over if level is None else level
+        g = (lambda x, y: y[1] - level if y[1] >= level else None) if gap else (lambda x, y: y[1] - level)
+        line = st.Event("line", g, scale=1e4, terminal=False, seam=True, component=1, level=level)
+        other = st.Event("other", lambda x, y: y[3] - at, scale=1.0, terminal=terminal)
+        o = st.Options(rtol=rtol, floors=(1.0,) * 6, h0=1.0, h_min=1e-9, h_max=1.0, max_steps=99, event_tol=1e-12, event_rewalks=32)
+        r = st.run(lambda x, y: (0.0, 1.0 + bend * (2.0 * x - 1.0), 0.0, 1.0, 0.0, 0.0), 0.0, (1.0, 0.0, 1.0, 0.0, 0.0, 0.0), 1.5, o, [line, other])
+        return r, [e[0] for e in r.events]
+
+    SECANT = "a secant point"
+    CASES = {"plain": {}, "bent": {"bend": 0.95}, "no value short of the line": {"gap": True},
+             SECANT: {"bend": -0.3, "level": 16 / 60 * 0.98 + 0.003, "at": 0.21273, "rtol": 1e6}}
+
+    def seen(self):
+        return {n: self.go(**kw)[1] for n, kw in self.CASES.items()}
+
+    def test_the_other_event_is_met_first(self):
+        for name, kw in self.CASES.items():
+            with self.subTest(name):
+                r, got = self.go(**kw)
+                self.assertEqual((r.stop.kind, got), ("end", ["other", "line"]))
+                self.assertAlmostEqual(r.events[0][1], kw.get("at", 0.6), delta=1e-11)
+
+    def test_a_terminal_event_stops_the_run(self):
+        r, _got = self.go(terminal=True)
+        self.assertEqual((r.stop.kind, r.event), ("event", "other"))
+        self.assertAlmostEqual(r.x, 0.6, delta=1e-11)
+
+    def test_an_event_after_the_line_stays_after_it(self):
+        self.assertEqual(self.go(at=1.2)[1], ["line", "other"])
+
+    def test_a_line_landed_as_before_costs_what_it_did(self):
+        """Short of the line by less than the sliver, or on it: one re-step, as before."""
+        for over in (0.0, 5e-10):
+            r, got = self.go(over=over)
+            self.assertEqual((got, r.counters.rewalks), (["other", "line"], 4), over)
+
+    @staticmethod
+    def near_start():
+        """A step of length 3e-9 that starts 2e-9 short of the line, within the tolerance of 1e-8, and ends 1e-9 past it."""
+        line = st.Event("line", lambda x, y: y[1] - 2e-9, scale=1e4, terminal=False, seam=True, component=1, level=2e-9)
+        o = st.Options(rtol=1e-3, floors=(1.0,) * 6, h0=3e-9, h_min=1e-9, h_max=3e-9, max_steps=99, event_tol=1e-12, event_rewalks=32)
+        r = st.run(lambda x, y: (0.0, 1.0, 0.0, 1.0, 0.0, 0.0), 0.0, (1.0, 0.0, 1.0, 0.0, 0.0, 0.0), 3e-9, o, [line])
+        return [e[0] for e in r.events], r.counters.rewalks
+
+    def test_a_step_that_starts_within_the_tolerance_is_not_searched(self):
+        """Such a step starts on the line as far as the landing can tell: nothing lies before it, and no more is spent on it."""
+        self.assertEqual(self.near_start(), (["line"], 1))
+
+    def test_mutants_are_red(self):
+        every, run = {n: ["other", "line"] for n in self.CASES}, st.run
+        with mock.patch.object(st, "run", variant(run)):
+            self.assertEqual(self.seen(), every)
+        go_back = "back = max(4.0 * back, 2.0 * over / (abs(g0s) + over))"
+        for old, new, lost in ((go_back, "break", set(self.CASES)),
+                               ("if abs(g0s) <= opt.event_tol * fs.scale:", "if limit is not None or abs(g0s) <= opt.event_tol * fs.scale:", {self.SECANT}),
+                               ("2.0 * over / (abs(g0s) + over)", "0.5 * over / (abs(g0s) + over)", None),
+                               ("else _distance(fs, x + s_near, o[0])", "else fs.g(x + s_near, o[0])", {"no value short of the line"})):
+            with mock.patch.object(st, "run", variant(run, old, new)):
+                if lost is None:                                       # still found, by a second try: only dearer
+                    self.assertEqual(self.seen(), every)
+                    self.assertGreater(self.go()[0].counters.rewalks, 5)
+                else:
+                    self.assertEqual({n for n, got in self.seen().items() if got != every[n]}, lost, new)
+        with mock.patch.object(st, "run", variant(run, "abs(g0s) <= opt.event_tol * fs.scale:", "not g0s:")):
+            self.assertEqual(self.near_start(), (["line"], 2))
+
+
 class RootWithinAnUlp(unittest.TestCase):
     """x at 2^60 (ulp 256 above it, 128 below) and a seam in y[1] 10 units ahead: the root rounds to x itself, in either
     direction, so the trial's replacement has length 0. Any seam event does this, whatever its curve."""

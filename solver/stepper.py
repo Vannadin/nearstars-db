@@ -264,6 +264,12 @@ def _stepper(opt, stage_f=None):
     return lambda f, x, y, h, k1: step_rk4(f, x, y, h, k1, opt.frozen, opt.frozen_ref, stage_f)
 
 
+def _distance(ev, x, y):
+    """g, or the plain distance to a grid line (Event.level) where the line has no value; None where neither exists."""
+    g = ev.g(x, y)
+    return y[ev.component] - ev.level if g is None and ev.level is not None else g
+
+
 #: P1R-G1-C-03: the other events are tested at a re-step this relative fraction short of a landed seam
 SEAM_NEAR_FRAC = 1e-9
 #: relative margin of the old-side stage clamp (interior.py's p_b(1 + 4e-12) for its outward pass, r2's H5 audit item 12).
@@ -693,16 +699,24 @@ def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] 
                 # secant's last old-side iterate (limit) may be far from it, or absent; a re-step to just short of the
                 # landed seam (one old-side re-step, the seam's own stage clamp) closes that sliver
                 fs, node_s = best
-                s_near = (node_s[0] - x) * (1.0 - SEAM_NEAR_FRAC)
-                if s_near != 0.0 and (limit is None or abs(s_near) > abs(limit[0])):
-                    g0s = g_prev[fs.name]
+                g0s, back = g_prev[fs.name], SEAM_NEAR_FRAC
+                while back < 1.0:
+                    s_near = (node_s[0] - x) * (1.0 - back)
+                    if s_near == 0.0 or (limit is not None and abs(s_near) <= abs(limit[0])):
+                        break
                     cnt.rewalks += 1
                     o = _stepper(opt, _old_side(f, fs, g0s) if fs.component is not None and g0s else None)(
                         f, x, y, s_near, k1)
-                    if not isinstance(o, Stop):
-                        gs = fs.g(x + s_near, o[0])
-                        if gs is not None and gs * g0s > 0.0:
-                            limit = (s_near, o)
+                    gs = None if isinstance(o, Stop) else _distance(fs, x + s_near, o[0])
+                    if gs is not None and gs * g0s > 0.0:
+                        limit = (s_near, o)
+                        break
+                    if abs(g0s) <= opt.event_tol * fs.scale:      # the step starts on the seam: nothing lies before it
+                        break
+                    # board 2-69: the node lies past the seam, within the landing tolerance, by more than that sliver. Go back
+                    # twice as far as it is past, until the re-step ends on the old side or reaches the secant's iterate
+                    over = abs(_distance(fs, node_s[0], node_s[1]) or 0.0)
+                    back = max(4.0 * back, 2.0 * over / (abs(g0s) + over))
                 if limit is None:
                     others = []                       # the seam sits at the step start: nothing lies before it
                 else:
