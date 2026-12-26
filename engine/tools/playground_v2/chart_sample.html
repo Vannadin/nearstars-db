@@ -27,34 +27,39 @@ const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&g
 const ROLE_COL={core:'#b5523b','core.inner':'#8e3a2a','core.outer':'#c96a4c',basal_layer:'#8a6d3b',mantle:'#d9955a',lid:'#8c6a4f',crust:'#a88f72',ice:'#cfe8f5',ocean:'#2f7fc1',envelope:'#e6d3a3'};
 const ROLE_KO={core:'핵','core.inner':'내핵','core.outer':'외핵',basal_layer:'기저층',mantle:'맨틀',lid:'암석권',crust:'지각',ice:'얼음',ocean:'바다',envelope:'외피'};
 // 상 구역 이름(계산 결과): solver 가 돌려준 label → 한국어. 모르는 label 은 원문 그대로
-const ZONE_KO={mgsio3_en:'상부 맨틀 (휘석 계열)',mgsio3_prem:'하부 맨틀 (PREM 맞춤)',mgsio3_pv:'하부 맨틀 (브리지마나이트)',water1:'액체 물',Ih:'얼음 Ih',II:'얼음 II',III:'얼음 III',V:'얼음 V',VI:'얼음 VI',VII:'얼음 VII',fe_prem:'철 핵 (PREM)',slb_assemblage:'규산염 광물 조합 (표 기록)'};
-const zko=l=>ZONE_KO[l]||l;
-// 광물 조합 표 기록(slb_assemblage) 한 구역 안의 전이(crossings)를 광물 이름으로 묶어 띠로 나눔.
-// 규칙(이름 붙이기만, 물리 아님): 전이 뒤 조합에 ppv → «D″·포스트페로브스카이트», bg → «하부 맨틀», wa·ri → «전이대», ol → «상부 맨틀»
-const MIN_KO={ol:'감람석',opx:'사방휘석',cpx:'단사휘석',c2c:'고압 휘석',gt:'석류석',wa:'와즐리아이트',ri:'링우다이트',il:'일메나이트형',bg:'브리지마나이트',fp:'페리클레이스',capv:'Ca-페로브스카이트',ppv:'포스트페로브스카이트'};
-function mclass(asm){const a=asm.split('+');return a.includes('ppv')?'D″ (포스트페로브스카이트)':a.includes('bg')?'하부 맨틀':(a.includes('wa')||a.includes('ri'))?'전이대':a.includes('ol')?'상부 맨틀':'기타'}
-function mantleBands(z,prof){const cr=(z.crossings||[]).filter(c=>/^phase:/.test(c[0]));if(!cr.length||!prof||!prof.m)return null;
-  const rOf=m=>{const M=prof.m,R=prof.r;for(let i=1;i<M.length;i++){if((M[i-1]-m)*(M[i]-m)<=0){const f=(m-M[i-1])/((M[i]-M[i-1])||1);return R[i-1]+f*(R[i]-R[i-1])}}return null};
-  const first=cr[0][0].split(':').pop().split('|')[0];let cur=mclass(first),top=z.top[1],out=[],asm=first;
-  for(const c of cr){const to=c[0].split(':').pop().split('|')[1];const k=mclass(to);if(k!==cur){const r=rOf(c[1]);out.push({name:cur,asm,top,base:r,p:c[2]});cur=k;top=r;asm=to}}
-  out.push({name:cur,asm,top,base:z.base[1]});return out}
+const ZONE_KO={mgsio3_en:'상부 맨틀 (휘석 계열)',mgsio3_prem:'하부 맨틀 (PREM 맞춤)',mgsio3_pv:'하부 맨틀 (브리지마나이트)',water1:'액체 물',Ih:'얼음 Ih',II:'얼음 II',III:'얼음 III',V:'얼음 V',VI:'얼음 VI',VII:'얼음 VII',fe_prem:'철 핵 (PREM)'};
+const MIN_KO={ol:'감람석',opx:'사방휘석',cpx:'단사휘석',c2c:'고압 휘석',gt:'석류석',wa:'와즐리아이트',ri:'링우다이트',il:'일메나이트형',bg:'브리지마나이트',fp:'페리클레이스',capv:'Ca-페로브스카이트',ppv:'포스트페로브스카이트',plg:'사장석',st:'스티쇼바이트',cf:'CF 상',nal:'NAL 상'};
 const asmKo=a=>a.split('+').map(x=>MIN_KO[x]||x).join('·');
+// 새 암석 읽기의 구역 이름 세 꼴: «ol+wa+gt» (광물 조합), «band:A|B» (조합이 바뀌는 구간), «frozen (…)» (차가워서 조합이 굳은 곳). 다른 이름이면 null
+const FROZEN_KO='차가운 암석 (광물 조합이 굳음)';
+function asms(l){if(l.startsWith('frozen'))return[];const a=l.replace(/^band:/,'').split('|');return a.every(x=>x.split('+').some(m=>m in MIN_KO))?a:null}
+const zko=l=>{if(ZONE_KO[l])return ZONE_KO[l];const a=asms(l);return !a?l:!a.length?FROZEN_KO:a.map(asmKo).join(' ↔ ')+(l.startsWith('band:')?' (바뀌는 구간)':'')};
+
+function mclass(asm){const a=asm.split('+');return a.includes('ppv')?'D″ (포스트페로브스카이트)':a.includes('bg')?'하부 맨틀':(a.includes('wa')||a.includes('ri'))?'전이대':a.includes('ol')?'상부 맨틀':'기타'}
+// 층 하나의 구역들을 이름이 같은 것끼리 묶음. 규칙(이름 붙이기만, 물리 아님): ppv → «D″», bg → «하부 맨틀», wa·ri → «전이대», ol → «상부 맨틀».
+// 이름이 다른 조합이 섞인 «band:» 구간은 «A·B 섞임» 한 줄로 따로 둠. 끝 반지름은 엔진 구역의 끝 그대로
+const CLASSES=['상부 맨틀','전이대','하부 맨틀','D″ (포스트페로브스카이트)','기타'];
+function mantleBands(zs){if(!zs.length||!zs.every(z=>asms(z.label)))return null;const out=[];
+  for(const z of zs){const a=asms(z.label),c=CLASSES.filter(k=>a.some(x=>mclass(x)===k)),n=!a.length?FROZEN_KO:c.length===1?c[0]:c.join('·')+' 섞임';
+    const b=out[out.length-1];if(b&&b.name===n){b.base=z.base[1];b.asm+=' / '+zko(z.label)}else out.push({name:n,asm:zko(z.label),top:z.top[1],base:z.base[1]})}
+  return out}
 function zoneRings(zones,sc,C){if(!zones||!zones.length)return'';let g='';
   for(const z of zones){const r=z.top[1];g+=`<circle cx="${C}" cy="${C}" r="${r*sc}" fill="none" stroke="#fff" stroke-dasharray="3 3" stroke-width="1"/>`}return g}
-function section(profiles,meta,R,title,zones){const W=330,C=W/2,ids=Object.keys(profiles);if(!ids.length)return'';const HH=Math.max(W,40+ids.length*34+((zones||[]).length)*15)+16;
+function section(profiles,meta,R,title,zones){const W=330,C=W/2,ids=Object.keys(profiles);if(!ids.length)return'';const zs=zones||[],BANDS={};for(const id of ids){const b=mantleBands(zs.filter(z=>z.layer===id));if(b)BANDS[id]=b}
+  const HH=Math.max(W,40+ids.length*34+ids.reduce((n,id)=>n+(BANDS[id]||zs.filter(z=>z.layer===id)).length,0)*15)+16;
   const span=id=>{const r=profiles[id].r;return [Math.min(...r),Math.max(...r)]};
   const Rmax=R||Math.max(...ids.map(id=>span(id)[1]));const sc=(C-8)/Rmax;
   const rows=ids.map(id=>({id,lo:span(id)[0],hi:span(id)[1],m:(meta||[]).find(l=>l.id===id)||{}})).sort((a,b)=>b.hi-a.hi);
-  let g=`<svg width="${W+230}" height="${HH}"><title>${esc(title||'')}</title>`;
+  let g=`<svg width="${W+330}" height="${HH}"><title>${esc(title||'')}</title>`;
   for(const L of rows)g+=`<circle cx="${C}" cy="${C}" r="${L.hi*sc}" fill="${ROLE_COL[L.m.role]||'#9a9a9a'}" stroke="#fff" stroke-width="1"/>`;
-  g+=zoneRings((zones||[]).filter(z=>(zones||[]).filter(y=>y.layer===z.layer).length>1),sc,C);
-  const BANDS={};for(const z of (zones||[])){const b=mantleBands(z,profiles[z.layer]);if(b&&b.length>1){BANDS[z.layer]=b;for(const x of b.slice(1))if(x.top)g+=`<circle cx="${C}" cy="${C}" r="${x.top*sc}" fill="none" stroke="#fff" stroke-dasharray="4 3" stroke-width="1.2"/>`}}
-  const zs=zones||[];let zi=0;
+  g+=zoneRings(zs.filter(z=>!BANDS[z.layer]&&zs.filter(y=>y.layer===z.layer).length>1),sc,C);
+  for(const b of Object.values(BANDS))for(const x of b.slice(1))g+=`<circle cx="${C}" cy="${C}" r="${x.top*sc}" fill="none" stroke="#fff" stroke-dasharray="4 3" stroke-width="1.2"/>`;
+  let zi=0;
   rows.forEach((L,i)=>{const y=18+i*34+zi*15;const mine=zs.filter(z=>z.layer===L.id);g+=`<rect x="${W+8}" y="${y-10}" width="12" height="12" fill="${ROLE_COL[L.m.role]||'#9a9a9a'}"/><text x="${W+26}" y="${y}" font-size="12">${esc(ROLE_KO[L.m.role]||L.m.role||L.id)} · ${esc(L.m.material||'')}</text><text x="${W+26}" y="${y+14}" font-size="11" fill="#6b7280">${(L.lo/1e3).toFixed(0)}–${(L.hi/1e3).toFixed(0)} km</text>`;
-    if(BANDS[L.id]){BANDS[L.id].forEach((b,k)=>{zi++;g+=`<text x="${W+34}" y="${y+14+15*(k+1)}" font-size="11" fill="#444"><title>${esc(asmKo(b.asm))} — 이름은 놀이터 규칙, 경계 반지름은 놀이터 보간</title>└ ${esc(b.name)} ${b.base?(b.base/1e3).toFixed(0):'?'}–${b.top?(b.top/1e3).toFixed(0):'?'} km</text>`})}
+    if(BANDS[L.id]){BANDS[L.id].forEach((b,k)=>{zi++;g+=`<text x="${W+34}" y="${y+14+15*(k+1)}" font-size="11" fill="#444"><title>${esc(b.asm)} — 이름은 놀이터 규칙</title>└ ${esc(b.name)} ${(b.base/1e3).toFixed(0)}–${(b.top/1e3).toFixed(0)} km</text>`})}
     else if(mine.length>1)mine.forEach(z=>{zi++;g+=`<text x="${W+34}" y="${y+14+15*(mine.indexOf(z)+1)}" font-size="11" fill="#444">└ ${esc(zko(z.label))} ${(z.base[1]/1e3).toFixed(0)}–${(z.top[1]/1e3).toFixed(0)} km</text>`})});
   if(Object.keys(BANDS).length||zs.some(z=>zs.filter(y=>y.layer===z.layer).length>1))g+=`<text x="${W+8}" y="${W-6}" font-size="10" fill="#6b7280">└ 층 안의 상 구역 = 계산 결과 (입력 아님), 점선</text>`;
-  if(Object.keys(BANDS).length)g+=`<text x="${W+8}" y="${W+8}" font-size="10" fill="#b45309"><title>띠 이름은 놀이터 규칙, 경계 반지름은 놀이터 보간 (아래 설명)</title>└ 맨틀 띠 이름·반지름: 놀이터 (아래 설명)</text>`;
+  if(Object.keys(BANDS).length)g+=`<text x="${W+8}" y="${W+8}" font-size="10" fill="#b45309">└ 맨틀 띠 이름: 놀이터 (아래 설명)</text>`;
   return g+'</svg>'}
 const COL=['#c0392b','#2c7fb8','#27ae60','#8e44ad','#d68910'];
 function plot(P,c,lab,s){const W=470,H=290,L=58,B=36;const pts=[];const ids=Object.keys(P).filter(id=>P[id][c]&&P[id][c].length);
@@ -80,7 +85,8 @@ function series(col,sc,log){const tabs=[],ser=[{label:'반지름 (km)',value:(u,
         value:(u,v,si,idx)=>{const y=itp(idx==null?null:u.posToVal(u.cursor.left,'x'));return y==null?'—':y.toPrecision(4)}})}}
   return [uPlot.join(tabs),ser]}
 function bands(){const k=document.getElementById('c_band').value;if(!k||!RUNS[k])return[];const o=RUNS[k].outcome,out=[];
-  for(const z of o.zones||[])out.push({lo:z.base[1]/1e3,hi:z.top[1]/1e3,lab:(ZONE_KO[z.label]||z.label),layer:z.layer});return out}
+  for(const id of new Set((o.zones||[]).map(z=>z.layer))){const zs=o.zones.filter(z=>z.layer===id),b=mantleBands(zs);
+    for(const x of b||zs.map(z=>({name:zko(z.label),top:z.top[1],base:z.base[1]})))out.push({lo:x.base/1e3,hi:x.top/1e3,lab:x.name,layer:id})}return out}
 const bandPlugin={hooks:{drawClear:[u=>{const c=u.ctx,b=bands();c.save();b.forEach((z,i)=>{const x0=u.valToPos(z.lo,'x',true),x1=u.valToPos(z.hi,'x',true);
   c.fillStyle=i%2?'rgba(120,130,150,0.06)':'rgba(120,130,150,0.13)';c.fillRect(x0,u.bbox.top,x1-x0,u.bbox.height);
   c.strokeStyle='rgba(80,90,110,0.35)';c.setLineDash([4,3]);c.beginPath();c.moveTo(x1,u.bbox.top);c.lineTo(x1,u.bbox.top+u.bbox.height);c.stroke();
