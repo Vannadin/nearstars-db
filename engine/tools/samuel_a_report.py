@@ -3,7 +3,10 @@
 conditions, and the widths are ours (borrowed EDT1 σ), not an implementation tolerance.
 
     python3 engine/tools/samuel_a_report.py <MOESM3 DATA_FIG1 dir> [--jobs N] [--out results.jsonl] [--post-4p]
-                                            [--engine samuel_run|stack]
+                                            [--engine stack|samuel_run]
+
+The default integrator is `thermal_stack`, whose root search refuses a jump by name (the Z mend). `samuel_run`
+stays as it was frozen and can accept one: plates run on it need a residual check of their own.
 
 `--post-4p` is the post-hoc plate 4P (pre-registration v2-27): P_m at the top of the convecting mantle,
 R_l − δ_u — plate 2P's definition, nothing else changed. It does not replace plate 4's verdict, and its
@@ -93,7 +96,7 @@ def main() -> int:
     jobs = int(argv[argv.index("--jobs") + 1]) if "--jobs" in argv else 4
     out_path = Path(argv[argv.index("--out") + 1]) if "--out" in argv else None
     post = "--post-4p" in argv
-    engine = argv[argv.index("--engine") + 1] if "--engine" in argv else "samuel_run"
+    engine = argv[argv.index("--engine") + 1] if "--engine" in argv else "stack"
     source = "--source-form" in argv
     if source and engine != "stack":
         raise SystemExit("--source-form needs --engine stack (the switches live in thermal_stack)")
