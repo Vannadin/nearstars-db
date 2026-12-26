@@ -173,7 +173,10 @@ ORACLE_TREE = "097a8aa3cfaf0b42f0b8c3a451a391095cc5c6cc"
 #: at 5d1afbd7, byte for byte (number fields Earth 189, Mars 403, Venus 344, 0 lines differing; declared inputs 20 / 27 /
 #: 17 unchanged; artifacts c8-mars-record rewrite/core-alloy-code-note/trial/g4). Re-declared at this engine/ tree. From
 #: here the flag reads ORACLE_ENGINE_DIGEST (below); this tree is kept for the record and the printed outside-set line.
-ORACLE_ENGINE_TREE = "a2a5f9df9e92674ccd6bcf2881e7358d591b8100"
+#: Z defect (12-26, artifacts pc/ea-kernel/formal/z-root/registration.frozen.md): engine/ changes in thermal_stack.py and
+#: samuel_model.py (the δ_u root search), plus the new test_z_root.py, which is off the list. G4 at ORACLE_ENGINE_DIGEST.
+#: Re-declared at this engine/ tree.
+ORACLE_ENGINE_TREE = "76cad3d6454fd92c45ea884fa21a714bb42734ef"
 REPO = Path(lm._ENGINE).parent
 
 
@@ -204,7 +207,10 @@ ORACLE_ENGINE_FILES = REPO / "solver" / "oracle_engine_files.txt"
 #: fields only, value byte-identical); was ef0b4d8bc906a94c9695103613905b5069ea10991f648e6a0b7ebe4006948f36. G4 at T1 (M1 step 6).
 #: Re-declared 12-16 (board 2-25): engine/ice_fr2015.py gives P, K_T, ∂P/∂T and c_V by analytic derivatives (107b3530);
 #: was 61bec4950ad3928ab870a53fcfc01473b42268a9866d95571cdbc740c3300b74. G4 against 84b841a6.
-ORACLE_ENGINE_DIGEST = "9714e701517a6a1ae96a8a2c126b26e48e86e0b93b4f2e47909a3c37fce6099d"
+#: Re-declared 12-26 (Z defect): engine/thermal_stack.py and samuel_model.py, the δ_u root search (076c332a, e5f8c285); was
+#: 9714e701517a6a1ae96a8a2c126b26e48e86e0b93b4f2e47909a3c37fce6099d. G4 against 1dde89a3: run.py earth, mars and venus
+#: print the same output, byte for byte (number fields Earth 189, Mars 403, Venus 344).
+ORACLE_ENGINE_DIGEST = "5df26d557c37a90478c3ab9d335115ddcde603cf84862fbcfae8b199ef7ed55b"
 
 
 def oracle_engine_list(path=None) -> list:
