@@ -80,6 +80,8 @@ class Stack:
         m = self.mantle.params
         self.eta0, self.e_star, self.v_star = m["eta0"], m["e_star"], m["v_star"]
         self.lam = self.lid.params["crust_lambda"]
+        #: board 2-74: True from the first `state_terms` call on (answered or refused); both engines' `run` refuse it
+        self.used = False
         # run state (as `samuel_run.Setup` carries it)
         self.eps_frozen = None
         self.guard_stage_hits: list = []
@@ -125,6 +127,15 @@ class Stack:
             return sm.hydrostatic_pressure(r, rho_m=self.opt["hydrostatic_rho"], g=self.opt["hydrostatic_g"],
                                            r_p=self.r_p)
         return self.profile.pressure(r)
+
+
+def refuse_used(s: Stack, engine: str) -> None:
+    """Board 2-74: a run starts from a stack nothing was evaluated on. The roots, the layer grid and the logs a stack
+    carries are never reset, so a second run on it would start from the first one's and answer other numbers. A caller's
+    mistake, not a state of the planet: `ValueError`, not `sm.Refused`."""
+    if s.used:
+        raise ValueError(f"{engine}.run: this stack was already used: its roots and layer grid belong to that use. "
+                         "Build a new stack for each run.")
 
 
 def samuel_stack(**kw) -> "Stack":
@@ -389,6 +400,7 @@ def state_terms(s: Stack, t_c: float, t_m: float, d_l: float, d_cr: float, t_gyr
     C145: on the main branch ("nearest") once a track exists, δ_u and δ_b come by continuation from the last
     accepted state (`s.track`) and a lost root raises `ft.Lost`. `mode="accept"` marks an accepted state: the
     track moves here. Stages leave it alone, so one branch holds for the whole RK4 step."""
+    s.used = True                                # board 2-74: first, so a refused evaluation marks the stack too
     r_p, r_c, g = s.r_p, s.r_c, s.g
     r_l = r_p - d_l
     t_l = sm.lid_base_temperature(t_m, s.e_star, s.opt["a_rh"], s.opt["r_gas"])
@@ -597,7 +609,9 @@ def _rates(f: dict) -> list:
 
 def run(s: Stack, cap_myr: float) -> dict:
     """RK4 over the lumped and convective layers' temperatures and the growing lid and crust; the
-    conductive grids advance once per accepted step (lid, then basal layer) — `samuel_run.run`'s order."""
+    conductive grids advance once per accepted step (lid, then basal layer) — `samuel_run.run`'s order.
+    A used stack is refused (`refuse_used`)."""
+    refuse_used(s, "thermal_stack")
     t0 = s.body["t_initial_gyr"]
     cap = cap_myr * 1e-3 * GYR_S
     fixed = s.lid.params["fixed_m"]

@@ -430,7 +430,9 @@ def _consistency(f: dict, ddot: float) -> None:
 
 
 def run(s, cap_myr: float) -> dict:
-    """The ALE mode over the stack's history. Same row fields as thermal_stack.run's core set, plus `manifest`."""
+    """The ALE mode over the stack's history. Same row fields as thermal_stack.run's core set, plus `manifest`.
+    A used stack is refused (`thermal_stack.refuse_used`), before `melt_rule` is set on it."""
+    ts.refuse_used(s, "thermal_ale")
     opts = dict(ALE_DEFAULTS, **s.opt.get("ale_options", {}))
     had_rule, old_rule = "melt_rule" in s.opt, s.opt.get("melt_rule")
     s.opt["melt_rule"] = opts["melt_rule"]

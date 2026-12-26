@@ -10,9 +10,11 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import samuel_model as sm              # noqa: E402
 import samuel_run as sr                # noqa: E402
 import samuel_structure as ss          # noqa: E402
 import samuel_thermal as st            # noqa: E402
+import thermal_ale as ta               # noqa: E402
 import thermal_stack as ts             # noqa: E402
 
 fails = 0
@@ -161,6 +163,57 @@ for mod, mk, mk_layer in (
     check(f"pole — {mod.__name__}: a basal-layer run across T_c = T_b runs on (no pole on a jump bottom)",
           pol.get("refused") == "planted stop" and pol.get("tc_tb_sign", {}).get("sign_changes", 0) >= 1,
           f"{pol.get('refused', 'no refusal')[:120]} at {pol.get('refused_at_gyr')} · {pol.get('tc_tb_sign')}")
+
+# Board 2-74 — a run refuses a stack that was already used (registration: artifacts pc/ea-kernel/2-74). Without the check
+# the used stack runs on and answers other numbers (plate 4P); the history is 1e-6 Gyr, 68–70 rows, a fresh run 8–30 s.
+def _short(**kw):
+    s = ts.samuel_stack(profile=prof, g=G, **kw)
+    s.body["age_gyr"] = s.body["t_initial_gyr"] + 1e-6
+    return s
+
+
+def _carried(s) -> dict:
+    """Every field on the stack, the grid and track by their contents."""
+    return {k: repr(vars(v)) if hasattr(v, "__dict__") else repr(v) for k, v in vars(s).items()}
+
+
+def _used_check(name: str, mod, s) -> None:
+    before = _carried(s)
+    try:
+        o = mod.run(s, 5.0)
+        got = f"ran on: {len(o['rows'])} rows, T_c {o['rows'][-1]['t_c']!r}, limit hits {len(s.fixed_point_limit_hits)}"
+    except ValueError as e:
+        got = str(e)
+    except Exception as e:                       # noqa: BLE001 — another error is a red line, not a crash
+        got = f"{type(e).__name__}: {e}"
+    after = _carried(s)
+    check(f"2-74 — {name}, then {mod.__name__}.run: refused by name",
+          got.startswith(f"{mod.__name__}.run: this stack was already used"), got[:160])
+    check(f"2-74 — {name}, then {mod.__name__}.run: the refusal changes nothing on the stack", before == after,
+          f"changed {sorted(k for k in after if before.get(k) != after[k])}")
+
+
+P4 = dict(lam=10.0, model="bml", layer=LAYER, p_m_mode="top")
+for first in (ts, ta):
+    used = _short(**P4, root_branch="smallest")
+    r1 = first.run(used, 5.0)
+    check(f"2-74 — a fresh stack runs in {first.__name__}", "refused" not in r1 and len(r1["rows"]) > 60,
+          f"{len(r1['rows'])} rows, T_c {r1['rows'][-1]['t_c']!r}")
+    for second in (ts, ta):                      # one first run serves both rows: a refusal leaves the stack as it was
+        _used_check(f"run by {first.__name__} (4P, smallest root)", second, used)
+for second in (ts, ta):
+    seen = _short(**P4)
+    ts.state_terms(seen, seen.core.params["t0"] - 200.0, seen.mantle.params["t0"] + 100.0, 80e3, 20e3, 1.0, -0.02)
+    _used_check("evaluated once (4P, main path)", second, seen)
+    seen = _short(lam=20.0)
+    try:
+        ts.state_terms(seen, 1400.0, 1100.0, 300e3, 20e3, 1.0, -0.02)
+        why = "answered"
+    except sm.Refused as e:
+        why = str(e)
+    check("2-74 — the planted evaluation is refused before eval_count is raised",
+          why.startswith("no bracket for δ_u") and seen.eval_count == 0, f"{why} · eval_count {seen.eval_count}")
+    _used_check("evaluated once and refused (plate 2)", second, seen)
 
 # R2 — plate 2's six regression pins, through the stack.
 out = ts.run(ts.samuel_stack(lam=20.0, profile=prof, g=G), 10.0)
