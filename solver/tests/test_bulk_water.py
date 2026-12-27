@@ -524,7 +524,9 @@ class Column(unittest.TestCase):
         ck = c.checks[len(c.checks) // 2]
         got, _crossed = c._from(ck[0], len(c.checks))
         self.assertEqual((got.t, got.accepted), (ck[2][3], ck[3]))
-        self.assertAlmostEqual(c.start(ck[0]).t, ck[2][3], delta=1e-6)    # board 2-73: asked for, it is walked to from its rung
+        # board 2-73: asked for, it is walked to from its rung, so it agrees to the column's own error, a few mK on these tables;
+        # MARGIN_K is how far a start is moved off a curve anyway (bulk water, post-freeze note 8). On the light read: AlongTheLid
+        self.assertAlmostEqual(c.start(ck[0]).t, ck[2][3], delta=rc.MARGIN_K)
 
 
 @unittest.skipUnless(os.environ.get("NS_SLOW_TESTS"), "closed solves of 30 % water bodies, minutes each (NS_SLOW_TESTS)")

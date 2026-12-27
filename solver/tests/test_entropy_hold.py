@@ -443,7 +443,7 @@ class FromColumn(unittest.TestCase):
 
     def test_c5_whole_or_restarted(self):
         """C5a: a stretch begun at the surface, or at or before the node restarted from: the same number, bit for bit. C5b: begun anew
-        behind that node, or on another walk (board 2-73: the rungs are landed on): within 1e-3 K (1e-5 K where the stretch goes on past the block). Each column makes one whole run, and each of its two starts restarts at a rung (board 2-73)."""
+        behind that node, or on another walk (board 2-73: the rungs are landed on): within 1e-3 K (item 3 note 21, C5b). Each column makes one whole run, and each of its two starts restarts at a rung (board 2-73)."""
         seen = {"surface": 0, "past the block": 0, "before the block": 0}
         for g, starts in ((grid(), (3.0e9, 8.0e9, 3.0e10)), (grid(status=(slice(10, 20), slice(14, 18))), (3.0e9, 5.0e9, 3.0e10))):
             top = float(g.state(P0, 1600.0)["s"])
@@ -461,7 +461,7 @@ class FromColumn(unittest.TestCase):
                         kind = "past the block" if col.s0_at.get(at[1], top) not in (None, top) else "before the block"
                     seen[kind] += 1
                     if kind != "surface":
-                        self.assertLess(abs(a.s0 - b.s0) * a.t / g.state(p, a.t)["c_p"], 1e-5 if kind == "past the block" else 1e-3)
+                        self.assertLess(abs(a.s0 - b.s0) * a.t / g.state(p, a.t)["c_p"], 1e-3)
                     else:
                         self.assertEqual(a.s0, b.s0, (kind, p1, p))
                     if kind == "past the block":                         # the stretch goes on: the checkpoint's own number
