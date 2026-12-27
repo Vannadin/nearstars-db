@@ -315,8 +315,9 @@ def _land(f, ev: Event, x: float, y: Vec, k1: Vec, s_hi: float, out_hi, g0: floa
     """Locate g = 0 inside a step of signed length s_hi from (x, y), g(x, y) = g0, and land just past it.
     Secant/Illinois on real DP steps of length s (no interpolant), at most `event_rewalks` re-steps; `out_hi` is
     the full step already taken. Convergence is judged on the **true** g of the new-side iterate, never on the
-    Illinois-halved value (r2 S5 N). Returns ((x_e, y_e, k_e), (s_lo, out_lo)) — the landed new-side node and the
-    last old-side re-step (None if none was taken) — or a Stop: "event_unlanded", or a re-step's refusal.
+    Illinois-halved value (r2 S5 N). Returns ((x_e, y_e, k_e, s_e), (s_lo, out_lo)) — the landed new-side node with its
+    length from x (under a few ulp of x not what x_e − x gives: compare and step with s_e), and the last old-side re-step
+    (None if none was taken) — or a Stop: "event_unlanded", or a re-step's refusal.
     `last`: when the re-steps are spent and the old side is within the tolerance already, one more aims at half the
     tolerance past zero. A try that ends just short of the curve otherwise repeats itself while the far end is only halved
     down, wherever the step began. EXACT's look ahead does not ask for it: there an unlanded root is not a stop, and the
@@ -342,7 +343,7 @@ def _land(f, ev: Event, x: float, y: Vec, k1: Vec, s_hi: float, out_hi, g0: floa
             s_e, (y_e, _err, k_e) = best
             if ev.g(x + s_e, y_e) is None:
                 return Stop("no_edge_here", {"event": ev.name, "x": x + s_e})
-            return (x + s_e, y_e, k_e), old_side
+            return (x + s_e, y_e, k_e, s_e), old_side
         if it == opt.event_rewalks:
             if not last or g_hi_true is None or abs(g_lo_true) > tol or g_hi_true * g0 > 0.0:
                 break
@@ -354,7 +355,7 @@ def _land(f, ev: Event, x: float, y: Vec, k1: Vec, s_hi: float, out_hi, g0: floa
                 break
             if ev.g(x + s, o[0]) is None:
                 return Stop("no_edge_here", {"event": ev.name, "x": x + s})
-            return (x + s, o[0], o[2]), old_side
+            return (x + s, o[0], o[2], s), old_side
         s = hi - g_hi * (hi - lo) / (g_hi - g_lo)
         if not (min(lo, hi) < s < max(lo, hi)):
             s = 0.5 * (lo + hi)
@@ -424,7 +425,7 @@ def _land_seams(f, seams, x: float, y: Vec, k1: Vec, h: float, out, g_prev: dict
         left.remove(ev)
         if land(ev):
             return done()
-        if ev.name in got and not isinstance(got[ev.name], Stop) and (near is None or abs(got[ev.name][0][0] - x) < abs(near[0] - x)):
+        if ev.name in got and not isinstance(got[ev.name], Stop) and (near is None or abs(got[ev.name][0][3]) < abs(near[3])):
             near = got[ev.name][0]
     return done()
 
@@ -511,7 +512,6 @@ def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] 
     lines, lines_of = [], None                      # the grid lines among them, and the list they were taken from
     seg = None                                      # (curve event, token, material f, exit name, old-side g sign)
     h_restart = None                                # A1 impl note 9: the rejected trial's h, used after the landing
-    still = None                                    # the x of a replacement of length 0 that was taken, until the run lands or moves
     retired = {}                                    # note 6: name → (event, P_m, band_pa, hook, new-side sign of g)
     for ev in events:                               # note 6 step 5: one stepper run = one mantle pass; no pin carries
         rs_ = getattr(ev.coexist, "run_start", None)
@@ -609,34 +609,29 @@ def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] 
             for ev, got in _land_seams(f, [ev for ev in live if ev.seam and _crossed(g_prev[ev.name], ev.g(x + h, y_new))],
                                        x, y, k1, h, out, g_prev, opt, cnt):
                 tried = True
-                if not isinstance(got, Stop) and (best_l is None or abs(got[0][0] - x) < abs(best_l[1] - x)):
-                    best_l = (ev, got[0][0])
+                if not isinstance(got, Stop) and (best_l is None or abs(got[0][3]) < abs(best_l[2])):
+                    best_l = (ev, got[0][0], got[0][3])
             if tried:
                 cnt.exact_tried += 1
                 if best_l is None:
                     cnt.exact_unlanded += 1
-            # a root nearer than one ulp of x makes a replacement of length 0: x and y stay, k1 is read again, and h_min is
-            # tried next. If that trial is rejected with its root at x again, the state is the one already tried, so
-            # replacing it would come back for ever: it is rejected as any other trial, and h_min gives its named stop
-            if best_l is not None and best_l[1] == x and x == still:
-                cnt.exact_failed += 1
-            elif best_l is not None:
-                ev, x_e = best_l
+            # the length is the one the root was found with, not x_e − x: under a few ulp of x the two differ by as much
+            if best_l is not None:
+                ev, x_e, s_e = best_l
                 g0e = g_prev[ev.name]                   # every stage, k7 included, on the old side (note 9 §1),
                 fo = _old_side(f, ev, g0e) if ev.component is not None and g0e else f    # under _land's guard (68 n1)
-                o2 = _stepper(opt, None)(fo, x, y, x_e - x, k1)
+                o2 = _stepper(opt, None)(fo, x, y, s_e, k1)
                 en2 = None if isinstance(o2, Stop) else err_norm(o2[1], y, o2[0], opt.rtol, opt.floors)
                 if en2 is None or en2 > 1.0:
                     cnt.exact_failed += 1
                 else:
                     cnt.exact_replaced += 1
-                    still = x if x_e == x else None     # only one that was taken: a failed one left h and k1 as they were
                     cnt.rejected += 1                   # the replaced trial
                     h_restart = h
                     k7n = f(x_e, o2[0])                 # the FSAL k7 re-read unclamped at the root
                     if isinstance(k7n, Stop):
                         return stop("refused", k7n)
-                    h, out = x_e - x, (o2[0], o2[1], k7n)
+                    h, out = s_e, (o2[0], o2[1], k7n)
                     y_new, err, k7 = out
                     en = en2
         if en > 1.0:
@@ -691,7 +686,7 @@ def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] 
                                                 "cap_value": opt.event_rewalks})
                     return stop("refused", got)
                 node, lo_side = got
-                if best is None or abs(node[0] - x) < abs(best[1][0] - x):
+                if best is None or abs(node[3]) < abs(best[1][3]):
                     best, limit = (ev, node), lo_side
             others = [ev for ev in live if not ev.seam]
             if best is not None:
@@ -701,7 +696,7 @@ def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] 
                 fs, node_s = best
                 g0s, back = g_prev[fs.name], SEAM_NEAR_FRAC
                 while back < 1.0:
-                    s_near = (node_s[0] - x) * (1.0 - back)
+                    s_near = node_s[3] * (1.0 - back)
                     if s_near == 0.0 or (limit is not None and abs(s_near) <= abs(limit[0])):
                         break
                     cnt.rewalks += 1
@@ -734,9 +729,9 @@ def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] 
                                                 "cap_value": opt.event_rewalks})
                     return stop("refused", got)
                 node, _lo = got
-                if best is None or abs(node[0] - x) < abs(best[1][0] - x):
+                if best is None or abs(node[3]) < abs(best[1][3]):
                     best = (ev, node)
-            fired, (x_e, y_e, k_e) = best
+            fired, (x_e, y_e, k_e, _s) = best
             g0_fired = g_prev[fired.name]
             if seg is not None and fired.name != seg[3] and not fired.name.startswith("coexist-row:") \
                     and fired.name.startswith("phase:"):     # 68 B3: any transitions() curve; melt stays terminal
@@ -765,7 +760,6 @@ def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] 
                 if got is not None:
                     grazes.append(got)
             x, y, k1 = x_e, y_e, k_e
-            still = None
             # impl note 10 item 5: a melting curve's kink, landed as a row of its segment; the hook takes the next branch
             # (before k1 is read) and says whether φ passed 1 in the kink's step, which ends the segment at this node
             seg_over = seg is not None and fired.name.startswith("coexist-row:") and hasattr(seg[0].coexist, "row_exit") \

@@ -68,7 +68,7 @@ class FalsePositive(unittest.TestCase):
         real_stepper = st._stepper
 
         def planted_land(f, ev, x, y, k1, h, out, g0, o, cnt):
-            return ((x + 0.002 * h, None, None), None)
+            return ((x + 0.002 * h, None, None, 0.002 * h), None)
 
         def logging(o, stage_f=None):
             step = real_stepper(o, stage_f)
@@ -491,8 +491,9 @@ class OtherEventBeforeAnAlmostLandedLine(unittest.TestCase):
 
 class RootWithinAnUlp(unittest.TestCase):
     """x at 2^60 (ulp 256 above it, 128 below) and a seam in y[1] 10 units ahead: the root rounds to x itself, in either
-    direction, so the trial's replacement has length 0. Any seam event does this, whatever its curve."""
+    direction. The replacement has the length the root was found with, so y moves though x cannot (board 2-75)."""
     X, P, AHEAD, SPAN = 2.0 ** 60, 1.0e10, 10.0, 1.0e8
+    CASES = [(h_min, after) for h_min in (256.0, 1.0e4) for after in (3.0, 100.0)]
 
     def go(self, way, h_min, after):
         pc = self.P + self.AHEAD
@@ -505,69 +506,95 @@ class RootWithinAnUlp(unittest.TestCase):
         self.assertEqual(c.exact_tried, c.exact_unlanded + c.exact_failed + c.exact_replaced)
         return r
 
-    def passable(self, way=1.0):
-        """h_min passes the error test across the seam: one replacement of length 0, then the seam lands, and nothing up to
-        the end is left out. The new rule does not act."""
-        r = self.go(way, 256.0, 3.0)
-        self.assertEqual((r.stop.kind, [e[0] for e in r.events], r.counters.exact_failed), ("end", ["seam"], 0))
-        self.assertEqual([x for x, _y, _k in r.path][:2], [self.X, self.X])
-        self.assertEqual((r.path[0][0], r.x), (self.X, self.X + way * self.SPAN))
-        want = self.P + self.AHEAD + 3.0 * (self.SPAN - self.AHEAD)
-        self.assertLess(abs(r.y[1] - want), 3e-8 * self.P)
-        return r
-
-    def impassable(self, way=1.0):
-        """h_min does not pass: the named stop where the run is, after one replacement of length 0, not the whole budget."""
-        r = self.go(way, 1.0e4, 100.0)
-        self.assertEqual((r.stop.kind, r.x, r.y[1], r.counters.exact_failed), ("h_min", self.X, self.P, 1))
-        self.assertEqual(len(r.path), 2)
-        self.assertLess(r.counters.accepted + r.counters.rejected, 10)
+    def ends(self, r, way, after):
+        """The seam is landed at x itself and the run reaches the end. Each step's x is rounded by up to half an ulp, so P at
+        the end is off by at most that times the slope, summed over the steps."""
+        self.assertEqual((r.stop.kind, [e[0] for e in r.events], r.x), ("end", ["seam"], self.X + way * self.SPAN))
+        self.assertEqual(r.path[1][0], self.X)
+        self.assertAlmostEqual(r.path[1][1][1], self.P + self.AHEAD, delta=1e-12 * self.P)
+        xs = [n[0] for n in r.path]
+        bar = sum(0.5 * math.ulp(max(a, b)) * after for a, b in zip(xs, xs[1:]))
+        self.assertLessEqual(abs(r.y[1] - (self.P + self.AHEAD + after * self.SPAN)), bar)
+        self.assertLess(r.counters.accepted + r.counters.rejected, 100)
 
     def test_both_ways(self):
         for way in (1.0, -1.0):
-            with self.subTest(way=way):
-                self.passable(way)
-                self.impassable(way)
+            for h_min, after in self.CASES:
+                with self.subTest(way=way, h_min=h_min, after=after):
+                    r = self.go(way, h_min, after)
+                    self.ends(r, way, after)
+                    self.assertEqual(r.counters.exact_failed, 0)
 
     def test_identity_passes_mutant_fails(self):
-        """Without the rule: the run that ends is the same to the last bit, the other spends every step."""
-        want = self.passable()
+        """With the length made again from the two x, 0 here, the runs that h_min does not carry over the seam do not end."""
         with mock.patch.object(st, "run", variant(st.run)):
-            self.passable()
-            self.impassable()
-        with mock.patch.object(st, "run", variant(st.run, "best_l[1] == x and x == still:", "False:")):
-            got = self.passable()
-            self.assertEqual((got.path, got.y, got.events), (want.path, want.y, want.events))
-            with self.assertRaisesRegex(AssertionError, "max_steps"):
-                self.impassable()
-
-    def failed_first(self, h_min=256.0, after=3.0):
-        """The first replacement of length 0 refuses in its stages (once), so it is not taken."""
-        real, left = st._stepper, [1]
-
-        def stepper(opt, *a):
-            if a == (None,) and left[0]:                 # run() builds only the replacement's step this way
-                left[0] = 0
-                return lambda *_: st.Stop("planted", {})
-            return real(opt, *a)
-        with mock.patch.object(st, "_stepper", stepper):
-            r = self.go(1.0, h_min, after)
-        self.assertEqual(left, [0])
-        return r
+            for h_min, after in self.CASES:
+                self.ends(self.go(1.0, h_min, after), 1.0, after)
+        with mock.patch.object(st, "run", variant(st.run, *AGAIN)):
+            self.assertNotEqual(self.go(1.0, 1.0e4, 100.0).stop.kind, "end")
 
     def test_a_failed_one_does_not_count(self):
-        """One that failed leaves the next trial free to take its own: a run that ends is the same as without the rule."""
-        key = lambda r: (r.stop.kind, r.path, r.y, r.events, r.counters)
-        got = self.failed_first()
-        self.assertEqual((got.stop.kind, got.counters.exact_failed), ("end", 1))
-        self.assertEqual(self.failed_first(1.0e4, 100.0).stop.kind, "h_min")
-        with mock.patch.object(st, "run", variant(st.run, "best_l[1] == x and x == still:", "False:")):
-            want = self.failed_first()
-            self.assertEqual(self.failed_first(1.0e4, 100.0).stop.kind, "max_steps")
-        self.assertEqual(key(got), key(want))
-        with mock.patch.object(st, "run", variant(st.run, "                ev, x_e = best_l\n",
-                                                  "                ev, x_e = best_l\n                still = x if x_e == x else None\n")):
-            self.assertNotEqual(key(self.failed_first()), key(want))
+        """The first replacement refuses in its stages (once), so it is not taken; the next trial takes its own and the run ends."""
+        for h_min, after in self.CASES:
+            real, left = st._stepper, [1]
+
+            def stepper(opt, *a):
+                if a == (None,) and left[0]:             # run() builds only the replacement's step this way
+                    left[0] = 0
+                    return lambda *_: st.Stop("planted", {})
+                return real(opt, *a)
+            with self.subTest(h_min=h_min, after=after), mock.patch.object(st, "_stepper", stepper):
+                r = self.go(1.0, h_min, after)
+                self.assertEqual((left, r.counters.exact_failed), ([0], 1))
+                self.ends(r, 1.0, after)
+
+
+#: the replacement's length made again from the two rounded x (as before board 2-75), and two found edges compared by them
+AGAIN = ("                ev, x_e, s_e = best_l\n", "                ev, x_e, s_e = best_l\n                s_e = x_e - x\n")
+BY_X = ("abs(got[0][3]) < abs(best_l[2])", "abs(got[0][0] - x) < abs(best_l[1] - x)")
+
+
+class EdgeInsideOneDigitOfTheMass(unittest.TestCase):
+    """Board 2-75. x is a mass of 3.5e19 kg whose last digit is worth 18 Pa, as deep in a small body; T's slope on P falls at each
+    edge. The place of an edge in x is known to 18 Pa, the length of the step to it far better."""
+    X, P, T, DP, K = 3.5e19, 1.8e10, 1860.0, -18.0 / 4096, 2e-7
+
+    def go(self, gaps, shift, last_first=False):
+        slopes, edges = [self.K, self.K / 5, self.K / 25][:len(gaps) + 2], [1.8442534e10 + shift]
+        for q in gaps:
+            edges.append(edges[-1] + q)
+        f = lambda x, y: (0.0, self.DP, 0.0, slopes[sum(y[1] >= e for e in edges)] * self.DP, 0.0, 0.0)
+        evs = [st.Event(f"e{i}", (lambda x, y, e=e: y[1] - e), scale=e, terminal=False, seam=True, component=1) for i, e in enumerate(edges)]
+        o = st.Options(rtol=1e-10, floors=(1.0,) * 6, h0=-4e10, h_min=1.194e6, h_max=1e12, max_steps=3000, event_tol=1e-13,
+                       event_rewalks=32, event_min_progress=0.0)
+        r = st.run(f, self.X, (1.0, self.P, 1.0, self.T, 0.0, 0.0), self.X - 3e11, o, evs[::-1] if last_first else evs)
+        t, p = self.T, self.P
+        for k, e in zip(slopes, edges):
+            t, p = t + k * (e - p), e
+        return r.stop.kind == "end" and len(r.events) == len(edges), abs(r.y[3] - t - slopes[len(edges)] * (r.y[1] - p)) / t
+
+    STARTS = [50.0 * i + 0.37 * i * i for i in range(20)]
+
+    def lost(self, gaps, last_first=False):
+        """Of the 20 starts, those that stop or miss an edge; the others hold T."""
+        got = [self.go(gaps, s, last_first) for s in self.STARTS]
+        self.assertLess(max((off for ok, off in got if ok), default=0.0), 1e-14)
+        return sum(not ok for ok, _off in got)
+
+    def test_one_edge(self):
+        self.assertEqual(self.lost([]), 0)
+        with mock.patch.object(st, "run", variant(st.run)):
+            self.assertEqual(self.lost([]), 0)
+        with mock.patch.object(st, "run", variant(st.run, *AGAIN)):
+            self.assertGreater(self.lost([]), 0)
+
+    def test_two_edges_within_one_digit(self):
+        for gap in (0.5, 6.0):
+            for last_first in (False, True):
+                with self.subTest(gap=gap, last_first=last_first):
+                    self.assertEqual(self.lost([gap], last_first), 0)
+        with mock.patch.object(st, "run", variant(st.run, *BY_X)):
+            self.assertGreater(self.lost([0.5], True) + self.lost([6.0], True), 0)
 
 
 # ── E1 and N1, N2 on the kink (dP/dx 1 → 3 at the seam) ───────────────────────────────────────────────────────────
@@ -588,8 +615,8 @@ class Kink(unittest.TestCase):
         replacement (68: 29/29/0), so answers and nodes are unchanged; the replacement count is what kills it."""
         with mock.patch.object(st, "run", variant(st.run)):
             self.kink_case()
-        mut = variant(st.run, "o2 = _stepper(opt, None)(fo, x, y, x_e - x, k1)",
-                      "o2 = _stepper(opt, None)(f, x, y, x_e - x, k1)")
+        mut = variant(st.run, "o2 = _stepper(opt, None)(fo, x, y, s_e, k1)",
+                      "o2 = _stepper(opt, None)(f, x, y, s_e, k1)")
         with mock.patch.object(st, "run", mut):
             with self.assertRaises(AssertionError):
                 self.kink_case()
@@ -709,6 +736,31 @@ class StagesOneSided(unittest.TestCase):
 # FsalReread fix registration (ea 12-06, artifacts ea-kernel-fix formal/fsal-fix-registration.md, r2 CLEAR 31e8dfc3): a
 # family of legs instead of one leg on a knife edge, the design's new-side reference at g = 0 seam landings computed by the
 # test itself, the k7 mutant killed or bit-identical on every leg, and F pinned per platform.
+class OldSideK7PastTheSeam(unittest.TestCase):
+    """The old-side-k7 mutant of FsalReread on a path that lands a little past some seams and exactly on others: P' = 1 + 0.3
+    sin 7x, three times that past the seam, 40 places of the seam. Past it (g > 0) the landed node keeps the replacement's k7,
+    so the mutant's is wrong there; on it (g = 0) k1 is read again on the new side, so the mutant does nothing."""
+    @staticmethod
+    def wrong(run):
+        """Per place: (the landing's g, how many path nodes carry a k1 that is not the slope on their side)."""
+        out = []
+        for i in range(40):
+            pc = 0.3 + 0.01 * i + 1e-3 * i * i / 7
+            f = lambda x, y: (0.0, (1.0 + 0.3 * math.sin(7.0 * x)) * (1.0 if y[1] < pc else 3.0), 0.0, 0.0, 0.0, 0.0)
+            r = run(f, 0.0, (1.0, 0.0, 1.0, 1.0, 0.0, 0.0), 2.0, opt(2.0), [seam_at(pc)])
+            if (r.stop.kind, len(r.events), r.counters.exact_replaced) != ("end", 1, 1):
+                raise AssertionError((pc, r.stop, r.counters))
+            out.append((r.events[0][2][1] - pc, sum(abs(k[1] / f(x, y)[1] - 1.0) > 1e-9 for x, y, k in r.path)))
+        return out
+
+    def test_identity_right_mutant_wrong_where_past(self):
+        for run in (st.run, variant(st.run)):
+            self.assertEqual({bad for _g, bad in self.wrong(run)}, {0})
+        got = self.wrong(variant(st.run, FsalReread.K7_OLD, FsalReread.K7_NEW))
+        self.assertEqual([bad for _g, bad in got], [int(g > 0.0) for g, _bad in got])
+        self.assertEqual({bad for _g, bad in got}, {0, 1})                 # both kinds of landing occur
+
+
 class FsalReread(unittest.TestCase):
     """On the legacy silicate table leg (shipped leg T_pot 1800 K, M = 3 Earth masses, ρ = 4500 kg/m³) and a family of
     143 legs around it (11 T_pot values, each also with T_pot, M or ρ moved by ±1 and ±2 ulp):
@@ -718,7 +770,8 @@ class FsalReread(unittest.TestCase):
       on the new side (A1 impl §A1.3 «the step restarts on the new side»; P1R-G1-C-01 «k1 re-read one ulp past the
       seam»), so the reference is the test's own read one ulp past the seam (never stepper._new_side_k1 itself);
     - the replacement's old-side-k7 mutant is, on every leg, either killed or bit-identical to the identity copy (same
-      counters, every path node, F): «not killed and different» fails by name; the family holds at least one kill;
+      counters, every path node, F): «not killed and different» fails by name. On these legs it is bit-identical
+      since board 2-75, so its kill is shown in OldSideK7PastTheSeam;
     - three mutants of stepper._new_side_k1 (k1 left as landed; read at the seam value; `toward` flipped) each turn the
       family red on at least one leg: the first two by the structural check, the flipped one by its named Stop
       «seam_side_unreached» (light-grid formal step 3 §4, S3-C (b));
@@ -735,8 +788,8 @@ class FsalReread(unittest.TestCase):
              "Linux-x86_64": 0.09660131145368116}      # PC measure at a8964731 (python 3.12.3, numpy 1.26.4), 12-06
     REL_K1, REL_F = 1e-9, 1e-12                         # identity max |k1 − f|/|f| 1.5e-11 (68)
     FAMILY_WALL_MAX = 600.0                             # s; the family takes ≈ 30 s on the Mac
-    K7_OLD = "                    h, out = x_e - x, (o2[0], o2[1], k7n)\n"
-    K7_NEW = "                    h, out = x_e - x, o2\n"
+    K7_OLD = "                    h, out = s_e, (o2[0], o2[1], k7n)\n"
+    K7_NEW = "                    h, out = s_e, o2\n"
     #: light-grid formal step 3 §4: the flipped-`toward` mutant, and the base's unbounded loop for the identity (S3-C)
     TOWARD = ("    toward = math.inf if g0 < 0.0 else -math.inf\n", "    toward = -math.inf if g0 < 0.0 else math.inf\n")
     BOUNDED_LOOP = (
@@ -921,7 +974,6 @@ class FsalReread(unittest.TestCase):
     def test_k7_mutant_killed_or_inert_on_every_leg(self):
         live = [r["leg"] for r in self.rows if r["k7"] == "live"]
         self.assertEqual(live, [], "the old-side-k7 mutant is neither killed nor bit-identical on these legs")
-        self.assertGreaterEqual(sum(r["k7"] == "killed" for r in self.rows), 1, "the k7 mutant is killed on no leg")
 
     def test_classify_names_a_live_mutant(self):
         """Planted: a mutant result identical but for F × (1 + 1e-12) on an inert leg is «live», not «inert»."""
