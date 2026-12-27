@@ -6,6 +6,7 @@ Run from the worktree root:  solver/.venv/bin/python -m unittest solver.tests.te
 """
 import inspect
 import unittest
+from unittest import mock
 
 from solver import lid, rhs, legacy_materials as lm
 from solver import stepper as st
@@ -117,7 +118,8 @@ class MassCap(unittest.TestCase):
 
 class FixedPoint(unittest.TestCase):
     def test_t_sensitive_trail_contracts_over_two_or_more_steps(self):
-        res = _lid(Toy(alpha=3e-5))
+        with mock.patch.object(lid, "weigh", lambda *a: None):            # from the hydrostatic guess: the weighed one is too good
+            res = _lid(Toy(alpha=3e-5))
         d = [abs(b - a) for a, b in zip(res.trail, res.trail[1:])]
         self.assertGreaterEqual(len(d), 2)
         self.assertTrue(all(y < x for x, y in zip(d, d[1:])), d)

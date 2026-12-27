@@ -314,7 +314,7 @@ class LidMeetsBoundary(unittest.TestCase):
                                     (160.0, 316.5482, (920.0, 3400.0)), (230.0, None, (920.0, 6000.0))):
             for guess in guesses:
                 with self.subTest(depth=depth, guess=guess), mock.patch.object(lid, "RHO_GUESS", guess), \
-                        mock.patch.object(lid, "lid_pass", kept):
+                        mock.patch.object(lid, "weigh", lambda *a: None), mock.patch.object(lid, "lid_pass", kept):
                     self.column(depth)
                     if t_b is not None:
                         self.assertIsInstance(got[-1], lid.LidResult, repr(got[-1])[:300])

@@ -2,16 +2,16 @@
 """The conductive lid and its small fixed point.
 
 Frozen design: rewrite/phase1-design.frozen.md §A1.4 (R-LITHO-2/-3/-4), as changed by the lid registration
-(pc/ea-kernel/lid/registration.frozen.md §2, blob 77b2e963): the adiabat is one curve per solve, not stepped in the lid.
+(pc/ea-kernel/lid/registration.frozen.md §2, blob 77b2e963; post-freeze note 6): the adiabat is one curve per solve, not stepped in the lid.
 
 From the rock's top r = r_t (the surface, or an ocean's floor) down to r_b = r_t − d:
     T(r) = A/r + B,   T(r_t) = T_t,   T(r_b) = T_b
 The density is read at that T. On an adiabat dT/dP depends on P and T alone, so T_ad(P; T_p) is one curve for every trial
 radius and every T inside the lid; it is read from the solve's reference column (reference_column.py). T_b must equal
 T_ad(P_b), and P_b depends on the lid's own density. Fixed point inside one trial:
-    T_b⁰ = T_ad at a guessed P_b (carried from the last converged trial, else hydrostatic); T_b^{k+1} = T_ad(P_b^k);
+    T_b⁰ = T_ad at a guessed P_b (this lid weighed beforehand, else hydrostatic: `weigh`); T_b^{k+1} = T_ad(P_b^k);
     stop when |ΔT_b| ≤ lid_t_tol·T_b, at most lid_iters iterations, else once more from the hydrostatic guess, else
-    Stop("lid_unconverged", trail). A carried guess never decides a refusal.
+    Stop("lid_unconverged", trail). The weighed guess never decides a refusal, and nothing comes from another trial (board 2-73).
 `m_cap` (derived lids): a pass ends at the law's radius or at that mass, whichever comes first; the next pass's profile
 takes r_b from where this one ended, its end radius stays the law's, and the convergence test covers r_b too.
 State y = (r, P, T_ad, T, I, V); y[2] is filled from the curve on the converged pass's nodes.
@@ -28,6 +28,8 @@ from solver import stepper as st
 
 #: The hydrostatic guess's rock density [kg/m³]: a start value only.
 RHO_GUESS = 3400.0
+#: The steps `weigh` walks a lid in. A cost choice: the guess is some 0.01 K off, and the repeats end by their own test.
+WEIGH_STEPS = 24
 #: A pass that stops before the lid's base is believed when its T_b is that of its own column to this relative size (0.01 K at 300 K).
 STOP_T_TOL = 3e-5
 
@@ -54,7 +56,6 @@ class LidResult:
     ended: dict | None = None    # 2-38 (option D): the lid ended above its declared base where its read left the solid
     curve_accepted: int = 0      # the curve's accepted steps to P_b (bulk water D2 (d): in N_acc once)
     capped: bool = False         # the base is m_cap's, not the thickness asked for
-    guess: tuple | None = None   # (r_t, depth, P_b − P_t): what the next trial may start from
     cold_top: tuple = ()         # the pieces read at their record's T floor (post-freeze note 3)
     base: object = None          # the reference column's Start at P_b (its nodes, and the segment P_b lies in, if any)
     below: object = None         # the column's Start the layer below begins at: `base`, or the one where the lid ended early
@@ -242,25 +243,67 @@ def _named(stop, layer_id):
     return st.Stop(stop.kind, {**rec, "layer_id": layer_id})
 
 
-def _along(curve, p_b):
-    """T_ad at pressures up to P_b: a line between the curve's nodes, for the converged pass's profile nodes only (the
-    base's T_ad is the curve's own value, not this)."""
-    ps, ts = [], []
-    for _m, y, _k in curve.path:
-        if not ps or y[1] > ps[-1]:
-            ps.append(y[1])
-            ts.append(y[3])
-        else:                                       # a T jump at one pressure: the later side
-            ts[-1] = y[3]
+def weigh(view, upper, radius, depth, p_t, t_t, m_t, m_end, curve, dp):
+    """P_b − P_t of a lid of this thickness by its own weight, or None: the first guess of the fixed point (board 2-73), from
+    this pass alone. Pressure and mass are walked down in WEIGH_STEPS plain fourth-order steps, shared between the crust and
+    the lid by depth, with the density read on T = A/r + B; no events, no step control. T_b comes from the curve at P_t + `dp`,
+    then twice more from the weighing itself, where a repeat is cheap. None where a density or the curve cannot be read."""
+    parts = [(0.0, depth, view)] if upper is None else [(0.0, upper.depth, upper.view), (upper.depth, depth, view)]
+    for steps in (WEIGH_STEPS // 4, WEIGH_STEPS, WEIGH_STEPS):
+        base = curve.start(p_t + dp)
+        if isinstance(base, st.Stop):
+            return None
+        a, b = _coeffs(radius, radius - depth, t_t, base.t)
+        p, m = p_t, m_t
+        for d0, d1, v in parts:
+            n = max(2, round(steps * (d1 - d0) / depth))
+            h, floor = (d1 - d0) / n, t_floor(v)
+
+            def slope(d, p, m):
+                r = radius - d
+                got = v.state(p, read_t(floor, a / r + b), None)
+                return None if isinstance(got, st.Stop) else (got[0] * rhs.G * m / r ** 2, -rhs.FOUR_PI * r * r * got[0])
+            for i in range(n):
+                ks, d = [], d0 + i * h
+                for w in (0.0, 0.5, 0.5, 1.0):
+                    k = slope(d + w * h, p + w * h * (ks[-1][0] if ks else 0.0), m + w * h * (ks[-1][1] if ks else 0.0))
+                    if k is None:
+                        return None
+                    ks.append(k)
+                dp_, dm_ = (h / 6.0 * (ks[0][j] + 2.0 * ks[1][j] + 2.0 * ks[2][j] + ks[3][j]) for j in (0, 1))
+                if m + dm_ <= m_end:                     # a derived lid ends at its mass cap, inside this step
+                    p += dp_ * (m - m_end) / -dm_
+                    m = m_end
+                    break
+                p, m = p + dp_, m + dm_
+            if m <= m_end:
+                break
+        dp = p - p_t
+    return dp
+
+
+def _along(base):
+    """T_ad at pressures up to P_b: in each cell between two nodes of the curve a cubic through both and the slopes the walk had
+    there (a line would be off by millikelvins), for the converged pass's profile nodes only (the base's T_ad is the curve's own
+    value, not this). A landed node keeps the slope of its deeper side, which the cell above it does not have: that cell takes a
+    parabola from its other end."""
+    cells, landed = [], set(base.landed)
+    for (_m, y0, k0), (_n, y1, k1) in zip(base.path, base.path[1:]):
+        if y1[1] > y0[1]:                               # not a T jump at one pressure
+            cells.append((y0[1], y0[3], k0[3] / k0[1] if k0 else None, y1[1], y1[3], None if y1[1] in landed else k1[3] / k1[1]))
+    ps = [c[0] for c in cells]
 
     def t(p):
-        i = bisect.bisect_right(ps, p)
-        if i == 0:
-            return ts[0]
-        if i == len(ps):
-            return ts[-1]
-        w = (p - ps[i - 1]) / (ps[i] - ps[i - 1])
-        return ts[i - 1] + w * (ts[i] - ts[i - 1])
+        i = bisect.bisect_right(ps, p) - 1
+        if i < 0:
+            return base.path[0][1][3]
+        p0, t0, d0, p1, t1, d1 = cells[i]
+        if p >= p1:
+            return base.path[-1][1][3]
+        h, dt, w = p1 - p0, t1 - t0, (p - p0) / (p1 - p0)
+        if d0 is None or d1 is None:                    # one slope: a parabola; none: a line
+            d0, d1 = (dt / h,) * 2 if d0 is d1 else (2.0 * dt / h - d1, d1) if d0 is None else (d0, 2.0 * dt / h - d0)
+        return t0 + w * dt + w * (1.0 - w) * ((1.0 - w) * (h * d0 - dt) - w * (h * d1 - dt))
     return t
 
 
@@ -268,7 +311,7 @@ def lid_pass(view, mass: float, radius: float, depth: float, p_s: float, t_s, t_
              r_scale: float, opt: rhs.PassOptions = rhs.PassOptions(), lid_iters: int = 24,
              lid_t_tol: float = 1e-9, t_b_seed: float | None = None, layer_id: str = "lid", events=(),
              h_cap=None, monitor=None, step_check=None, on_accept=None, upper: Upper | None = None, curve=None,
-             start: tuple | None = None, m_cap: float | None = None, guess: tuple | None = None):
+             start: tuple | None = None, m_cap: float | None = None):
     """Integrate the lid from the rock's top to its base. Returns a LidResult, or a Stop:
     - Stop("lid_input", {layer_id, field, value}) for R-LITHO-6's input refusals (depth ≤ 0 or ≥ r_t, no T_t);
     - the pass's own stop, with layer_id added; the curve's own Stop("reference_column");
@@ -277,8 +320,7 @@ def lid_pass(view, mass: float, radius: float, depth: float, p_s: float, t_s, t_
     carries the mass and the inertia and pore sums on from the layers above. `curve`: the solve's reference column of this
     lid's view; without one the pass builds its own from p_s and t_pot (tests). `events` watch the lid's own T (y[3]), as its
     density reads; `h_cap` and `step_check` read the same T. `monitor` () → a fresh graze monitor, run along the curve to
-    P_b; `on_accept` () → a fresh per-step callable of the lid's own nodes. `t_b_seed` replaces T_b⁰ (a test control);
-    `guess` is a LidResult's, of an earlier trial.
+    P_b; `on_accept` () → a fresh per-step callable of the lid's own nodes. `t_b_seed` replaces T_b⁰ (a test control).
     `upper` (crust step 2): the block has two pieces split at the Moho r_m = r_t − upper.depth. Each pass integrates the upper
     piece (upper.view, its wiring) from the top to a `moho` event, then the lid piece (`view`) from there to the lid base,
     with the same A, B. `depth` is the lid's, from the rock's top (it includes the crust)."""
@@ -386,28 +428,28 @@ def lid_pass(view, mass: float, radius: float, depth: float, p_s: float, t_s, t_
             t_b, r_b = got.t, r_new
         return st.Stop("lid_unconverged", {"layer_id": layer_id, "trail": tuple(trail), "iters": lid_iters, "tol": lid_t_tol})
 
-    def seed(carried):
+    def seed(weighed):
         if t_b_seed is not None:
             return t_b_seed
-        dp = RHO_GUESS * rhs.G * m_t / radius ** 2 * depth if carried is None else \
-            carried[2] * (carried[0] / radius) ** 2 * (depth / carried[1])
-        got = curve.start(p_s + dp)
-        if isinstance(got, st.Stop) and carried is None:           # the guess, not the lid, lies past the curve's end
+        got = curve.start(p_s + (hydrostatic if weighed is None else weighed))
+        if isinstance(got, st.Stop) and weighed is None:           # the guess, not the lid, lies past the curve's end
             top = (view if upper is None else upper.view).state(p_s, read_t(t_floor(view), t_s), None)
             if not isinstance(top, st.Stop):
                 got = curve.start(p_s + top[0] * rhs.G * m_t / radius ** 2 * depth)
         return got if isinstance(got, st.Stop) else got.t
 
+    hydrostatic = RHO_GUESS * rhs.G * m_t / radius ** 2 * depth
+    guess = None if t_b_seed is not None else weigh(view, upper, radius, depth, p_s, t_s, m_t, m_end, curve, hydrostatic)
     out = None
-    for carried in ((guess, None) if guess is not None else (None,)):
-        t_0 = seed(carried)
+    for weighed in ((guess, None) if guess is not None else (None,)):
+        t_0 = seed(weighed)
         out = t_0 if isinstance(t_0, st.Stop) else solve(t_0)
         if not isinstance(out, st.Stop):
             break
     if isinstance(out, st.Stop):
         return out
     res, a, b, base, trail = out
-    line = _along(curve, res.y[1])
+    line = _along(base)
 
     def filled(path):
         return tuple((m, (y[0], y[1], line(y[1]), *y[3:]), f) for m, y, f in path)
@@ -452,7 +494,7 @@ def lid_pass(view, mass: float, radius: float, depth: float, p_s: float, t_s, t_
     return LidResult(m_b, y_b, y_b[2], a, b, t_prof, trail, filled(path), last["counters"],
                      filled_events(evs, "lid_base"), None if mon is None else mon.best, discarded,
                      tuple(res.band_grazes), mon, ended=ended, curve_accepted=base.accepted, capped=last["capped"],
-                     guess=(radius, depth, res.y[1] - p_s), base=base, below=below[-1], cold_top=tuple(c for c in cold if c is not None), **extra)
+                     base=base, below=below[-1], cold_top=tuple(c for c in cold if c is not None), **extra)
 
 
 def _mass_at(path, upper_path, p):

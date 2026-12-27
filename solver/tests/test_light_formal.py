@@ -1984,7 +1984,7 @@ class N14Melt(B4Fallback):
                                          events=(), graze=None, moho=(a[1], (a[2], 0.0, 1600.0, 1600.0, 0.0, 0.0)),
                                          upper_path=(), upper_events=(), band_grazes=(), counters={},
                                          discarded=None, ended=None, monitor=made[-1], capped=False, curve_accepted=0,
-                                         guess=None, base=None, below=None, cold_top=())
+                                         base=None, below=None, cold_top=())
 
         def segment(view, M, m, y, end, rs, opt, mon=None, *a):
             seen.append((view, mon))

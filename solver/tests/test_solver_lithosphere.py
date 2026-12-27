@@ -293,18 +293,158 @@ class Dry(unittest.TestCase):
         self.assertEqual(out.kind, "layer_order")
 
     def test_a_far_carried_guess_does_not_decide(self):
-        """A3b's plant."""
+        """A3b's plant; the last guess lies past the column's end, so only the second try, from the hydrostatic guess, answers."""
         b, vs, out = one_pass(dry(), 6.39e6)
         l = b.layers[-1]
-        for dp in (1.0, 4.0e10):
-            token = sv._COLUMNS.set({("lid_guess", l.id, 1600.0): (6.39e6, 4.6e5, dp)})
-            try:
+        for dp in (1.0, 4.0e10, 1.0e14):
+            used = []
+            with mock.patch.object(sv.lid, "weigh", lambda *a: used.append(dp) or dp):
                 got = sv.inward(b, vs, 6.39e6, LEG, want_graze=False)
-            finally:
-                sv._COLUMNS.reset(token)
+            self.assertEqual(used, [dp])
             self.assertIsInstance(got, sv.PassOut, got)
             self.assertLess(abs(got.lids[l.id]["r_base"] - out.lids[l.id]["r_base"]), 1.0)
             self.assertLess(abs(got.F - out.F), 1e-7)
+
+
+class NothingInherited(unittest.TestCase):
+    """Board 2-73: a pass gives one result whatever ran before it."""
+
+    @staticmethod
+    def whole(g):
+        return (g.kind, repr(g.record)) if isinstance(g, st.Stop) else (g.F.hex(), repr((g.y, g.profiles, sorted(g.counters.items()))))
+
+    def after_six_histories(self, b, vs, x, opt):
+        seen = set()
+        for before in ((), (x,), (x, x), (x * (1.0 + 1e-9),), (x * (1.0 - 1e-7),), (x * 1.001,)):
+            token = sv._COLUMNS.set({})
+            try:
+                for z in before:
+                    sv.inward(b, vs, z, opt, want_graze=False)
+                seen.add(self.whole(sv.inward(b, vs, x, opt, want_graze=False)))
+            finally:
+                sv._COLUMNS.reset(token)
+        return seen
+
+    def test_one_radius_one_result_after_six_histories(self):
+        for make, x in ((dry, 6.39e6), (wet, 7.6e6)):
+            with self.subTest(make.__name__):
+                b, vs, _out = one_pass(make(), x)
+                self.assertEqual(len(self.after_six_histories(b, vs, x, LEG)), 1)
+
+    def test_control_either_half_put_back_is_red(self):
+        b, vs, _out = one_pass(dry(), 6.39e6)
+        real, last = sv.lid.lid_pass, []
+
+        def carried(*a, **k):
+            got = real(*a, **k)
+            if not isinstance(got, st.Stop):
+                last[:] = [got.y[1] - a[4]]
+            return got
+        with mock.patch.object(sv.lid, "lid_pass", carried), \
+                mock.patch.object(sv.lid, "weigh", lambda *a: last[0] if last else None):
+            self.assertGreater(len(self.after_six_histories(b, vs, 6.39e6, LEG)), 1)
+
+        def kept(self, p):                                               # every start's run stays, as before the board
+            self._from(p, len(self.checks), keep=True)
+            return len(self.checks)
+        b, vs, _out = one_pass(wet(), 7.6e6)
+        with mock.patch.object(rc.ReferenceColumn, "_known", kept):
+            self.assertGreater(len(self.after_six_histories(b, vs, 7.6e6, LEG)), 1)
+
+    def test_a_start_depends_on_its_pressure_alone(self):
+        """In any order, at a rung, between two and past the deepest one asked for; and past the last one that can be reached."""
+        b, vs, _out = one_pass(dry(), 6.39e6)
+        make = lambda: rc.plain("mantle", vs["mantle"], 0.0, 1600.0, b.mass, rhs.PassOptions())
+        ps = [3.0e8, 1.0e9, 2.4e9, 3.0e9, 1.31e10, 1.3e10, 2.41e10]
+        want = {p: make().start(p) for p in ps}                          # each on a column of its own
+        for order in (ps, ps[::-1], ps[3:] + ps[:3], ps + ps):
+            col = make()
+            for p in order:
+                self.assertEqual(col.start(p), want[p], (p, order))
+        far = make()
+        real = far._watched
+
+        def wall(m0, y0, p):                                             # the column cannot be walked past 5.5 GPa
+            return (types.SimpleNamespace(stop=st.Stop("planted", {}), event=None, y=y0, path=((m0, y0, None),), events=(),
+                                          coexist=()), {}) if p > 5.5e9 else real(m0, y0, p)
+        far._watched = wall
+        first = far.start(2.0e10)
+        self.assertEqual((first.kind, first.record["inner"]), ("reference_column", "planted"))
+        self.assertEqual(far.top_rung, 5)
+        self.assertEqual((far.start(2.0e10), far.start(5.2e9)), (first, make().start(5.2e9)))
+
+    def test_the_engines_iteration_starts_are_put_back_before_a_pass(self):
+        import fermi
+        import water_hot
+        b, vs, _out = one_pass(dry(), 6.39e6)
+        water_hot._LAST_DENSITY, fermi._LAST_INVERSE = (1.0, 2.0, 3.0), (4.0, 5.0)
+        sv.inward(b, vs, 6.39e6, LEG, want_graze=False)
+        self.assertEqual((water_hot._LAST_DENSITY, fermi._LAST_INVERSE), ((0.0, 0.0, 0.0), (0.0, 0.0)))
+        got = []
+        for before in ((), ((2.0e10, 3000.0),), ((2.1e10, 3010.0), (1.9e10, 2990.0))):
+            for p, t in before:
+                water_hot.density(p, t)
+            sv._reset_starts()
+            got.append(water_hot.density(2.0e10, 3010.0).hex())
+        self.assertEqual(len(set(got)), 1, got)
+
+    def test_the_weighed_guess_is_only_a_guess(self):
+        """The repeats end by their own test: a guess 10 % off takes more of them and gives the same base."""
+        b, vs, out = one_pass(dry(), 6.39e6)
+        l, real, weigh, trails = b.layers[-1], sv.lid.lid_pass, sv.lid.weigh, []
+
+        def kept(*a, **k):
+            trails.append(real(*a, **k))
+            return trails[-1]
+        for guess in (weigh, lambda *a: 1.1 * weigh(*a), lambda *a: 0.9 * weigh(*a), lambda *a: None):
+            with mock.patch.object(sv.lid, "weigh", guess), mock.patch.object(sv.lid, "lid_pass", kept):
+                sv.inward(b, vs, 6.39e6, LEG, want_graze=False)
+        n = [len(r.trail) for r in trails]
+        self.assertTrue(all(k > n[0] for k in n[1:]), n)
+        for r in trails:
+            self.assertLessEqual(abs(r.trail[-1] - r.trail[-2]), LEG.lid_t_tol * r.t_b)
+            self.assertLess(abs(r.t_b / trails[0].t_b - 1.0), LEG.lid_t_tol)
+
+    def test_a_density_that_cannot_be_read_gives_no_guess_and_no_refusal(self):
+        b, vs, _out = one_pass(dry(), 6.39e6)
+        view, seen = vs["mantle"], []
+
+        class Blind:
+            def __getattr__(self, k): return getattr(view, k)
+            def state(self, *a): seen.append(a); return st.Stop("planted", {})
+        weigh = sv.lid.weigh
+        with mock.patch.object(sv.lid, "weigh", lambda v, *a: self.assertIsNone(weigh(Blind(), *a))):
+            got = sv.inward(b, vs, 6.39e6, LEG, want_graze=False)
+        self.assertTrue(seen)
+        self.assertIsInstance(got, sv.PassOut, got)
+
+
+class AlongTheLid(unittest.TestCase):
+    def test_the_adiabat_between_the_columns_nodes(self):
+        """Board 2-73 rule 5, on the shipped Earth's mantle: in the middle of every cell within 1 mK of the column walked to that
+        pressure, and nowhere worse than a line by more than that. Red without the landed nodes (their slope belongs to the
+        deeper side only), and with a line."""
+        from solver import material_registry as mr, run_oracle as ro
+        opt, reg = context.Options(sensitivity_dt=0.0, materials="registry", silicate_records=True), mr.load()
+        b = ro.load_body("engine/bodies/earth.yaml", reg, True)
+        view = sv._views(b, float(b.radius.value), reg, True)["mantle"]
+        col = sv._column(b, next(l for l in b.layers if l.id == "mantle"), view, None, 1.0e5, opt)
+        base = col.start(4.5e9)
+        cells = [(u[1], v[1]) for u, v in zip(base.path, base.path[1:]) if v[1][1] > u[1][1] * (1.0 + 1e-6)]
+        off, line = {"now": 0.0, "landed forgotten": 0.0}, 0.0
+        for y0, y1 in cells:
+            p = 0.5 * (y0[1] + y1[1])
+            t = col.start(p).t
+            here = abs(lid._along(base)(p) - t)
+            straight = abs(0.5 * (y0[3] + y1[3]) - t)
+            self.assertLess(here, straight + 1e-3)
+            line = max(line, straight)
+            off["now"] = max(off["now"], here)
+            off["landed forgotten"] = max(off["landed forgotten"], abs(lid._along(dataclasses.replace(base, landed=()))(p) - t))
+        self.assertGreater(len(cells), 100)
+        self.assertLess(off["now"], 1e-3)
+        self.assertGreater(off["landed forgotten"], 1e-2, off)
+        self.assertGreater(line, 1e-2)
 
 
 class CurvePerView(unittest.TestCase):

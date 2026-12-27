@@ -18,6 +18,7 @@ is the outcome.
 from __future__ import annotations
 
 import contextvars
+import copy
 import dataclasses
 import itertools
 from collections.abc import Mapping
@@ -169,7 +170,7 @@ _COLUMNS = contextvars.ContextVar("solve_reference_columns", default=None)
 
 
 def _column(body, layer, view, x, p_s, opt):
-    """This solve's reference column of `layer` (D2 (b)): one per T_p, reused only for the view it was built from, so a view
+    """This solve's reference column of `layer` (D2 (b)), whose starts do not depend on what was asked before: one per T_p, reused only for the view it was built from, so a view
     that changes for any reason gets its own. The one exception is a density factor's trials: k leaves dT/dP alone."""
     cols = _COLUMNS.get()
     k_axis = body.closure.kind == "composition" and body.closure.name == DENSITY_FACTOR
@@ -413,8 +414,6 @@ def _lid_layer(body, views, x, opt, out, j, m, y, rs, p_s, want_graze):
             return st.Stop("crust_reaches_core", {"layer_id": upper.layer_id, "crust_depth_m": upper.depth,
                                                   "limit_depth_m": r_t})
         depth = min(depth, (1.0 - 1e-3) * r_t)      # the mass cap ends the pass long before this
-    cols = _COLUMNS.get()
-    memo = ("lid_guess", lt.id, t_p)
     popt = rhs.PassOptions(rtol=opt.rtol, eps=opt.eps, r_floor_frac=opt.r_floor_frac, max_steps=opt.max_steps_solve,
                            event_min_progress=opt.event_min_progress, fixed_dr=opt.fixed_dr,
                            event_rewalks=opt.event_rewalks,
@@ -422,7 +421,7 @@ def _lid_layer(body, views, x, opt, out, j, m, y, rs, p_s, want_graze):
                            event_restarts_run=opt.event_restarts_solve)
     got = lid.lid_pass(lv_, M, r_t, depth, p_t, t_t, t_p, rs, popt, lid_iters=opt.lid_iters, lid_t_tol=opt.lid_t_tol,
                        layer_id=lt.id, upper=upper, curve=curve, start=(m, y[4], y[5]), m_cap=m_cap,
-                       guess=None if cols is None else cols.get(memo), **_lid_wiring(lv_, want_graze, t_t))
+                       **_lid_wiring(lv_, want_graze, t_t))
     if isinstance(got, st.Stop):
         if m_cap is not None and upper is not None and got.kind == "lid_base_not_reached" \
                 and got.record["layer_id"] == upper.layer_id:
@@ -435,8 +434,6 @@ def _lid_layer(body, views, x, opt, out, j, m, y, rs, p_s, want_graze):
     got = _drop_side_events(lv_, got)               # the lid's own grid lines, as the mantle's
     if upper is not None:
         got = _drop_side_events(upper.view, got, "upper_events")
-    if cols is not None:
-        cols[memo] = got.guess
     m, y = got.m, got.y
     if pair:                                        # the crust first, then the Moho boundary (T continuous)
         mm, ym = got.moho
@@ -558,9 +555,19 @@ def surface_floor(body, top_view) -> float:
     return floor or 0.0
 
 
+def _reset_starts():
+    """Puts the engine's iteration starts (kind START of engine/process_state.REGISTRY: an earlier call's answer, which moves
+    the last digits of the next one) back to their initial values."""
+    for mod, name, kind, m in lm._registry_entries():
+        if kind == lm.process_state.START:
+            setattr(m, name, copy.deepcopy(lm.process_state.REGISTRY[mod, name][2]))
+
+
 def inward(body, views, x, opt: context.Options, want_graze: bool = True) -> PassOut | st.Stop:
     """One pass at closure value x (see _inward). Read views' per-pass counters are reset before it and carried on its
-    PassOut or its Stop after it (read-view registration §1, r2 B3/B6)."""
+    PassOut or its Stop after it (read-view registration §1, r2 B3/B6). A pass's result depends on the body and x alone
+    (board 2-73): the engine's iteration starts are put back too, and the reference column's starts keep no history."""
+    _reset_starts()
     for v in views.values():
         if rv.is_read_view(v):
             v.reset_pass()

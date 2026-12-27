@@ -9,7 +9,10 @@ number there: m starts at LABEL_M body masses, far from 0 at any pressure, and r
 
 - A run ends at P = P_floor: on the pressure event, or on an accepted node within the event tolerance of P_floor (a table
   seam exactly there, note 3 item 2). A run that reaches its mass end is a stop, never an answer.
-- Checkpoints: a later P_floor restarts at the last checkpoint above it. A checkpoint is an accepted node outside every
+- T_start depends on P_floor alone, never on what was asked before (board 2-73). The column is walked once from rung to rung,
+  the declared pressures P_s + k·RUNG_PA; a P_floor restarts at the last checkpoint the column had when it stood at the last
+  rung above that P_floor, and its own run leaves nothing behind.
+- A checkpoint is an accepted node outside every
   coexistence segment; landing nodes, duplicate-m nodes, a run's end node, the window of a T jump and the nodes past
   an exit that are still within MARGIN_K of the curve are not.
 - P_floor inside a coexistence segment, or past its exit with T within MARGIN_K of the curve: T_start is SET MARGIN_K
@@ -37,6 +40,8 @@ H_MIN = 1e-14
 #: The mass end lies this far past P_floor, so the pressure event is always inside the run (on a segment dP/dm drifts
 #: with m by up to P_floor / (LABEL_M · P_PER_MASS) of itself).
 PAST_FRAC, PAST_PA = 2e-2, 1.0e6
+#: The distance of the rungs [Pa]. A cost choice: closer rungs shorten each start's run and lengthen the walk to them.
+RUNG_PA = 1.0e9
 #: The unreleased heat of a start inside a segment is read off a run this far past P_floor (accepted pass only).
 EXIT_REACH = 0.05
 
@@ -89,13 +94,15 @@ class Start:
     """T_start at one P_floor. `inside`: None, or the segment P_floor lies in. `path`: the column's nodes to P_floor
     (for the band trap); `accepted`: its accepted steps; `crossed`: the names of the events landed on the way to P_floor,
     in order (T_start carries their latent heat, so the sensitivity compares them). `s0`: the read entropy the column's isentrope
-    began with, for the layer that starts here (item 3 note 20); None where none is held there, or T_start is set off a curve."""
+    began with, for the layer that starts here (item 3 note 20); None where none is held there, or T_start is set off a curve.
+    `landed`: the pressures of those events, where the slope of T can jump."""
     t: float
     inside: dict | None
     path: tuple
     accepted: int
     crossed: tuple = ()
     s0: float | None = None
+    landed: tuple = ()
 
 
 def _silicate_variant(src, p):
@@ -182,6 +189,8 @@ class ReferenceColumn:
         self.path = [(m0, y0, None)]                       # every node of the longest run chain
         self.landed = []                                     # (P, name) of every event landed on that chain
         self.s0_at = {}                                      # item 3 note 20: m of a checkpoint → the s0 held there, or None
+        self.rungs = [1]                                     # checkpoints known at rung k (0: the surface)
+        self.top_rung = None                                 # the last rung that can be reached, once one could not
         self.full_runs = self.restarts = 0
 
     # ── one run ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -317,7 +326,17 @@ class ReferenceColumn:
         names = [n for p, n in crossed if p <= p_floor * (1.0 + st.Options.event_tol)]
         if got.inside is not None:                           # entered and not left: not the same as crossed
             names.append(f"inside {got.inside['curve']}")
-        return dataclasses.replace(got, crossed=tuple(names))
+        return dataclasses.replace(got, crossed=tuple(names), landed=tuple(p for p, _n in crossed))
+
+    def _known(self, p):
+        """How many checkpoints a start at P may use: those of the walk to the last rung at or above it (in depth)."""
+        k = max(0, int((p - self.p_s) // RUNG_PA))
+        while len(self.rungs) <= k and self.top_rung is None:
+            if isinstance(self._from(self.p_s + len(self.rungs) * RUNG_PA, len(self.checks), keep=True)[0], st.Stop):
+                self.top_rung = len(self.rungs) - 1
+            else:
+                self.rungs.append(len(self.checks))
+        return self.rungs[min(k, len(self.rungs) - 1)]
 
     def _start(self, p_floor):
         """(the Start or Stop, the (P, name) pairs landed by the runs it came from)."""
@@ -325,23 +344,25 @@ class ReferenceColumn:
             return st.Stop("reference_column", {"layer_id": self.layer_id, "p_floor": p_floor, "p": self.p_s,
                                                 "t": self.t_pot, "inner": "above_surface",
                                                 "why": "the layer's top lies above the surface pressure"}), ()
-        i = bisect.bisect_right([c[0] for c in self.checks], p_floor) - 1
+        return self._from(p_floor, self._known(p_floor))
+
+    def _from(self, p_floor, known, keep=False):
+        """_start from the first `known` checkpoints. `keep`: the walk to a rung, whose nodes and checkpoints stay; it gives
+        the run, or the Stop that kept it from the rung (and then nothing stays)."""
+        i = bisect.bisect_right([c[0] for c in self.checks[:known]], p_floor) - 1
         base = self.checks[i]
         p0, m0, y0, n0, k0 = base
         if p_floor - p0 <= st.Options.event_tol * p_floor:    # note 3 item 2: the start node is the end
             return self._judge(p_floor, y0[3], None, tuple(self.path[:k0]), n0, self.s0_at.get(m0)), \
                 [e for e in self.landed if e[0] <= p0]
-        last = i == len(self.checks) - 1
         if i == 0:
             self.full_runs += 1
-        else:
+        elif not keep:
             self.restarts += 1
         head = tuple(self.path[:k0])
         (res, s0s), tol = self._watched(m0, y0, p_floor), st.Options.event_tol * abs(p_floor)
         crossed = [e for e in self.landed if e[0] <= p0] + self._names(res)
         path, seg = res.path, None
-        if last:
-            self._extend(res, base, s0s)
         inner = res.stop
         while isinstance(inner.record, st.Stop):
             inner = inner.record
@@ -358,6 +379,9 @@ class ReferenceColumn:
             t = path[-1][1][3]
             toks = [c for c in toks if c["entry"][1] <= p_floor]
             seg = toks[-1] if toks and not (toks[-1].get("exit") and toks[-1]["exit"][0] <= p_floor + tol) else None
+        if keep:
+            self._extend(res, base, s0s)
+            return res, ()
         return self._judge(p_floor, t, (seg, toks[-1] if toks else None, path), head + tuple(path[1:]),
                            n0 + len(path) - 1, s0s.get(path[-1][0])), crossed
 
@@ -402,7 +426,8 @@ class ReferenceColumn:
         """The latent warming a start inside a segment leaves out [K]: how far T_start's own adiabat stays below the
         uninterrupted one at the segment's exit. None where no exit is met within EXIT_REACH of P_floor."""
         p = got.inside["p_floor"]
-        i = max(bisect.bisect_right([c[0] for c in self.checks], got.inside["p_entry"]) - 1, 0)
+        p_in = got.inside["p_entry"]
+        i = max(bisect.bisect_right([c[0] for c in self.checks[:self._known(p_in)]], p_in) - 1, 0)
         _p, m0, y0, _n, _k = self.checks[i]
         res, _tol = self._run(m0, y0, p * (1.0 + EXIT_REACH))
         tok = next((c for c in res.coexist if c.get("curve") == got.inside["curve"] and c.get("exit")), None)

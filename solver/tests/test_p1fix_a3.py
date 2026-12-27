@@ -94,7 +94,7 @@ class LidGraze(unittest.TestCase):
             got = real(*a, **{**k, "monitor": Mon})
             results.append(got)
             return got
-        with mock.patch.object(lid, "lid_pass", call):
+        with mock.patch.object(lid, "lid_pass", call), mock.patch.object(lid, "weigh", lambda *a: None):   # a lid that repeats
             sv.inward(body, sv._views_at(body, sv._views(body), x), x, context.Options())
         got = results[-1]
         self.assertIsInstance(got, lid.LidResult, got)
@@ -205,7 +205,8 @@ class AcceptedPassNAcc(unittest.TestCase):
             r = real_s(*a, **k)
             segs.append(r)
             return r
-        with mock.patch.object(lid, "lid_pass", spy_l), mock.patch.object(sv, "_segment", spy_s):
+        with mock.patch.object(lid, "lid_pass", spy_l), mock.patch.object(sv, "_segment", spy_s), \
+                mock.patch.object(lid, "weigh", lambda *a: None):         # a lid that repeats
             out = sv.inward(body, sv._views_at(body, sv._views(body), x), x, context.Options())
         lr = lids[-1]
         self.assertEqual(out.counters["accepted"], lr.counters["accepted"] + lr.curve_accepted

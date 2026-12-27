@@ -357,7 +357,7 @@ class Column(unittest.TestCase):
                     sv.inward(b, vs, r, LEG, want_graze=False)
             finally:
                 sv._COLUMNS.reset(token)
-        self.assertEqual([(c.full_runs, c.restarts) for c in made], [(1, 2)])
+        self.assertEqual([(c.full_runs, c.restarts) for c in made], [(1, 3)])  # one walk from the surface; every start restarts at a rung
 
     def counted(self):
         """Every column made while the patch is on, in order."""
@@ -386,7 +386,7 @@ class Column(unittest.TestCase):
                 sv._COLUMNS.reset(token)
         self.assertIsNone(note)
         self.assertTrue([q for q in qs if q.sensitivity is not None])
-        self.assertEqual([(c.t_pot, c.full_runs, c.restarts) for c in made], [(1600.0, 1, 0), (1610.0, 1, 2)])
+        self.assertEqual([(c.t_pot, c.full_runs, c.restarts) for c in made], [(1600.0, 1, 1), (1610.0, 1, 3)])
 
     def test_n17e_one_column_per_step_of_a_warm_sweep(self):
         """The real `_warm_root` and `_solve`; the closure solve inside is a double that makes two real passes."""
@@ -406,7 +406,7 @@ class Column(unittest.TestCase):
         self.assertIsInstance(ans, result.Answer)
         self.assertEqual(root, roots[0])
         self.assertEqual([(c.t_pot, c.full_runs, c.restarts) for c in made],
-                         [(1610.0, 1, 1), (1620.0, 1, 1), (1600.0, 1, 1)])
+                         [(1610.0, 1, 2), (1620.0, 1, 2), (1600.0, 1, 2)])
 
     def test_n17f_what_may_be_a_checkpoint(self):
         c = column()
@@ -453,6 +453,23 @@ class Column(unittest.TestCase):
                 for d in (1e-6, -1e-6):
                     self.assertLess(abs(self.leg(c, p * 1e9, got.t + d) - free - off), 1e-3)
         self.assertIsNotNone(last)
+
+    def test_the_unreleased_heat_does_not_depend_on_earlier_starts(self):
+        """Board 2-73: the same number, from a run begun at the same node, on a new column and on one walked past the segment
+        before. The rungs are 3 GPa apart here, so that the walk leaves checkpoints between the last rung and the segment
+        (10.08 GPa). The node is compared too: on this grid a restart repeats its run bit for bit, so the number alone hides it."""
+        c, got = column(), []
+        with mock.patch.object(rc, "RUNG_PA", 3.0e9):
+            for before in ((), (1.3e10,), (3.0e10, 1.0085e10)):
+                new = rc.ReferenceColumn(c.layer_id, c.view, c.p_s, c.t_pot, c.mass, c.opt, c.events, c.h_cap, c.band)
+                for p in before:
+                    new.start(p)
+                at = new.start(1.0084e10)
+                self.assertIsNotNone(at.inside)
+                run, begun = new._run, []
+                new._run = lambda m0, y0, p: begun.append((m0, y0)) or run(m0, y0, p)
+                got.append((new.unreleased(at).hex(), begun[-1]))
+        self.assertEqual(len(set(got)), 1, got)
 
     def exit(self, c):
         res, _ = c._run(*c.checks[0][1:3], 1.05e10)
@@ -505,8 +522,9 @@ class Column(unittest.TestCase):
         a, mid, b = (c.start(q).t for q in (p - 1e6, p, p + 1e6))
         self.assertAlmostEqual(mid, 0.5 * (a + b), delta=1e-3)
         ck = c.checks[len(c.checks) // 2]
-        got = c.start(ck[0])
+        got, _crossed = c._from(ck[0], len(c.checks))
         self.assertEqual((got.t, got.accepted), (ck[2][3], ck[3]))
+        self.assertAlmostEqual(c.start(ck[0]).t, ck[2][3], delta=1e-6)    # board 2-73: asked for, it is walked to from its rung
 
 
 @unittest.skipUnless(os.environ.get("NS_SLOW_TESTS"), "closed solves of 30 % water bodies, minutes each (NS_SLOW_TESTS)")
