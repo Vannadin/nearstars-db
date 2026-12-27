@@ -96,10 +96,10 @@
   "solver/material_registry.py": "26f328ca5536c8d1",
   "solver/material_view.py": "53985951196c2ccb",
   "solver/partition.py": "6e32d364cc0794bc",
-  "solver/phase_zones.py": "7242660230feab61",
+  "solver/phase_zones.py": "755decde9da6413a",
   "solver/range_sites.py": "296cc1ccab5dcd0f",
   "solver/read_view.py": "264bb2ed91ed8775",
-  "solver/reference_column.py": "2a2c7eb6d685ab7a",
+  "solver/reference_column.py": "98d19cac3e9eb2f0",
   "solver/refusals.py": "7c7023c99a236133",
   "solver/result.py": "2c9e1315c55b1a92",
   "solver/rhs.py": "5f8a3521d39314a1",
@@ -107,7 +107,7 @@
   "solver/served_state.py": "f794c5f2eb6db0f4",
   "solver/signs.py": "90724af70e9b8350",
   "solver/silicate_source.py": "230a5c7af745ef9e",
-  "solver/solve.py": "38c243e1871da4de",
+  "solver/solve.py": "9e2bc167987e2ebf",
   "solver/stepper.py": "674da6205ffe14b9",
   "solver/tests/test_alloy_mix.py": "f2c2c4535f2ef6fc",
   "solver/tests/test_validate.py": "68db6cf34d2c1dc1",
@@ -126,7 +126,7 @@
   "solver/materials/fe_alloy_2a.yaml": "faa2b25cee37e483d978a001492c26a3c5489e87"
  },
  "out_of_tree": {
-  "_ref": "refs/remotes/origin/main eedb860c398a6ca6fe1575d96880ed89f99e1653",
+  "_ref": "refs/remotes/origin/main 094ca7ae581a447191c51f93572183f49aa3cc65",
   "rewrite/phase2-records/gen_fe_alloy_2a.py": "e14a9c2ff0cc4d8e390199ef22f96df8832f0718",
   "rewrite/phase2-records/huang2023-transcription.yaml": "d2e075ff436d62978a90cc5fef6ad86e0caccda6"
  },
@@ -134,5 +134,5 @@
  "python": "3.12.16",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "check:66d1cd844bad0c9f121cdaf503a75a028c27cd70"
+ "why": "check:f63d1f9a5c6745a5dcc3d355c79a6c88886ff1bc"
 }
