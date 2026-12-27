@@ -573,10 +573,35 @@ def pole_check(rows: list) -> None:
     to handle it is not landed (dropped on R2's 0 sign changes over 556 rows), so a body that reaches the pole fails
     loudly here instead of returning a result."""
     gaps = [(r["t"], r["t_c"] - r["t_b"]) for r in rows[-2:] if r.get("t_b") is not None]
+    if gaps and math.isnan(gaps[-1][1]):                         # board 2-63: a NaN is no sign, so it has its own name
+        raise sm.Refused(f"T_c − T_b is not a number at t = {gaps[-1][0]:.6f} Gyr")
     if len(gaps) == 2 and (gaps[0][1] > 0) != (gaps[1][1] > 0):
         (t0, g0), (t1, g1) = gaps
         raise sm.Refused(f"T_c − T_b changed sign between t = {t0:.6f} and {t1:.6f} Gyr ({g0:+.3f} → {g1:+.3f} K): "
                          f"the printed closure's pole, which no landed rule handles (r2 5c663b57 §4)")
+
+
+#: the label a run with T_c < T_b carries (board 2-63): the printed δ_b does not describe that layer, and this is the
+#: error size its source gives against 2-D runs
+CORE_COLDER_SOURCE = ("T_c < T_b: the printed bottom layer (Samuel+ 2021 eq. 17) does not describe a core heated by the "
+                      "mantle; average errors ~40 K in CMB temperature and ~6 mW/m² in heat flux "
+                      "(Thiriet 2018, thesis, PDF pp. 106–107)")
+
+
+def crust_cap(s, y: list) -> list:
+    """The end state of a step with the crust below the lid returned to the mantle: D_cr = min(D_cr, D_l), Morschhauser+
+    2011 eq. (23) without its numerical 100 m offset (board 2-62). The last act of both engines' `step`, so every trial
+    the step control sees is capped. A stack without `crust_recycling` keeps its state."""
+    return [*y[:3], min(y[3], y[2])] if s.opt.get("crust_recycling", False) else y
+
+
+def span_labels(s, rows: list) -> dict:
+    """The two spans a result names, read from the accepted rows only (a trial `step` threw away leaves no mark).
+    `core_colder_span`: T_c < T_b on the printed bottom, with its source. `crust_capped_span`: D_cr held at D_l."""
+    cold = [r["t"] for r in rows if r["t_c"] < r["t_b"]] if s.mantle.params["bottom"] == "tbl" else []
+    held = [r["t"] for r in rows if r["d_cr"] == r["d_l"]] if s.opt.get("crust_recycling", False) else []
+    return {"core_colder_span": {"from_gyr": cold[0], "to_gyr": cold[-1], "source": CORE_COLDER_SOURCE} if cold else None,
+            "crust_capped_span": {"from_gyr": held[0], "to_gyr": held[-1]} if held else None}
 
 
 def _refused_fields(s) -> dict:
@@ -587,6 +612,7 @@ def _refused_fields(s) -> dict:
     rows = getattr(s, "_rows", None)
     if rows is not None:
         out["tc_tb_sign"] = tc_tb_sign(rows)
+        out.update(span_labels(s, rows))
     for k in ("cap_events", "cap_straddles"):
         if hasattr(s, k):
             out[k] = list(getattr(s, k))
@@ -664,7 +690,7 @@ def run(s: Stack, cap_myr: float) -> dict:
             k3 = _rates(state_terms(s, *y3, t0 + 0.5 * dt, grad))
             y4 = [a + hh * b for a, b in zip(y0, k3)]
             k4 = _rates(state_terms(s, *y4, t0 + dt, grad))
-            y_end = [a + hh * (b + 2 * c + 2 * d + e) / 6.0 for a, b, c, d, e in zip(y0, k1, k2, k3, k4)]
+            y_end = crust_cap(s, [a + hh * (b + 2 * c + 2 * d + e) / 6.0 for a, b, c, d, e in zip(y0, k1, k2, k3, k4)])
             if tracked:
                 state_terms(s, *y_end, t0 + dt, grad)
             return y_end
@@ -721,7 +747,7 @@ def run(s: Stack, cap_myr: float) -> dict:
             "fixed_point_limit_hits": list(s.fixed_point_limit_hits),
             "multi_root_evals": s.multi_root_evals, "root_jumps": list(s.root_jumps), "root_notes": list(s.root_notes),
             "fold_events": list(s.fold_events), "fold_rejected": list(s.fold_rejected), "tc_tb_sign": tc_tb_sign(rows),
-            "carries": ft.carry_summary(s.carries),
+            **span_labels(s, rows), "carries": ft.carry_summary(s.carries),
             "path_checks": list(s.path_checks),
             "layer": None if s.layer_grid is None else {
                 "describe": s.layer_grid.describe(), "margin": s.layer_grid.margin,

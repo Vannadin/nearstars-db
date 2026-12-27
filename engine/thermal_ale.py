@@ -470,7 +470,7 @@ def _run(s, cap_myr: float, opts: dict) -> dict:
 
     def refuse(e):
         return {"refused": str(e), "refused_at_gyr": t, "rows": rows, "n_steps": n, "stats": dict(STATS),
-                "hop_stats": {k: v for k, v in hp.STATS.items() if k != "guard_log"}}
+                "hop_stats": {k: v for k, v in hp.STATS.items() if k != "guard_log"}, **ts.span_labels(s, rows)}
     hp.reset_stats()
     with hp.install():
         hp.STEP["ale"] = True                         # 68 (l.141): continuations predict at the stage's time fraction
@@ -481,7 +481,12 @@ def _run(s, cap_myr: float, opts: dict) -> dict:
             except sm.Refused as e:
                 return refuse(e)
             rows.append({"t": t, "t_c": y[0], "t_m": y[1], "d_l": y[2], "d_cr": y[3], "delta_u": f1["delta_u"],
-                         "delta_b": f1["delta_b"], "lid_gradient": grad})
+                         "delta_b": f1["delta_b"], "lid_gradient": grad, "t_b": f1["t_b"]})
+            try:
+                if s.mantle.params["bottom"] == "tbl":       # board 2-63: T2's check, on the printed bottom only
+                    ts.pole_check(rows)
+            except sm.Refused as e:
+                return refuse(e)
             remaining = (s.body["age_gyr"] - t) * GYR_S
             if remaining <= 1e-9 * GYR_S:
                 if opts.get("record_signs"):                     # note 4: the last state's signs close the series
@@ -506,6 +511,7 @@ def _run(s, cap_myr: float, opts: dict) -> dict:
                 st0 = s._ale_state
                 y1, th1, tb1, g1, q1 = _step(s, lid, st0["th"][:], None if st0["tb"] is None else st0["tb"][:],
                                              yy, tt, hh, k1)
+                y1 = ts.crust_cap(s, y1)
                 out.update(th=th1, tb=tb1, g=g1, q=q1, h=hh)
                 return y1
 
@@ -593,4 +599,5 @@ def _run(s, cap_myr: float, opts: dict) -> dict:
                 moved = False                        # switch_branch rebuilt the track at y
     return {"rows": rows, "n_steps": n, "cap_myr": cap_myr, "h_min_myr": h_min / GYR_S * 1e3, "stats": dict(STATS),
             "hop_stats": {k: v for k, v in hp.STATS.items() if k != "guard_log"},
-            "fold_events": list(s.fold_events), "fold_rejected": list(s.fold_rejected)}
+            "fold_events": list(s.fold_events), "fold_rejected": list(s.fold_rejected),
+            **ts.span_labels(s, rows)}

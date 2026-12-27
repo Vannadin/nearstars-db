@@ -12,7 +12,11 @@ Where each slot comes from (§1 of the pre-registration):
   the model  — Samuel's constants (a_rh, Ra_c, β_u, u₀, the δ_b law, R, the viscosity reference state, the
                start time), the same for every body;
   run choice — the source-form main plate (decision ⑥): P_m at the upper end, the convective volume, the lid's
-               heat split like the mantle's; the rest as `samuel_stack`'s defaults.
+               heat split like the mantle's. Two options differ from `samuel_stack`'s defaults: the Stefan number
+               of the whole convecting mantle (Samuel+ 2021 p. 11; board 2-61), and crust below the lid
+               returned to the mantle (Morschhauser+ 2011 eq. 23; board 2-62). Those authors reject Mars
+               models that recycle crust, as incompatible with the SNC data; a result names the span
+               (`crust_capped_span`). The rest as `samuel_stack`'s defaults.
 
 A body whose `tectonic_regime` is not `stagnant` is refused by name (decision ①): the layer integrator is a
 stagnant-lid model. A missing field is refused by name; nothing is filled silently.
@@ -51,8 +55,8 @@ MODEL = dict(a_rh=st.A_RH, ra_critical=st.RA_CRITICAL, beta_u=st.BETA_U, u0=st.U
 T_INITIAL_GYR = st.T_INITIAL_ROW_GYR
 
 #: the source-form main plate (decision ⑥)
-RUN_CHOICE = dict(eps_mode="derived", p_m_mode="top", melt_pressure="engine", stefan_mode="printed",
-                  lid_mode="grid", melt_shells=1920, delta_b_cap_fraction=0.5, root_branch="nearest",
+RUN_CHOICE = dict(eps_mode="derived", p_m_mode="top", melt_pressure="engine", stefan_mode="total",
+                  crust_recycling=True, lid_mode="grid", melt_shells=1920, delta_b_cap_fraction=0.5, root_branch="nearest",
                   path_check_every=0, hydrostatic_rho=st.RHO_MANTLE_KG_M3, hydrostatic_g=3.7)
 LID_NODES = 161                       # O8 (owner 10-30): samuel_stack's lid default; A1-화성-비트 binds the two
 

@@ -47,7 +47,8 @@ STATE = (2191.8284607057844, 1752.7913502870781, 80e3, 20e3, 1.0)
 prof = sst.mars_profile(MARS)
 b = bs.body_stack(MARS, profile=prof)
 s = ts.samuel_stack(lam=b.lam, profile=prof, g=prof.gravity(prof.radius_m), model="no_bml", p_m_mode="top",
-                    source_volume=True, source_lid_heat=True, r_c=prof.core_radius_m)
+                    source_volume=True, source_lid_heat=True, stefan_mode="total", crust_recycling=True,
+                    r_c=prof.core_radius_m)
 
 # ── A1-화성 — slot by slot
 EXPECTED = {("core", "rho"): "derived from the structure (core mass ÷ volume, decision ③)",
@@ -90,7 +91,8 @@ check("A1-화성-비트 — one evaluation bit-identical to samuel_stack",
       ts.state_terms(b, *STATE, -0.02) == ts.state_terms(s, *STATE, -0.02))
 b2 = bs.body_stack(MARS, profile=prof)
 s2 = ts.samuel_stack(lam=b2.lam, profile=prof, g=prof.gravity(prof.radius_m), model="no_bml", p_m_mode="top",
-                     source_volume=True, source_lid_heat=True, r_c=prof.core_radius_m)
+                     source_volume=True, source_lid_heat=True, stefan_mode="total", crust_recycling=True,
+                     r_c=prof.core_radius_m)
 for L1, L2 in zip(b2.layers, s2.layers):
     for k in ("rho", "t0"):
         if k in L2.params:

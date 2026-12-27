@@ -33,7 +33,7 @@ def samuel_stack(*, lam: float, profile, g: float, model: str = "no_bml", layer:
                  stefan_mode: str = "printed", lid_mode: str = "grid", lid_nodes: int = 161,
                  melt_shells: int = 1920, fixed_lid_m: float | None = None, delta_b_cap_fraction: float = 0.5,
                  root_branch: str = "nearest", path_check_every: int = 0, r_c: float | None = None,
-                 source_volume: bool = False, source_lid_heat: bool = False) -> Stack:
+                 source_volume: bool = False, source_lid_heat: bool = False, crust_recycling: bool = False) -> Stack:
     """The stacks of plates 2 · 2P (no layer) and 4 · 4P (basal layer) — `samuel_run.Setup`'s arguments,
     as layers. `layer` with D_d = 0 is no layer (B1). `r_c` overrides the bundle's core radius.
 
@@ -41,7 +41,11 @@ def samuel_stack(*, lam: float, profile, g: float, model: str = "no_bml", layer:
     `source_volume` — the mantle balance over the convective volume as 2021 PDF p. 11 prints it («Vm is
     the volume of the convective mantle»), not plate 2's whole silicate (C113; grade literature);
     `source_lid_heat` — in a layered stack the lid grid's heat is split like the mantle's, eq. (1) first
-    and the crust share from V_sil′ (C114; grade our inference — v2-22 ② calls that step our reading)."""
+    and the crust share from V_sil′ (C114; grade our inference — v2-22 ② calls that step our reading).
+
+    The defaults reproduce the plates, with two known defects that `body_stack` does not have. The «printed» Stefan
+    number can go negative when the deep melt zone opens (T_m 1917–2015.5 K) and reaches −1 or less at 2011–2015 K
+    (board 2-61). Without `crust_recycling`, crust below the lid loses (H_cr − H_m) of its heat (board 2-62)."""
     m = MODELS[model]
     rc = m["r_c"] if r_c is None else r_c
     layer = layer if layer and layer["d_d"] != 0.0 else None
@@ -67,7 +71,8 @@ def samuel_stack(*, lam: float, profile, g: float, model: str = "no_bml", layer:
                          "cp_crust": st.CP_CRUST_J_PER_KG_K, "k_crust": st.K_CRUST_W_PER_M_K}))
     return Stack(layers, profile=profile, g=g,
                  options=dict(eps_mode=eps_mode, p_m_mode=p_m_mode, melt_pressure=melt_pressure,
-                              stefan_mode=stefan_mode, lid_mode=lid_mode, melt_shells=melt_shells,
+                              stefan_mode=stefan_mode, crust_recycling=crust_recycling, lid_mode=lid_mode,
+                              melt_shells=melt_shells,
                               delta_b_cap_fraction=delta_b_cap_fraction, root_branch=root_branch,
                               path_check_every=path_check_every,
                               a_rh=st.A_RH, ra_critical=st.RA_CRITICAL, beta_u=st.BETA_U, u0=st.U0_M_PER_S,
