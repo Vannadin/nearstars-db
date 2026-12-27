@@ -552,6 +552,10 @@ class RootWithinAnUlp(unittest.TestCase):
 #: the replacement's length made again from the two rounded x (as before board 2-75), and two found edges compared by them
 AGAIN = ("                ev, x_e, s_e = best_l\n", "                ev, x_e, s_e = best_l\n                s_e = x_e - x\n")
 BY_X = ("abs(got[0][3]) < abs(best_l[2])", "abs(got[0][0] - x) < abs(best_l[1] - x)")
+#: the same in the search for another event before a landed edge: the comparison there, and the re-step just short of the edge
+OTHER_BY_X = ("node, _lo = got\n                if best is None or abs(node[3]) < abs(best[1][3]):",
+              "node, _lo = got\n                if best is None or abs(node[0] - x) < abs(best[1][0] - x):")
+SHORT_BY_X = ("s_near = node_s[3] * (1.0 - back)", "s_near = (node_s[0] - x) * (1.0 - back)")
 
 
 class EdgeInsideOneDigitOfTheMass(unittest.TestCase):
@@ -595,6 +599,29 @@ class EdgeInsideOneDigitOfTheMass(unittest.TestCase):
                     self.assertEqual(self.lost([gap], last_first), 0)
         with mock.patch.object(st, "run", variant(st.run, *BY_X)):
             self.assertGreater(self.lost([0.5], True) + self.lost([6.0], True), 0)
+
+    def unseen(self, gap):
+        """Of the 20 starts, those whose run does not stop at a terminal event `gap` Pa before the edge."""
+        n = 0
+        for shift in self.STARTS:
+            edge = 1.8442534e10 + shift
+            f = lambda x, y: (0.0, self.DP, 0.0, (self.K if y[1] < edge else self.K / 5) * self.DP, 0.0, 0.0)
+            evs = [st.Event("edge", lambda x, y: y[1] - edge, scale=edge, terminal=False, seam=True, component=1),
+                   st.Event("end", lambda x, y: y[1] - (edge - gap), scale=edge, terminal=True, seam=False)]
+            o = st.Options(rtol=1e-10, floors=(1.0,) * 6, h0=-4e10, h_min=1.194e6, h_max=1e12, max_steps=3000, event_tol=1e-13,
+                           event_rewalks=32, event_min_progress=0.0)
+            r = st.run(f, self.X, (1.0, self.P, 1.0, self.T, 0.0, 0.0), self.X - 3e11, o, evs)
+            n += (r.stop.kind, r.event) != ("event", "end")
+        return n
+
+    def test_a_terminal_event_just_before_an_edge_is_met(self):
+        for gap in (0.5, 6.0, 15.0):
+            self.assertEqual(self.unseen(gap), 0, gap)
+        with mock.patch.object(st, "run", variant(st.run)):
+            self.assertEqual(self.unseen(0.5), 0)
+        for pair in (OTHER_BY_X, SHORT_BY_X):
+            with mock.patch.object(st, "run", variant(st.run, *pair)):
+                self.assertGreater(self.unseen(0.5), 0, pair[1])
 
 
 # ── E1 and N1, N2 on the kink (dP/dx 1 → 3 at the seam) ───────────────────────────────────────────────────────────
@@ -736,29 +763,37 @@ class StagesOneSided(unittest.TestCase):
 # FsalReread fix registration (ea 12-06, artifacts ea-kernel-fix formal/fsal-fix-registration.md, r2 CLEAR 31e8dfc3): a
 # family of legs instead of one leg on a knife edge, the design's new-side reference at g = 0 seam landings computed by the
 # test itself, the k7 mutant killed or bit-identical on every leg, and F pinned per platform.
-class OldSideK7PastTheSeam(unittest.TestCase):
-    """The old-side-k7 mutant of FsalReread on a path that lands a little past some seams and exactly on others: P' = 1 + 0.3
-    sin 7x, three times that past the seam, 40 places of the seam. Past it (g > 0) the landed node keeps the replacement's k7,
-    so the mutant's is wrong there; on it (g = 0) k1 is read again on the new side, so the mutant does nothing."""
+class LandingsOnAndPastTheSeam(unittest.TestCase):
+    """What FsalReread's legs no longer show since board 2-75, on a path that lands exactly on some seams and a little past
+    others: P' = 1 + 0.3 sin 7x, three times that past the seam, 40 places of the seam; on it the slope reads its old side, as a
+    material does. On the seam (g = 0) k1 is read again on the new side, so FsalReread.check needs the new-side reference there
+    and nowhere else. Past it (g > 0) the landed node keeps the replacement's k7, so the old-side-k7 mutant is wrong there and
+    nowhere else."""
     @staticmethod
-    def wrong(run):
-        """Per place: (the landing's g, how many path nodes carry a k1 that is not the slope on their side)."""
+    def places(runner):
+        """Per place: (the landing's g, k1 off the design reference?, k1 off f(x, y)?)."""
         out = []
         for i in range(40):
             pc = 0.3 + 0.01 * i + 1e-3 * i * i / 7
-            f = lambda x, y: (0.0, (1.0 + 0.3 * math.sin(7.0 * x)) * (1.0 if y[1] < pc else 3.0), 0.0, 0.0, 0.0, 0.0)
-            r = run(f, 0.0, (1.0, 0.0, 1.0, 1.0, 0.0, 0.0), 2.0, opt(2.0), [seam_at(pc)])
+            seam = seam_at(pc)
+            f = lambda x, y: (0.0, (1.0 + 0.3 * math.sin(7.0 * x)) * (1.0 if y[1] <= pc else 3.0), 0.0, 0.0, 0.0, 0.0)
+            r = runner(f, 0.0, (1.0, 0.0, 1.0, 1.0, 0.0, 0.0), 2.0, opt(2.0), [seam])
             if (r.stop.kind, len(r.events), r.counters.exact_replaced) != ("end", 1, 1):
                 raise AssertionError((pc, r.stop, r.counters))
-            out.append((r.events[0][2][1] - pc, sum(abs(k[1] / f(x, y)[1] - 1.0) > 1e-9 for x, y, k in r.path)))
+            out.append((r.events[0][2][1] - pc, *(FsalReread.check(r, f, [seam], design_reference=d)[0] > FsalReread.REL_K1 for d in (True, False))))
         return out
 
-    def test_identity_right_mutant_wrong_where_past(self):
-        for run in (st.run, variant(st.run)):
-            self.assertEqual({bad for _g, bad in self.wrong(run)}, {0})
-        got = self.wrong(variant(st.run, FsalReread.K7_OLD, FsalReread.K7_NEW))
-        self.assertEqual([bad for _g, bad in got], [int(g > 0.0) for g, _bad in got])
-        self.assertEqual({bad for _g, bad in got}, {0, 1})                 # both kinds of landing occur
+    def test_the_code_is_right_and_the_old_reference_wrong_on_the_seam_only(self):
+        for runner in (st.run, variant(st.run)):
+            got = self.places(runner)
+            self.assertEqual([off for _g, off, _old in got], [False] * 40)
+            self.assertEqual([old for _g, _off, old in got], [g == 0.0 for g, _off, _old in got])
+            self.assertEqual({old for _g, _off, old in got}, {True, False})            # both kinds of landing occur
+
+    def test_the_old_side_k7_is_wrong_past_the_seam_only(self):
+        got = self.places(variant(st.run, FsalReread.K7_OLD, FsalReread.K7_NEW))
+        self.assertEqual([off for _g, off, _old in got], [g > 0.0 for g, _off, _old in got])
+        self.assertEqual({off for _g, off, _old in got}, {True, False})
 
 
 class FsalReread(unittest.TestCase):
@@ -771,7 +806,7 @@ class FsalReread(unittest.TestCase):
       seam»), so the reference is the test's own read one ulp past the seam (never stepper._new_side_k1 itself);
     - the replacement's old-side-k7 mutant is, on every leg, either killed or bit-identical to the identity copy (same
       counters, every path node, F): «not killed and different» fails by name. On these legs it is bit-identical
-      since board 2-75, so its kill is shown in OldSideK7PastTheSeam;
+      since board 2-75, so its kill is shown in LandingsOnAndPastTheSeam;
     - three mutants of stepper._new_side_k1 (k1 left as landed; read at the seam value; `toward` flipped) each turn the
       family red on at least one leg: the first two by the structural check, the flipped one by its named Stop
       «seam_side_unreached» (light-grid formal step 3 §4, S3-C (b));
@@ -966,7 +1001,8 @@ class FsalReread(unittest.TestCase):
 
     def test_reference_rule_mutant_is_red(self):
         """Negative control: f(x, y) at every node (the old branch at g = 0) turns the identity red exactly on the legs
-        that took the new-side reference."""
+        that took the new-side reference. Since board 2-75 every leg does; that it stays green elsewhere is shown in
+        LandingsOnAndPastTheSeam."""
         red = {r["leg"] for r in self.rows if r["worst_old_ref"] > self.REL_K1}
         self.assertEqual(red, {r["leg"] for r in self.rows if r["alt"]})
         self.assertTrue(red)
