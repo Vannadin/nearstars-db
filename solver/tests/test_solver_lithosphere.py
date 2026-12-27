@@ -440,24 +440,33 @@ class AlongTheLid(unittest.TestCase):
     def test_the_adiabat_between_the_columns_nodes(self):
         """Board 2-73 rule 5, on the shipped Earth's mantle: in the middle of every cell within 1 mK of the column walked to that
         pressure, and nowhere worse than a line by more than that. Red without the landed nodes (their slope belongs to the
-        deeper side only), and with a line."""
+        deeper side only), and with a line. How far off the walk is without them hangs on where its nodes fall, so the control is
+        the largest over five walks, their pressure scale moved by up to 3e-10; every other bar holds for each."""
+        forgotten = []
+        for e in (0.0, 1e-11, -3e-11, 1e-10, -3e-10):
+            with self.subTest(moved=e), mock.patch.object(rc, "P_PER_MASS", rc.P_PER_MASS * (1.0 + e)):
+                forgotten.append(self.between_the_nodes())
+        self.assertEqual(len(forgotten), 5)
+        self.assertGreater(max(forgotten), 1e-3, forgotten)
+
+    def between_the_nodes(self):
+        """One walk: the bars of rule 5, and how far off it is without the landed nodes (K)."""
         col = self.earths_column()
         base = col.start(4.5e9)
         cells = [(u[1], v[1]) for u, v in zip(base.path, base.path[1:]) if v[1][1] > u[1][1] * (1.0 + 1e-6)]
-        off, line = {"now": 0.0, "landed forgotten": 0.0}, 0.0
+        now = forgotten = line = 0.0
         for y0, y1 in cells:
             p = 0.5 * (y0[1] + y1[1])
             t = col.start(p).t
             here = abs(lid._along(base)(p) - t)
             straight = abs(0.5 * (y0[3] + y1[3]) - t)
             self.assertLess(here, straight + 1e-3)
-            line = max(line, straight)
-            off["now"] = max(off["now"], here)
-            off["landed forgotten"] = max(off["landed forgotten"], abs(lid._along(dataclasses.replace(base, landed=()))(p) - t))
+            line, now = max(line, straight), max(now, here)
+            forgotten = max(forgotten, abs(lid._along(dataclasses.replace(base, landed=()))(p) - t))
         self.assertGreater(len(cells), 50)
-        self.assertLess(off["now"], 1e-3)
-        self.assertGreater(off["landed forgotten"], 1e-3, off)
+        self.assertLess(now, 1e-3)
         self.assertGreater(line, 1e-2)
+        return forgotten
 
 
 class CurvePerView(unittest.TestCase):
@@ -617,9 +626,9 @@ class RepeatLimit(unittest.TestCase):
         self.assertEqual((got.kind, got.record["iters"]), ("lid_unconverged", 8))
 
     def test_24_is_not_a_guarantee(self):
-        """35 to 41 repeats, near where the cap sets in. The body is a little heavier than the others here: a trial of 0.0002 Earth
-        masses with 25 to 64 repeats meets an edge of the read just above its end, where the last digits decide between going on and
-        an h_min stop (board 2-75)."""
+        """35 to 45 repeats, near where the cap sets in. The body is a little heavier than the others here: at 0.0002 Earth masses
+        every radius tried with 25 to 64 repeats meets an edge of the read just above its end, where the last digits decide between
+        going on and an h_min stop (board 2-75)."""
         got = self.trial(460695.0, 0.00023)
         self.assertEqual((got.kind, got.record["iters"]), ("lid_unconverged", 24))
         self.assertIsInstance(self.trial(460695.0, 0.00023, lid_iters=64), sv.PassOut)
