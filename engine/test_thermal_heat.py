@@ -56,7 +56,7 @@ for rule, melt_fn in (("midpoint", None), ("exact", melt_exact.melt_integrals)):
         check(f"A1 — body_stack's Stefan number never negative, {rule}, D_cr {d_cr / 1e3:g} km", min(v) >= 0.0,
               f"min {min(v):+.3f} over {len(v)}")
         check(f"A2 — control: the printed form is negative there, {rule}, D_cr {d_cr / 1e3:g} km", min(w) < 0.0,
-              f"min {min(w):+.3f}, {sum(x < 0 for x in w)} of {len(w)}")
+              f"min {min(w):+.3f}, {len([x for x in w if x < 0])} of {len(w)}")
 
 
 # ── short runs: a planted refusal stops them, so the history (its age) stays the body's own
@@ -100,7 +100,7 @@ for name, mod in ENGINES:
         with planted(mod, 5, start=(40e3, 50e3)):
             out = mod.run(s, 5.0)
         rows = out["rows"][1:]
-        over, err = sum(r["d_cr"] > r["d_l"] for r in rows), max((abs(counted(s, r) - 1.0) for r in rows), default=math.nan)
+        over, err = len([r for r in rows if r["d_cr"] > r["d_l"]]), max((abs(counted(s, r) - 1.0) for r in rows), default=math.nan)
         told = out.get("refused") == "planted stop" and len(rows) == 4
         if on:
             check(f"A3 — {name}: a crust thicker than the lid is cut to it", told and over == 0, f"{over} of {len(rows)} rows over")
