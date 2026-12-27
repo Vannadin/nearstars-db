@@ -10,7 +10,7 @@ import types
 import unittest
 from unittest import mock
 
-from solver import body as bd, context, crust_ground as cg, legacy_materials as lm, lid, lid_thickness as lt
+from solver import body as bd, context, crust_ground as cg, from_v1, legacy_materials as lm, lid, lid_thickness as lt
 from solver import reference_column as rc, result, rhs, solve as sv, stepper as st, validate as vd
 from solver.tests._mutants import variant
 
@@ -355,12 +355,20 @@ class NothingInherited(unittest.TestCase):
         """In any order, at a rung, between two and past the deepest one asked for; and past the last one that can be reached."""
         b, vs, _out = one_pass(dry(), 6.39e6)
         make = lambda: rc.plain("mantle", vs["mantle"], 0.0, 1600.0, b.mass, rhs.PassOptions())
-        ps = [3.0e8, 1.0e9, 2.4e9, 3.0e9, 1.31e10, 1.3e10, 2.41e10]
+        ps = [3.0e8, 1.0e9, 2.4e9, 3.0e9, 1.31e10, 1.3e10, 2.41e10, 1.44e11, 1.7e11, 3.0e12]     # board 2-76: three past the even rungs
         want = {p: make().start(p) for p in ps}                          # each on a column of its own
         for order in (ps, ps[::-1], ps[3:] + ps[:3], ps + ps):
             col = make()
             for p in order:
                 self.assertEqual(col.start(p), want[p], (p, order))
+        self.assertEqual(col.depths[127:131], [1.27e11, 1.28e11, 1.44e11, 1.62e11])
+
+        def kept(self, p):                                               # control: the walk goes to the pressure asked for
+            self._from(p, len(self.checks), keep=True)
+            return len(self.checks)
+        with mock.patch.object(rc.ReferenceColumn, "_known", kept):
+            col = make()
+            self.assertTrue([p for p in ps if col.start(p) != want[p] and p > 1.28e11])
         far = make()
         real = far._watched
 
@@ -372,6 +380,24 @@ class NothingInherited(unittest.TestCase):
         self.assertEqual((first.kind, first.record["inner"]), ("reference_column", "planted"))
         self.assertEqual(far.top_rung, 5)
         self.assertEqual((far.start(2.0e10), far.start(5.2e9)), (first, make().start(5.2e9)))
+
+    def test_the_far_rungs_keep_a_direct_law_solve_cheap(self):
+        """Board 2-76 (note 3, R1): the search for the radius asks the column at 13,739 GPa. Counted in runs, 551 when written; the
+        number follows the search's last digits by a few per cent. Control: even rungs all the way make about 13,900."""
+        b, real, n = from_v1.load_v1("engine/bodies/earth.yaml")[0], rc.ReferenceColumn._from, []
+
+        def counted(self, *a, **k):
+            n.append(1)
+            return real(self, *a, **k)
+
+        def runs():
+            n.clear()
+            self.assertIsInstance(sv.solve(b, context.Options(sensitivity_dt=0.0))[0], result.Answer)
+            return len(n)
+        with mock.patch.object(rc.ReferenceColumn, "_from", counted):
+            self.assertLessEqual(runs(), 700)
+            with mock.patch.object(rc, "EVEN_RUNGS", 10 ** 6):
+                self.assertGreater(runs(), 10000)
 
     def test_the_engines_iteration_starts_are_put_back_before_a_pass(self):
         import fermi

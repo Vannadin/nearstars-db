@@ -10,7 +10,7 @@ number there: m starts at LABEL_M body masses, far from 0 at any pressure, and r
 - A run ends at P = P_floor: on the pressure event, or on an accepted node within the event tolerance of P_floor (a table
   seam exactly there, note 3 item 2). A run that reaches its mass end is a stop, never an answer.
 - T_start depends on P_floor alone, never on what was asked before (board 2-73). The column is walked once from rung to rung,
-  the declared pressures P_s + k·RUNG_PA; a P_floor restarts at the last checkpoint the column had when it stood at the last
+  the declared pressures P_s + k·RUNG_PA (past EVEN_RUNGS each an eighth deeper); a P_floor restarts at the last checkpoint the column had when it stood at the last
   rung above that P_floor, and its own run leaves nothing behind.
 - A checkpoint is an accepted node outside every
   coexistence segment; landing nodes, duplicate-m nodes, a run's end node, the window of a T jump and the nodes past
@@ -42,6 +42,9 @@ H_MIN = 1e-14
 PAST_FRAC, PAST_PA = 2e-2, 1.0e6
 #: The distance of the rungs [Pa]. A cost choice: closer rungs shorten each start's run and lengthen the walk to them.
 RUNG_PA = 1.0e9
+#: Below this many rungs each stands an eighth deeper than the one before (board 2-76): a wrong trial radius asks at thousands of
+#: GPa, and a rung costs a run. Declared pressures too, so a start still depends on its own pressure alone. A cost choice.
+EVEN_RUNGS, RUNG_GROWTH = 128, 1.125
 #: The unreleased heat of a start inside a segment is read off a run this far past P_floor (accepted pass only).
 EXIT_REACH = 0.05
 
@@ -190,6 +193,7 @@ class ReferenceColumn:
         self.landed = []                                     # (P, name) of every event landed on that chain
         self.s0_at = {}                                      # item 3 note 20: m of a checkpoint → the s0 held there, or None
         self.rungs = [1]                                     # checkpoints known at rung k (0: the surface)
+        self.depths = [0.0]                                  # how far rung k lies past P_s [Pa]
         self.top_rung = None                                 # the last rung that can be reached, once one could not
         self.full_runs = self.restarts = 0
 
@@ -330,9 +334,12 @@ class ReferenceColumn:
 
     def _known(self, p):
         """How many checkpoints a start at P may use: those of the walk to the last rung at or above it (in depth)."""
-        k = max(0, int((p - self.p_s) // RUNG_PA))
+        while self.depths[-1] <= p - self.p_s < math.inf:     # a product at a time, so that every machine gets the same bits
+            n = len(self.depths)
+            self.depths.append(n * RUNG_PA if n <= EVEN_RUNGS else self.depths[-1] * RUNG_GROWTH)
+        k = max(0, bisect.bisect_right(self.depths, p - self.p_s) - 1)
         while len(self.rungs) <= k and self.top_rung is None:
-            if isinstance(self._from(self.p_s + len(self.rungs) * RUNG_PA, len(self.checks), keep=True)[0], st.Stop):
+            if isinstance(self._from(self.p_s + self.depths[len(self.rungs)], len(self.checks), keep=True)[0], st.Stop):
                 self.top_rung = len(self.rungs) - 1
             else:
                 self.rungs.append(len(self.checks))
