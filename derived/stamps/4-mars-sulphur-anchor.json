@@ -57,8 +57,8 @@
   "engine/tectonic_regime.py": "8b0426c79ee81179",
   "engine/test_ice_giant.py": "a1a5fbbf666ee50a",
   "engine/test_mars_sulphur.py": "46509c030c92e8a2",
-  "engine/thermal_ale.py": "e450c887e0d73846",
-  "engine/thermal_stack.py": "ea3e6296cc031df8",
+  "engine/thermal_ale.py": "034074d2d5e5f575",
+  "engine/thermal_stack.py": "aa46a05e45817ebb",
   "engine/tidal_heating.py": "9586f3a9a56adaed",
   "engine/tidal_locking.py": "83efdccff59e1dde",
   "engine/tidal_response.py": "d220a59a0d01fb68",
@@ -92,5 +92,5 @@
  "python": "3.12.16",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "check:GREEN on the PC at 5e21dc0c with the rebuilt sets, return 250030d5a5138ca5ea8e04204d89dc3efe8e2172, long-4-mars-sulphur-anchor.txt 8f43815c66842be8fd992787f2cce25620b3f18e"
+ "why": "check:GREEN on the PC at 1a1c83ed (17502d03 differs by three test files), return 297c4f83914eae144947fd2cf8f4d3c268dfd434, long-4-mars-sulphur-anchor.txt d18e980e9c7284b317d38ad855aab6a288912cb3"
 }

@@ -55,8 +55,8 @@
   "engine/steam_if97.py": "326b1145f1762f1a",
   "engine/structure_grid.py": "a587f90918b63095",
   "engine/tectonic_regime.py": "8b0426c79ee81179",
-  "engine/thermal_ale.py": "e450c887e0d73846",
-  "engine/thermal_stack.py": "ea3e6296cc031df8",
+  "engine/thermal_ale.py": "034074d2d5e5f575",
+  "engine/thermal_stack.py": "aa46a05e45817ebb",
   "engine/tidal_heating.py": "9586f3a9a56adaed",
   "engine/tidal_locking.py": "83efdccff59e1dde",
   "engine/tidal_response.py": "d220a59a0d01fb68",
@@ -84,7 +84,7 @@
   "solver/iapws95.py": "7dd0fe698435a506",
   "solver/kview.py": "3e67ea45fa047e83",
   "solver/legacy_materials.py": "7521494ccf577d9c",
-  "solver/lid.py": "627c8631edd964d1",
+  "solver/lid.py": "d86a0f8635b9f93e",
   "solver/lid_thickness.py": "a5c09bf56d184c9e",
   "solver/light_contract.py": "60a3e524ebac525e",
   "solver/light_read.py": "b9db23fdb74c5d03",
@@ -101,15 +101,15 @@
   "solver/phase_zones.py": "7242660230feab61",
   "solver/range_sites.py": "296cc1ccab5dcd0f",
   "solver/read_view.py": "264bb2ed91ed8775",
-  "solver/reference_column.py": "840df07de33ea6be",
-  "solver/refusals.py": "88f52f629307031f",
+  "solver/reference_column.py": "2a2c7eb6d685ab7a",
+  "solver/refusals.py": "7c7023c99a236133",
   "solver/result.py": "2c9e1315c55b1a92",
   "solver/rhs.py": "5f8a3521d39314a1",
   "solver/seam_join.py": "7b0872049761d97a",
   "solver/served_state.py": "f794c5f2eb6db0f4",
   "solver/signs.py": "90724af70e9b8350",
   "solver/silicate_source.py": "230a5c7af745ef9e",
-  "solver/solve.py": "80f9339da7b1ad5c",
+  "solver/solve.py": "38c243e1871da4de",
   "solver/stepper.py": "674da6205ffe14b9",
   "solver/validate.py": "4687881a530c190f",
   "solver/yamlio.py": "7aa0bff0e93c4f9e"
@@ -157,14 +157,14 @@
  "entry": "11-crust-cards",
  "external": {},
  "files": {
-  "solver/cards/crust/earth.crust-card.yaml": "7e01be8de9dc6f28b5a3fe57515d2bd06d3f3fa0",
-  "solver/cards/crust/mars.crust-card.yaml": "14e9ee9bbddb014b4ffda6906a03bc7d6cc16c65",
-  "solver/cards/crust/venus.crust-card.yaml": "9acc2c0fde8148c040a63a8764d5372ff75ee85f"
+  "solver/cards/crust/earth.crust-card.yaml": "53d69ca865532e3d1d02d304380be101582a935f",
+  "solver/cards/crust/mars.crust-card.yaml": "225fa8d907f465c45f7b6ae2fa45978c3051a65e",
+  "solver/cards/crust/venus.crust-card.yaml": "42e4bd946acf2bb4ce705b7f04fe05bf02e310db"
  },
  "out_of_tree": {},
  "packages": {},
  "python": "3.12.16",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "rebuild:cards made again on the rebuilt sets, f0fb0647: total 646 leaves, moved 12, equal 634, largest relative move beside the named places 0.000e+00; FRESH on all three (solver.crust_ground --check --all, Mac, 2026-12-26), log 5796e4fd0bd23cb58dc2c87365121596cc99c579"
+ "why": "rebuild:cards made again at 32d9fe86: total 646 leaves, moved 36, equal 610, largest relative move beside the named places 2.666e-09; FRESH on all three (solver.crust_ground --check --all, Mac, 2026-12-27), log 66d1cd844bad0c9f121cdaf503a75a028c27cd70"
 }

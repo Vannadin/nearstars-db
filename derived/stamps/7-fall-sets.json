@@ -55,8 +55,8 @@
   "engine/steam_if97.py": "326b1145f1762f1a",
   "engine/structure_grid.py": "a587f90918b63095",
   "engine/tectonic_regime.py": "8b0426c79ee81179",
-  "engine/thermal_ale.py": "e450c887e0d73846",
-  "engine/thermal_stack.py": "ea3e6296cc031df8",
+  "engine/thermal_ale.py": "034074d2d5e5f575",
+  "engine/thermal_stack.py": "aa46a05e45817ebb",
   "engine/tidal_heating.py": "9586f3a9a56adaed",
   "engine/tidal_locking.py": "83efdccff59e1dde",
   "engine/tidal_response.py": "d220a59a0d01fb68",
@@ -82,7 +82,7 @@
   "solver/material_registry.py": "26f328ca5536c8d1",
   "solver/material_view.py": "53985951196c2ccb",
   "solver/partition.py": "6e32d364cc0794bc",
-  "solver/refusals.py": "88f52f629307031f",
+  "solver/refusals.py": "7c7023c99a236133",
   "solver/result.py": "2c9e1315c55b1a92",
   "solver/rho_fall_build.py": "3462a13b470820b9",
   "solver/rhs.py": "5f8a3521d39314a1",
@@ -207,5 +207,5 @@
   "solver/yamlio.py": "b6bcd2f5a5eae8dad29c9cf238ffbf906b643f48"
  },
  "stamp_rule": "source-v1",
- "why": "rebuild:PC sets rebuilt at 5e21dc0c, return 250030d5a5138ca5ea8e04204d89dc3efe8e2172, stamp 7 PASS, contents equal; committed at 16867055"
+ "why": "check:the sets are not rebuilt, none of their own stamps moved: test_fall_set_stamp on the Mac, log 66d1cd844bad0c9f121cdaf503a75a028c27cd70; the check and the sweep GREEN on the PC at 1a1c83ed (17502d03 differs by three test files), return 297c4f83914eae144947fd2cf8f4d3c268dfd434"
 }

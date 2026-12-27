@@ -55,8 +55,8 @@
   "engine/steam_if97.py": "326b1145f1762f1a",
   "engine/structure_grid.py": "a587f90918b63095",
   "engine/tectonic_regime.py": "8b0426c79ee81179",
-  "engine/thermal_ale.py": "e450c887e0d73846",
-  "engine/thermal_stack.py": "ea3e6296cc031df8",
+  "engine/thermal_ale.py": "034074d2d5e5f575",
+  "engine/thermal_stack.py": "aa46a05e45817ebb",
   "engine/tidal_heating.py": "9586f3a9a56adaed",
   "engine/tidal_locking.py": "83efdccff59e1dde",
   "engine/tidal_response.py": "d220a59a0d01fb68",
@@ -90,5 +90,5 @@
  "python": "3.12.16",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "check:GREEN on the PC at 5e21dc0c with the rebuilt sets, return 250030d5a5138ca5ea8e04204d89dc3efe8e2172, long-1-venus.txt 142f5a3944b369e8db0d810cd7902165af5e1519"
+ "why": "check:GREEN on the PC at 1a1c83ed (17502d03 differs by three test files), return 297c4f83914eae144947fd2cf8f4d3c268dfd434, long-1-venus.txt 6d8adcb73f3ed5e72f82485a5570d17baad15070"
 }
