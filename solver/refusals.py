@@ -323,10 +323,14 @@ def _check_fields(e: Entry, evidence: dict) -> None:
 
 
 def sides_text(s: dict) -> str:
-    """2-51: what a scan without a root says about the radius. Each advice points only where the verdicts leave room for an
+    """2-51: what a scan without a root says about the radius (2-72: or about the density factor). Each advice points only where the verdicts leave room for an
     answer: below a radius that is too large, above one that is too small."""
     if s.get("one_refusal"):
         return f"(훑은 반지름이 전부 같은 이유 {s['one_refusal']} 로 거절됨: 반지름 범위를 바꿔도 풀리지 않을 수 있다)"
+    for key, end, way, side in (("k_too_small_to", "위 끝", "낮음", "높아야"), ("k_too_large_from", "아래 끝", "높음", "낮아야")):     # 2-72
+        if key in s:
+            return (f"(밀도 배율의 {end} {s[key]:.6g} 에서도 맨틀 밀도가 너무 {way}: 답이 있다면 맨틀 밀도가 물질 값의 {s[key]:.6g} 배보다 {side} 하는데, "
+                    f"허용 범위 밖이다. 선언한 반지름·온도·조성이 서로 맞지 않는다는 뜻일 수 있다. 온도나 조성을 바꾸거나, 조성을 고정하고 반지름을 풀어 볼 수 있다)")
     if "too_large_from" in s:
         return (f"(훑은 가장 작은 반지름 {s['too_large_from'] / 1e3:.1f} km 도 너무 큼[{s['end_refusal']}]: 답이 있다면 그보다 작은 "
                 f"반지름에 있다. 닫힘 범위의 아래 끝을 낮춰 다시 풀어 볼 수 있다)")

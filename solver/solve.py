@@ -2105,8 +2105,25 @@ def _trial_side(body, views, x, stop):
 
     No order of densities is assumed. Both say that this radius is no solution; that every smaller (larger) one is none
     either is expected, not proven, so an answer found with them carries both (Note «radius_scan_gap»)."""
+    return _side_at(body, views, x, stop) if body.closure.kind == "R" else None
+
+
+def _finds_k(body) -> bool:
+    """Whether the closure looks for the mantle's density factor. By name: the core's sulphur or mass is a composition closure too."""
+    return body.closure.name == DENSITY_FACTOR
+
+
+def _k_side(body, views, k, stop):
+    """2-72: which way a refused trial density factor is wrong, from the same test at the declared radius, with the mantle's
+    view at k. Too much mass left for the core («low») means a mantle too light, k too small; too little («high»), k too large."""
+    at = _views_at(body, views, k)
+    return None if isinstance(at, st.Stop) else _side_at(body, at, _radius_of(body, k), stop)
+
+
+def _side_at(body, views, x, stop):
+    """`_trial_side`'s test at the radius x, whatever the closure looks for."""
     s = stop.state
-    if body.closure.kind != "R" or not s:
+    if not s:
         return None
     m, r, p, t = (s.get(k) for k in ("m", "r", "P", "T"))
     if not all(isinstance(q, (int, float)) and math.isfinite(q) for q in (m, r, p, t)) or min(m, r, p) <= 0.0 or t < 0.0:
@@ -2185,6 +2202,19 @@ def _scan_sides(out, side, where, kind):
         if len(ids) == 1:
             return {"one_refusal": ids.pop()}, None
     return None, None
+
+
+def _k_end(out, side, where, kind):
+    """2-72, for a search over the density factor without a root: the end of the range that every verdict points past, or
+    None. A solved k is judged by its F (below 0: too small), a refused one by `side`. One verdict for the other way, and
+    nothing is said. That every k beyond the end is no solution is not claimed: the text says «if there is one»."""
+    order = sorted((t for t in out.trials if t.kind != "isolated"), key=lambda t: t.x)
+    says = [side(t.x, t.stop) if t.stop is not None else "low" if t.F < 0.0 else "high" for t in order]
+    for end, word, other, key in ((-1, "low", "high", "k_too_small_to"), (0, "high", "low", "k_too_large_from")):
+        if order and says[end] == word and other not in says:
+            t = order[end]
+            return {key: t.x, "end_refusal": None if t.stop is None else _refusal_name(t.stop, where, t.x, kind)}
+    return None
 
 
 def _with_sides(ref, sides):
@@ -2579,7 +2609,7 @@ def _solve_closure(body, options, warm, views, registry, _first=None, _id_option
 
     def side(x, stop):
         if x not in seen:
-            seen[x] = _trial_side(body, views_all, x, stop)
+            seen[x] = (_k_side if _finds_k(body) else _trial_side)(body, views_all, x, stop)
             ctx.record("trial_side", x=x, side=seen[x])
         return seen[x]
 
@@ -2845,7 +2875,7 @@ def _solve_closure(body, options, warm, views, registry, _first=None, _id_option
         walls.append({"x": w.x, "outcome_kind": "no_answer" if is_na else "refusal",
                       "id_or_reason": mapped.reason if is_na else mapped.id,
                       "state": getattr(w.stop, "state", None), "located": w.located})
-    sides, turn = _scan_sides(out, side, where, kind) if kind == "R" else (None, None)
+    sides, turn = _scan_sides(out, side, where, kind) if kind == "R" else (_k_end(out, side, where, kind) if _finds_k(body) else None, None)
     if out.kind == "no_solved":
         first = _gap_trial(out) or turn or min(out.trials, key=lambda t: t.x)
         scan = [[t.x, t.F, None if t.stop is None else t.stop.kind] for t in sorted(out.trials, key=lambda t: t.x)]

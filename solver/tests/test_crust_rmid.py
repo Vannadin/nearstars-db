@@ -449,7 +449,7 @@ class X0Readers(unittest.TestCase):
                                                      "views' counters and calls it)"),
         ("solver/solve.py", "_top_of"): POST_GUARD + " (called from _inward)",
         ("solver/solve.py", "_fractions"): POST_GUARD + " (called from _top_of)",
-        ("solver/solve.py", "_layers_ahead"): POST_GUARD + (" (2-51: called from _trial_side only, which _solve's scan and "
+        ("solver/solve.py", "_layers_ahead"): POST_GUARD + (" (2-51, 2-72: called from _side_at only, which _solve's scan and "
                                                            "outcome steps call on _solve's body; it reads layer tops "
                                                            "through _top_of)"),
         ("solver/solve.py", "_held_x0"): POST_GUARD + (" (called from _solve's Answer notes: the crust note's x₀ on the "
@@ -532,7 +532,7 @@ class X0Readers(unittest.TestCase):
         ("solver/solve.py", "_record_view"): "6facf0745c5caba2",
         ("solver/solve.py", "_alloy_view"): "4ea75fc8552d75ba",
         ("solver/solve.py", "_silicate_route"): "bd006903bdde33d8",
-        ("solver/solve.py", "_solve_closure"): "afd95c319b46a6ab",   # light-grid formal step 3 §2, re-reviewed on 8d2663c4: the
+        ("solver/solve.py", "_solve_closure"): "599149932d7a27b7",   # light-grid formal step 3 §2, re-reviewed on 8d2663c4: the
         #   read_counts note gains «grades» from acc.read_counts, after the solve-entry guard; no read takes a placeholder x₀
         #   re-reviewed 12-13 (T2 test_switchover, 55 H1): the roll-up reads material_notes.range_notes of the pass's made notes (the accepted pass's
         #   range notes, after the guard), not the collected notes; no extent/composition read added
@@ -555,6 +555,8 @@ class X0Readers(unittest.TestCase):
         #   columns, after the guard; no extent/composition read added
         #   re-reviewed 12-23 (item 3 note 16, again on the joint text b80e57a7): the read_counts note gains «entropy_hold» from acc.read_counts, after the guard; no
         #   extent/composition read added
+        #   re-reviewed 12-27 (board 2-72): the refusal's scan_sides also for a density-factor search (_k_side, _k_end), from the trials' verdicts,
+        #   after the guard; no extent/composition read added
         ("solver/solve.py", "_layers_ahead"): "dc129d50758acd13",
         ("solver/solve.py", "_held_x0"): "7b72b2f669ccb294",
         ("solver/solve.py", "_top_of"): "cf91e070978cbf70",
@@ -637,6 +639,86 @@ class X0Readers(unittest.TestCase):
         self.assertEqual(sorted(k for k in found if k not in defs), [], "a read outside any function")
         self.assertEqual(got, self.PINS, "a reviewed reader changed: re-check its placeholder path (class docstring), "
                                          "then re-pin PINS")
+
+
+class DensityEnd(unittest.TestCase):
+    """Board 2-72: a search over the mantle's density factor that ends at its range says so in the refusal; another
+    composition search (the core's sulphur) keeps its words."""
+    HIGH, LOW = "밀도 배율의 위 끝 {} 에서도 맨틀 밀도가 너무 낮음", "밀도 배율의 아래 끝 {} 에서도 맨틀 밀도가 너무 높음"
+
+    @classmethod
+    def setUpClass(cls):
+        from solver import material_registry as mr
+        cls.reg = mr.load()
+        cls.opt = context.Options(sensitivity_dt=0.0, materials="registry", silicate_records=True)
+
+    def body(self, stem, t_pot, lo=0.95, hi=1.05):
+        from solver import run_oracle as ro
+        b = ro.load_body(f"engine/bodies/{stem}.yaml", self.reg, True)
+        self.assertEqual((b.closure.name, b.closure.lo, b.closure.hi), ("density_factor", 0.95, 1.05))
+        return dataclasses.replace(b, surface=dataclasses.replace(b.surface, t_pot=t_pot), closure=dataclasses.replace(b.closure, lo=lo, hi=hi))
+
+    def refused(self, body):
+        got = sv.solve(body, self.opt, registry=self.reg)[0]
+        self.assertIsInstance(got, result.Refusal)
+        return got
+
+    def test_a_hot_mars_and_a_hot_venus_are_told_the_mantle_is_too_light(self):
+        """K1. The end was solved (F below 0) at Mars 1838 K and Venus 2000 K, refused at Mars 1840 and 1855 K."""
+        for stem, t, id, solved in (("mars", 1838.0, "solve.no_bracket", True), ("mars", 1840.0, "solve.material_domain", False),
+                                    ("mars", 1855.0, "solve.material_domain", False), ("venus", 2000.0, "solve.no_bracket", True)):
+            with self.subTest(body=stem, t_pot=t):
+                got = self.refused(self.body(stem, t)); s = got.evidence["scan_sides"]
+                self.assertEqual((got.id, s["k_too_small_to"], s["end_refusal"] is None), (id, 1.05, solved))
+                self.assertIn(self.HIGH.format("1.05"), got.text)
+                if t == 1840.0:                                                 # the rest of the text is today's
+                    with mock.patch.object(sv, "_k_end", return_value=None):
+                        self.assertEqual(got.text, f"{self.refused(self.body(stem, t)).text} {refusals.sides_text(s)}")
+
+    def test_the_sentence_points_at_the_end_the_root_lies_beyond(self):
+        """K3, Mars at 1600 K, whose root is at k = 1.0123. K4: with the verdicts turned round it points the wrong way."""
+        real = sv._k_end
+
+        def turned(out, side, where, kind):
+            t = [q if q.F is None else dataclasses.replace(q, F=-q.F) for q in out.trials]
+            return real(dataclasses.replace(out, trials=t), lambda x, stop: {"low": "high", "high": "low"}.get(side(x, stop)), where, kind)
+        for lo, hi, key, end, text in ((0.95, 0.98, "k_too_small_to", 0.98, self.HIGH), (1.03, 1.05, "k_too_large_from", 1.03, self.LOW)):
+            with self.subTest(lo=lo, hi=hi):
+                got = self.refused(self.body("mars", 1600.0, lo, hi))
+                self.assertAlmostEqual(got.evidence["scan_sides"][key], end, places=12); self.assertIn(text.format(end), got.text)
+                with mock.patch.object(sv, "_k_end", turned):
+                    self.assertNotIn(key, self.refused(self.body("mars", 1600.0, lo, hi)).evidence["scan_sides"])
+
+    def planted(self, body, says):
+        """The refusal of a search whose trials are planted: a number is F at a solved trial, a word the verdict on a refused one."""
+        from solver import closure as cl, stepper as st
+        lo, hi = body.closure.lo, body.closure.hi; xs = [lo + (hi - lo) * i / (len(says) - 1) for i in range(len(says))]
+        stop = st.Stop("no_residual", {"x": lo, "value": None})
+        trials = [cl.Trial(x, None, stop, "scan") if w is None or isinstance(w, str) else cl.Trial(x, w, None, "scan") for x, w in zip(xs, says)]
+        out = cl.Outcome("no_bracket", trials=trials, detail={"gaps": []})
+        with mock.patch.object(cl, "solve_scalar", return_value=out), mock.patch.object(sv, "_straddled_wall", return_value=None), \
+                mock.patch.object(sv, "_nearest_wall", return_value=None), mock.patch.object(sv, "_k_side", lambda b, v, x, s: says[xs.index(x)]):
+            return sv._solve(body, self.opt, None, None, self.reg)[0]
+
+    def test_no_sentence_without_one_verdict_for_all(self):
+        """K5."""
+        mars = self.body("mars", 1600.0)
+        for says, key in ((("low", None, "low"), "k_too_small_to"), ((None, -1.0, -1.0), "k_too_small_to"), (("high", 1.0, None), "k_too_large_from"),
+                          ((None, None, None), None), (("low", "low", None), None), ((None, "high", "high"), None),
+                          (("high", "low", "low"), None), ((1.0, None, "low"), None), (("low", 1.0, 1.0), None), ((1.0, 1.0, "low"), None)):
+            with self.subTest(says=says):
+                got = self.planted(mars, says).evidence
+                self.assertEqual(set(got.get("scan_sides", {})), {key, "end_refusal"} if key else set())
+
+    def test_a_search_over_the_cores_sulphur_keeps_its_words(self):
+        """K7. Mars without its crust looks for the core's sulphur, a composition closure too. Control: the kind asked for the name."""
+        mars = crust_x0.load_without_crust(_doc("mars"), "mars.yaml")
+        self.assertEqual((mars.closure.kind, mars.closure.name), ("composition", "S"))
+        with mock.patch.object(sv, "_k_end", side_effect=AssertionError("asked")):
+            got = self.planted(mars, (-1.0, -1.0, -1.0))
+        self.assertEqual(got.id, "solve.no_bracket"); self.assertNotIn("scan_sides", got.evidence); self.assertNotIn("밀도 배율", got.text)
+        with mock.patch.object(sv, "_finds_k", lambda b: b.closure.kind == "composition"):
+            self.assertIn("밀도 배율", self.planted(mars, (-1.0, -1.0, -1.0)).text)
 
 
 class Key(_Cache):
