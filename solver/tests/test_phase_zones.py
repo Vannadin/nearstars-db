@@ -64,12 +64,13 @@ class Type(unittest.TestCase):
         self.assertEqual(type(ans).__name__, "Answer")
 
     def test_plain_bytes_are_z1(self):
-        # frozen Z1: result.Answer's fields, then «zones»; without zones, the base Answer's plain form exactly
+        # frozen Z1 as post-freeze note 2 has it: result.Answer's fields, then «zones», then «closure_residual»; without
+        # those two, the base Answer's plain form exactly
         ans = _solve("earth", 1700.0)[0]
         p = result.plain(ans)
-        self.assertEqual(list(p), ["type"] + [f.name for f in dataclasses.fields(result.Answer)] + ["zones"])
+        self.assertEqual(list(p), ["type"] + [f.name for f in dataclasses.fields(result.Answer)] + ["zones", "closure_residual"])
         base = result.Answer(ans.quantities, ans.boundaries, ans.profiles, ans.missing, ans.notes, range=ans.range)   # range-flag: Answer.range
-        self.assertEqual({k: v for k, v in p.items() if k != "zones"}, result.plain(base))
+        self.assertEqual({k: v for k, v in p.items() if k not in ("zones", "closure_residual")}, result.plain(base))
 
     def test_result_py_edit_trips_the_fall_set_stamp(self):
         # post-freeze note 1: result.py is in the fall sets' read closure; a tree whose result.py differs refuses

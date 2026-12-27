@@ -165,11 +165,13 @@ def _coreless(t):
                    bd.Closure("R", 0.05 * 6.371e6, 30 * 6.371e6))
 
 
-def _ruler(key="core_pressure"):
-    ys = [_q(sv.solve(_coreless(RULER_T0 + RULER_STEP * i), OPT)[0])[key] for i in range(RULER_N)]
+def _ruler():
+    """(largest |dy - median| of the central pressure between neighbours, median |F| of the accepted passes)."""
+    got = [sv.solve(_coreless(RULER_T0 + RULER_STEP * i), OPT)[0] for i in range(RULER_N)]
+    ys = [_q(a)["core_pressure"] for a in got]
     dy = [(ys[i + 1] - ys[i]) / abs(ys[i]) for i in range(RULER_N - 1)]
     med = statistics.median(dy)
-    return max(abs(d - med) for d in dy)
+    return max(abs(d - med) for d in dy), statistics.median(abs(a.closure_residual["F"]) for a in got)
 
 
 class Ruler(unittest.TestCase):
@@ -180,10 +182,16 @@ class Ruler(unittest.TestCase):
     melt-window post-freeze note 1: the step was planted above the solidus, so the control read the window's form (the
     flat window's jumpy solidus exit made it 4.69e-6; the isentropic window exits smoothly, 3.58e-8). It is re-planted
     in a fixed P band, [0.40, 0.50]·P_c of the unplanted 1900 K solve, which the walk crosses at every T_pot of the
-    control: 2.82e-6 at d8eb7aa7, 1.49e-6 at the isentropic window (both > 1e-6, pre-declared)."""
+    control: 2.82e-6 at d8eb7aa7, 1.49e-6 at the isentropic window (both > 1e-6, pre-declared).
+    board 2-73 note 2 §5: what the control had seen was the closure's left-over F, which the centre term takes out of the
+    central pressure. So the control and test_smooth also read F itself: the median |F| of the 41 accepted passes, bar 1e-10
+    (4.7e-9 with the step, 2.2e-12 without it)."""
+    F_BAR = 1.0e-10
 
     def test_smooth(self):
-        self.assertLessEqual(_ruler(), 1e-6)
+        jump, left = _ruler()
+        self.assertLessEqual(jump, 1e-6)
+        self.assertLessEqual(left, self.F_BAR)
 
     def test_onset_lands_in_every_pass(self):
         """melt-window post-freeze note 1 (68 B1): the ruler's subject is the solidus onset landing, so the onset event
@@ -205,9 +213,11 @@ class Ruler(unittest.TestCase):
             if isinstance(got, st.Stop):
                 return got
             return (got[0] * (1.0 + 1e-2), *got[1:]) if lo <= p <= hi else got
-        lm.LegacyView.state, events.onset_events = stepped, (lambda mat, p_stop=0.0: [])
         try:
-            self.assertGreater(_ruler(), 1e-6)
+            events.onset_events = lambda mat, p_stop=0.0: []
+            self.assertLessEqual(_ruler()[1], self.F_BAR)                # events off alone is not what is seen
+            lm.LegacyView.state = stepped
+            self.assertGreater(_ruler()[1], self.F_BAR)
         finally:
             lm.LegacyView.state, events.onset_events = orig_state, orig_onset
 

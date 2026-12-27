@@ -103,6 +103,19 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(next(n for n in out.notes if n.kind == "graze").fields["x"], 0.2227)
         self.assertTrue(all(c[3] == 0.0 for c in self.calls[1:-1]))      # sweep solves carry no sensitivity
 
+    def test_the_answer_keeps_its_closure_residual(self):
+        """Board 2-73 note 2, C5: the answer is built anew with the choice's note, and what the half's solve wrote stays on it."""
+        from solver import phase_zones as pz
+        fake, left = self.fake(fold(True)), {"F": 1e-10, "tol_F": 1e-7}
+
+        def checked(*a, **k):
+            out, x = fake(*a, **k)
+            return (pz.Answer((), (), {}, (), out.notes, closure_residual=left) if isinstance(out, result.Answer) else out), x
+        sv._solve = checked
+        out, _w = sv.solve(self.body, context.Options())
+        self.assertIn("closure_root_choice", [n.kind for n in out.notes])
+        self.assertEqual(out.closure_residual, left)
+
     def test_second_value_is_the_chosen_root(self):
         """68 B1: on the rule path solve returns the chosen root as its second value, so member_of's forward member
         gets it (its float(x) on the closure axis)."""

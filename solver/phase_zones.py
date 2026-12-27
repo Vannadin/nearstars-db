@@ -82,8 +82,11 @@ class Answer(result.Answer):
     A subclass here, not a field in solver/result.py: result.py is in the shipped fall sets' read closure
     (fall_sets.closure(), pinned by blob at load), so editing it makes every set refuse until rebuilt — the same reason
     nodes/types.py subclasses Provenance. The class keeps the name «Answer», so result.plain's «type» is unchanged and
-    its bytes are frozen Z1's: result.Answer's fields, then «zones». Readers use getattr(answer, "zones", ())."""
+    its bytes are frozen Z1's: result.Answer's fields, then «zones». Readers use getattr(answer, "zones", ()).
+    closure_residual (zones-prereg post-freeze note 2): {"F", "tol_F"} of the accepted pass, or None where the residual check
+    did not run."""
     zones: tuple = ()
+    closure_residual: dict | None = None
 
     def __post_init__(self):
         super().__post_init__()

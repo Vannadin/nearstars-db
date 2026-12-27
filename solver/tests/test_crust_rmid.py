@@ -532,7 +532,7 @@ class X0Readers(unittest.TestCase):
         ("solver/solve.py", "_record_view"): "6facf0745c5caba2",
         ("solver/solve.py", "_alloy_view"): "4ea75fc8552d75ba",
         ("solver/solve.py", "_silicate_route"): "bd006903bdde33d8",
-        ("solver/solve.py", "_solve_closure"): "599149932d7a27b7",   # light-grid formal step 3 §2, re-reviewed on 8d2663c4: the
+        ("solver/solve.py", "_solve_closure"): "6bcfaf73ee8c7b9a",   # light-grid formal step 3 §2, re-reviewed on 8d2663c4: the
         #   read_counts note gains «grades» from acc.read_counts, after the solve-entry guard; no read takes a placeholder x₀
         #   re-reviewed 12-13 (T2 test_switchover, 55 H1): the roll-up reads material_notes.range_notes of the pass's made notes (the accepted pass's
         #   range notes, after the guard), not the collected notes; no extent/composition read added
@@ -557,6 +557,8 @@ class X0Readers(unittest.TestCase):
         #   extent/composition read added
         #   re-reviewed 12-27 (board 2-72): the refusal's scan_sides also for a density-factor search (_k_side, _k_end), from the trials' verdicts,
         #   after the guard; no extent/composition read added
+        #   re-reviewed 12-28 (board 2-73 note 2): the accepted pass takes tol_F and the Answer the residual's two numbers, both after
+        #   the guard; no extent/composition read added
         ("solver/solve.py", "_layers_ahead"): "dc129d50758acd13",
         ("solver/solve.py", "_held_x0"): "7b72b2f669ccb294",
         ("solver/solve.py", "_top_of"): "cf91e070978cbf70",

@@ -10,12 +10,12 @@ output goes into the landing note.
     <python> -m solver.landing.zones_identity control note|ulp OUT.json [state …]   # §4.1.2's two controls, at the tip
 
 Per state (§4.1.1), `record` writes:
-- (a) `digest`: sha256 of canonical plain((outcome, warm)) with every `solve_id` and every `zones` key removed;
+- (a) `digest`: sha256 of canonical plain((outcome, warm)) with every `solve_id`, `zones` and `closure_residual` key removed;
 - (b) `solve_ids`: the solve_id values the outcome carries, computed with `context.solver_code_bytes` replaced by
   b"" for the whole run (post-freeze note 1: solve_id also hashes the solver's own code, note 17 §5, so it moves with
   any solver edit by design; without the code bytes it hashes the body, material bytes, options and SOLVER_VERSION,
   which must not move), and `solver_code`: sha256 of the real code bytes, which does move;
-- (d) `oracle_digest`: sha256 of run_oracle.one's record with `solve_id`, `zones` and the header's tree, dirty, venv
+- (d) `oracle_digest`: sha256 of run_oracle.one's record with `solve_id`, `zones`, `closure_residual` and the header's tree, dirty, venv
   and engine_identical_to_oracle_tree removed (those name the checkout, not the physics);
 - `outcome`: the outcome kind and, for a refusal or no-answer, its id or reason;
 - at a tree whose Answer has `zones`, `rows`: the rows' plain form, and `row_checks`: §4.3 (a), (b) and (d) on them
@@ -52,7 +52,7 @@ STATES = (
 HEADER_DROP = ("tree", "dirty", "venv", "engine_identical_to_oracle_tree", "solve_id")
 
 
-def _drop(x, keys=("solve_id", "zones")):
+def _drop(x, keys=("solve_id", "zones", "closure_residual")):
     if isinstance(x, dict):
         return {k: _drop(v, keys) for k, v in x.items() if k not in keys}
     if isinstance(x, list):
@@ -117,7 +117,7 @@ def _plant(kind):
     from solver import phase_zones, result
     real = phase_zones.Answer
 
-    def build(qs, lbs, profiles, missing, notes, zones=()):
+    def build(qs, lbs, profiles, missing, notes, **kw):
         if kind == "note":
             notes = tuple(notes) + (result.Note("planted_control", "zones §4.1.2 control: one appended note", {}),)
         elif kind == "ulp":
@@ -130,7 +130,7 @@ def _plant(kind):
             profiles = prof
         else:
             raise ValueError(kind)
-        return real(qs, lbs, profiles, missing, notes, zones)
+        return real(qs, lbs, profiles, missing, notes, **kw)
     phase_zones.Answer = build
 
 

@@ -17,8 +17,9 @@ FIELDS = {"header", "body", "state", "outcome_kind", "quantities", "boundaries",
           "legacy_nodes", "table_read", "notes"}   # notes: switch-over §5 (Q2), comparator note 15
 FAST = context.Options(sensitivity_dt=0.0)
 #: keys an answer record may carry beyond FIELDS, each written only on an answer (zones-prereg post-freeze note 1, 68 B1;
-#: fe_budget_misfit: layers S1 §2.5, written in the answer branch for a bulk_plan body only)
-ANSWER_ONLY = {"zones", "fe_budget_misfit"}
+#: fe_budget_misfit: layers S1 §2.5, written in the answer branch for a bulk_plan body only; closure_residual: note 2, only
+#: when the residual check ran)
+ANSWER_ONLY = {"zones", "fe_budget_misfit", "closure_residual"}
 
 
 def contract_problems(rec) -> list:

@@ -63,6 +63,7 @@ class PassOut:
     lid_ended: dict | None = None                       # 2-38 (option D): the lid ended above its declared base
     starts: list = field(default_factory=list)          # bulk water D2: (layer id, P_floor, T above, reference_column.Start)
     lids: dict = field(default_factory=dict)            # lid registration: lid layer id → what the pass did there (_lid_layer)
+    tol_F: float | None = None                          # board 2-73 note 2: set only on an accepted pass that met |F| ≤ tol_F
 
 
 def _value(d):
@@ -1533,6 +1534,15 @@ def centre_dp(rho_end: float, r_end: float) -> float:
     return 2.0 * math.pi / 3.0 * rhs.G * rho_end ** 2 * r_end ** 2
 
 
+def centre_left_over(p: PassOut) -> float:
+    """What the closure's residual F takes from P at the centre (board 2-73 note 2, the centre term). r³ at the last node is off
+    by F·r_scale³, and P there with it, by (4π/3)·G·ρ_ε²·F·r_scale³/r_ε to leading order. Only for an accepted pass that met
+    the residual check, and not where the pass ended at the r floor."""
+    if p.tol_F is None or p.floor_end:
+        return 0.0
+    return 4.0 * math.pi / 3.0 * rhs.G * p.rho_end ** 2 * p.F * p.r_scale ** 3 / p.y[0]
+
+
 def _rock_lid(body, p):
     """(layer id, what the pass did there) of the body's lithosphere, or None: the one conductive layer of role lid."""
     return next(((l.id, p.lids[l.id]) for l in body.layers if _carved(l) and l.id in p.lids), None)
@@ -1634,7 +1644,7 @@ def _quantities(body, p: PassOut, sid: str, x, views=None):
         return result.Quantity(key, unit, val, "exact", "direct", where, prov, band_reason=result.BAND_NOT_MEASURED)
     body_w = result.Where("body")
     m_e, (r_e, p_e, tad_e, t_e, i_e, v_pore) = p.m, p.y
-    p_c = p_e + centre_dp(p.rho_end, r_e)               # constant-density centre series
+    p_c = p_e + (centre_dp(p.rho_end, r_e) + centre_left_over(p))      # constant-density centre series, the closure's left-over
     # stage-A centre-series registration (prereg-centre-series, note 1): the same series for T, T_c = T_ε + (dT/dP)_ε·ΔP
     # with ΔP the p_c term above, at an m_ε end; a pass ended at the r floor keeps T_ε (m there is not small)
     if not p.floor_end and math.isfinite(p.dtdp_end):
@@ -1873,15 +1883,20 @@ def _with_sensitivity(body, views, x, opt, acc, qs, supplied=False, ctx=None, re
         if not abs(acc2.F) <= rt2["tol_F"]:
             return qs, result.Note("sensitivity_not_measured", "the T_pot + δ root closed on a jump of F (note 8 (a))",
                                    {"dt": dt, "reason": "closure_discontinuous", "F": acc2.F, "tol_F": rt2["tol_F"]})
+        acc2.tol_F = rt2["tol_F"]
     names1, names2 = _crossed_names(acc), _crossed_names(acc2)
     if names1 != names2 or (acc.graze is None) != (acc2.graze is None):
         return qs, result.Note("sensitivity_across_boundary_change", "the located-boundary set differs at T_pot + δ",
                                {"dt": dt, "at": names1, "at_plus": names2})
+    q1 = {q.key: q.point for q in qs}
+    if (acc.tol_F is None) != (acc2.tol_F is None):     # the centre term is in both of the difference's values or in neither
+        acc2.tol_F = None
+        q1 = {q.key: q.point for q in _quantities(body, dataclasses.replace(acc, tol_F=None), "", x)}
     q2 = {q.key: q.point for q in _quantities(b2, acc2, "", x2)}
     new = []
     for q in qs:
         if q.key in SENSITIVE_KEYS and q.key in q2 and not (q.key == "radius" and body.closure.kind != "R"):
-            new.append(dataclasses.replace(q, sensitivity=(q2[q.key] - q.point) / dt))
+            new.append(dataclasses.replace(q, sensitivity=(q2[q.key] - q1[q.key]) / dt))
         else:
             new.append(q)
     notes = []
@@ -2436,7 +2451,8 @@ def _warm_root(body, options, registry, refusal):
                         "range": [lo, hi], "solved_in": [half_lo, half_hi]},
             "warm_sweep": [[t, list(r)] for t, r in trace], "step_k": step})
     return phase_zones.Answer(ans.quantities, ans.boundaries, ans.profiles, ans.missing, tuple(ans.notes) + (note,),
-                              range=ans.range, zones=getattr(ans, "zones", ())), x_half
+                              range=ans.range, zones=getattr(ans, "zones", ()),
+                              closure_residual=getattr(ans, "closure_residual", None)), x_half
 
 
 def _with_first(outcome, first):
@@ -2667,6 +2683,7 @@ def _solve_closure(body, options, warm, views, registry, _first=None, _id_option
                                      pass_kind="accepted", check="residual", F_root=acc.F, tol_F=tol_f,
                                      n_acc=here["n_acc"], rtol=options.rtol,
                                      bracket=bracket["final"], probes=None, first_attempt=_first), x
+            acc.tol_F = tol_f
         trap, crossed = _band_trap(body, views, acc)     # s-read note 3 §2.4, note 7: before the Answer is built (68 B2)
         if trap is not None:
             return refusals.make("solve.frozen_band_trapped", where, x=x, closure_kind=kind, pass_kind="accepted",
@@ -2850,7 +2867,8 @@ def _solve_closure(body, options, warm, views, registry, _first=None, _id_option
         if s_note is not None:
             notes = list(notes) + [s_note]
         notes = list(notes) + [lithosphere_note(body, acc)] + method_parameter_notes(body, views) + library_derivative_notes(body, views)
-        ans = phase_zones.Answer(qs, lbs, profiles, (), tuple(notes), range=rng, zones=zones)
+        ans = phase_zones.Answer(qs, lbs, profiles, (), tuple(notes), range=rng, zones=zones,
+                                 closure_residual={"F": acc.F, "tol_F": acc.tol_F} if acc.tol_F is not None else None)
         return ans, x
     if out.kind == "two_roots":
         return refusals.make("solve.two_roots", where, x=None, closure_kind=kind, pass_kind="scan",

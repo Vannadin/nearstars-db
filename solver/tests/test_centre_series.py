@@ -6,6 +6,7 @@ T_pot + γ·P_c with P_c the reported core_pressure. Run: solver/.venv/bin/pytho
 import dataclasses
 import math
 import unittest
+from unittest import mock
 
 from solver import body as b, context, rhs, result, solve as sv
 from solver.tests.test_physics import PolytropeN1
@@ -82,6 +83,106 @@ class PressureSeries(unittest.TestCase):
             got = p.y[1] + sv.centre_dp(p.rho_end, p.y[0])
             self.assertLess(abs(got / pc - 1.0), 2e-8, eps)
             self.assertGreater(abs(p.y[1] / pc - 1.0), 1e-6)          # control: the end alone is short
+
+
+class ClosureLeftOver(unittest.TestCase):
+    """Board 2-73 note 2: the closure's residual F is taken out of the central pressure (C2), stays visible on the answer (C5),
+    and the term goes only to an accepted pass that met the check (C6)."""
+
+    def setUp(self):
+        self.body, _v = _body(6000.0)
+        self.views = {"core": Uniform(6000.0, GAMMA), "mantle": Uniform(6000.0, GAMMA)}
+        self.ans, self.x = sv.solve(self.body, views=self.views)
+        self.assertIsInstance(self.ans, result.Answer, getattr(self.ans, "text", None))
+
+    def off_root(self, by=1e-8):
+        p = sv.inward(self.body, self.views, self.x * (1.0 + by), context.Options())
+        self.assertGreater(abs(p.F), 1e-8)
+        return p
+
+    def values(self, p):
+        return {k.key: k.point for k in sv._quantities(self.body, p, "", self.x)}
+
+    def test_the_left_over_of_the_search_is_out_of_the_centre(self):
+        """C2, with its control: the same pass without the mark of the check is off by more than 2e-6."""
+        p = self.off_root()
+        self.assertIsNone(p.tol_F)
+        p0 = 2.0 * math.pi / 3.0 * rhs.G * 6000.0 ** 2 * p.R ** 2
+        self.assertGreater(abs(self.values(p)["core_pressure"] / p0 - 1.0), 2e-6)
+        got = self.values(dataclasses.replace(p, tol_F=1.0))
+        self.assertLess(abs(got["core_pressure"] / p0 - 1.0), 2e-7)
+        self.assertLess(abs(got["core_temperature"] - 1600.0 - GAMMA * got["core_pressure"]) / (GAMMA * p0), 1e-7)
+
+    def test_no_term_at_the_radius_floor(self):
+        p = dataclasses.replace(self.off_root(), tol_F=1.0)
+        self.assertNotEqual(sv.centre_left_over(p), 0.0)
+        self.assertEqual(sv.centre_left_over(dataclasses.replace(p, floor_end=True)), 0.0)
+
+    def passes(self, options, body=None):
+        """The solve's own calls of _quantities: (the pass handed over, its left-over)."""
+        seen, real = [], sv._quantities
+
+        def spy(b_, p, *a, **k):
+            seen.append((p, sv.centre_left_over(p)))
+            return real(b_, p, *a, **k)
+        with mock.patch.object(sv, "_quantities", spy):
+            ans, _x = sv.solve(body or self.body, options, views=self.views)
+        self.assertIsInstance(ans, result.Answer, getattr(ans, "text", None))
+        return ans, seen
+
+    def test_the_answer_shows_the_residual_of_the_accepted_pass(self):
+        """C5: F and tol_F of the pass the values come from."""
+        ans, seen = self.passes(context.Options())
+        p = seen[0][0]
+        self.assertEqual(dict(ans.closure_residual), {"F": p.F, "tol_F": p.tol_F})
+        self.assertLessEqual(abs(p.F), p.tol_F)
+
+    def test_a_fixed_grid_has_no_check_and_no_term(self):
+        r = q(self.ans, "radius")
+        ans, seen = self.passes(dataclasses.replace(context.Options(), fixed_dr=r / 200.0, sensitivity_dt=0.0))
+        self.assertIsNone(ans.closure_residual)
+        self.assertEqual([(p.tol_F, t) for p, t in seen], [(None, 0.0)])
+
+    def test_a_solve_without_the_check_has_no_term(self):
+        """The closure hands over no bracket, as at a solved point with F = 0. Its accepted pass is put off the root, so that
+        a term would show."""
+        real = sv.cl.solve_scalar
+
+        def no_bracket(*a, **k):
+            out = real(*a, **k)
+            out.detail.pop("brackets", None)
+            out.roots[:] = [r * (1.0 + 1e-8) for r in out.roots]
+            return out
+        with mock.patch.object(sv.cl, "solve_scalar", no_bracket):
+            ans, seen = self.passes(dataclasses.replace(context.Options(), sensitivity_dt=0.0))
+        self.assertIn("closure_guard_skipped", [n.kind for n in ans.notes])
+        self.assertGreater(abs(seen[0][0].F), 1e-8)
+        self.assertIsNone(ans.closure_residual)
+        self.assertEqual(seen[0][1], 0.0)
+
+    def test_the_sensitivitys_probe_pass_has_no_term(self):
+        """Three calls: the answer's pass and the T_pot + δ pass carry the term, the probe beside the second root does not."""
+        _ans, seen = self.passes(context.Options())
+        self.assertEqual([p.tol_F is not None for p, _t in seen], [True, True, False])
+        self.assertGreater(abs(seen[2][0].F), abs(seen[1][0].F))
+        self.assertEqual(seen[2][1], 0.0)
+
+    def test_the_sensitivity_takes_the_term_in_both_or_in_neither(self):
+        """With only one of its two passes checked, the difference is worked out without the term in either."""
+        real = sv.cl.refine
+
+        def no_bracket(*a, **k):
+            out = real(*a, **k)
+            if out is not None:
+                out.detail.pop("brackets", None)
+            return out
+        with mock.patch.object(sv.cl, "refine", no_bracket):
+            ans, seen = self.passes(context.Options())
+        self.assertIsNotNone(seen[0][0].tol_F)
+        self.assertEqual([p.tol_F for p, _t in seen[1:]], [None, None])
+        a, b_ = (self.values(p)["core_temperature"] for p, _t in seen[1:])
+        got = next(x for x in ans.quantities if x.key == "core_temperature")
+        self.assertEqual(got.sensitivity, (b_ - a) / context.Options().sensitivity_dt)
 
 
 if __name__ == "__main__":

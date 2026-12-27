@@ -467,6 +467,8 @@ def _one(body_yaml: str, state, options, chain: bool, member=None, registry=None
                    boundaries=[result.plain(b) for b in out.boundaries],
                    notes=rec["notes"] + [result.plain(n) for n in out.notes],   # switch-over §5 (Q2); comparator note 15: class R
                    zones=[result.plain(z) for z in getattr(out, "zones", ())])        # zones-prereg §2.4: class R
+        if getattr(out, "closure_residual", None) is not None:
+            rec["closure_residual"] = result.plain(out.closure_residual)     # zones-prereg note 2: only when the check ran
         fe = fe_budget_record(body, out)
         if fe is not None:
             rec["fe_budget_misfit"] = fe                     # layers S1 §2.5: optional, like rec["member"]
