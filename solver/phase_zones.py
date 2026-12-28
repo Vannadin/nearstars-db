@@ -1,4 +1,4 @@
-# 상 구간 행 수집 — 받아들인 패스의 층마다 노드의 상 이름과 착지 사건으로 구간 행을 만들어 Answer.zones 에 (zones-prereg, 물리 변화 없음)
+# 상 구간 행 수집 — 받아들인 패스의 층마다 노드 사이에서 읽은 상 이름, 착지 사건, 기록이 선언한 이음, 공존 구간으로 구간 행을 만들어 Answer.zones 에 (zones-prereg, 물리 변화 없음)
 """Phase-zone rows of the accepted pass (`rewrite/layers/zones-prereg.frozen.md`, artifacts blob 244711f0).
 
 `collect(body, views, acc)` runs once, on the accepted pass only, after every value of the answer is made (as
@@ -9,23 +9,29 @@ it cannot change a value (§3.2). Every label read goes through `_read`, the one
 Labels (§2.2): a record view's `phase_read(p, t)` (a Stop reads `stop:<kind>`); a legacy view's
 `mat.phase_at(p).name` (an empty name reads `<material>#<index>`); an assemblage-family view (AssemblageView, and
 BasalView, which carries the overlying view's curves) gives one row per layer with its landed transition and
-coexistence events as `crossings`, unchained (§2.2, 68 n4). T for a read is the node's y[3] (§2.1).
+coexistence events as `crossings`, unchained (§2.2, 68 n4).
 
-Ends (§2.3): a landed node is the shared end of the zones on its two sides, whatever its own read says; a zone's label
-is the common read of the nodes strictly inside it; interior reads that disagree split the zone at the first change
-(`between_nodes`); a zone with no interior node is `unread`; a landed event with no label change ends no zone.
+Reads and ends (post-freeze note 3, board 2-78): points are the nodes and the changes of source the record declares
+(`source_joins`, `source_seams`), put where the straight line between two nodes crosses them. A name is read once in the
+middle of each piece between two points, T on the straight line; no node is read. An edge is the point between two reads
+that differ. For a record view it must show the change itself: the reads just beside it are the two names. Where it does
+not, or has no name (two ices of h2o change by the lowest G, neither landed nor declared), the two pieces around it are
+read at fixed pressures and the edge is the middle between two reads, `between_nodes`. A stretch walked on a coexistence
+curve is one zone, `coexist:<curve>`, taken from the pass's record and not read. A layer without extent in P is `unread`.
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 from solver import material_view as mv
 from solver import result
 from solver import stepper as st
 
-#: what may end a phase zone (zones-prereg §2.1); `layer:` and `event:` carry a name after the colon
-ZONE_END_KINDS = ("surface", "layer:", "event:", "centre", "r_floor", "between_nodes")
-#: the label of a zone with no interior node (zones-prereg §2.3)
+#: what may end a phase zone (zones-prereg §2.1); `layer:`, `event:` and `join:` carry a name after the colon
+#: (`join:`, the sources a declared change joins: note 3)
+ZONE_END_KINDS = ("surface", "layer:", "event:", "join:", "centre", "r_floor", "between_nodes")
+#: the label of a layer without extent in P (zones-prereg §2.3, note 3)
 ZONE_UNREAD = "unread"
 #: the label of a layer whose view declares no phase read (neither phase_read nor mat.phase_at): a duck-typed view the
 #: solver accepts with state() alone. One row tiles the layer; §4.3 (b) counts it as a finding (zones note 2)
@@ -95,6 +101,11 @@ class Answer(result.Answer):
             if not isinstance(z, PhaseZone):
                 raise ValueError(f"Answer.zones holds {z!r}, not a PhaseZone")
 
+#: two points closer than this, of P, are one place; how far beside a point its two reads are, of P
+SAME_P, BESIDE_P = 1e-12, 1e-8
+#: the fixed pressures around a change neither landed nor declared: (step, up to), Pa
+FINE_READS = ((2.0e6, 2.0e9), (1.0e7, math.inf))
+COEXIST = "coexist:"
 #: event-name prefixes listed as an assemblage layer's crossings (transitions and walked coexistence segments)
 CROSSING_PREFIXES = ("phase:", "coexist-")
 FE_PREM_WHY = ("one structure phase in the record: no liquid/solid split and no inner-core step "
@@ -187,31 +198,112 @@ def _ends(body, acc, j):
     return top, base
 
 
-def _segments(labels, cuts):
-    """Zones of one layer: [(a, b, label, base_by_kind)] over node indices, from the read labels and the cut nodes
-    (landed events strictly inside). base_by_kind is «cut» (an event node), «split» (between_nodes) or «end»."""
-    n = len(labels)
-    bounds = [0] + [c for c in sorted(set(cuts)) if 0 < c < n - 1] + [n - 1]
-    raw = []
-    for a, b in zip(bounds, bounds[1:]):
-        inner = labels[a + 1:b]
-        if not inner:
-            raw.append([a, b, ZONE_UNREAD])
-            continue
-        start, cur = a, inner[0]
-        for k in range(a + 1, b):
-            if labels[k] != cur:                       # a change with no landed event: split, shared node k − 1
-                raw.append([start, k - 1, cur, "split"])
-                start, cur = k - 1, labels[k]
-        raw.append([start, b, cur])
+def _between(a, b, p) -> tuple:
+    """(m, r, p, t) at pressure p on the straight line between two nodes."""
+    w = (p - a[2]) / (b[2] - a[2])
+    return (a[0] + w * (b[0] - a[0]), a[1] + w * (b[1] - a[1]), p, a[3] + w * (b[3] - a[3]))
+
+
+def _declared(view) -> list:
+    """[(index in a node, value, «join:<ids>»)] of the changes of source the view's record declares; index 2 = P, 3 = T."""
+    rec = getattr(view, "record", None) or {}
+    out = [(i, float(j[k]["value"]), "join:" + "+".join(j["between"]))
+           for j in rec.get("source_joins", ()) for i, k in ((2, "p"), (3, "t"))]
+    return out + [(3, float(j["t"]["value"]), "join:" + "+".join(j["between"])) for j in rec.get("source_seams", ())]
+
+
+def _points(nodes, names, joins) -> list:
+    """[(node, edge name or None)]: the nodes, touching ones taken as one (the landed one stands for them), and the
+    declared changes that the straight line between two nodes crosses."""
     out = []
-    for i, z in enumerate(raw):
-        kind = z[3] if len(z) > 3 else ("end" if z[1] == n - 1 else "cut")
-        if out and out[-1][2] == z[2] and z[2] != ZONE_UNREAD and out[-1][3] == "cut":
-            out[-1][1], out[-1][3] = z[1], kind        # a landed event with no label change ends no zone
-        else:
-            out.append([z[0], z[1], z[2], kind])
+    for z in nodes:
+        name = names.get(z[0])
+        if out and not z[2] - out[-1][0][2] > SAME_P * z[2]:
+            if name and not out[-1][1]:
+                out[-1] = (z, name)
+            continue
+        if out:
+            a, new = out[-1][0], {}
+            for i, v, join in joins:
+                w = (v - a[i]) / (z[i] - a[i]) if a[i] != z[i] else -1.0
+                p = v if i == 2 else a[2] + w * (z[2] - a[2])
+                if 0.0 < w < 1.0 and min(p - a[2], z[2] - p) > SAME_P * z[2]:
+                    new.setdefault(p, join)
+            out += [(_between(a, z, p), new[p]) for p in sorted(new)]
+        out.append((z, name))
     return out
+
+
+def _fine_pressures(p0, p1) -> list:
+    """The fixed pressures strictly between p0 and p1 (FINE_READS); the middle where none falls inside."""
+    out, lo = [], p0
+    for step, top in FINE_READS:
+        n = math.floor(lo / step - 0.5) + 1
+        while (p := (n + 0.5) * step) < min(p1, top):
+            if p > lo:
+                out.append(p)
+            n += 1
+        lo = max(lo, top)
+    return out or [0.5 * (p0 + p1)]
+
+
+def _zones(pts, read, stretches, shown) -> list:
+    """[(top, base, label, base_by)] of one layer, the last base_by None. `read(a, b, p)` names the phase at p between two
+    points; `stretches` are (P of entry, P of exit or None, curve); `shown`: an edge must show its change (record views)."""
+    pieces = []
+    for (a, _), (b, _) in zip(pts, pts[1:]):
+        p = 0.5 * (a[2] + b[2])
+        on = next((c for lo, hi, c in stretches if lo < p and (hi is None or p < hi)), None)
+        pieces.append([(p, COEXIST + on if on else read(a, b, p))])
+    fine, done, sides, stands = set(), set(), {}, {}     # sides: the two reads just beside a named point, [(p, label)] * 2
+
+    def shows(i, x, y):
+        """Point i is the edge from x to y: always at a stretch's end, else its name and the reads just beside it say so."""
+        z, name = pts[i]
+        if not shown or x.startswith(COEXIST) or y.startswith(COEXIST):
+            return True
+        if name is None:
+            return False
+        if i not in sides:
+            a, b, d = pts[i - 1][0], pts[i + 1][0], BESIDE_P * z[2]
+            p, q = z[2] - min(d, 0.5 * (z[2] - a[2])), z[2] + min(d, 0.5 * (b[2] - z[2]))
+            sides[i] = ((p, read(a, z, p)), (q, read(z, b, q)))
+        return (sides[i][0][1], sides[i][1][1]) == (x, y)
+    while True:                                        # each point and each piece is taken once, so this ends
+        fail = []
+        for i in range(1, len(pieces)):
+            x, y = pieces[i - 1][-1][1], pieces[i][0][1]
+            stands[i] = x == y or shows(i, x, y)
+            if not stands[i] and i not in done:
+                fail.append(i)
+        if not fail:
+            break
+        for k in sorted({k for i in fail for k in (i - 1, i)} - fine):
+            a, b = pts[k][0], pts[k + 1][0]
+            pieces[k] = [(p, read(a, b, p)) for p in _fine_pressures(a[2], b[2])]
+            fine.add(k)
+        done |= set(fail)
+        for i in fail:                                 # the two reads beside the point are reads like the others
+            for k, got in zip((i - 1, i), sides.get(i, ())):
+                pieces[k] = sorted(pieces[k] + [got])
+    rows, top, cur, last = [], pts[0][0], pieces[0][0][1], pieces[0][0][0]
+    for k, piece in enumerate(pieces):
+        for j, (p, x) in enumerate(piece):
+            if x != cur:
+                if j == 0 and stands[k]:
+                    end, name = pts[k]
+                    by = (f"event:coexist-in:{x[len(COEXIST):]}" if x.startswith(COEXIST) else
+                          f"event:coexist-out:{cur[len(COEXIST):]}" if cur.startswith(COEXIST) else
+                          "between_nodes" if name is None else name if name.startswith("join:") else f"event:{name}")
+                else:                                  # the point lends neither its place nor its name
+                    q = 0.5 * (last + p)
+                    n = k if j or q > pts[k][0][2] else k - 1
+                    end, by = _between(pts[n][0], pts[n + 1][0], q), "between_nodes"
+                rows.append((top, end, cur, by))
+                top, cur = end, x
+            last = p
+    rows.append((top, pts[-1][0], cur, None))
+    return rows
 
 
 def collect(body, views, acc) -> tuple:
@@ -224,10 +316,6 @@ def collect(body, views, acc) -> tuple:
             continue
         view = views[layer.id]
         mid = getattr(view, "material_id", None) or layer.material
-        mine = [(name, m) for lid, name, m, _y in events_at if lid == layer.id]
-        node_of = {}
-        for i, (m, _y, _k) in enumerate(path):
-            node_of.setdefault(m, i)
         top_by, base_by = _ends(body, acc, j)
         if not _has_read(view):
             # zones note 2: no read, so no _read call; one disclosed row over the whole layer
@@ -236,29 +324,28 @@ def collect(body, views, acc) -> tuple:
             continue
         n_ph = _record_phases(view)
         why = _why(view, mid, n_ph)
-        # the nodes strictly inside the layer are read; its two end nodes are never a zone's interior (§2.3)
-        labels = [None] + [_read(view, mid, y[1], y[3]) for _m, y, _k in path[1:-1]] + ([None] if len(path) > 1 else [])
-        if _assemblage_family(view):
-            segs = _segments(labels, [])
+        nodes, family = [_node(z) for z in path], _assemblage_family(view)
+        names, crossings, joins, stretches = {}, [], [], []
+        if family:                                     # its events are listed, unchained; none names an edge (§2.2)
             crossings = [(name, m, y[1], y[3]) for lid, name, m, y in events_at
                          if lid == layer.id and name.startswith(CROSSING_PREFIXES)]
         else:
-            segs = _segments(labels, [node_of[m] for _name, m in mine if m in node_of])
-            crossings = []
-        first_event = {}
-        for name, m in mine:
-            if m in node_of:
-                first_event.setdefault(node_of[m], name)
-        for k, (a, b, label, kind) in enumerate(segs):
-            t_by = top_by if k == 0 else rows[-1].base_by
-            if kind == "end":
-                b_by = base_by
-            elif kind == "split":
-                b_by = "between_nodes"
-            else:
-                b_by = f"event:{first_event[b]}"
-            rows.append(PhaseZone(layer.id, mid, label, _node(path[a]), _node(path[b]), t_by, b_by, n_ph,
-                                         why, tuple(crossings) if k == 0 else ()))
+            for lid, name, m, _y in events_at:
+                if lid == layer.id:
+                    names.setdefault(m, name)
+            joins = _declared(view)
+            stretches = [(c["entry"][1], c["exit"][0] if c.get("exit") else None, c["curve"])
+                         for c in getattr(acc, "coexist", ()) if c.get("kind") == "segment" and c.get("layer") == layer.id]
+        pts = _points(nodes, names, joins)
+        if len(pts) < 2:
+            segs = [(nodes[0], nodes[-1], ZONE_UNREAD, None)]
+        else:
+            segs = _zones(pts, lambda a, b, p: _read(view, mid, p, _between(a, b, p)[3]), stretches,
+                          isinstance(view, mv.RecordView) and not family)
+            segs[0], segs[-1] = (nodes[0], *segs[0][1:]), (segs[-1][0], nodes[-1], *segs[-1][2:])
+        for k, (top, base, label, by) in enumerate(segs):
+            rows.append(PhaseZone(layer.id, mid, label, top, base, top_by if k == 0 else rows[-1].base_by, by or base_by, n_ph,
+                                  why, tuple(crossings) if k == 0 else ()))
     return tuple(rows)
 
 
