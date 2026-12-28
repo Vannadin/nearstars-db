@@ -47,7 +47,7 @@
   "engine/samuel_layer.py": "5d076aa46ad6cdfc",
   "engine/samuel_lid.py": "f6d5eeb89435bc76",
   "engine/samuel_model.py": "91881687b7873c53",
-  "engine/samuel_stack.py": "06d20a781ceedb95",
+  "engine/samuel_stack.py": "d0d50d4ef69dfb7b",
   "engine/samuel_thermal.py": "1807796d3b50c026",
   "engine/smooth_table.py": "79167410413c0b53",
   "engine/stagnant_lid.py": "ce1a91ca63e07f89",
@@ -55,8 +55,8 @@
   "engine/steam_if97.py": "326b1145f1762f1a",
   "engine/structure_grid.py": "a587f90918b63095",
   "engine/tectonic_regime.py": "8b0426c79ee81179",
-  "engine/thermal_ale.py": "034074d2d5e5f575",
-  "engine/thermal_stack.py": "aa46a05e45817ebb",
+  "engine/thermal_ale.py": "b1ded72bc3fd086d",
+  "engine/thermal_stack.py": "5ffdba46b7b995eb",
   "engine/tidal_heating.py": "9586f3a9a56adaed",
   "engine/tidal_locking.py": "83efdccff59e1dde",
   "engine/tidal_response.py": "d220a59a0d01fb68",
@@ -134,5 +134,5 @@
  "python": "3.12.16",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "check:4ec093f2aff210df530293e7578d5f37f2f8b123"
+ "why": "check:fa38ee8f5c08ddfe48fdba707828385c75946bee"
 }

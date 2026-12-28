@@ -47,7 +47,7 @@
   "engine/samuel_layer.py": "5d076aa46ad6cdfc",
   "engine/samuel_lid.py": "f6d5eeb89435bc76",
   "engine/samuel_model.py": "91881687b7873c53",
-  "engine/samuel_stack.py": "06d20a781ceedb95",
+  "engine/samuel_stack.py": "d0d50d4ef69dfb7b",
   "engine/samuel_thermal.py": "1807796d3b50c026",
   "engine/smooth_table.py": "79167410413c0b53",
   "engine/stagnant_lid.py": "ce1a91ca63e07f89",
@@ -55,8 +55,8 @@
   "engine/steam_if97.py": "326b1145f1762f1a",
   "engine/structure_grid.py": "a587f90918b63095",
   "engine/tectonic_regime.py": "8b0426c79ee81179",
-  "engine/thermal_ale.py": "034074d2d5e5f575",
-  "engine/thermal_stack.py": "aa46a05e45817ebb",
+  "engine/thermal_ale.py": "b1ded72bc3fd086d",
+  "engine/thermal_stack.py": "5ffdba46b7b995eb",
   "engine/tidal_heating.py": "9586f3a9a56adaed",
   "engine/tidal_locking.py": "83efdccff59e1dde",
   "engine/tidal_response.py": "d220a59a0d01fb68",
@@ -157,14 +157,14 @@
  "entry": "11-crust-cards",
  "external": {},
  "files": {
-  "solver/cards/crust/earth.crust-card.yaml": "986daa0bfd01bb736d7a91f95d47c5bdb3873538",
-  "solver/cards/crust/mars.crust-card.yaml": "3cf80c70f4b84748eeaa3f4f788ee0bad1e760f8",
-  "solver/cards/crust/venus.crust-card.yaml": "f608bbb0fa00f2916e0a2f6754107499914da8da"
+  "solver/cards/crust/earth.crust-card.yaml": "3d64cdd354118f43d7340a53adc120fc0509b7c1",
+  "solver/cards/crust/mars.crust-card.yaml": "df14a24f361e224ae20820933db2af0612e9b526",
+  "solver/cards/crust/venus.crust-card.yaml": "7ec7fa400833ff3efb8aa92d3513b762c1a6b5b8"
  },
  "out_of_tree": {},
  "packages": {},
  "python": "3.12.16",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "rebuild:cards made again after the x0 blocks and the oracle digest, e9ae28c5: total 646 leaves, moved 24, equal 622, largest relative move of a number 7.833e-07; FRESH on all three (solver.crust_ground --check --all, Mac, 2026-12-28), log cdc852edb82f627f688fd066426a50fc56abec94"
+ "why": "rebuild:cards made again at bc16f2e0: total 646 leaves, moved 12, equal 634, largest relative move beside the named places 0.000e+00; FRESH on all three (solver.crust_ground --check --all, Mac), log fa38ee8f5c08ddfe48fdba707828385c75946bee"
 }
