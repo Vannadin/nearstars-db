@@ -99,7 +99,7 @@
   "solver/material_view.py": "53985951196c2ccb",
   "solver/member.py": "0c33f012cd349f3f",
   "solver/partition.py": "6e32d364cc0794bc",
-  "solver/phase_zones.py": "755decde9da6413a",
+  "solver/phase_zones.py": "cd411956b89eac20",
   "solver/range_sites.py": "296cc1ccab5dcd0f",
   "solver/read_view.py": "264bb2ed91ed8775",
   "solver/reference_column.py": "98d19cac3e9eb2f0",
@@ -112,7 +112,7 @@
   "solver/signs.py": "90724af70e9b8350",
   "solver/silicate_source.py": "230a5c7af745ef9e",
   "solver/solve.py": "9e2bc167987e2ebf",
-  "solver/stepper.py": "674da6205ffe14b9",
+  "solver/stepper.py": "8ae08f617c1caf50",
   "solver/tests/_mutants.py": "95e32dc5f32f4fa8",
   "solver/tests/test_light_formal.py": "b14bd2e4f7cdf624",
   "solver/tests/test_read_view.py": "1723c9b7a3931003",
@@ -159,5 +159,5 @@
  "python": "3.12.16",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "check:ShippedReads 2 of 2 on the Mac, log f63d1f9a5c6745a5dcc3d355c79a6c88886ff1bc; the grids themselves are unchanged"
+ "why": "check:ShippedReads 2 of 2 on the Mac, log 4ec093f2aff210df530293e7578d5f37f2f8b123; the grids themselves are unchanged"
 }

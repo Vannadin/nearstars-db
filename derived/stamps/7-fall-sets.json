@@ -89,7 +89,7 @@
   "solver/seam_join.py": "7b0872049761d97a",
   "solver/served_state.py": "f794c5f2eb6db0f4",
   "solver/signs.py": "90724af70e9b8350",
-  "solver/stepper.py": "674da6205ffe14b9",
+  "solver/stepper.py": "8ae08f617c1caf50",
   "solver/validate.py": "4687881a530c190f",
   "solver/yamlio.py": "7aa0bff0e93c4f9e"
  },
@@ -124,9 +124,9 @@
  "entry": "7-fall-sets",
  "external": {},
  "files": {
-  "solver/materials/fall_sets/silicate_slb_default_bse.json.gz": "a00eb449d3d125bddb4262bea6926f91b536f4f6",
-  "solver/materials/fall_sets/silicate_slb_earth_dmm_wh2005.json.gz": "3d7abbfe6d579d236b52dd53810c33fac7e3d359",
-  "solver/materials/fall_sets/silicate_slb_mars_khan2022.json.gz": "7ef529c189470980d41b556419c0bb67609095df"
+  "solver/materials/fall_sets/silicate_slb_default_bse.json.gz": "533448130713a19a45e79d92189f10be4a9ed0a3",
+  "solver/materials/fall_sets/silicate_slb_earth_dmm_wh2005.json.gz": "3d85f0a200256f248a2daaccbec560336cf3af01",
+  "solver/materials/fall_sets/silicate_slb_mars_khan2022.json.gz": "93ee5dae028fc0562b900b0f536235f95ecaa7b6"
  },
  "out_of_tree": {},
  "packages": {},
@@ -203,9 +203,9 @@
   "solver/seam_join.py": "1d3d07117611f54d9392e2a9ed4ef6c3c5dccfa8",
   "solver/served_state.py": "5d3a3092af2546f2a8847b9dcea6734cb2c4ba08",
   "solver/signs.py": "ba343d389546930338679fbed5ec487d2bfc5754",
-  "solver/stepper.py": "49ab3f2fb9881e21c20444fe2c2770ee55ec3dce",
+  "solver/stepper.py": "816086c75d9641fbcb9570e2471ba70d5f40f24d",
   "solver/yamlio.py": "b6bcd2f5a5eae8dad29c9cf238ffbf906b643f48"
  },
  "stamp_rule": "source-v1",
- "why": "check:the sets are not rebuilt, none of their own stamps moved: test_fall_set_stamp on the Mac, log 66d1cd844bad0c9f121cdaf503a75a028c27cd70; the check and the sweep GREEN on the PC at 1a1c83ed (17502d03 differs by three test files), return 297c4f83914eae144947fd2cf8f4d3c268dfd434"
+ "why": "rebuild:PC sets rebuilt at 8b86e1b9, return 77ca19e7b6afaac471572df0580e7e4b491ba600, VERDICT sets PASS, contents equal; committed at 620bade5"
 }
