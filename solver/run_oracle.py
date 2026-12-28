@@ -185,7 +185,7 @@ ORACLE_TREE = "097a8aa3cfaf0b42f0b8c3a451a391095cc5c6cc"
 #: registration.frozen.md): engine/ changes in thermal_stack.py and thermal_ale.py (Stefan number of the whole mantle, crust
 #: capped at the lid, pole check in ALE, heat flow at the lid base), plus body_stack.py, samuel_stack.py and two test files,
 #: which are off the list. G4 at ORACLE_ENGINE_DIGEST. Re-declared at this engine/ tree.
-ORACLE_ENGINE_TREE = "6ce2a294dc9ddd84bd7980355518593f8a68f78d"
+ORACLE_ENGINE_TREE = "4363368853c1c215c42b28946385ff4f8a52f91f"
 REPO = Path(lm._ENGINE).parent
 
 
