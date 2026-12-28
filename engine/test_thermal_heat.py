@@ -211,6 +211,37 @@ for name, mod in ENGINES:
     check(f"2-79 — {name}: the start gradient too", abs(seen["cells"] / seen["gradient"] - K_CR / K_M) < 1e-9,
           f"ratio {seen['cells'] / seen['gradient']:.4f}, k_cr/k_m {K_CR / K_M:.4f}")
 
+# ── M1 of the audit: the running loops keep that reading, at every accepted state and in every stage of ALE
+for name, mod in ENGINES:
+    for how in ("cells", "gradient"):
+        s = bs.body_stack(MARS, profile=prof)
+        s.opt["lid_base_flux"] = how
+        lids, off, orig, start = [], [], mod.state_terms, sl.LidGrid.start
+
+        def keep(self, *a, start=start, lids=lids):
+            lids.append(self)
+            return start(self, *a)
+
+        def read(s_, t_c, t_m, d_l, d_cr, t_gyr, grad, mode="stage", orig=orig, lids=lids, off=off, ale=mod is ta):
+            if mode == "accept":
+                th = s_._ale_state["th"] if ale else lids[-1].t
+                off.append(abs(grad / ts.lid_base_reading(s_, th, d_l, d_cr) - 1.0))
+            return orig(s_, t_c, t_m, d_l, d_cr, t_gyr, grad, mode=mode)
+        sl.LidGrid.start, mod.state_terms = keep, read
+        try:
+            with planted(mod, 5, start=(40e3, 50e3)):
+                out = mod.run(s, 5.0)
+        finally:
+            sl.LidGrid.start, mod.state_terms = start, orig
+        told = out.get("refused") == "planted stop" and len(off) == 5
+        if how == "gradient":
+            check(f"2-79 — {name}: control, «gradient» is another reading", told and max(off) > 1e-2, f"off by up to {max(off):.1e}")
+            continue
+        check(f"2-79 — {name}: every accepted state reads its own lid", told and max(off) < 1e-9, f"off by {max(off):.1e} over {len(off)}")
+        if mod is ta:
+            worst = out["stats"]["ddot_consistency_worst"]
+            check("2-79 — thermal_ale: the stages of a step read the same heat flow", 0.0 < worst < 1e-9, f"dD_l/dt off by {worst:.1e}")
+
 # ── the steady lid mode: the heat flow is continuous where the crust reaches the lid base
 for how, bar in (("cells", True), ("gradient", False)):
     s = bs.body_stack(MARS, profile=prof)

@@ -1426,7 +1426,7 @@ step "test_melt_seams.py" bash -c 'exec python3 engine/test_melt_seams.py'
 step "test_nanbisect.py" bash -c 'exec python3 engine/test_nanbisect.py'
 # Z 결함 — δ_u 근 찾기가 Ra = Ra_c 의 뜀을 근으로 받지 않는지(240 점 개수·심은 여덟·변이 아홉). 맥 실측 3 초
 step "test_z_root.py" bash -c 'exec python3 engine/test_z_root.py'
-# 열역사의 열 수지(보드 2-61·62·63) — 스테판 수 부호, 뚜껑보다 두꺼운 지각, ALE 의 극점 거절과 심은 대조. 맥 실측 약 75 초
+# 열역사의 열 수지(보드 2-61·62·63·79) — 스테판 수 부호, 뚜껑보다 두꺼운 지각, ALE 의 극점 거절, 뚜껑 바닥 열흐름과 심은 대조. 맥 실측 약 5분 반(그중 화성 구조 풀이 4분)
 step "test_thermal_heat.py" bash -c 'exec python3 engine/test_thermal_heat.py'
 step "test_window_edge.py" bash -c 'exec python3 engine/test_window_edge.py'
 step "test_modularity.py" bash -c 'exec python3 -m unittest nodes/tests/test_modularity.py'
