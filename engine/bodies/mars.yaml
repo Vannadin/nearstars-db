@@ -249,10 +249,10 @@ inputs:
     counter_evidence_searched: 'none: x0 is this body''s own no-crust closure value,
       computed from its declarations'
   crust_inversion_x0_records:
-    value: 0.15917281289491056
+    value: 0.15917281244806988
     grade: derived
-    source: solver/crust_x0.py solve (i) solve_id 9ed3289e1eb96aa03f59197600afdb3715fcd3bc069c373b30d9b55b8f2ba5b2
-      · tree deb3e4cd · Options silicate_records on (crust record-route D1-a) · platform
+    source: solver/crust_x0.py solve (i) solve_id 1369191ac15ecfe45e62ccc118725e27485b1f88b999322ca2a652ba63b7056c
+      · tree 4e39c7a0 · Options silicate_records on (crust record-route D1-a) · platform
       Darwin-arm64
     counter_evidence_searched: 'none: x0 is this body''s own no-crust closure value,
       computed from its declarations'
