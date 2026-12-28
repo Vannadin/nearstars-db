@@ -106,7 +106,7 @@
   "solver/refusals.py": "7c7023c99a236133",
   "solver/result.py": "2c9e1315c55b1a92",
   "solver/rhs.py": "5f8a3521d39314a1",
-  "solver/run_oracle.py": "43aeecea3cb9175a",
+  "solver/run_oracle.py": "4e5f79a4ff54354d",
   "solver/seam_join.py": "7b0872049761d97a",
   "solver/served_state.py": "f794c5f2eb6db0f4",
   "solver/signs.py": "90724af70e9b8350",
@@ -159,5 +159,5 @@
  "python": "3.12.16",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "check:ShippedReads 2 of 2 on the Mac, log 4ec093f2aff210df530293e7578d5f37f2f8b123; the grids themselves are unchanged"
+ "why": "check:ShippedReads on the Mac, log cdc852edb82f627f688fd066426a50fc56abec94; the grids are unchanged, solver/run_oracle.py's digest line moved"
 }

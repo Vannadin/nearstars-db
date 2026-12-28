@@ -116,8 +116,8 @@
  },
  "data": {
   "engine/bodies/earth.yaml": "16a8d09c26fbe6505108722beed86d14205f2f43",
-  "engine/bodies/mars.yaml": "1cd45e2842d85c993677f71704248312ad0ff808",
-  "engine/bodies/venus.yaml": "4e421d400810de2ade21d5bf928e40a10941a275",
+  "engine/bodies/mars.yaml": "e47c2224635788f2bb9284755f44250531163bf1",
+  "engine/bodies/venus.yaml": "9de80b9dae5730cf448287fc13a023b35bed5d1f",
   "engine/chain.yaml": "47dbeede2cbb0fdcd122b441a05ed3529a69e3a0",
   "solver/data/bse_ms95.yaml": "a069a6049a982a44490ade15114d596c32db7651",
   "solver/data/crust_analogs.yaml": "2d43defe5ccfef2b107f5f98f7a6d9201d89a823",
@@ -157,14 +157,14 @@
  "entry": "11-crust-cards",
  "external": {},
  "files": {
-  "solver/cards/crust/earth.crust-card.yaml": "2c955fd0547b92dd7345efccbf3134b642c81e68",
-  "solver/cards/crust/mars.crust-card.yaml": "07a206d5e693786a0593fdde6e03df089619110f",
-  "solver/cards/crust/venus.crust-card.yaml": "d8ee0e3c24ddf50fb2b868cd65e0060e03b4a423"
+  "solver/cards/crust/earth.crust-card.yaml": "986daa0bfd01bb736d7a91f95d47c5bdb3873538",
+  "solver/cards/crust/mars.crust-card.yaml": "3cf80c70f4b84748eeaa3f4f788ee0bad1e760f8",
+  "solver/cards/crust/venus.crust-card.yaml": "f608bbb0fa00f2916e0a2f6754107499914da8da"
  },
  "out_of_tree": {},
  "packages": {},
  "python": "3.12.16",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "rebuild:cards made again on the rebuilt sets, 5d3817e3: total 646 leaves, moved 45, equal 601, largest relative move beside the named places 2.897e-08; FRESH on all three (solver.crust_ground --check --all, Mac, 2026-12-28), log 4ec093f2aff210df530293e7578d5f37f2f8b123"
+ "why": "rebuild:cards made again after the x0 blocks and the oracle digest, e9ae28c5: total 646 leaves, moved 24, equal 622, largest relative move of a number 7.833e-07; FRESH on all three (solver.crust_ground --check --all, Mac, 2026-12-28), log cdc852edb82f627f688fd066426a50fc56abec94"
 }

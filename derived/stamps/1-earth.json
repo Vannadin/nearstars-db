@@ -71,9 +71,9 @@
   "engine/bodies/earth.yaml": "16a8d09c26fbe6505108722beed86d14205f2f43",
   "engine/bodies/luhman_16_a.yaml": "f4341d6cb57590db4e90d83fe7fadb6d49c15761",
   "engine/bodies/luhman_16_b.yaml": "d99e9ca1133e0ce2cea233da0dbffa7938c8d26d",
-  "engine/bodies/mars.yaml": "1cd45e2842d85c993677f71704248312ad0ff808",
+  "engine/bodies/mars.yaml": "e47c2224635788f2bb9284755f44250531163bf1",
   "engine/bodies/pandora.yaml": "d1ce745e1e40c4d666834deb280d3399a54382e0",
-  "engine/bodies/venus.yaml": "4e421d400810de2ade21d5bf928e40a10941a275",
+  "engine/bodies/venus.yaml": "9de80b9dae5730cf448287fc13a023b35bed5d1f",
   "engine/chain.yaml": "47dbeede2cbb0fdcd122b441a05ed3529a69e3a0"
  },
  "derived": {
@@ -90,5 +90,5 @@
  "python": "3.12.16",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "check:GREEN on the PC at 1a1c83ed (17502d03 differs by three test files), return 297c4f83914eae144947fd2cf8f4d3c268dfd434, long-1-earth.txt f7c952ea32424bdcb6aa03d1438d3ce9b7536228"
+ "why": "check:GREEN on the PC at 029093b4 (the two body files that moved are the same here), return ea253ad2c873c56bc5be0c6ec45ebd523a8249f1, long-1-earth.txt dfd5e0bf95a240140fcddddb27342356cbad6f1f"
 }
