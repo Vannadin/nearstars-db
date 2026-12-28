@@ -135,7 +135,7 @@ class Rows(unittest.TestCase):
 
 
 def LOWER():
-    """A collector that reads each piece at its lower point instead of its middle (note 3, second control of (b))."""
+    """A collector that reads each piece at its lower point instead of its middle (note 3; the control of test_c)."""
     return variant(pz._zones, "p = 0.5 * (a[2] + b[2])", "p = b[2]")
 
 
@@ -157,9 +157,11 @@ class Checks(unittest.TestCase):
             zones = pz.collect(body, views, acc)
         self.assertTrue(pz.check_rows(dataclasses.replace(ans, zones=zones)))
 
-    def test_b_control_reads_at_the_lower_point_are_red(self):
+    def test_b_control_reads_just_below_the_lower_point_are_red(self):
         ans, _w, body, views, acc = _solve("earth", 1700.0)
-        with mock.patch.object(pz, "_zones", LOWER()):
+        # just below the point: on a landed edge itself the read may still give the name above it (2-75 lands exactly there)
+        below = variant(pz._zones, "p = 0.5 * (a[2] + b[2])", "p = b[2] * (1.0 + 1e-9)")
+        with mock.patch.object(pz, "_zones", below):
             zones = pz.collect(body, views, acc)
         self.assertTrue(pz.check_rows(dataclasses.replace(ans, zones=zones)))
 

@@ -458,8 +458,8 @@ class AlongTheLid(unittest.TestCase):
         """Bulk water, post-freeze note 8: walked to from its rung, a start gives the checkpoint's T to the column's own error."""
         col = self.earths_column()
         col.start(4.5e9)
-        nodes = col.checks[1:][::10]
-        self.assertGreater(len(nodes), 5)
+        nodes = col.checks[1:]                     # every one: 40 since board 2-75 (170 before, most of them beside edges)
+        self.assertGreater(len(nodes), 30)
         for p, _m, y, _n, _k in nodes:
             self.assertAlmostEqual(col.start(p).t, y[3], delta=1e-3)
 
