@@ -83,6 +83,10 @@ class DeclaredNote:
             check_in("DeclaredNote.range", self.range, RANGE_LEVELS)
 
 
+#: board 2-80: the one text of the note an accepted node gets when its rest P − P_th is ≤ 0 (material_notes)
+EXPANSION_NOTE = ("density read below the reference density: the thermal pressure is at or above the total, so the cold curve "
+                  "is followed on its expansion side (grade judgment: the fits' sources do not speak of this side)")
+
 CLAMP_NOTE = "values read at P = {pe:.6g} Pa, not the asked P: {why} (review 2 M-C1a-04)"
 
 
@@ -1155,20 +1159,72 @@ class RecordView:
                                                     f"{ph.id}: the table has no columns for {key}"))
         return got[key]
 
+    def _cold_minimum(self, ph):
+        """(ρ_s, P_s): the lowest P of a phase's cold curve below ρ0, as legacy Phase._spinodal (R-FLOOR-2): [0.05 ρ0, ρ0]
+        scanned in steps of 0.005 ρ0, then a golden section in the two cells beside the lowest. Once per view and phase."""
+        got = self._cache("_cold_minima").get(ph.id)
+        if got is None:
+            ps = [ph.cold((1.0 - 0.005 * i) * ph.rho0) for i in range(191)]
+            k = min(range(191), key=ps.__getitem__)
+            lo, hi = (1.0 - 0.005 * min(k + 1, 190)) * ph.rho0, (1.0 - 0.005 * max(k - 1, 0)) * ph.rho0
+            g = 0.5 * (math.sqrt(5.0) - 1.0)
+            for _ in range(200):
+                a, b = hi - g * (hi - lo), lo + g * (hi - lo)
+                if ph.cold(a) < ph.cold(b):
+                    hi = b
+                else:
+                    lo = a
+                if hi - lo <= 1e-12 * ph.rho0:
+                    break
+            rho_s = 0.5 * (lo + hi)
+            got = self._cache("_cold_minima")[ph.id] = (rho_s, ph.cold(rho_s))
+        return got
+
+    def _expanded_density(self, ph, p, p_th, t):
+        """Board 2-80 (R-FLOOR-1, 3): ρ ≤ ρ0 where the rest P − P_th is ≤ 0, on the same cold curve, by 80 halvings
+        between its minimum and ρ0 (the curve rises there). Below the minimum the phase has no density: refused."""
+        rest, (lo, p_s) = p - p_th, self._cold_minimum(ph)
+        if rest < p_s:
+            return st.Stop("refused", RecordRefusal(self.material_id, p, t, "input.material_out_of_data",
+                                                    f"{ph.id} at {p:.6g} Pa, {t:.3f} K: the thermal pressure leaves "
+                                                    f"{rest:.6g} Pa for the cold curve, below its minimum {p_s:.6g} Pa"))
+        hi = ph.rho0
+        for _ in range(80):
+            mid = 0.5 * (lo + hi)
+            if ph.cold(mid) < rest:
+                lo = mid
+            else:
+                hi = mid
+        return 0.5 * (lo + hi)
+
+    def expansion_read(self, p, t):
+        """Board 2-80: what `state(p, t)` read on the expansion side, for the reader's note, or None: the phase, the P it
+        read at (max(P, p_stop)), the rest and ρ/ρ0. The rest is this node's own, not one of dT/dP's stencil."""
+        if not any(ph.alpha_k and ph.library is None for ph in getattr(self, "phases", ())):
+            return None
+        pe = max(p, self.p_stop) if p > 0.0 else max(1.0e5, self.p_stop)
+        ph = self._phase_at(pe, t)
+        if isinstance(ph, st.Stop) or ph.library is not None:
+            return None
+        p_th = self._thermal_pressure(ph, t, pe)
+        rho = self._phase_density(ph, pe, t) if p_th and pe - p_th <= 0.0 else None
+        if rho is None or isinstance(rho, st.Stop):
+            return None
+        return {"phase": ph.id, "p": pe, "t": t, "rest": pe - p_th, "rho_over_rho0": rho / ph.rho0,
+                "p_minimum": self._cold_minimum(ph)[1]}
+
     def _phase_density(self, ph, p, t):
-        """Legacy Phase.density: subtract the thermal pressure, invert the cold curve by the same Newton. A library
-        phase reads ρ from the pinned library."""
+        """Legacy Phase.density: subtract the thermal pressure, invert the cold curve by the same Newton; where nothing is
+        left, follow the curve on its expansion side (board 2-80). A library phase reads ρ from the pinned library."""
         if ph.library is not None:
             return self._library(ph, p, t, "rho")
         p_th = self._thermal_pressure(ph, t, p)
         if p_th:
+            if p - p_th <= 0.0:
+                return self._expanded_density(ph, p, p_th, t)
             p = p - p_th
         if p <= 0.0:
-            if not p_th:
-                return ph.rho0
-            return st.Stop("refused", RecordRefusal(self.material_id, p, t, "input.material_out_of_data",
-                                                    f"{ph.id}: thermal pressure exceeds the total (expansion side "
-                                                    "not built in phase 2)"))
+            return ph.rho0
         rho = ph.rho0 * (1.0 + p / ph.k0) ** 0.4
         tol = 1e-9 * max(p, 1.0)
         floor = ph.rho0 * 0.5

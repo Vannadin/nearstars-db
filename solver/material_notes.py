@@ -14,6 +14,7 @@ Kinds (compare.NOTE_KINDS, comparator note 15):
   the sum is the conservative band; registration reg-interp-term §4, §7.4);
 - `material_declared_note`: one per (layer, material, phase, text), with the P range met;
   plus one per stretch the accepted path read without the density repair, with its count of `steps` (board 2-59);
+  plus one per phase read on its cold curve's expansion side at an accepted node, with its `worst` node (board 2-80);
   a view that is not a record view contributes it through `typed_notes(p, t)` when it has one (LegacyView: the melt
   window's seam note only; melt-window registration B4);
 - `material_source_seam`: one per source seam the layer's temperature crossed (from below t to t or above; the
@@ -88,6 +89,20 @@ def _reach(layer, view, path) -> list:
     return out
 
 
+def _expansion(layer, mid, reads) -> list:
+    """Board 2-80: one material_declared_note per phase from the accepted nodes read on the expansion side (`reads`:
+    RecordView.expansion_read's answers), with `worst`, the node whose ρ/ρ0 is lowest. No such node, no note."""
+    out = []
+    for phase in dict.fromkeys(x["phase"] for x in reads):
+        own = [x for x in reads if x["phase"] == phase]
+        worst = min(own, key=lambda x: x["rho_over_rho0"])
+        out.append(result.Note("material_declared_note", f"{mid} {phase}: {mv.EXPANSION_NOTE}", {
+            "layer": layer.id, "material": mid, "phase": phase, "text": mv.EXPANSION_NOTE,
+            "p_min": min(x["p"] for x in own), "p_max": max(x["p"] for x in own), "range": mv.DECLARED_EXTENSION,
+            "worst": {k: v for k, v in worst.items() if k != "phase"}}))
+    return out
+
+
 def _typed_notes(layer, view, path, typed) -> list:
     """material_declared_note per (phase, text) from a non-record view's `typed_notes(p, t)` on the accepted nodes, with
     the P range met. Only DeclaredNote is taken; any other object is a TypeError, never dropped silently."""
@@ -133,13 +148,16 @@ def collect(body, views, acc) -> tuple:
             out.extend(_reach(layer, view, path))
             continue
         mid = view.material_id
-        bands, declared, phases_read, ts, rereads, sums = {}, {}, [], [], [], {}
+        bands, declared, phases_read, ts, rereads, sums, expanded = {}, {}, [], [], [], {}, []
         for p, t in _reads(path):
             got = view.state(p, t, None)
             if isinstance(got, st.Stop):                  # the pass answered here: a re-read that differs is recorded
                 rereads.append((p, t, got.kind))
                 continue
             ts.append(t)
+            x = view.expansion_read(p, t)
+            if x is not None:
+                expanded.append(x)
             ph = view.phase_read(p, t)
             if not isinstance(ph, st.Stop) and ph not in phases_read:
                 phases_read.append(ph)
@@ -202,6 +220,7 @@ def collect(body, views, acc) -> tuple:
             out.append(result.Note("material_declared_note", f"{mid} {ma.PHASE_ID}: {d['text']}", {
                 "layer": layer.id, "material": mid, "phase": ma.PHASE_ID, "text": d["text"], "p_min": d["p_min"],
                 "p_max": d["p_max"], "steps": d["steps"], "range": mv.IN_DATA}))
+        out.extend(_expansion(layer, mid, expanded))
         if ts:
             t_lo, t_hi = min(ts), max(ts)
             for sm in view.record.get("source_seams", ()):

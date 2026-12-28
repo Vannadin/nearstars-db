@@ -100,12 +100,15 @@ class Edges(unittest.TestCase):
         as legacy and this view's dtdp do, so a read below p_stop answers with density(p_stop), and a read at P ≤ 0
         answers as at 1 bar instead of raising ValueError (math.log(0) in the adiabat table). Before the fix
         state(0, T) raised and state(1e8, T) with p_stop 1e9 refused («thermal pressure exceeds the total»), and this
-        test fails."""
+        test fails. Both outcomes at 1 bar: an answer at 1700 K (board 2-80), a refusal at 4600 K."""
         rec = fe_prem(False)
         v0 = mv.RecordView(rec, T_POT)
-        got, bar = v0.state(0.0, 1700.0), v0.state(1.0e5, 1700.0)     # fe_prem at 1 bar refuses by name (thermal
-        self.assertIsInstance(got, st.Stop)                                # pressure exceeds the total): P = 0 now
-        self.assertEqual((got.record.refusal, got.record.why), (bar.record.refusal, bar.record.why))   # the same
+        got, bar = v0.state(0.0, 1700.0), v0.state(1.0e5, 1700.0)     # read on the expansion side since board 2-80
+        self.assertNotIsInstance(got, st.Stop)
+        self.assertEqual(got[:2], bar[:2])
+        got, bar = v0.state(0.0, 4600.0), v0.state(1.0e5, 4600.0)     # below the cold curve's minimum: P = 0 refuses
+        self.assertIsInstance(got, st.Stop)                                # as 1 bar does, by the same name and words
+        self.assertEqual((got.record.refusal, got.record.why), (bar.record.refusal, bar.record.why))
         v = mv.RecordView(rec, T_POT, 1.0e9)
         low = v.state(1.0e8, 1700.0)
         self.assertNotIsInstance(low, st.Stop)

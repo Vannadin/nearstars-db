@@ -1439,6 +1439,8 @@ step "test_material_view.py" bash -c 'exec python3 -m unittest solver/tests/test
 step "test_read_determinism.py" bash -c 'exec python3 -m unittest solver/tests/test_read_determinism.py'
 step "test_fall_sets.py" bash -c 'exec python3 -m unittest solver/tests/test_fall_sets.py'
 step "test_unrepaired_rho.py" bash -c 'exec python3 -m unittest solver/tests/test_unrepaired_rho.py'
+# 2-80: 철의 열압력이 전체 압력을 넘는 곳의 밀도 읽기와 알림. 천체 통째 풀이 하나는 느린 계층
+step "test_expansion_side.py" bash -c 'exec python3 -m unittest solver/tests/test_expansion_side.py'
 step "test_swap_extension.py" bash -c 'exec python3 -m unittest solver/tests/test_swap_extension.py'
 step "test_p1fix_b2.py" bash -c 'exec python3 -m unittest solver/tests/test_p1fix_b2.py'
 step "test_coexist.py" bash -c 'exec python3 -m unittest solver/tests/test_coexist.py'
