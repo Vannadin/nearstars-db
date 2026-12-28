@@ -218,7 +218,10 @@ ORACLE_ENGINE_FILES = REPO / "solver" / "oracle_engine_files.txt"
 #: Re-declared 12-27 (board 2-74): engine/thermal_stack.py and thermal_ale.py, the refusal of a used stack (c115eadd); was
 #: 5df26d557c37a90478c3ab9d335115ddcde603cf84862fbcfae8b199ef7ed55b. G4: run.py earth, mars and venus print the same output,
 #: byte for byte, as at e5f8c285, whose 78 listed files give that digest, as those of the parent 0c81edff do.
-ORACLE_ENGINE_DIGEST = "8c0dc868625f165f77bdad5780b2ae01b7bebe6cf3fc10d32b1d5edf96a9580e"
+#: Re-declared 12-28 (boards 2-75 and 2-78): the record-route x₀ blocks of mars.yaml and venus.yaml, printed again
+#: (029093b4); was 8c0dc868625f165f77bdad5780b2ae01b7bebe6cf3fc10d32b1d5edf96a9580e. G4: run.py earth, venus and mars
+#: print the same output, byte for byte, at 46a26c76 and at 9cda9102 (mars ends with rc 1 on both, the known red C59).
+ORACLE_ENGINE_DIGEST = "aaa907d3a74573c101ada60bfa242bbb9749c7d2f0c24e3839688029303fe732"
 
 
 def oracle_engine_list(path=None) -> list:
