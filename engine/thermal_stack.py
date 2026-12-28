@@ -499,6 +499,8 @@ def state_terms(s: Stack, t_c: float, t_m: float, d_l: float, d_cr: float, t_gyr
         lid_gradient = sl.quasi_steady_gradient(r_p=r_p, d_l=d_l, d_cr=d_cr, t_l=t_l, t_s=s.body["t_surface"],
                                                 k_m=s.mantle.params["k"], k_cr=s.lid.params["k_crust"],
                                                 h_m=h_m, h_cr=h_cr)
+        if d_cr >= d_l and lid_base_cells(s):                 # the exact gradient is then one in crust
+            lid_gradient *= s.lid.params["k_crust"] / s.mantle.params["k"]
     ddl = sm.lid_rate(q_m=up["q_m"], d_cr_rate=d_cr_rate, lid_base_gradient=lid_gradient, t_m=t_m, t_l=t_l,
                       t_s=s.body["t_surface"], rho_m=s.mantle.params["rho"], c_m=s.mantle.params["cp"],
                       rho_cr=s.lid.params["rho_crust"], l_m=s.mantle.params["latent"], k_m=s.mantle.params["k"])
@@ -588,6 +590,36 @@ CORE_COLDER_SOURCE = ("T_c < T_b: the printed bottom layer (Samuel+ 2021 eq. 17)
                       "(Thiriet 2018, thesis, PDF pp. 106–107)")
 
 
+def lid_base_cells(s) -> bool:
+    """`lid_base_flux`: "cells" reads the heat flow at the lid base through the lid's first two grid cells (board 2-79);
+    "gradient" (a stack without the option) is the printed k_m ∂T/∂r, which is wrong once crust reaches the base."""
+    how = s.opt.get("lid_base_flux", "gradient")
+    if how not in ("cells", "gradient"):
+        raise ValueError(f"lid_base_flux is «cells» or «gradient», not {how!r}")
+    return how == "cells"
+
+
+def lid_base_weights(s, d_l: float, d_cr: float, dr: float) -> tuple:
+    """(w0, w1, w2) with Σ w_i T_i = q/k_m on the lid's three lowest nodes: q = 1.5 q_1 − 0.5 q_2, the conductive flows
+    k ∂T/∂r of the two lowest cells, each with the series conductivity of the rock lying in it (LidGrid.step's own rule).
+    Heat flow is continuous where the rock changes and the gradient is not. Divided by k_m, it takes the place of
+    `lid_gradient`, so that field times k_m is the heat flow in both readings. A NaN D_cr stays NaN (max's order)."""
+    k_m, k_cr = s.mantle.params["k"], s.lid.params["k_crust"]
+    r0, r_crust = s.r_p - d_l, s.r_p - d_cr
+
+    def over_km(lo: float, hi: float) -> float:
+        crust = max(hi - max(r_crust, lo), 0.0)
+        return dr / (crust / k_cr + (dr - crust) / k_m) / k_m
+    a, b = 1.5 * over_km(r0, r0 + dr) / dr, 0.5 * over_km(r0 + dr, r0 + 2 * dr) / dr
+    return -a, a + b, -b
+
+
+def lid_base_reading(s, t: list, d_l: float, d_cr: float) -> float:
+    """q/k_m at the lid base from the lid's node temperatures `t` («cells» only)."""
+    w = lid_base_weights(s, d_l, d_cr, d_l / (len(t) - 1))
+    return w[0] * t[0] + w[1] * t[1] + w[2] * t[2]
+
+
 def crust_cap(s, y: list) -> list:
     """The end state of a step with the crust below the lid returned to the mantle: D_cr = min(D_cr, D_l), Morschhauser+
     2011 eq. (23) without its numerical 100 m offset (board 2-62). The last act of both engines' `step`, so every trial
@@ -647,7 +679,8 @@ def run(s: Stack, cap_myr: float) -> dict:
                      c_cr=s.lid.params["cp_crust"], k_cr=s.lid.params["k_crust"])
     t_l0 = sm.lid_base_temperature(y[1], s.e_star, s.opt["a_rh"], s.opt["r_gas"])
     lid.start(y[2], t_l0)
-    grad = (s.body["t_surface"] - t_l0) / y[2]
+    cells = lid_base_cells(s)
+    grad = lid_base_reading(s, lid.t, y[2], y[3]) if cells else (s.body["t_surface"] - t_l0) / y[2]
     rows = []
     s._rows = rows                               # read by _refused_fields (a refused run's T_c − T_b log)
     t = t0
@@ -735,6 +768,8 @@ def run(s: Stack, cap_myr: float) -> dict:
         except sm.Refused as e:
             return {"refused": str(e), "refused_at_gyr": t, "rows": rows, "n_steps": n, **_refused_fields(s)}
         grad = lid.step(h, d_l=y[2], d_cr=y[3], t_l=t_l, h_m=h_m, h_cr=h_cr)
+        if cells:
+            grad = lid_base_reading(s, lid.t, y[2], y[3])
         if s.layer_grid is not None:
             try:
                 s.layer_q = s.layer_grid.step(h, t_c=y[0], t_i=s.layer_t_i, h_d=s.basal.params["lambda_d"] * h_pm,

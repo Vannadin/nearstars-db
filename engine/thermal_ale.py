@@ -30,6 +30,8 @@ State: (T_c, T_m, D_l, D_cr) explicit; the lid profile θ on fixed nodes u_j = j
   floor scales with the terms it sums, not with their sum Ḋ, which crosses zero (fix A, post-freeze note 3). An
   unconverged stage raises `Lost` (the trial is rejected and halved, counted), never a silent cap.
 - Base gradient: the 4-point one-sided stencil (−11, 18, −9, 2)/(6 Δr), fixed (§7.2).
+  With `lid_base_flux` «cells» (body_stack) it is q/k_m, the heat flow of the two lowest cells over k_m
+  (thermal_stack.lid_base_weights; board 2-79); the row field `lid_gradient` is then that value too.
 - Cold start: T2's (D_l = 10 m, the lid started linear), no ramp, no minimum.
 Counts kept per run in `STATS` (§7.2, §7.4): Ḋ rejects, worst accepted |g|/|Ḋ| and |g|/max(|Ḋ|, |a|, |b ∇T|), the
 worst implied |δḊ| = |g|/|∂g/∂Ḋ| (m/s, ∂g/∂Ḋ from the secant's first pair), worst |ddl(stage) − Ḋ|/|Ḋ| at the
@@ -233,6 +235,12 @@ def base_gradient(th: list, dr: float) -> float:
     return (-11.0 * th[0] + 18.0 * th[1] - 9.0 * th[2] + 2.0 * th[3]) / (6.0 * dr)
 
 
+def _base_reading(s, th: list, y: list, dr: float) -> float:
+    """`lid_gradient` of the stage (y, th): the 4-point gradient, or with `lid_base_flux` "cells" the heat flow over k_m
+    (thermal_stack.lid_base_weights, on this stage's own D_l and D_cr; board 2-79)."""
+    return ts.lid_base_reading(s, th, y[2], y[3]) if ts.lid_base_cells(s) else base_gradient(th, dr)
+
+
 def _bc_src(s, y: list, t_gyr: float):
     t_l = sm.lid_base_temperature(y[1], s.e_star, s.opt["a_rh"], s.opt["r_gas"])
     v_sil, v_cr = _shell(s.r_p, s.r_c), _shell(s.r_p, s.r_p - y[3])
@@ -283,7 +291,7 @@ def _lid_stage(s, lid, rhs: list, alpha: float, y: list, t_gyr: float, f_pre: di
 
     def g(dd):
         th_ = _lid_solve(lid, rhs, alpha, y, co, t_l, dd)
-        bg_ = bcoef * base_gradient(th_, dr)
+        bg_ = bcoef * _base_reading(s, th_, y, dr)
         return acoef + bg_ - dd, th_, bg_
     d0 = f_pre["ddl"]
     g0, th0, _ = g(d0)
@@ -398,7 +406,8 @@ def _step(s, lid, th0: list, tb0, y0: list, t0: float, hh: float, k1: list):
         tb2 = _basal_solve(lg, rhs, a2, y2[0], s.layer_t_i, tb0)
         s.layer_q = _basal_fluxes(lg, tb2)
     th2, dd2, _, co2 = _lid_stage(s, lid, th0, a2, y2, t2, f_pre2)
-    f2 = state_terms(s, *y2, t2, base_gradient(th2, co2[0]))
+    g2 = _base_reading(s, th2, y2, co2[0])
+    f2 = state_terms(s, *y2, t2, g2)
     _consistency(f2, dd2)
     k2 = _rates(f2)
     fi2 = _lid_fimp(lid, th2, y2, co2, dd2)
@@ -406,7 +415,7 @@ def _step(s, lid, th0: list, tb0, y0: list, t0: float, hh: float, k1: list):
     y3 = [a + hh * (DEL * b + (1 - DEL) * c) for a, b, c in zip(y0, k1, k2)]
     t3 = t0 + dt
     hp.STEP["c"] = 1.0
-    f_pre3 = state_terms(s, *y3, t3, base_gradient(th2, co2[0]))
+    f_pre3 = state_terms(s, *y3, t3, g2)
     tb3 = None
     if lg is not None:
         h_pm3 = _bc_src(s, y3, t3)[3]
@@ -418,7 +427,7 @@ def _step(s, lid, th0: list, tb0, y0: list, t0: float, hh: float, k1: list):
         s.layer_q = _basal_fluxes(lg, tb3)
     rhs3 = [th0[i] + hh * (1 - G) * fi2[i] for i in range(lid.n)]
     th3, dd3, _, co3 = _lid_stage(s, lid, rhs3, a2, y3, t3, f_pre3)
-    g3 = base_gradient(th3, co3[0])
+    g3 = _base_reading(s, th3, y3, co3[0])
     f3 = state_terms(s, *y3, t3, g3)                          # the end state keeps the roots (C145) and its rates
     _consistency(f3, dd3)
     return y3, th3, tb3, g3, s.layer_q
@@ -459,7 +468,7 @@ def _run(s, cap_myr: float, opts: dict) -> dict:
                      c_cr=s.lid.params["cp_crust"], k_cr=s.lid.params["k_crust"])
     t_l0 = sm.lid_base_temperature(y[1], s.e_star, s.opt["a_rh"], s.opt["r_gas"])
     lid.start(y[2], t_l0)
-    grad = (s.body["t_surface"] - t_l0) / y[2]
+    grad = ts.lid_base_reading(s, lid.t, y[2], y[3]) if ts.lid_base_cells(s) else (s.body["t_surface"] - t_l0) / y[2]
     #: the ALE stage state a trial reads and a rollback restores (hop_track.snapshot): lid θ, basal T, lid gradient
     s._ale_state = {"th": lid.t[:], "tb": None, "grad": grad}
     rows = []
