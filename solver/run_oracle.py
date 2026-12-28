@@ -181,7 +181,11 @@ ORACLE_TREE = "097a8aa3cfaf0b42f0b8c3a451a391095cc5c6cc"
 #: Used stacks (12-27, board 2-74, artifacts pc/ea-kernel/2-74/registration.frozen.md): engine/ changes in thermal_stack.py
 #: and thermal_ale.py (both runs refuse a stack that was already used), plus test_thermal_stack.py, which is off the list.
 #: G4 at ORACLE_ENGINE_DIGEST. Re-declared at this engine/ tree.
-ORACLE_ENGINE_TREE = "78910b93d4f93de6a7028e0f042efb5e11d56931"
+#: Heat balance of the thermal histories (12-29, boards 2-61, 2-62, 2-63, 2-79, artifacts pc/ea-kernel/thermal-61/step2/
+#: registration.frozen.md): engine/ changes in thermal_stack.py and thermal_ale.py (Stefan number of the whole mantle, crust
+#: capped at the lid, pole check in ALE, heat flow at the lid base), plus body_stack.py, samuel_stack.py and two test files,
+#: which are off the list. G4 at ORACLE_ENGINE_DIGEST. Re-declared at this engine/ tree.
+ORACLE_ENGINE_TREE = "6ce2a294dc9ddd84bd7980355518593f8a68f78d"
 REPO = Path(lm._ENGINE).parent
 
 
@@ -221,7 +225,10 @@ ORACLE_ENGINE_FILES = REPO / "solver" / "oracle_engine_files.txt"
 #: Re-declared 12-28 (boards 2-75 and 2-78): the record-route x₀ blocks of mars.yaml and venus.yaml, printed again
 #: (029093b4); was 8c0dc868625f165f77bdad5780b2ae01b7bebe6cf3fc10d32b1d5edf96a9580e. G4: run.py earth, venus and mars
 #: print the same output, byte for byte, at 46a26c76 and at 9cda9102 (mars ends with rc 1 on both, the known red C59).
-ORACLE_ENGINE_DIGEST = "aaa907d3a74573c101ada60bfa242bbb9749c7d2f0c24e3839688029303fe732"
+#: Re-declared 12-29 (boards 2-61, 2-62, 2-63, 2-79): engine/thermal_stack.py and thermal_ale.py, the heat balance of the
+#: thermal histories (d6732f57, f5a95aff); was aaa907d3a74573c101ada60bfa242bbb9749c7d2f0c24e3839688029303fe732. G4: run.py
+#: earth, venus and mars print the same output, byte for byte, as at 8ac8921c (mars ends with rc 1 on both, C59).
+ORACLE_ENGINE_DIGEST = "fce48800ab95a369c2c1cd8ce8e2d9f192f6c1f235f42f216be26c4ca0bdae00"
 
 
 def oracle_engine_list(path=None) -> list:
