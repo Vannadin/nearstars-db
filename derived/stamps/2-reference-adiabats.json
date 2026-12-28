@@ -47,7 +47,7 @@
   "engine/samuel_layer.py": "5d076aa46ad6cdfc",
   "engine/samuel_lid.py": "f6d5eeb89435bc76",
   "engine/samuel_model.py": "91881687b7873c53",
-  "engine/samuel_stack.py": "06d20a781ceedb95",
+  "engine/samuel_stack.py": "d0d50d4ef69dfb7b",
   "engine/samuel_thermal.py": "1807796d3b50c026",
   "engine/smooth_table.py": "79167410413c0b53",
   "engine/stagnant_lid.py": "ce1a91ca63e07f89",
@@ -55,8 +55,8 @@
   "engine/steam_if97.py": "326b1145f1762f1a",
   "engine/structure_grid.py": "a587f90918b63095",
   "engine/tectonic_regime.py": "8b0426c79ee81179",
-  "engine/thermal_ale.py": "034074d2d5e5f575",
-  "engine/thermal_stack.py": "aa46a05e45817ebb",
+  "engine/thermal_ale.py": "b1ded72bc3fd086d",
+  "engine/thermal_stack.py": "5ffdba46b7b995eb",
   "engine/tidal_heating.py": "9586f3a9a56adaed",
   "engine/tidal_locking.py": "83efdccff59e1dde",
   "engine/tidal_response.py": "d220a59a0d01fb68",
@@ -80,5 +80,5 @@
  "python": "3.12.16",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "check:GREEN on the PC at 1a1c83ed (17502d03 differs by three test files), return 297c4f83914eae144947fd2cf8f4d3c268dfd434, long-2-reference-adiabats.txt d286bd8a0c610b8f18230ac94d1d64b7253ece35"
+ "why": "check:GREEN on the PC at 30df4f2c, return 8be6367b50974fa316341229da8327bbd74d4427, long-2-reference-adiabats.txt 87f28d9479ad8d4676ffbcbcea3d0121b2bcb5fe"
 }
