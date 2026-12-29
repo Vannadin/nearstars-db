@@ -129,7 +129,7 @@ class Chatter(unittest.TestCase):
     def test_control_smooth_curve_does_not_trip(self):
         view = Synthetic(lambda p: 1600.0 + 1e3 + 1e-8 * p)
         res = _run(view, events.onset_event(view), opt=rhs.PassOptions(event_restarts_run=50))
-        self.assertNotEqual(res.stop.kind, "chatter")
+        self.assertEqual(res.stop.kind, "end")              # board 2-83: «not chatter» also passed on any refusal
 
 
 class Ammonia(unittest.TestCase):

@@ -190,13 +190,16 @@ class NotYetImplemented(unittest.TestCase):
 
     def test_lid_on_inversion(self):
         """P1R-G4-C-08: an inverse closure with a conductive lid is refused on v2 as on v1 (R-LITHO-6, owner Q3).
-        Control: the same lid on an R closure is not refused by this rule."""
+        Control: a conductive lid on an R closure answers. The control runs Earth's body: on this fixture's uniform
+        material a lid never solves (the view serves no state), and the old line passed on that refusal (board 2-83)."""
         lid = b.Layer("mantle", "mantle", "y", b.Extent("depth_from_surface", 1.0e5), thermal="conductive")
         core = b.Layer("core", "core", "x")
         inv = self._body(core=core, top=lid, closure=b.Closure("boundary_mass", 0.05, 0.6, layer="core"))
         self._refused(inv, "lid_on_inversion")
-        out, _ = sv.solve(self._body(top=lid), views={"core": Uniform(9000.0), "mantle": Uniform(3000.0)})
-        self.assertNotEqual(getattr(out, "evidence", {}).get("rule"), "lid_on_inversion")
+        e = earth()
+        self.assertEqual((e.closure.kind, e.layers[-1].thermal), ("R", "conductive"))
+        out, _ = sv.solve(e)
+        self.assertIsInstance(out, result.Answer, getattr(out, "evidence", out))
 
 
 
@@ -219,7 +222,7 @@ class ThicknessAboveNotInPhase1(unittest.TestCase):
     def test_control_radius_extent(self):
         body, views = self._body(b.Extent("radius_from_centre", 3.5e6))
         out, _ = sv.solve(body, views=views)
-        self.assertNotEqual(getattr(out, "evidence", {}).get("rule"), "thickness_above_not_in_phase1")
+        self.assertIsInstance(out, result.Answer, getattr(out, "evidence", out))    # board 2-83: any other refusal passed
 
 
 class SolveId(unittest.TestCase):

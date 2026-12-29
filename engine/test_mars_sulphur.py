@@ -294,9 +294,10 @@ def check() -> int:
     #   **선언이 아니라 옛 결정**을 재게 된다(2026-09-20 게이트에서 실제로 그렇게 빨개졌다).
     far, res, seconds, printed = fits[-1]
     sys.stdout.write(printed)
-    ok = far is None
+    ok = far is None and _bracket_miss(res)            # 보드 2-83: 안 풀린 결과도 «값 없음» 으로 통과했다
     if not ok:
-        fails.append("목표 1200 km 는 이 축이 감싸지 못하는데 값을 냈다 — 감싸지 못하면 거절해야 한다")
+        fails.append("목표 1200 km 는 이 축이 감싸지 못하는데 값을 냈거나, 풀이 자체가 거절됐다 — «감싸지 못함» 이어야 한다 "
+                     f"(값 {far} · {(getattr(res, 'reason', '') or '')[:70]})")
     print(f"  [{'PASS' if ok else 'FAIL'}] 목표 1200 km 는 이 축이 **감싸지 못한다** → 값 없음 "
           f"({seconds:.0f} s)")
 
