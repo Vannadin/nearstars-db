@@ -98,11 +98,13 @@ def melt_integrals(t_m: float, t_b: float, r_top: float, r_bot: float, pressure_
     # board 2-81: the seams past the first one, only those inside this mantle (none on Mars)
     p_low = pressure_pa(r_bot) / 1e9 if span > 0 else 0.0
     p_cuts = (extraction_below_pa, seam * 1e9, *(p * 1e9 for p in mc.seams if p < p_low))
+    p_b = pressure_pa(r_bot) if shells > 0 else 0.0          # each shell edge's pressure is read once, for all the cuts
     for k in range(shells):
         a, b = r_bot + k * dr, r_bot + (k + 1) * dr
+        p_a, p_b = p_b, pressure_pa(b)
         cuts = [a, b]
         for p_cut in p_cuts:
-            pa_, pb_ = pressure_pa(a) - p_cut, pressure_pa(b) - p_cut
+            pa_, pb_ = p_a - p_cut, p_b - p_cut
             if not rf.nan_free(pa_, pb_, site="melt_exact.cuts"):  # N3
                 raise nan_refused("melt_exact.cuts")
             if (pa_ > 0) != (pb_ > 0):
