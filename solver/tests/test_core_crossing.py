@@ -132,6 +132,33 @@ class Turning(unittest.TestCase):
         self.assertEqual(new(EARTH, 3000.0)["turns_to"], cc.SOLID_INNER)
         self.assertEqual(new(EARTH, 4500.0)["turns_to"], cc.SOLID_INNER)
 
+    def check_the_turn_is_the_verdicts_own(self):
+        """From the declared T up to turns_at the verdict stays; just past it stands the one that the Note names."""
+        cases = [((4.0, 4.5, 1500.0, 1650.0), 2500.0)] + [
+            ((p, p * k, t_b, 1.1 * t_b), t) for p in (4.0, 20.0, 135.0) for k in (1.05, 1.5, 2.6)
+            for t_b in (1000.0, 1500.0, 2700.0) for t in (1500.0, 2500.0, 3760.0, 6000.0)]
+        for name in ("fe_eps", "fe_prem"):
+            for case, t in cases:
+                d = new(case, t, name)
+                at, side = d["turns_at"], 1.0 if d["turns_at"] >= t else -1.0
+                for i in range(12):
+                    self.assertEqual(new(case, t + (at - 0.01 * side - t) * i / 11, name)["verdict"], d["verdict"], (name, case, t))
+                self.assertEqual(new(case, at + 0.01 * side, name)["verdict"], d["turns_to"], (name, case, t))
+                self.assertNotEqual(d["turns_to"], d["verdict"], (name, case, t))
+
+    def test_the_turn_is_the_verdicts_own(self):
+        self.check_the_turn_is_the_verdicts_own()
+        d = new((4.0, 4.5, 1500.0, 1650.0), 2500.0, "fe_eps")          # 64's case: the centre cooler than the top
+        self.assertAlmostEqual(d["turns_at"], 1925.95, delta=0.01)
+        self.assertEqual(d["turns_to"], cc.SOLID_INNER)
+
+    def test_the_turn_mutant(self):
+        with mock.patch.object(cc, "iron", variant(cc.iron)):
+            self.check_the_turn_is_the_verdicts_own()
+        for reach in (1.0,):                                            # the search ends at the centre's melting T
+            with mock.patch.object(cc, "TURN_REACH", reach):
+                self.assertRaises(AssertionError, self.check_the_turn_is_the_verdicts_own)
+
 
 class Cases(unittest.TestCase):
     """A4 and note 1's «not computable»: each through the Note."""
@@ -207,6 +234,24 @@ class Cases(unittest.TestCase):
             self.check_little_sulphur()
         with mock.patch.object(cc, "alloy", variant(cc.alloy, "EUTECTIC_S[0] <= x_s <= EUTECTIC_S[1]", "True")):
             self.assertRaises((AssertionError, TypeError), self.check_little_sulphur)
+
+    def check_one_end_is_not_enough(self):
+        for s, t in ((0.15, 1500.0), (0.05, 2400.0)):      # above its fence at the CMB (1423, 2231 K), below at the centre
+            n = said(MARS, comp={"S": s}, t_cmb=t, **self.ALLOY)
+            self.assertEqual(n.fields["verdict"], cc.BRACKET, (s, t))
+
+    def check_the_range_of_sulphur(self):
+        for s, word in ((0.1299, cc.BRACKET), (0.13, cc.LIQUID), (0.19, cc.LIQUID), (0.1901, cc.BRACKET)):
+            self.assertEqual(said(MARS, comp={"S": s}, t_cmb=2000.0, **self.ALLOY).fields["verdict"], word, s)
+
+    def test_one_end_and_the_range_with_mutants(self):
+        self.check_one_end_is_not_enough()
+        self.check_the_range_of_sulphur()
+        with mock.patch.object(cc, "alloy", variant(cc.alloy, "t > f[1] and t > f[2]", "t > f[1] or t > f[2]")):
+            self.assertRaises(AssertionError, self.check_one_end_is_not_enough)
+        for ends in ((0.10, 0.19), (0.13, 0.20), (0.14, 0.19), (0.13, 0.18)):
+            with mock.patch.object(cc, "EUTECTIC_S", ends):
+                self.assertRaises(AssertionError, self.check_the_range_of_sulphur)
 
     def test_an_alloy_is_never_solid(self):
         for t in (300.0, 1000.0, 1500.0, 2300.0, 5000.0):

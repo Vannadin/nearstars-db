@@ -28,6 +28,7 @@ IRON = {"fe_prem": "fe_prem", "fe_prem_legacy": "fe_prem", "fe_eps": "fe_eps"}
 NAMED_S = {"fe_s_13wt_19gpa": 0.13, "fe_s_19wt_19gpa": 0.19}
 EUTECTIC_S = (0.13, 0.19)            # wt fraction: the range those two stand for
 HALVINGS = 80                        # as core_state._cross
+TURN_REACH = 2.0                     # the centre's turn is looked for up to this many times its melting T
 DECLARED, LOWER = "declared", "solved: a lower bound, without the boundary layer at the CMB"
 
 
@@ -53,7 +54,12 @@ def _word(m_cmb, m_c):
 
 
 def iron(name, p_cmb, p_c, t_cmb, t_cmb_solved, t_c_solved) -> dict:
-    """The verdict of an iron core: pressures in Pa, T in K; `t_cmb` None without a declaration."""
+    """The verdict of an iron core: pressures in Pa, T in K; `t_cmb` None without a declaration.
+
+    The adiabat's reference density is read at the solved T at the CMB, not at the declared one: core_state's way, kept
+    for A2. For a material whose density depends on T the adiabat then does not start at the declared T (fe_eps at
+    Earth's pressures: 20 K at the centre), and over a small pressure span the centre can come out cooler than the top.
+    fe_prem is untouched by it: its density here does not depend on T."""
     mat = eos.MATERIALS[name]
     scale = mat.phases[0].melt_scale
     out = {"curve": "pure iron's melting curve" + (f" × {scale:g} for light elements" if scale != 1.0 else ""),
@@ -83,9 +89,14 @@ def iron(name, p_cmb, p_c, t_cmb, t_cmb_solved, t_c_solved) -> dict:
     if out["verdict"] == SOLID_INNER:
         out["p_icb"] = _root(lambda p: adiabat(p, t_cmb) - mat.t_melt(p), p_cmb, p_c)
     # the verdict turns where the top or the centre reaches melting; the nearer of the two, and what lies beyond it
-    turns = [m_b]
-    if (adiabat(p_c, 0.1 * m_e) > m_e) != (adiabat(p_c, m_e) > m_e):
-        turns.append(_root(lambda t: adiabat(p_c, t) - m_e, 0.1 * m_e, m_e))
+    turns, hi = [m_b], m_e
+    try:                                    # the centre can be cooler than the top (see the docstring): then above m_e
+        while adiabat(p_c, hi) <= m_e and hi < TURN_REACH * m_e:
+            hi *= 1.05
+        if adiabat(p_c, 0.1 * m_e) <= m_e < adiabat(p_c, hi):
+            turns.append(_root(lambda t: adiabat(p_c, t) - m_e, 0.1 * m_e, hi))
+    except eos.PhaseGap:                    # the material has no density that hot, so no verdict lies there to turn to
+        pass
     at = min(turns, key=lambda t: abs(t - t_cmb))
     beyond = word(at + (1e-6 if at >= t_cmb else -1e-6) * at)
     out.update(turns_at=at, turns_to=beyond)
