@@ -120,6 +120,7 @@ inputs:
       solidus_low: {value: [1400.0, 130.0, -5.0], grade: authored, source: "시험 전용 (prereg-a1 결정 ②) — 문헌값 아님, 화성 판의 값과 일부러 다르게 고름(화성 값이 새는지 가르려고)", counter_evidence_searched: "출하 몸에 안 쓰임; 지구의 실제 값은 이 판의 범위 밖(prereg-a1 §4)"}
       solidus_high: {value: [2150.0, 40.0, -1.4], grade: authored, source: "시험 전용 (prereg-a1 결정 ②) — 문헌값 아님, 화성 판의 값과 일부러 다르게 고름(화성 값이 새는지 가르려고)", counter_evidence_searched: "출하 몸에 안 쓰임; 지구의 실제 값은 이 판의 범위 밖(prereg-a1 §4)"}
       liquidus: {value: [2200.0, 65.0, -4.0, 0.1], grade: authored, source: "시험 전용 (prereg-a1 결정 ②) — 문헌값 아님, 화성 판의 값과 일부러 다르게 고름(화성 값이 새는지 가르려고)", counter_evidence_searched: "출하 몸에 안 쓰임; 지구의 실제 값은 이 판의 범위 밖(prereg-a1 §4)"}
+      valid_to_gpa: {value: 24.0, grade: authored, source: "시험 전용 (prereg-a1 결정 ②) — 문헌값 아님, 화성 판의 값과 일부러 다르게 고름(화성 값이 새는지 가르려고)", counter_evidence_searched: "출하 몸에 안 쓰임; 지구의 실제 값은 이 판의 범위 밖(prereg-a1 §4)"}
       melt_extraction_below_pa: {value: 8.0e+9, grade: authored, source: "시험 전용 (prereg-a1 결정 ②) — 문헌값 아님, 화성 판의 값과 일부러 다르게 고름(화성 값이 새는지 가르려고)", counter_evidence_searched: "출하 몸에 안 쓰임; 지구의 실제 값은 이 판의 범위 밖(prereg-a1 §4)"}
       delta_t_sol: {value: 120.0, grade: authored, source: "시험 전용 (prereg-a1 결정 ②) — 문헌값 아님, 화성 판의 값과 일부러 다르게 고름(화성 값이 새는지 가르려고)", counter_evidence_searched: "출하 몸에 안 쓰임; 지구의 실제 값은 이 판의 범위 밖(prereg-a1 §4)"}
       crust_reference_fraction: {value: 0.18, grade: authored, source: "시험 전용 (prereg-a1 결정 ②) — 문헌값 아님, 화성 판의 값과 일부러 다르게 고름(화성 값이 새는지 가르려고)", counter_evidence_searched: "출하 몸에 안 쓰임; 지구의 실제 값은 이 판의 범위 밖(prereg-a1 §4)"}

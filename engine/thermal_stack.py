@@ -633,7 +633,15 @@ def span_labels(s, rows: list) -> dict:
     cold = [r["t"] for r in rows if r["t_c"] < r["t_b"]] if s.mantle.params["bottom"] == "tbl" else []
     held = [r["t"] for r in rows if r["d_cr"] == r["d_l"]] if s.opt.get("crust_recycling", False) else []
     return {"core_colder_span": {"from_gyr": cold[0], "to_gyr": cold[-1], "source": CORE_COLDER_SOURCE} if cold else None,
-            "crust_capped_span": {"from_gyr": held[0], "to_gyr": held[-1]} if held else None}
+            "crust_capped_span": {"from_gyr": held[0], "to_gyr": held[-1]} if held else None,
+            "melting_curves_note": melting_curves_note(s)}
+
+
+def melting_curves_note(s) -> dict | None:
+    """Board 2-81: when the silicate reaches past the pressure where its melting curves are handed over to the engine's,
+    the result says where, onto which curves and with what shift. None while the body's own curves cover it all."""
+    r = s.r_c if s.basal is not None and s.basal.params.get("melting") else s.r_base
+    return sm.melt_curves(s.body["curves"]).note(s.melt_p(r) / 1e9)
 
 
 def _refused_fields(s) -> dict:

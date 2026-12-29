@@ -523,6 +523,8 @@
   globs: ["engine/samuel_model.py", "engine/thermal_stack.py"]
 "test_thermal_heat.py":  # as test_body_stack.py: modules by import, the Mars body file
   globs: []
+"test_melt_handover.py":  # modules by import; reads the Mars body file itself
+  globs: ["engine/bodies/mars.yaml"]
 "test_window_edge.py":  # 2-20 PC reads e640bd08
   globs: []
 "test_modularity.py":  # 2-20 PC reads e640bd08

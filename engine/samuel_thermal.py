@@ -132,6 +132,11 @@ DELTA_T_SOL_K = 150.0
 SOLIDUS_LOW = (1361.0, 120.2, -4.877)              # 1361 + 120.2 P − 4.877 P²,                 P ≤ 10
 SOLIDUS_HIGH = (2075.0, 38.18, -1.323)             # 2075 + 38.18 (P − 10) − 1.323 (P − 10)²,  P > 10
 SOLIDUS_SEAM_GPA = 10.0
+# Duncan+ 2018 print a third line that Samuel's eq. (9) leaves out (p. 10,217, read on the render): 2075 + 77.75 (P − 23)
+# °C «for P above 23 GPa», experiments to 25 GPa. In K with Samuel's own offset of 273 (their 2075 K is Duncan's 1802 °C).
+SOLIDUS_TOP = (23.0, 2348.0, 77.75)                # 2348 + 77.75 (P − 23),                     P > 23 (board 2-81)
+# The curves' range: the end of Duncan's experiments. Samuel print no range for the liquidus; it takes the same end (our reading).
+CURVES_VALID_TO_GPA = 25.0
 LIQUIDUS = (2160.6, 64.7109, -3.97463, 0.0957894)  # 2160.6 + 64.7109 P − 3.97463 P² + 0.0957894 P³
 
 # ── Auxiliary reference — 2023 Extended Data Table 1, BML (main set), 2023 PDF p10 ─────────────

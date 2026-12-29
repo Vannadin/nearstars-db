@@ -127,7 +127,7 @@ def event_signs(s, y: list, t_gyr: float, c: float, grid: list | None = None) ->
     if not rf.nan_free(*y, f["stefan"], f["t_b"], f["delta_u"], f["delta_b"], p_top, t_deep, t_shal, seam_hi, seam_lo,
                        site="thermal_ale.event_signs"):       # N5: every operand of the signs below, before any sign
         raise _nan_refused("thermal_ale.event_signs")
-    t_top = melt_exact.solidus_branch(p_top / 1e9, p_top < p_x, p_top / 1e9 > cv["seam_gpa"], d_cr=y[3],
+    t_top = melt_exact.solidus_branch(p_top / 1e9, p_top < p_x, p_top / 1e9, d_cr=y[3],
                                       d_ref=sm.crust_reference_thickness(s.r_p, s.r_c, s.body["crust_reference_fraction"]),
                                       delta_t_sol=s.body["delta_t_sol"], curves=cv)
     out = [f["stefan"] > 0.0]
@@ -188,11 +188,11 @@ def event_thresholds(s, d_cr: float) -> tuple:
     kw = dict(d_cr=d_cr, d_ref=sm.crust_reference_thickness(s.r_p, s.r_c, s.body["crust_reference_fraction"]),
               delta_t_sol=s.body["delta_t_sol"], curves=cv)
     seam, px = cv["seam_gpa"], p_x / 1e9
-    t_deep = melt_exact.solidus_branch(px, False, px > seam, **kw)
-    t_shal = melt_exact.solidus_branch(px, True, px > seam, **kw)
+    t_deep = melt_exact.solidus_branch(px, False, px, **kw)
+    t_shal = melt_exact.solidus_branch(px, True, px, **kw)
     shallow_seam = seam * 1e9 < p_x
-    return t_deep, t_shal, melt_exact.solidus_branch(seam, shallow_seam, True, **kw), \
-        melt_exact.solidus_branch(seam, shallow_seam, False, **kw)
+    return t_deep, t_shal, melt_exact.solidus_branch(seam, shallow_seam, math.nextafter(seam, math.inf), **kw), \
+        melt_exact.solidus_branch(seam, shallow_seam, seam, **kw)
 
 
 def in_ramp(signs: tuple) -> bool:

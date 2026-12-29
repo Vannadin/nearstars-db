@@ -325,9 +325,13 @@ rows, summary = survey(HERE)
 # «another module's attribute» row grows by exactly those two, named below; every other row is the frozen survey.
 # E-steps note 6 (rev 4) adds the counter eos.VALUE_BOUND_MIXED (census and counter +1, registered in test_process_state)
 # and its two save/restore sites in interior.integrate, the same pair water_hot.CLAMPED has there (+2, named below)
-expect = FROZEN.replace("other_module_attr 21", "other_module_attr 25").replace("census 76 (counter 31,", "census 77 (counter 32,")
+# board 2-81 adds the memo samuel_model._RESOLVED: melting-curve sets with their hand-over (census and memo +1, named below)
+expect = (FROZEN.replace("other_module_attr 21", "other_module_attr 25").replace("census 76 (counter 31,", "census 78 (counter 32,")
+          .replace("memo 30,", "memo 31,"))
 check("the survey's SUMMARY equals the frozen line, with ES-f6's two named TABLE_POINT sites and note 6's VALUE_BOUND_MIXED",
       summary == expect, summary)
+check("board 2-81's added memo is samuel_model._RESOLVED",
+      [r[2] for r in rows["census"] if (r[0], r[1]) == ("samuel_model", "_RESOLVED")] == ["memo"])
 vb_sites = sorted(e for e in rows["other_module_attr"] if "VALUE_BOUND_MIXED" in e)
 check("note 6's two added sites are interior.integrate's VALUE_BOUND_MIXED save and restore", len(vb_sites) == 2
       and all(e.split(":", 1)[0] == "interior.py" and "eos.VALUE_BOUND_MIXED (eos)" in e for e in vb_sites), str(vb_sites))

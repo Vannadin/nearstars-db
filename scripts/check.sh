@@ -1428,6 +1428,8 @@ step "test_nanbisect.py" bash -c 'exec python3 engine/test_nanbisect.py'
 step "test_z_root.py" bash -c 'exec python3 engine/test_z_root.py'
 # 열역사의 열 수지(보드 2-61·62·63·79) — 스테판 수 부호, 뚜껑보다 두꺼운 지각, ALE 의 극점 거절, 뚜껑 바닥 열흐름과 심은 대조. 맥 실측 약 5분 반(그중 화성 구조 풀이 4분)
 step "test_thermal_heat.py" bash -c 'exec python3 engine/test_thermal_heat.py'
+# 녹는 곡선을 자기 범위 안에서만 읽고 엔진 곡선으로 넘기는 규칙(보드 2-81). 맥 실측 1 초 안
+step "test_melt_handover.py" bash -c 'exec python3 engine/test_melt_handover.py'
 step "test_window_edge.py" bash -c 'exec python3 engine/test_window_edge.py'
 step "test_modularity.py" bash -c 'exec python3 -m unittest nodes/tests/test_modularity.py'
 step "test_nodes.py" bash -c 'exec python3 -m unittest nodes/tests/test_nodes.py'

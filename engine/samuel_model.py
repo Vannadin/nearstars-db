@@ -225,29 +225,172 @@ def primitive_heat_th_k(t_before_present_my: float, rho_m: float, concentration:
 
 
 # ── Melting curves — 2023 SI eq. (9), PDF p16 (v2-6 ②); the melt fraction in 2021 eq. (9)'s clamped form ─
+# Board 2-81: a curve set holds only up to its own `valid_to_gpa`; past it the engine's silicate curves are read
+# (`eos.silicate_solidus` / `silicate_liquidus`, peridotitic: these histories need a core, so the body is differentiated).
+JOINT_SCAN_GPA = 0.01                       # the scan for the highest crossing; the crossing itself is bisected
+JOINT_TOL_K = 1e-6                          # a sign change that is a jump of either curve is no crossing
+
+
 def plate_curves() -> dict:
-    """The plate's melting-curve coefficients (2023 SI eq. (9)) — the values `solidus`/`liquidus` fall back to."""
-    return {"seam_gpa": st.SOLIDUS_SEAM_GPA, "low": st.SOLIDUS_LOW, "high": st.SOLIDUS_HIGH, "liquidus": st.LIQUIDUS}
+    """The plate's melting-curve coefficients (2023 SI eq. (9), and Duncan+ 2018's third solidus line) with their range —
+    the values `solidus`/`liquidus` fall back to."""
+    return {"seam_gpa": st.SOLIDUS_SEAM_GPA, "low": st.SOLIDUS_LOW, "high": st.SOLIDUS_HIGH, "liquidus": st.LIQUIDUS,
+            "top": st.SOLIDUS_TOP, "valid_to_gpa": st.CURVES_VALID_TO_GPA}
 
 
 def _curves(curves: dict | None) -> dict:
     return curves if curves is not None else _default("curves", plate_curves())
 
 
+def _highest_crossing(f, lo: float, hi: float) -> float | None:
+    """The highest P in (lo, hi] where f = 0, by a downward scan and bisection; None without one."""
+    b, fb = hi, f(hi)
+    if fb == 0.0:
+        return b
+    while b > lo:
+        a = max(lo, b - JOINT_SCAN_GPA)
+        fa = f(a)
+        if (fa > 0) != (fb > 0):
+            x, y = a, b
+            for _ in range(80):
+                m = 0.5 * (x + y)
+                x, y = (m, y) if (f(m) > 0) == (fa > 0) else (x, m)
+            if abs(f(x)) < JOINT_TOL_K:
+                return x
+        b, fb = a, fa
+    return None
+
+
+class MeltCurves:
+    """One curve set read only where its source holds. `sol(p)` and `liq(p)` in K at P in GPa.
+
+    `at` picks the branch: the pressure whose side of every seam the caller stands on (a piece's midpoint), when `p`
+    itself is a seam or lies within rounding of it. Without it a read exactly at a seam takes the shallower line.
+    `handover`: per curve, where the engine's curve takes over and the constant added to it (0 where the two cross) —
+    a derived value, never typed in. `seams`: the pressures past the first seam where a line changes."""
+
+    def __init__(self, c: dict):
+        import eos                                   # here only: the coefficient functions above need no tables
+        if c.get("valid_to_gpa") is None:
+            raise Refused("the melting curves carry no range (`valid_to_gpa`): a curve is read only where its source holds")
+        self.seam, self.end = c["seam_gpa"], c["valid_to_gpa"]
+        self.low, self.high, self.liq_c, self.top = c["low"], c["high"], c["liquidus"], c.get("top")
+        self._eos_sol, self._eos_liq = eos.silicate_solidus, eos.silicate_liquidus
+        self._breaks = tuple(p / 1e9 for p in eos.melt_curve_seams())
+        self.p_top = math.inf
+        if self.top is not None:
+            p = _highest_crossing(lambda x: self._line(x) - self._high(x), self.seam, self.end)
+            if p is None:
+                raise Refused("the solidus' printed lines do not meet inside its range")
+            self.p_top = p
+        self.p_sol = self.p_liq = math.inf           # own curves only, while the hand-over is looked for
+        self.shift_sol = self.shift_liq = 0.0
+        found = {}
+        for name, own, wide, lo in (("solidus", self.sol, self._eos_sol, self.seam),
+                                    ("liquidus", self.liq, self._eos_liq, 0.0)):
+            if wide(self.end * 1e9) is None or not own(self.end) > 0.0:
+                raise Refused(f"the {name} cannot be handed over: a curve has no value at {self.end:g} GPa")
+            p = _highest_crossing(lambda x: own(x) - wide(x * 1e9), lo, self.end)
+            found[name] = (p, 0.0) if p is not None else (self.end, own(self.end) - wide(self.end * 1e9))
+        (self.p_sol, self.shift_sol), (self.p_liq, self.shift_liq) = found["solidus"], found["liquidus"]
+        self.handover = {n: {"at_gpa": p, "shift_k": k, "grade": "derived",
+                             "source": f"the body's {n} and eos.silicate_{n} (peridotitic), "
+                                       + ("where they cross" if k == 0.0 else
+                                          f"moved by a constant to meet at the end of the body's range, {p:g} GPa"),
+                             "counter_evidence_searched": "board 2-81's registration: Duncan+ 2018's two fully molten runs "
+                                                          "(23 and 25 GPa, 2573 K) lie below every liquidus used here"}
+                         for n, (p, k) in found.items()}
+        first = min(self.p_sol, self.p_liq)
+        self.seams = tuple(sorted({p for p in (self.p_top, self.p_sol, self.p_liq) if p < math.inf and p <= self.end}
+                                  | {b for b in self._breaks if b > first}))
+
+    def _high(self, p: float) -> float:
+        a, b, c = self.high
+        x = p - self.seam
+        return a + b * x + c * x ** 2
+
+    def _line(self, p: float) -> float:
+        p0, a, b = self.top
+        return a + b * (p - p0)
+
+    def _wide(self, fn, p: float, at: float) -> float:
+        """The engine's curve at p on the branch `at` stands on (p is moved by rounding only, onto that side)."""
+        if p != at:
+            for b in self._breaks:
+                if at < b <= p:
+                    p = math.nextafter(b, 0.0)
+                elif p < b <= at:
+                    p = b
+        t = fn(p * 1e9)
+        if t is None:
+            raise Refused(f"no melting curve covers {p:.1f} GPa: the engine's silicate curves end at 500 GPa")
+        return t
+
+    def sol(self, p: float, at: float | None = None) -> float:
+        """Undepleted solidus, K. P at the seam takes the first line (v2-5 ②)."""
+        q = p if at is None else at
+        if q <= self.seam:
+            a, b, c = self.low
+            return a + b * p + c * p ** 2
+        if q > self.p_sol:
+            return self._wide(self._eos_sol, p, q) + self.shift_sol
+        if q > self.p_top:
+            return self._line(p)
+        a, b, c = self.high
+        x = p - self.seam
+        return a + b * x + c * x ** 2
+
+    def liq(self, p: float, at: float | None = None) -> float:
+        q = p if at is None else at
+        if q > self.p_liq:
+            return self._wide(self._eos_liq, p, q) + self.shift_liq
+        a, b, c, d = self.liq_c
+        return a + b * p + c * p ** 2 + d * p ** 3
+
+    def check_to(self, p_gpa: float) -> None:
+        """A shifted curve serves only while the liquidus stays above the solidus down to `p_gpa` (the body's core)."""
+        if self.shift_sol == self.shift_liq == 0.0:
+            return
+        n = max(1, math.ceil((p_gpa - self.end) / 0.1))
+        for k in range(n + 1):
+            p = self.end + (p_gpa - self.end) * k / n
+            if p_gpa > self.end and not self.liq(p) > self.sol(p):
+                raise Refused(f"the shifted melting curves cross at {p:.1f} GPa: the constant shift (solidus "
+                              f"{self.shift_sol:+.1f} K, liquidus {self.shift_liq:+.1f} K) cannot serve this curve set")
+
+    def note(self, p_gpa: float) -> dict | None:
+        """What a history says when its mantle reaches past a hand-over: where, onto which curves, with what shift."""
+        if p_gpa <= min(self.p_sol, self.p_liq):
+            return None
+        rock_end = min(b for b in self._breaks if b > 100.0)
+        out = {"deepest_gpa": p_gpa, "solidus": self.handover["solidus"], "liquidus": self.handover["liquidus"],
+               "beyond": "eos.silicate_solidus / silicate_liquidus: Monteux+ 2016 to 140 GPa, Deng+ 2023 to 500 GPa"}
+        if p_gpa > rock_end:
+            out["above_140_gpa"] = "the engine's solidus jumps there from rock to pure MgSiO3 (an upper bound for rock)"
+        return out
+
+
+_RESOLVED: dict = {}
+
+
+def melt_curves(curves: dict | None = None) -> MeltCurves:
+    """The curve set with its hand-over, kept by the **values** of the coefficients (tests and callers swap curves)."""
+    c = _curves(curves)
+    key = tuple(tuple(v) if isinstance(v, (list, tuple)) else v
+                for v in (c["seam_gpa"], c["low"], c["high"], c["liquidus"], c.get("top"), c.get("valid_to_gpa")))
+    got = _RESOLVED.get(key)
+    if got is None:
+        got = _RESOLVED[key] = MeltCurves(c)
+    return got
+
+
 def solidus(p_gpa: float, curves: dict | None = None) -> float:
-    """Undepleted solidus, K. P = 10 GPa takes the first line (v2-5 ②)."""
-    c_ = _curves(curves)
-    if p_gpa <= c_["seam_gpa"]:
-        a, b, c = c_["low"]
-        return a + b * p_gpa + c * p_gpa ** 2
-    a, b, c = c_["high"]
-    x = p_gpa - c_["seam_gpa"]
-    return a + b * x + c * x ** 2
+    """Undepleted solidus, K. P = 10 GPa takes the first line (v2-5 ②). Past the curve's range: `MeltCurves`."""
+    return melt_curves(curves).sol(p_gpa)
 
 
 def liquidus(p_gpa: float, curves: dict | None = None) -> float:
-    a, b, c, d = _curves(curves)["liquidus"]
-    return a + b * p_gpa + c * p_gpa ** 2 + d * p_gpa ** 3
+    return melt_curves(curves).liq(p_gpa)
 
 
 def melt_fraction(t_k: float, t_sol: float, t_liq: float) -> float:
@@ -282,6 +425,7 @@ def melt_integrals(t_m: float, t_b: float, r_top: float, r_bot: float, pressure_
     which shifts the solidus only "in Eq. (14)". ⚠ PDF p6 prints the deep melt fraction as
     (T_sol − T)/(T_liq − T_sol); **v2-8 interpretation: a sign typo**, and both parts use (T − T_sol). Midpoint rule on `shells` equal radial shells."""
     dr = (r_top - r_bot) / shells
+    mc = melt_curves(curves)
     out = {"shallow_phi_v": 0.0, "shallow_v": 0.0, "deep_phi_v": 0.0, "deep_v": 0.0}
     for k in range(shells):
         r = r_bot + (k + 0.5) * dr
@@ -289,10 +433,10 @@ def melt_integrals(t_m: float, t_b: float, r_top: float, r_bot: float, pressure_
         p_gpa = pressure_pa(r) / 1e9
         dv = 4.0 * math.pi * r * r * dr
         shallow = p_gpa * 1e9 < extraction_below_pa
-        t_sol = solidus(p_gpa, curves)
+        t_sol = mc.sol(p_gpa)
         if shallow:
             t_sol = depleted_solidus(t_sol, d_cr, d_ref, delta_t_sol)
-        phi = melt_fraction(t, t_sol, liquidus(p_gpa, curves))
+        phi = melt_fraction(t, t_sol, mc.liq(p_gpa))
         if phi > 0.0:
             key = "shallow" if shallow else "deep"
             out[key + "_phi_v"] += phi * dv

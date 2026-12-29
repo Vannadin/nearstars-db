@@ -32,6 +32,7 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import payload                         # noqa: E402
+import samuel_model as sm              # noqa: E402
 import samuel_structure as sst         # noqa: E402
 import samuel_thermal as st            # noqa: E402
 import tectonic_regime                 # noqa: E402
@@ -46,8 +47,10 @@ FIELDS = {
     "crust": ("rho", "cp", "k"),
     "core": ("cp", "epsilon"),
     "melting": ("solidus_seam_gpa", "solidus_low", "solidus_high", "liquidus", "melt_extraction_below_pa",
-                "delta_t_sol", "crust_reference_fraction"),
+                "delta_t_sol", "crust_reference_fraction", "valid_to_gpa"),
 }
+#: a third solidus line [from GPa, K, K/GPa], read only when the body's source prints one (board 2-81)
+OPTIONAL_TOP = "solidus_top"
 
 #: Samuel's model constants — the model's, not a body's (§2); every body gets the same
 MODEL = dict(a_rh=st.A_RH, ra_critical=st.RA_CRITICAL, beta_u=st.BETA_U, u0=st.U0_M_PER_S,
@@ -109,10 +112,17 @@ def read(body_path: Path) -> dict:
     regime = reading.value
     if regime != "stagnant":
         raise Refused(f"tectonic_regime «{regime}»: {MOBILE_REFUSAL}")
+    # board 2-81: past their range the melting curves go over to the engine's peridotitic ones, a differentiated body's
+    diff = inp.get("differentiated", True)
+    if (diff.get("value") if isinstance(diff, dict) else diff) is False:
+        raise Refused("`inputs.differentiated` is false: the layer integrator needs a core, and its melting curves are a "
+                      "differentiated body's")
     te = inp.get("thermal_evolution")
     if not isinstance(te, dict):
         raise Refused("`inputs.thermal_evolution` is not declared")
     out = {g: {k: _field(te, g, k) for k in keys} for g, keys in FIELDS.items()}
+    out["melting"][OPTIONAL_TOP] = (_field(te, "melting", OPTIONAL_TOP) if OPTIONAL_TOP in (te.get("melting") or {})
+                                    else None)
     # Λ is optional in the file (it is inverted, not fixed, in Samuel's framework): read it only if declared
     crust = te.get("crust") or {}
     out["crust"]["enrichment"] = _field(te, "crust", "enrichment") if "enrichment" in crust else None
@@ -137,6 +147,8 @@ def body_stack(body_path: Path, *, crust_lambda: float | None = None, profile=No
         raise Refused("`thermal_evolution.crust.enrichment` is not declared and no `crust_lambda` was given")
     prof = profile if profile is not None else sst.mars_profile(Path(body_path))   # name only — any body file
     r_p, r_c = prof.radius_m, prof.core_radius_m
+    if not r_c > 0.0:
+        raise Refused("the structure has no core: the layer integrator is for a differentiated body")
     m_core = prof._interp(prof.m, r_c)
     rho_core = m_core / (4.0 / 3.0 * math.pi * r_c ** 3)    # derived: the core's mass over its volume (decision ③)
     M, C, K, L = v["mantle"], v["crust"], v["core"], v["melting"]
@@ -153,7 +165,11 @@ def body_stack(body_path: Path, *, crust_lambda: float | None = None, profile=No
     ]
     body = dict(v["body"], t_initial_gyr=T_INITIAL_GYR,
                 curves={"seam_gpa": L["solidus_seam_gpa"], "low": L["solidus_low"], "high": L["solidus_high"],
-                        "liquidus": L["liquidus"]},
+                        "liquidus": L["liquidus"], "top": L[OPTIONAL_TOP], "valid_to_gpa": L["valid_to_gpa"]},
                 melt_extraction_below_pa=L["melt_extraction_below_pa"], delta_t_sol=L["delta_t_sol"],
                 crust_reference_fraction=L["crust_reference_fraction"])
+    try:
+        sm.melt_curves(body["curves"]).check_to(prof.pressure(r_c) / 1e9)
+    except sm.Refused as e:
+        raise Refused(f"thermal_evolution.melting: {e}") from None
     return Stack(layers, profile=prof, g=prof.gravity(r_p), options=dict(RUN_CHOICE, **MODEL), body=body)
