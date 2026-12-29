@@ -16,6 +16,8 @@ Nothing in the pass reads it, so no value can move by it.
 """
 from __future__ import annotations
 
+from types import MappingProxyType
+
 from solver import legacy_materials as lm, result
 
 eos = lm.eos
@@ -23,9 +25,9 @@ eos = lm.eos
 LIQUID, SOLID, SOLID_INNER = "liquid", "solid", "liquid_outer_solid_inner"      # core_state's own words
 UNDECIDED, BRACKET = "undecided", "melt_bracket"
 #: a record's core whose melting curve is that of an engine material
-IRON = {"fe_prem": "fe_prem", "fe_prem_legacy": "fe_prem", "fe_eps": "fe_eps"}
+IRON = MappingProxyType({"fe_prem": "fe_prem", "fe_prem_legacy": "fe_prem", "fe_eps": "fe_eps"})
 #: the engine's two Fe–S materials carry their sulphur in the name; every other alloy declares its composition
-NAMED_S = {"fe_s_13wt_19gpa": 0.13, "fe_s_19wt_19gpa": 0.19}
+NAMED_S = MappingProxyType({"fe_s_13wt_19gpa": 0.13, "fe_s_19wt_19gpa": 0.19})
 EUTECTIC_S = (0.13, 0.19)            # wt fraction: the range those two stand for
 HALVINGS = 80                        # as core_state._cross
 TURN_REACH = 2.0                     # the centre's turn is looked for up to this many times its melting T

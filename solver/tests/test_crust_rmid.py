@@ -454,6 +454,9 @@ class X0Readers(unittest.TestCase):
                                                            "through _top_of)"),
         ("solver/solve.py", "_held_x0"): POST_GUARD + (" (called from _solve's Answer notes: the crust note's x₀ on the "
                                                     "x₀-set body, by the marker's axis or the core's numeric S)"),
+        ("solver/core_crossing.py", "_sulphur"): POST_GUARD + (" (core ICB option 1: the core's S for the note on its state; "
+                                                               "`note` is called from _solve_closure only, when the Answer "
+                                                               "is made)"),
         ("solver/solve.py", "_canonical"): "a helper hashing the body: its callers are listed below",
         ("solver/crust_x0_mid.py", "free_body"): "the x₀ machinery: frees x₀ back to solve (i)'s closure",
         ("solver/crust_x0_mid.py", "with_x0"): "the x₀ machinery: sets x₀",
@@ -523,7 +526,8 @@ class X0Readers(unittest.TestCase):
         ("solver/member.py", "member_of"): "079d22d46af29824",
         ("solver/run_oracle.py", "_sid"): "d0d331fe7fb26eec",
         ("solver/run_oracle.py", "fe_budget_record"): "175a4c5530361873",
-        ("solver/solve.py", "_canonical"): "3f9a9700bb39a131",
+        ("solver/solve.py", "_canonical"): "b2bfc4e015b4693d",   # re-reviewed 12-29 (core ICB option 1): the declared
+        #   core_cmb_temperature enters the hash; no extent/composition read added
         ("solver/solve.py", "_comp"): "01f7fbe50fc691bf",
         ("solver/solve.py", "_crust_record_view"): "29a91a8d5d2382f9",
         ("solver/solve.py", "_crust_view"): "7c81772f48b8a57a",
@@ -532,7 +536,7 @@ class X0Readers(unittest.TestCase):
         ("solver/solve.py", "_record_view"): "6facf0745c5caba2",
         ("solver/solve.py", "_alloy_view"): "4ea75fc8552d75ba",
         ("solver/solve.py", "_silicate_route"): "bd006903bdde33d8",
-        ("solver/solve.py", "_solve_closure"): "6bcfaf73ee8c7b9a",   # light-grid formal step 3 §2, re-reviewed on 8d2663c4: the
+        ("solver/solve.py", "_solve_closure"): "a01de8a4eb476100",   # light-grid formal step 3 §2, re-reviewed on 8d2663c4: the
         #   read_counts note gains «grades» from acc.read_counts, after the solve-entry guard; no read takes a placeholder x₀
         #   re-reviewed 12-13 (T2 test_switchover, 55 H1): the roll-up reads material_notes.range_notes of the pass's made notes (the accepted pass's
         #   range notes, after the guard), not the collected notes; no extent/composition read added
@@ -573,7 +577,10 @@ class X0Readers(unittest.TestCase):
         #   now runs along the reference column as every view's (_lid_wiring); no line of this function comes from it
         #   re-reviewed 12-23 (item 3 note 16, again on the joint text b80e57a7): at a boundary without a T jump _carry_entropy hands one read view's s0 to the
         #   next (two views and a number); no extent/composition read added
+        #   re-reviewed 12-29 (core ICB option 1): it calls core_crossing.note on the made Answer's body; no extent/composition
+        #   read added here, the one inside is _sulphur below
         ("solver/solve.py", "solve"): "a1cf352d62128289",
+        ("solver/core_crossing.py", "_sulphur"): "9033c2ddadb79959",
         ("solver/validate.py", "_closure"): "8d1684376e556ea8",
         ("solver/validate.py", "_crust_card_rules"): "a6630576a34a3d3c",
         ("solver/validate.py", "_extent_rules"): "704e24b4059ae0db",
