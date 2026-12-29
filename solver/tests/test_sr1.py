@@ -9,7 +9,7 @@ import unittest
 from types import SimpleNamespace as NS
 from unittest import mock
 
-from solver import closure as cl, context, from_v1, solve as sv
+from solver import closure as cl, context, from_v1, result, solve as sv
 from solver import stepper as st
 
 X2 = 1000.0
@@ -109,7 +109,8 @@ class OnRealSolves(unittest.TestCase):
 
     def test_fixed_mode_gives_none(self):
         ans, _x = sv.solve(_earth(), context.Options(fixed_dr=20000.0))
-        self.assertNotIn("sensitivity_resolution", [x.kind for x in getattr(ans, "notes", ())])
+        self.assertIsInstance(ans, result.Answer, getattr(ans, "evidence", ans))    # board 2-83: a refusal has no notes
+        self.assertNotIn("sensitivity_resolution", [x.kind for x in ans.notes])
 
     def test_values_are_unchanged_by_the_note(self):
         ans, _x = sv.solve(_earth(), context.Options())

@@ -172,7 +172,7 @@ class MaxSplits(unittest.TestCase):
             self.assertEqual((out.kind, out.detail.get("budget")), ("unconverged", "MAX_SPLITS"))
             c.MAX_SPLITS = 16                            # control: with budget, the split is walled and searched
             out = c.solve_scalar(F, 1.0, 10.0)
-            self.assertNotEqual(out.kind, "unconverged")
+            self.assertEqual((out.kind, out.roots), ("no_bracket", []))    # board 2-83: «not unconverged» passed on any other end
         finally:
             c.MAX_SPLITS = saved
 
