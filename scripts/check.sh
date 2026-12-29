@@ -1430,6 +1430,8 @@ step "test_z_root.py" bash -c 'exec python3 engine/test_z_root.py'
 step "test_thermal_heat.py" bash -c 'exec python3 engine/test_thermal_heat.py'
 # 녹는 곡선을 자기 범위 안에서만 읽고 엔진 곡선으로 넘기는 규칙(보드 2-81). 맥 실측 1 초 안
 step "test_melt_handover.py" bash -c 'exec python3 engine/test_melt_handover.py'
+# 지각을 뚜껑에 맞추는 일이 걸음 안의 모든 상태에 걸리는지, 두 엔진(보드 2-82). 맥 실측 2 초 안
+step "test_crust_cap_stages.py" bash -c 'exec python3 engine/test_crust_cap_stages.py'
 step "test_window_edge.py" bash -c 'exec python3 engine/test_window_edge.py'
 step "test_modularity.py" bash -c 'exec python3 -m unittest nodes/tests/test_modularity.py'
 step "test_nodes.py" bash -c 'exec python3 -m unittest nodes/tests/test_nodes.py'

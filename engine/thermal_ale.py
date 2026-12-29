@@ -393,7 +393,7 @@ def _step(s, lid, th0: list, tb0, y0: list, t0: float, hh: float, k1: list):
     lam_d = s.basal.params["lambda_d"] if s.basal is not None else None
     a2 = hh * G
     # stage 2
-    y2 = [a + hh * G * b for a, b in zip(y0, k1)]
+    y2 = ts.crust_cap(s, [a + hh * G * b for a, b in zip(y0, k1)])      # board 2-82: every state evaluated
     t2 = t0 + G * dt
     hp.STEP["c"] = G                                           # f3: the guard's prediction at this stage's time
     f_pre2 = state_terms(s, *y2, t2, s._ale_state["grad"])     # sets layer_t_i at y2; a, b of ddl
@@ -412,7 +412,7 @@ def _step(s, lid, th0: list, tb0, y0: list, t0: float, hh: float, k1: list):
     k2 = _rates(f2)
     fi2 = _lid_fimp(lid, th2, y2, co2, dd2)
     # stage 3
-    y3 = [a + hh * (DEL * b + (1 - DEL) * c) for a, b, c in zip(y0, k1, k2)]
+    y3 = ts.crust_cap(s, [a + hh * (DEL * b + (1 - DEL) * c) for a, b, c in zip(y0, k1, k2)])   # also the end state
     t3 = t0 + dt
     hp.STEP["c"] = 1.0
     f_pre3 = state_terms(s, *y3, t3, g2)
@@ -520,7 +520,6 @@ def _run(s, cap_myr: float, opts: dict) -> dict:
                 st0 = s._ale_state
                 y1, th1, tb1, g1, q1 = _step(s, lid, st0["th"][:], None if st0["tb"] is None else st0["tb"][:],
                                              yy, tt, hh, k1)
-                y1 = ts.crust_cap(s, y1)
                 out.update(th=th1, tb=tb1, g=g1, q=q1, h=hh)
                 return y1
 

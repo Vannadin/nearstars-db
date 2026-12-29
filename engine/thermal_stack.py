@@ -621,9 +621,10 @@ def lid_base_reading(s, t: list, d_l: float, d_cr: float) -> float:
 
 
 def crust_cap(s, y: list) -> list:
-    """The end state of a step with the crust below the lid returned to the mantle: D_cr = min(D_cr, D_l), Morschhauser+
-    2011 eq. (23) without its numerical 100 m offset (board 2-62). The last act of both engines' `step`, so every trial
-    the step control sees is capped. A stack without `crust_recycling` keeps its state."""
+    """A state with the crust below the lid returned to the mantle: D_cr = min(D_cr, D_l), Morschhauser+ 2011 eq. (23)
+    without its numerical 100 m offset (board 2-62). Both engines' `step` applies it to every state it evaluates and to
+    the one it returns: the Λ ceiling is judged on each of them, and an uncapped one refused a run that should go on
+    (board 2-82). A stack without `crust_recycling` keeps its state."""
     return [*y[:3], min(y[3], y[2])] if s.opt.get("crust_recycling", False) else y
 
 
@@ -725,11 +726,11 @@ def run(s: Stack, cap_myr: float) -> dict:
         def step(y0, t0, hh):
             # one RK4 step on the step-start branch; with a track, the end state must keep the root too (C145)
             dt = hh / GYR_S
-            y2 = [a + 0.5 * hh * b for a, b in zip(y0, k1)]
+            y2 = crust_cap(s, [a + 0.5 * hh * b for a, b in zip(y0, k1)])      # board 2-82: every state evaluated
             k2 = _rates(state_terms(s, *y2, t0 + 0.5 * dt, grad))
-            y3 = [a + 0.5 * hh * b for a, b in zip(y0, k2)]
+            y3 = crust_cap(s, [a + 0.5 * hh * b for a, b in zip(y0, k2)])
             k3 = _rates(state_terms(s, *y3, t0 + 0.5 * dt, grad))
-            y4 = [a + hh * b for a, b in zip(y0, k3)]
+            y4 = crust_cap(s, [a + hh * b for a, b in zip(y0, k3)])
             k4 = _rates(state_terms(s, *y4, t0 + dt, grad))
             y_end = crust_cap(s, [a + hh * (b + 2 * c + 2 * d + e) / 6.0 for a, b, c, d, e in zip(y0, k1, k2, k3, k4)])
             if tracked:
