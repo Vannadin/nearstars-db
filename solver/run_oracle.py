@@ -185,7 +185,12 @@ ORACLE_TREE = "097a8aa3cfaf0b42f0b8c3a451a391095cc5c6cc"
 #: registration.frozen.md): engine/ changes in thermal_stack.py and thermal_ale.py (Stefan number of the whole mantle, crust
 #: capped at the lid, pole check in ALE, heat flow at the lid base), plus body_stack.py, samuel_stack.py and two test files,
 #: which are off the list. G4 at ORACLE_ENGINE_DIGEST. Re-declared at this engine/ tree.
-ORACLE_ENGINE_TREE = "4363368853c1c215c42b28946385ff4f8a52f91f"
+#: Melting curves and crust below the lid (12-30, boards 2-81, 2-82, 2-83, artifacts pc/ea-kernel/2-81 and 2-83,
+#: registration.frozen.md): engine/ changes in melt_exact.py, samuel_layer.py, samuel_model.py, samuel_thermal.py,
+#: thermal_ale.py, thermal_stack.py and bodies/mars.yaml (curves handed over at the end of their range, crust below the
+#: lid returned in every state), plus body_stack.py, four test files and a fixture, which are off the list. G4 at
+#: ORACLE_ENGINE_DIGEST. Re-declared at this engine/ tree.
+ORACLE_ENGINE_TREE = "cec8e8abf7a9bd0a40a5fc54e2c6a2933d4d884f"
 REPO = Path(lm._ENGINE).parent
 
 
@@ -228,7 +233,12 @@ ORACLE_ENGINE_FILES = REPO / "solver" / "oracle_engine_files.txt"
 #: Re-declared 12-29 (boards 2-61, 2-62, 2-63, 2-79): engine/thermal_stack.py and thermal_ale.py, the heat balance of the
 #: thermal histories (d6732f57, f5a95aff); was aaa907d3a74573c101ada60bfa242bbb9749c7d2f0c24e3839688029303fe732. G4: run.py
 #: earth, venus and mars print the same output, byte for byte, as at 8ac8921c (mars ends with rc 1 on both, C59).
-ORACLE_ENGINE_DIGEST = "fce48800ab95a369c2c1cd8ce8e2d9f192f6c1f235f42f216be26c4ca0bdae00"
+#: Re-declared 12-30 (boards 2-81, 2-82, 2-83): engine/melt_exact.py, samuel_layer.py, samuel_model.py, samuel_thermal.py,
+#: thermal_ale.py, thermal_stack.py and bodies/mars.yaml, the melting curves' hand-over and the crust below the lid
+#: (d5ac5966, c662da87, 6ee1d90f, aa187206); 2-83 changes no listed file; was
+#: fce48800ab95a369c2c1cd8ce8e2d9f192f6c1f235f42f216be26c4ca0bdae00. G4: run.py earth, venus and mars print the same output,
+#: byte for byte, at 3c818f82 and at 4d69993a (mars ends with rc 1 on both, C59).
+ORACLE_ENGINE_DIGEST = "0a0fffcbc9a21306780ec8a3424bca8feb5c9430c0a765df3fc62b851bbeb453"
 
 
 def oracle_engine_list(path=None) -> list:
