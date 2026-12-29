@@ -72,6 +72,7 @@
   "solver/closure.py": "38d6a1cdf5c70ab3",
   "solver/coexist.py": "7609dcb062021c88",
   "solver/context.py": "a22ada913fda24a8",
+  "solver/core_crossing.py": "99fc7f768b38fdf5",
   "solver/crust_ground.py": "92436111d1d56118",
   "solver/crust_view.py": "c567179ca45b04c0",
   "solver/crust_x0.py": "7f13186f9d6a4d87",
@@ -94,9 +95,9 @@
   "solver/material_joins.py": "6431a48022e795dc",
   "solver/material_kjoin.py": "92d837a2c676e00c",
   "solver/material_library.py": "dc04d3c2ae1c1ff6",
-  "solver/material_notes.py": "b28fea96afbae6c2",
+  "solver/material_notes.py": "d55cbe66ef6fa9ee",
   "solver/material_registry.py": "26f328ca5536c8d1",
-  "solver/material_view.py": "53985951196c2ccb",
+  "solver/material_view.py": "30842b1ee2ed3e4d",
   "solver/partition.py": "6e32d364cc0794bc",
   "solver/phase_zones.py": "cd411956b89eac20",
   "solver/range_sites.py": "296cc1ccab5dcd0f",
@@ -109,7 +110,7 @@
   "solver/served_state.py": "f794c5f2eb6db0f4",
   "solver/signs.py": "90724af70e9b8350",
   "solver/silicate_source.py": "230a5c7af745ef9e",
-  "solver/solve.py": "9e2bc167987e2ebf",
+  "solver/solve.py": "99a5ce6a84c23b8c",
   "solver/stepper.py": "8ae08f617c1caf50",
   "solver/validate.py": "4687881a530c190f",
   "solver/yamlio.py": "7aa0bff0e93c4f9e"
@@ -157,14 +158,14 @@
  "entry": "11-crust-cards",
  "external": {},
  "files": {
-  "solver/cards/crust/earth.crust-card.yaml": "3d64cdd354118f43d7340a53adc120fc0509b7c1",
-  "solver/cards/crust/mars.crust-card.yaml": "df14a24f361e224ae20820933db2af0612e9b526",
-  "solver/cards/crust/venus.crust-card.yaml": "7ec7fa400833ff3efb8aa92d3513b762c1a6b5b8"
+  "solver/cards/crust/earth.crust-card.yaml": "7b2c5ddaf476e4a44432ab95e7f5138aba46871c",
+  "solver/cards/crust/mars.crust-card.yaml": "898c408247ef71de802dc94a7ded9ab3baf8e1df",
+  "solver/cards/crust/venus.crust-card.yaml": "ced73af24ce0a05c0fb92bb45abdb4a704a79ef2"
  },
  "out_of_tree": {},
  "packages": {},
  "python": "3.12.16",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "rebuild:cards made again at bc16f2e0: total 646 leaves, moved 12, equal 634, largest relative move beside the named places 0.000e+00; FRESH on all three (solver.crust_ground --check --all, Mac), log fa38ee8f5c08ddfe48fdba707828385c75946bee"
+ "why": "rebuild:cards made again on the rebuilt sets, d17a1851: total 646 leaves, moved 12, equal 634, largest relative move beside the named places 0.000e+00; FRESH on all three (solver.crust_ground --check --all, Mac, 2026-12-29), log d89cb04870bb8f1f5bffb09edd4245c2df3a577d"
 }

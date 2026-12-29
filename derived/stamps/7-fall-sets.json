@@ -80,7 +80,7 @@
   "solver/material_kjoin.py": "92d837a2c676e00c",
   "solver/material_library.py": "dc04d3c2ae1c1ff6",
   "solver/material_registry.py": "26f328ca5536c8d1",
-  "solver/material_view.py": "53985951196c2ccb",
+  "solver/material_view.py": "30842b1ee2ed3e4d",
   "solver/partition.py": "6e32d364cc0794bc",
   "solver/refusals.py": "7c7023c99a236133",
   "solver/result.py": "2c9e1315c55b1a92",
@@ -124,9 +124,9 @@
  "entry": "7-fall-sets",
  "external": {},
  "files": {
-  "solver/materials/fall_sets/silicate_slb_default_bse.json.gz": "533448130713a19a45e79d92189f10be4a9ed0a3",
-  "solver/materials/fall_sets/silicate_slb_earth_dmm_wh2005.json.gz": "3d85f0a200256f248a2daaccbec560336cf3af01",
-  "solver/materials/fall_sets/silicate_slb_mars_khan2022.json.gz": "93ee5dae028fc0562b900b0f536235f95ecaa7b6"
+  "solver/materials/fall_sets/silicate_slb_default_bse.json.gz": "899915bca16ccc97fe7254a5bf43759c53a1d0cd",
+  "solver/materials/fall_sets/silicate_slb_earth_dmm_wh2005.json.gz": "84492a020060b2c4cc615d95424de6b6081ee21f",
+  "solver/materials/fall_sets/silicate_slb_mars_khan2022.json.gz": "53e649e42762ffa1f8c804cedeb1fc5af2ca2a79"
  },
  "out_of_tree": {},
  "packages": {},
@@ -197,7 +197,7 @@
   "solver/material_kjoin.py": "d20d3aa434f6cf1abb443881b6dee9457d32d05d",
   "solver/material_library.py": "e81bf93894653a54abea64a3b89f48af9364fc4c",
   "solver/material_registry.py": "49627ed89b05e8dc11cc8e9a36cf192a55581258",
-  "solver/material_view.py": "c3e09635dcf2beb5849d542037e01531b2a4dabf",
+  "solver/material_view.py": "5410b0014a6c4935502741eb71205a9aa0b75366",
   "solver/result.py": "f53832d6c8635850991f609db5e83b19bc3970c6",
   "solver/rhs.py": "a74aedded58a47e2bdf397204bd82189a82913e6",
   "solver/seam_join.py": "1d3d07117611f54d9392e2a9ed4ef6c3c5dccfa8",
@@ -207,5 +207,5 @@
   "solver/yamlio.py": "b6bcd2f5a5eae8dad29c9cf238ffbf906b643f48"
  },
  "stamp_rule": "source-v1",
- "why": "check:fa38ee8f5c08ddfe48fdba707828385c75946bee"
+ "why": "rebuild:PC sets rebuilt at 4c22e224, return 954ca57e0968cf0ba6fd6789861853c872adca48, VERDICT sets PASS, contents equal; committed at 46715835"
 }
