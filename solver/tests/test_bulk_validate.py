@@ -32,6 +32,9 @@ MARS_RADIUS = {"value": 3389.5 / 6371.0, "grade": "measured",
 #: crust-free form (crust_x0.load_without_crust) with the base, and PresetAndMaterials compares the bulk forms (which carry
 #: no crust key) with it
 CRUSTED = frozenset({"earth.yaml", "mars.yaml", "venus.yaml"})
+#: board 2-81: Mars's crust-free Body with its two new melting-curve entries (solidus_top, valid_to_gpa), their words too;
+#: without the two it is still the base's digest in the fixture
+MARS_WITH_CURVE_ENTRIES = "762a08663953368752d294affc6aa2ee1ebafb7615f9e63ea967e35fbbd97f96"
 MARS_RECORD_KEY = "19e84b63bac74c9a"            # silicate_slb_mars_khan2022's composition key (S1 §4.3)
 
 
@@ -122,6 +125,13 @@ class BitIdentity(unittest.TestCase):
                 doc = yaml.safe_load(p.read_text(encoding="utf-8"))
                 self.assertTrue(all(k in doc["inputs"] for k in ("crust_thickness_km", "crust_density")), p.name)
                 b = crust_x0.load_without_crust(doc, p.name)
+                if p.name == "mars.yaml":  # board 2-81: two melting-curve entries the base has not, which no solve reads
+                    whole, melting = b, doc["inputs"]["thermal_evolution"]["melting"]
+                    for k in ("solidus_top", "valid_to_gpa"):
+                        melting.pop(k)
+                    b = crust_x0.load_without_crust(doc, p.name)
+                    self.assertEqual(sv._canonical(b), sv._canonical(whole), p.name)
+                    self.assertEqual(digest(dataclasses.replace(whole, later_tools={})), MARS_WITH_CURVE_ENTRIES)
                 # crust grounding stage 1 §1 (6aba7897): the crusted bodies also declare the later-tools record
                 # crust_grounding, which the loader carries in Body.later_tools and no solver reads (D-A2-7); the base
                 # has none. Compare without it, and show the solve's own canonical does not see it.
