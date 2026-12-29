@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 from solver import band_walk
 from solver import body as bd
 from solver import closure as cl
-from solver import context, events, legacy_materials as lm, lid, material_notes, phase_zones, refusals, result, rhs
+from solver import context, core_crossing, events, legacy_materials as lm, lid, material_notes, phase_zones, refusals, result, rhs
 from solver import material_registry as mr, material_view as mv
 from solver import fixed_grid
 from solver import lid_thickness
@@ -1750,7 +1750,8 @@ def _canonical(body) -> dict:
     float (P1R-G4-SP-01, with LOWs G4-C-15 and G4-R-11). Values, units and bands of the declarations the solve reads
     enter; grades, sources, notes, counter-evidence, the body's name and the fields the solver never reads
     (declarations, solver_flags, later_tools, surface_declared, notes) do not, so a prose edit keeps the id and an
-    int/float spelling or a key order cannot move it."""
+    int/float spelling or a key order cannot move it. One declaration is read, after the solve, by the note on the core's
+    state: `core_cmb_temperature`; its value enters where it is declared."""
     def num(x):
         return float(x) if isinstance(x, (int, float)) and not isinstance(x, bool) else x
 
@@ -1769,7 +1770,9 @@ def _canonical(body) -> dict:
         return {"value": plain(d.value), "unit": d.unit, "band": plain(d.band), "uncertainty": num(d.uncertainty)}
 
     sf = body.surface
+    t_core = core_crossing.declared_t_cmb(body)
     return {
+        **({} if t_core is None else {"core_cmb_temperature": t_core}),
         "surface": {"m": num(sf.m), "p_s": num(sf.p_s), "p_s_source": sf.p_s_source, "t_s": num(sf.t_s),
                     "t_pot": num(sf.t_pot)},
         "radius": decl(body.radius),
@@ -2867,6 +2870,9 @@ def _solve_closure(body, options, warm, views, registry, _first=None, _id_option
         if s_note is not None:
             notes = list(notes) + [s_note]
         notes = list(notes) + [lithosphere_note(body, acc)] + method_parameter_notes(body, views) + library_derivative_notes(body, views)
+        core_note = core_crossing.note(body, qs, acc.profiles, x)       # core ICB option 1: after every value, a report only
+        if core_note is not None:
+            notes.append(core_note)
         ans = phase_zones.Answer(qs, lbs, profiles, (), tuple(notes), range=rng, zones=zones,
                                  closure_residual={"F": acc.F, "tol_F": acc.tol_F} if acc.tol_F is not None else None)
         return ans, x

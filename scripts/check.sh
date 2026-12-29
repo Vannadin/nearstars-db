@@ -1441,6 +1441,8 @@ step "test_fall_sets.py" bash -c 'exec python3 -m unittest solver/tests/test_fal
 step "test_unrepaired_rho.py" bash -c 'exec python3 -m unittest solver/tests/test_unrepaired_rho.py'
 # 2-80: 철의 열압력이 전체 압력을 넘는 곳의 밀도 읽기와 알림. 천체 통째 풀이 하나는 느린 계층
 step "test_expansion_side.py" bash -c 'exec python3 -m unittest solver/tests/test_expansion_side.py'
+# 핵 ICB 1안: 핵이 액체인지 고체인지와 내핵 경계를 답 뒤에 알림으로만 적음, 옛 core_state 와 대조
+step "test_core_crossing.py" bash -c 'exec python3 -m unittest solver/tests/test_core_crossing.py'
 step "test_swap_extension.py" bash -c 'exec python3 -m unittest solver/tests/test_swap_extension.py'
 step "test_p1fix_b2.py" bash -c 'exec python3 -m unittest solver/tests/test_p1fix_b2.py'
 step "test_coexist.py" bash -c 'exec python3 -m unittest solver/tests/test_coexist.py'

@@ -3,7 +3,8 @@
 
 A `Body` is built only by `validate` (or by tests). It is frozen, finite and in SI units. The solver reads
 `layers`, `boundaries`, `surface` and `closure` and nothing else (§X2); body-wide declarations and later-tools keys
-ride along for the history and the old nodes.
+ride along for the history and the old nodes. One exception: the note on the core's state, made after the solve, reads
+the declared `core_cmb_temperature` (core ICB option 1).
 """
 from __future__ import annotations
 
