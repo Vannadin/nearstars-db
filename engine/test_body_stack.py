@@ -1,4 +1,4 @@
-# 몸 파일에서 층 적분기 Stack 을 짓는 body_stack 의 시험 — 화성 칸 대조 · 비트 · 이름 댄 거절 · 가상 정체 지구 끝까지 (ⓐ1)
+# 몸 파일에서 층 적분기 Stack 을 짓는 body_stack 의 시험 — 화성 칸 대조 · 비트 · 이름 댄 거절 · 핵이 더 차가운 시작의 거절 (ⓐ1)
 """Checks for ⓐ1 (pre-registration `prereg-a1-body-stack.md`, frozen ea6000e1, addenda 1–2).
 
     python3 engine/test_body_stack.py
@@ -12,11 +12,13 @@ A1-화성-비트  — with those differences overwritten by the plate's values, 
                from its body file — the check runs on the no-layer form only.
 A1-거절      — each required field removed is refused by its name; Λ missing with no argument is refused; a bad grade
                and a non-number are refused; the shipped Earth (`mobile`) is refused by name.
-A1-끝까지    — the test-only stagnant Earth runs to its age or is refused by name; no `samuel_model` default is used.
+A1-역전      — the test-only stagnant Earth, whose core starts colder than its mantle's base, is read, built and run until
+               the named refusal of that crossing (board 2-83); no `samuel_model` default is used. Not a run to the age.
 """
 from __future__ import annotations
 
 import copy
+import math
 import sys
 import tempfile
 from pathlib import Path
@@ -103,8 +105,9 @@ b2.body.update(age_gyr=s2.body["age_gyr"], t_surface=s2.body["t_surface"])
 ra, rb = ts.run(b2, 10.0), ts.run(s2, 10.0)
 print(f"  [C145 접힘 사건] A1-화성-비트: body_stack {b2.fold_events} · samuel_stack {s2.fold_events}")
 key = lambda out: (out.get("refused"), [(r["t"], r["t_c"], r["t_m"], r["d_l"], r["d_cr"]) for r in out["rows"]])
-check("A1-화성-비트 — full run bit-identical to samuel_stack", key(ra) == key(rb),
-      f"{len(ra['rows'])} rows · refused {ra.get('refused')}")
+to_age = lambda out, age: out.get("refused") is None and len(out["rows"]) > 1 and abs(out["rows"][-1]["t"] - age) < 1e-9   # noqa: E731
+check("A1-화성-비트 — full run bit-identical to samuel_stack, and both reach the age", key(ra) == key(rb)      # board 2-83: two
+      and all(to_age(o, s2.body["age_gyr"]) for o in (ra, rb)), f"{len(ra['rows'])} rows · refused {ra.get('refused')} · {rb.get('refused')}")  # equal refusals passed
 
 # ── A1-거절
 doc = yaml.safe_load(MARS.read_text(encoding="utf-8"))
@@ -154,20 +157,23 @@ lam_override = bs.body_stack(MARS, profile=prof, crust_lambda=5.0).lam
 check("A1-거절 — crust_lambda overrides the body file's Λ", lam_override == 5.0 and b.lam == 11.7,
       f"file {b.lam} · override {lam_override}")
 
-# ── A1-끝까지 — the test-only stagnant Earth
+# ── A1-역전 — a start with the core colder than the mantle's base must be refused by name (board 2-83, note 1). Not a run to
+#    the age: no test takes a body file other than Mars's to its age (boards 2-85, 2-86).
 sm.DEFAULT_USES.clear()
+CROSSING = "T_c − T_b changed sign between t = "
 try:
     e = bs.body_stack(FAKE_EARTH)
     out = ts.run(e, 10.0)
-    print(f"  [C145 접힘 사건] A1-끝까지: {len(e.fold_events)} — {e.fold_events}")
-    end = out["rows"][-1]["t"] if out["rows"] else None
-    ran = out.get("refused") is None and end is not None and abs(end - e.body["age_gyr"]) < 1e-9
-    named = out.get("refused") is not None
-    check("A1-끝까지 — test-only stagnant Earth runs to its age or is refused by name", ran or named,
-          f"end {end} Gyr of {e.body['age_gyr']} · refused {out.get('refused')}")
-except bs.Refused as err:
-    check("A1-끝까지 — test-only stagnant Earth runs to its age or is refused by name", True, f"refused: {err}")
-check("A1-끝까지 — no samuel_model default used", sm.DEFAULT_USES == {}, str(sm.DEFAULT_USES))
+except Exception as err:                                     # refused while read or built, or a crash: no state was accepted
+    check("A1-역전 — the test-only stagnant Earth is read, built and started", False, f"{type(err).__name__}: {err}")
+else:
+    print(f"  [C145 접힘 사건] A1-역전: {len(e.fold_events)} — {e.fold_events}")
+    rows, why = out["rows"], out.get("refused")
+    ran = len(rows) >= 2 and all(math.isfinite(v) for r in rows for v in r.values() if isinstance(v, (int, float)))
+    check("A1-역전 — the test-only stagnant Earth is read, built and started", ran, f"{len(rows)} accepted states, all finite")
+    check("A1-역전 — it ends by the named refusal of the T_c − T_b crossing, nothing else", ran and (why or "").startswith(CROSSING),
+          f"end {rows[-1]['t'] if rows else None} Gyr of {e.body['age_gyr']} · {why or 'reached its age'}")
+    check("A1-역전 — no samuel_model default used", ran and sm.DEFAULT_USES == {}, str(sm.DEFAULT_USES))
 
 print(f"\n  test_body_stack — {'모두 통과' if fails == 0 else f'실패 {fails}'}")
 sys.exit(1 if fails else 0)

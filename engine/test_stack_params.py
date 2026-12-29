@@ -74,16 +74,22 @@ def evaluate(d: dict):
     return ts.state_terms(build(d), *STATE, -0.02)
 
 
+ENDS = []
+
+
 def short_run(d: dict):
     s_ = build(d)
     out = ts.run(s_, 10.0)
     print(f"  [C145 접힘 사건] short run: {len(s_.fold_events)} — {s_.fold_events}")
+    ENDS.append((out.get("refused"), out["rows"][-1]["t"]))                 # board 2-83: the rows alone do not say how it ended
     return [(r["t"], r["t_c"], r["t_m"], r["d_l"], r["d_cr"]) for r in out["rows"]]
 
 
 # ── A2-census, the swap-in half: each moved slot, changed alone, moves the output
 base = {n: evaluate(d) for n, d in FIX.items()}
 base_run = short_run(FIX_RUN)
+at_age = lambda end: end[0] is None and abs(end[1] - FIX_RUN["body"]["age_gyr"]) < 1e-9      # noqa: E731
+check("A2-가짜 — the short run reaches its age", at_age(ENDS[0]), str(ENDS[0]))
 
 
 def _swap(d: dict, where: str, key: str, fn) -> dict:
@@ -173,7 +179,7 @@ def build(d):
 out = {n: ts.state_terms(build(d), *job["state"], -0.02) for n, d in job["fix"].items()}
 run = ts.run(build(job["fix_run"]), 10.0)
 out["short run"] = [(r["t"], r["t_c"], r["t_m"], r["d_l"], r["d_cr"]) for r in run["rows"]]
-sys.stdout.buffer.write(pickle.dumps({"out": out, "defaults": dict(sm.DEFAULT_USES)}))
+sys.stdout.buffer.write(pickle.dumps({"out": out, "end": (run.get("refused"), run["rows"][-1]["t"]), "defaults": dict(sm.DEFAULT_USES)}))
 '''
 with tempfile.TemporaryDirectory() as tmp:
     jobf = Path(tmp) / "job.pkl"
@@ -189,6 +195,8 @@ check("A2-가짜 — both child processes ran", ok)
 if ok:
     same_as_parent = all(res["real"]["out"][n] == base[n] for n in FIX) and res["real"]["out"]["short run"] == base_run
     check("A2-가짜 — the real-module child reproduces this process bit for bit", same_as_parent)
+    for mode in ("real", "fake"):
+        check(f"A2-가짜 — the short run reaches its age ({mode} child)", at_age(res[mode]["end"]), str(res[mode]["end"]))
     for n in list(FIX) + ["short run"]:
         check(f"A2-가짜 — {n}: fake samuel_thermal/samuel_layer constants move nothing",
               res["fake"]["out"][n] == res["real"]["out"][n])

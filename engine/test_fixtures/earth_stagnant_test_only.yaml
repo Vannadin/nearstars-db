@@ -88,12 +88,13 @@ inputs:
   # 계산이 뒤에 없는 라벨이 된다.
   tectonic_regime:
     value: stagnant
-    grade: authored
-    test_only: "시험 전용 — 층 적분기(정체 뚜껑 모형)를 화성 아닌 값으로 끝까지 돌리는 가상 정체 지구 (prereg-a1 결정 ①). 출하 지구는 mobile 그대로"
-    source: "2018AsBio..18..873F, plus owner decision 2026-09-09 (C53 (b))"
-    note: "the grain-damage scheme (2014GeoJI.199..580F) reads Earth as transitional; C46's computed ladder scores Earth plutonic-squishy lid, and that disagreement is its own item"
+    grade: declared
+    test_only: "시험 전용 — 층 적분기(정체 뚜껑 모형)를 화성 아닌 값으로 돌리는 가상 정체 지구 (prereg-a1 결정 ①). 출하 지구는 mobile 그대로"
+    source: "made up for the test: prereg-a1-body-stack, decision ① (board 2-83)"
+    note: "no paper and no owner decision calls Earth stagnant; the shipped bodies/earth.yaml declares it mobile"
   # C20 열진화의 초기온도 — Nimmo+ 2004 Fig. 2 캡션의 인쇄값 "starting temperature of both mantle and core was
   # 4800 K", 실온도로 읽음: 핵 4800 K, 맨틀 바닥(실온도) 4800 K → 퍼텐셜 = 4800 / r_b(1.579, interior 단열비) = 3040 K.
+  # ⚠ 층 적분기의 비는 1.678 이라 실제 시작은 맨틀 바닥 5100.5 K — 핵(4800 K)이 더 차갑다. 값은 그대로 둔다 (보드 2-83 덧붙임 1).
   core_initial_temperature: 4800.0
   mantle_initial_potential_temperature: 3040.0
 
