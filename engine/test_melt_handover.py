@@ -45,6 +45,8 @@ for name, p, f in (("the solidus' second and third line", m.p_top, m.sol), ("the
     step = abs(f(p, math.nextafter(p, math.inf)) - f(p, p))
     check(f"A1 — {name} meet at {p:.3f} GPa", step < 1e-6, f"step {step:.1e} K")
 check("A1 — no shift where the curves cross", m.shift_sol == 0.0 and m.shift_liq == 0.0)
+check("A1 — the engine's own seams, 140 and 173.6 GPa, are among the seams a shell is cut at",
+      {140.0, 173.6} <= {round(p, 1) for p in m.seams}, str(m.seams))
 grid = [10.0 + 0.01 * k for k in range(1, 12901)]
 sol, liq = [m.sol(p) for p in grid], [m.liq(p) for p in grid]
 check("A1 — both rise at every 0.01 GPa from 10 to 139 GPa", all(b > a for a, b in zip(sol, sol[1:])) and
