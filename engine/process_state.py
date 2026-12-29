@@ -66,7 +66,6 @@ REGISTRY: dict[tuple[str, str], tuple[str, str, object]] = {
     ("ice_fr2015", "CLAMPED_STATES"): (COUNTER, "record of clamped states", None),
     ("rocky_roster", "_FUNNEL"): (COUNTER, "roster funnel counts", None),
     ("samuel_model", "DEFAULT_USES"): (COUNTER, "default-parameter uses", None),
-    ("samuel_model", "_RESOLVED"): (MEMO, "board 2-81: melting-curve sets with their hand-over, keyed by the coefficients' values", None),
     ("interior", "COMPOSITIONS"): (FLAG, "constant table swapped inside one call and restored in finally", None),
     ("parallel_points", "_FN"): (FLAG, "the function the helper is solving now", None),
     ("interior", "_REOPEN"): (FLAG, "re-entry guard while re-closing melt families inside one solve, reset in finally", None),

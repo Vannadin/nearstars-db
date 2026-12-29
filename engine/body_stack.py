@@ -164,8 +164,8 @@ def body_stack(body_path: Path, *, crust_lambda: float | None = None, profile=No
                "rho_crust": C["rho"], "cp_crust": C["cp"], "k_crust": C["k"]}),
     ]
     body = dict(v["body"], t_initial_gyr=T_INITIAL_GYR,
-                curves={"seam_gpa": L["solidus_seam_gpa"], "low": L["solidus_low"], "high": L["solidus_high"],
-                        "liquidus": L["liquidus"], "top": L[OPTIONAL_TOP], "valid_to_gpa": L["valid_to_gpa"]},
+                curves=sm.CurveSet(seam_gpa=L["solidus_seam_gpa"], low=L["solidus_low"], high=L["solidus_high"],
+                                   liquidus=L["liquidus"], top=L[OPTIONAL_TOP], valid_to_gpa=L["valid_to_gpa"]),
                 melt_extraction_below_pa=L["melt_extraction_below_pa"], delta_t_sol=L["delta_t_sol"],
                 crust_reference_fraction=L["crust_reference_fraction"])
     try:

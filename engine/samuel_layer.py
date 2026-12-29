@@ -99,8 +99,9 @@ class LayerGrid:
             shift = [k6 * (fe_mean * f - fe_m) if iron_shift else 0.0 for f in self.f]
             p = [pressure_gpa(x) for x in self.r]
             self.p_gpa = p
-            self.t_sol = [sm.solidus(pi, curves) - s for pi, s in zip(p, shift)]
-            self.t_liq = [sm.liquidus(pi, curves) - s for pi, s in zip(p, shift)]
+            mc = sm.melt_curves(curves)
+            self.t_sol = [mc.sol(pi) - s for pi, s in zip(p, shift)]
+            self.t_liq = [mc.liq(pi) - s for pi, s in zip(p, shift)]
             self.phi: list | None = None
         self.iron_shift = iron_shift
         self.fe_m = fe_m

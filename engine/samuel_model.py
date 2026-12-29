@@ -231,11 +231,17 @@ JOINT_SCAN_GPA = 0.01                       # the scan for the highest crossing;
 JOINT_TOL_K = 1e-6                          # a sign change that is a jump of either curve is no crossing
 
 
-def plate_curves() -> dict:
+class CurveSet(dict):
+    """A body's or plate's melting-curve coefficients. It also keeps its own hand-over (`melt_curves`), so that the work
+    is done once per set and nothing outlives the set."""
+    resolved: tuple | None = None                    # (the coefficients it was worked out from, MeltCurves)
+
+
+def plate_curves() -> CurveSet:
     """The plate's melting-curve coefficients (2023 SI eq. (9), and Duncan+ 2018's third solidus line) with their range —
     the values `solidus`/`liquidus` fall back to."""
-    return {"seam_gpa": st.SOLIDUS_SEAM_GPA, "low": st.SOLIDUS_LOW, "high": st.SOLIDUS_HIGH, "liquidus": st.LIQUIDUS,
-            "top": st.SOLIDUS_TOP, "valid_to_gpa": st.CURVES_VALID_TO_GPA}
+    return CurveSet(seam_gpa=st.SOLIDUS_SEAM_GPA, low=st.SOLIDUS_LOW, high=st.SOLIDUS_HIGH, liquidus=st.LIQUIDUS,
+                    top=st.SOLIDUS_TOP, valid_to_gpa=st.CURVES_VALID_TO_GPA)
 
 
 def _curves(curves: dict | None) -> dict:
@@ -370,18 +376,17 @@ class MeltCurves:
         return out
 
 
-_RESOLVED: dict = {}
-
-
 def melt_curves(curves: dict | None = None) -> MeltCurves:
-    """The curve set with its hand-over, kept by the **values** of the coefficients (tests and callers swap curves)."""
+    """The curve set with its hand-over. A `CurveSet` keeps it with the **values** it was worked out from, so a changed
+    coefficient is worked out again; a plain dict is worked out at every call (board 2-81: no process-wide memo)."""
     c = _curves(curves)
     key = tuple(tuple(v) if isinstance(v, (list, tuple)) else v
                 for v in (c["seam_gpa"], c["low"], c["high"], c["liquidus"], c.get("top"), c.get("valid_to_gpa")))
-    got = _RESOLVED.get(key)
-    if got is None:
-        got = _RESOLVED[key] = MeltCurves(c)
-    return got
+    if not isinstance(c, CurveSet):
+        return MeltCurves(c)
+    if c.resolved is None or c.resolved[0] != key:
+        c.resolved = (key, MeltCurves(c))
+    return c.resolved[1]
 
 
 def solidus(p_gpa: float, curves: dict | None = None) -> float:

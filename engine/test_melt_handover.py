@@ -72,11 +72,17 @@ ok, msg = refused(lambda: sm.melt_curves({k: v for k, v in MARS.items() if k != 
 check("A1 — a curve set without a range: refused by name", ok, msg)
 ok, msg = refused(lambda: m.sol(501.0), "500 GPa")
 check("A1 — past 500 GPa: refused by name", ok, msg)
+cs = sm.plate_curves()
+first = sm.melt_curves(cs)
+again = sm.melt_curves(cs)
+cs["valid_to_gpa"] = 23.5
+check("a set keeps its hand-over, and a changed coefficient is worked out again", first is again and
+      sm.melt_curves(cs) is not first and sm.melt_curves(cs).end == 23.5)
 check("the note: none while the body's curves cover it, else where and onto what",
       m.note(21.5) is None and m.note(114.0)["solidus"]["at_gpa"] == m.p_sol and "above_140_gpa" not in m.note(114.0)
       and "above_140_gpa" in m.note(150.0))
 
-# ── the memo is keyed by values
+# ── the kept hand-over goes by the values
 d1 = copy.deepcopy(MARS)
 a = sm.solidus(15.0, d1)
 d1["high"] = (d1["high"][0] - 50.0,) + tuple(d1["high"][1:])
