@@ -100,6 +100,20 @@ One place for what runs between a landing tip and the push. Each step names its 
    - **The directing seat counts what runs before it grants a run** (12-24: two grants made seven, then eight heavy
      processes against the Mac's six). Count by working folder across all seats, and say in the grant how many
      processes it covers.
+   - **A commit that changes a file under `engine/` runs `derived/check.py --moved 7-fall-sets` and
+     `--moved 8d-silicate-slb` before its short tests** (note 6, thermal stream 12-30: a cache added to
+     `engine/process_state.py`, a file the stored fall sets pin at run time, made the solver refuse its own tables;
+     the seat's short tests held no solver test and only the full run found it). A «runtime-blob … moved» line means
+     a stored table will refuse the tree: move the change out of that file or plan a rebuild; «code … moved» alone
+     is a restamp at the landing.
+   - **A registration that changes a file under `engine/` names the three steps every such landing brings:** the
+     crust cards made again and compared leaf by leaf (only ids may move), the oracle's `ORACLE_ENGINE_DIGEST` and
+     `ORACLE_ENGINE_TREE` declared again in a commit of their own after G4 is byte-equal at the landing tip, and
+     every stamp restamped only after that entry's own check passed. Left out, they surface as reds in the full run
+     (12-30: nine in `test_run_oracle`, three STALE cards, eleven stamps).
+   - **A test that holds a refusal says so in its name,** and is not counted as a run to the end (2-83: an
+     end-to-end line passed from 10-03 on a body refused while its file was read; behind it sat a second refusal
+     nobody had seen). A count of «bodies run to their age» lists only runs that reached it.
 2. **Full gate** (`scripts/check.sh`). It now includes the slow and heavy tiers: one `test_tier slow <id>` / `test_tier heavy <id>`
    step per env_tiers.yaml id, under gate env ∪ paths env ∪ that tier's env, in the pool.
    - The preflight prints the tiers, «heavy: RUN — every landing», and any TIER_OUTSIDE ids. A TIER_OUTSIDE id is a
