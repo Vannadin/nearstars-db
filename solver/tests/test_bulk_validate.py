@@ -407,6 +407,17 @@ class CoreLightShape(unittest.TestCase):
         self.assertIsInstance(b, vd.bd.Body, getattr(b, "text", ""))
         self.assertEqual(self.digest(b), self.S013_AT_F)
 
+    def test_hp_core_keeps_its_declared_light_elements(self):
+        """Board 2-89 W1: the core layer of a body given by elements carries core_light on fe_alloy_hp as it does on 2a."""
+        doc = mars_doc()
+        doc["bulk"]["params"]["core_material"] = "fe_alloy_hp"
+        two, hp = (vd.validate(d, "x", mats()) for d in (mars_doc(), doc))
+        self.assertIsInstance(hp, vd.bd.Body, getattr(hp, "text", ""))
+        two, hp = two.layers[0], hp.layers[0]
+        self.assertEqual((hp.material, hp.system), ("fe_alloy_hp", "iron_alloy"))
+        self.assertEqual(rs.plain(hp.composition), rs.plain(two.composition))
+        self.assertEqual(dict(hp.composition.value), {"S": 0.130, "O": 0.04, "C": 0.014})
+
     def test_every_non_mapping_is_the_named_refusal(self):
         for name, v in self.NON_MAPPINGS.items():
             with self.subTest(core_light=name):

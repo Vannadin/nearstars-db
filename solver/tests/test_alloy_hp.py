@@ -629,6 +629,66 @@ class SolvePath(unittest.TestCase):
         self.assertIsInstance(self._hp_view(), hp.HpView)
 
 
+class JoinedNotes(unittest.TestCase):
+    """Board 2-89 §2: notes that differ only in a sentence's number are one per side of its range, the ends as printed."""
+
+    def rows(self, *states, view=None):
+        from types import SimpleNamespace as NS
+        from solver import material_notes as mn
+        v = view or hp.HpView(HP, {"S": 0.05, "O": 0.02, "C": 0.01}, 4000.0)
+        return mn._typed_notes(NS(id="core"), v, [(0.0, (1.0, p, t, t, 0.0, 0.0), None) for p, t in states], v.typed_notes)
+
+    def about(self, notes, key="t_off_domain", slot="{t:.0f}"):
+        head = hp.rule_of(HP).texts[key].split(slot)[0]
+        return [n for n in notes if n.fields["text"].startswith(head)]
+
+    def test_cold_good_hot_is_two_notes(self):
+        got = self.about(self.rows((60e9, 2672.4), (80e9, 3100.2), (100e9, 3634.0), (120e9, 5000.0), (150e9, 7100.0), (160e9, 7300.0)))
+        self.assertEqual([(n.fields["from"], n.fields["to"], n.fields["p_min"], n.fields["p_max"]) for n in got],
+                         [(2672.0, 3634.0, 60e9, 100e9), (7100.0, 7300.0, 150e9, 160e9)])
+        text = hp.rule_of(HP).texts["t_off_domain"].replace("{t:.0f}", "2672–3634")
+        self.assertEqual((got[0].fields["text"], got[0].fields["range"]), (text, "declared_extension"))
+        self.assertTrue(got[0].text.endswith(text))
+
+    def test_a_limit_is_outside_when_printed(self):
+        """3999.7 K prints 4000 and 7000.3 K prints 7000: each still falls on its own side; 4000 and 5000 K give no note."""
+        got = self.about(self.rows((60e9, 3000.0), (70e9, 3999.7), (80e9, 4000.0), (90e9, 5000.0), (100e9, 7000.3), (110e9, 7100.0)))
+        self.assertEqual([(n.fields["from"], n.fields["to"]) for n in got], [(3000.0, 4000.0), (7000.0, 7100.0)])
+
+    def test_one_printed_number_is_the_text_as_it_was(self):
+        got = self.about(self.rows((60e9, 2672.1), (61e9, 2672.4)))
+        self.assertEqual([n.fields["text"] for n in got], [hp.rule_of(HP).texts["t_off_domain"].format(t=2672.0)])
+        self.assertNotIn("from", got[0].fields)
+
+    def test_gamma_sides_and_other_notes(self):
+        """γ below 1.0 and above 3.5 apart, 0.9996 (printed 1.000) with the low side; another sentence is never joined in."""
+        from types import SimpleNamespace as NS
+        from solver import material_view as mv
+        tx, gs = hp.rule_of(HP).texts, {1e9: 0.9, 2e9: 0.9996, 3e9: 3.6, 4e9: 3.75}
+        v = hp.HpView(HP, {"S": 0.05}, 4000.0)
+        fake = NS(mat=v.mat, material_id=v.material_id, typed_notes=lambda p, t: (
+            mv.DeclaredNote("m", "liq", tx["gamma_band"].format(gamma=gs[p]), mv.DECLARED_EXTENSION),
+            mv.DeclaredNote("m", "liq", tx["t_off_domain"].format(t=t - 3000.0), mv.DECLARED_EXTENSION),
+            mv.DeclaredNote("m", "liq", f"another sentence {t:.0f}", mv.IN_DATA)))
+        got = self.rows(*((p, 5000.0 + p / 1e9) for p in gs), view=fake)
+        self.assertEqual([(n.fields["from"], n.fields["to"]) for n in self.about(got)], [(2001.0, 2004.0)])
+        self.assertEqual([(n.fields["from"], n.fields["to"]) for n in self.about(got, "gamma_band", "{gamma:.3f}")], [(0.9, 1.0), (3.6, 3.75)])
+        self.assertEqual(sum(n.fields["text"].startswith("another") for n in got), 4)
+
+    def test_gamma_band_is_the_views_own(self):
+        """material_notes.GAMMA_BAND against HpView.typed_notes: the sentence appears just outside it and not on it."""
+        from solver import material_notes as mn
+        v, head = hp.HpView(HP, {"S": 0.05}, 4000.0), hp.rule_of(HP).texts["gamma_band"].split("{")[0]
+        real = type(v.mat.phases[0]).gruneisen
+        try:
+            for g, said in ((mn.GAMMA_BAND[0], False), (mn.GAMMA_BAND[1], False), (mn.GAMMA_BAND[0] - 1e-9, True),
+                            (mn.GAMMA_BAND[1] + 1e-9, True)):
+                type(v.mat.phases[0]).gruneisen = lambda *a, **k: g
+                self.assertEqual(any(n.text.startswith(head) for n in v.typed_notes(100e9, 5000.0)), said, g)
+        finally:
+            type(v.mat.phases[0]).gruneisen = real
+
+
 class A1n(unittest.TestCase):
     def test_note_carried_byte_equal(self):
         two_a = yaml.safe_load((ROOT / "solver" / "materials" / "fe_alloy_2a.yaml").read_text(encoding="utf-8"))

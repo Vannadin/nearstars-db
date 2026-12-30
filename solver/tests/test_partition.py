@@ -321,7 +321,27 @@ class RecordCore(unittest.TestCase):
         r = pt.partition(*self.doc({"S": 0.13, "O": 0.04, "C": 0.014}, material="fe_core_light"))
         self.assertIsInstance(r, Refusal)
         self.assertEqual(r.id, "input.not_in_vocabulary")
-        self.assertEqual(list(r.evidence["allowed"]), ["fe_prem", "fe_alloy_2a"])
+        self.assertEqual(list(r.evidence["allowed"]), ["fe_prem", "fe_alloy_2a", "fe_alloy_hp"])   # hp: board 2-89 W1
+
+    def test_hp_core_is_read_through_its_own_record(self):
+        """Board 2-89 W1: fe_alloy_hp by the elements form. The same light elements give 2a's plan but the material's name; Si,
+        which 2a has no row for, is taken; an element no row knows is refused with hp's rows; the default stays fe_prem."""
+        from solver import alloy_mix as am, material_registry as mr
+        cl = {"S": 0.10, "O": 0.03, "C": 0.01}
+        two, hp = pt.partition(*self.doc(cl)), pt.partition(*self.doc(cl, material="fe_alloy_hp"))
+        self.assertNotIsInstance(hp, Refusal, getattr(hp, "text", ""))
+        self.assertEqual(hp.layers[0], {**two.layers[0], "material": "fe_alloy_hp"})
+        self.assertEqual((hp.layers[1], hp.core_mass_fraction), (two.layers[1], two.core_mass_fraction))
+        b, p = self.doc({**cl, "Si": 0.02, "Ni": 0.04, "H": 0.001}, material="fe_alloy_hp")
+        for e, w in (("Fe", -0.021), ("Si", 0.01), ("Ni", 0.01), ("H", 0.001)):
+            b["elements"][e] = b["elements"].get(e, 0.0) + w
+        got = pt.partition(b, p)
+        self.assertNotIsInstance(got, Refusal, getattr(got, "text", ""))
+        r = pt.partition(*self.doc({"S": 0.10, "N": 0.02}, material="fe_alloy_hp"))
+        self.assertEqual((r.id, r.evidence["key"]), ("input.not_in_vocabulary", "params.core_light.N"))
+        self.assertEqual(list(r.evidence["allowed"]), list(am.alloy_of(mr.load(only=["fe_alloy_hp"]).get("fe_alloy_hp")).elements))
+        b, _p = wang_bulk()
+        self.assertEqual(pt.partition(b).layers[0]["material"], "fe_prem")
 
     def test_fe_prem_ni_sentence(self):
         b, _ = wang_bulk()

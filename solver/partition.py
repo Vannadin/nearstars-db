@@ -6,7 +6,7 @@ Three forms of the `bulk:` block:
   last role carries no extent, so earth_like written out equals presets.yaml's expansion.
 - (E) `{"elements": {symbol: value | {value, sigma?}}, "source_kind", "grade", "source", "counter_evidence_searched"}`,
   mass fractions summing to 1. `params`: `fe_metal_fraction` (default 0.8625, Wang+ 2018) and `core_material`
-  (`fe_prem` default, or `fe_alloy_2a` with `core_light: {element: mass fraction}` over the components its alloy_mix
+  (`fe_prem` default, or `fe_alloy_2a` / `fe_alloy_hp` with `core_light: {element: mass fraction}` over the components its alloy_mix
   record takes; Mars to the record, D2).
 - (P) `{"preset": name}`: presets.yaml's layer list, as from_v1 expands it today.
 
@@ -61,7 +61,7 @@ BULK = load_data(Path(__file__).resolve().parent / "data" / "schema.yaml")["bulk
 PRESETS_PATH = Path(__file__).resolve().parent / "data" / "presets.yaml"
 UNIT_SCALE = freeze({"%": 1e-2, "ppm": 1e-6, "ppb": 1e-9})
 TRIO = ("grade", "source", "counter_evidence_searched")
-CORE_MATERIALS = ("fe_prem", "fe_alloy_2a")
+CORE_MATERIALS = ("fe_prem", "fe_alloy_2a", "fe_alloy_hp")   # hp: board 2-89 W1; the author's choice, never the default
 
 
 @dataclass(frozen=True)
@@ -130,7 +130,7 @@ def _printed(s):
 
 def partition(bulk, params=None, where: str = "<bulk>"):
     """A `bulk:` block → `LayerPlan`, or a `Refusal`. Pure: reads only bulk.yaml (at import), presets.yaml and, for an
-    fe_alloy_2a core, that record through the registry (`only` it)."""
+    elements form, its core material's record through the registry (`only` it)."""
     try:
         return _partition(bulk, params or {}, where)
     except _Refuse as r:
@@ -207,10 +207,11 @@ def _core_composition(bulk_el, params, where):
     light = core_light(params, where)                       # core_light refuse (registration 71a1e719): the shape read
     if isinstance(light, Refusal):                          # on every core material, then a declared mapping only on
         raise _Refuse(light)                                # an alloy record
-    if light and not _is_alloy_record(mat, where):
+    alloy = _is_alloy_record(mat, where)
+    if light and not alloy:
         _no("input.bulk_core_light_not_alloy", where, f"핵 물질 '{mat}' 은(는) 가벼운 원소를 받지 않는다",
             material=mat, key="params.core_light")
-    if mat == "fe_alloy_2a":
+    if alloy:
         return _record_core(mat, params, where)
     printed = {k: _printed(v) for k, v in BULK["fe_prem_core_printed"].items()}
     held = {k: v for k, v in printed.items() if k in bulk_el}
@@ -235,7 +236,7 @@ def _is_alloy_record(mat, where, registry=None):
 
 
 def _record_core(mat, params, where):
-    """The fe_alloy_2a core (D2): the record's components, its mole frame and light-sum refusal, its grades."""
+    """An alloy record's core (D2; fe_alloy_hp by board 2-89 W1): the record's components, its mole frame and light-sum refusal, its grades."""
     from solver import alloy_mix as am, material_registry as mr
     reg = mr.load(only=[mat])
     if isinstance(reg, mr.LoadStop):
@@ -310,7 +311,7 @@ def _elements(bulk, params, where):
     def run(v, f):
         """Steps 1–3 on element values v: (core, rem, oxides, dropped, o_needed, o_rem, x)."""
         mat, x, disc = _core_composition(v, params, where)
-        core_mass = f * v["Fe"] / x["Fe"]    # x_Fe > 0: fe_prem 0.828/s_held; fe_alloy_2a 1 − Σlight, > 0 by mole_fractions' light-sum rule
+        core_mass = f * v["Fe"] / x["Fe"]    # x_Fe > 0: fe_prem 0.828/s_held; an alloy record 1 − Σlight, > 0 by mole_fractions' light-sum rule
         core = {k: xi * core_mass for k, xi in x.items()}
         rem = {}
         for k, m in v.items():

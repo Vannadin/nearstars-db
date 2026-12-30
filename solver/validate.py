@@ -939,7 +939,11 @@ def _bulk_e_layers(raw, params, plan, got, where):
     by_role = {l["role"]: l for l in plan.layers}           # by role, never by stack index (W-L15-01/-02)
     mat = by_role["core"]["material"]
     core = {"id": "core", "role": "core", "material": mat}
-    if mat == "fe_alloy_2a":                                  # Mars to the record (D2): the declared-light core
+    try:
+        alloy = pt._is_alloy_record(mat, where)                # board 2-89 W1: asked of the record, never by name
+    except pt._Refuse as r:
+        raise _Refuse(r.refusal)
+    if alloy:                                                  # Mars to the record (D2): the declared-light core
         light = pt.core_light(params, where)                   # follow-up 1 F1: the shared read; its refusal is ours
         if isinstance(light, Refusal):
             raise _Refuse(light)

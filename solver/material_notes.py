@@ -39,6 +39,7 @@ Wording comes from the record's fields only.
 """
 from solver import material_assemblage as ma, material_joins as mj, material_registry as mr, material_view as mv, result, stepper as st
 from solver import range_sites
+import re
 
 
 #: the fields a band note's terms are on, in BandNote order (error, dtdp_error, c_p_error)
@@ -103,9 +104,58 @@ def _expansion(layer, mid, reads) -> list:
     return out
 
 
+#: board 2-89 §2: the band HpView.typed_notes holds γ in (2a's); a test holds that the two places agree
+GAMMA_BAND = (1.0, 3.5)
+
+
+def _numbered(view) -> list:
+    """Board 2-89 §2: (pattern, low, high) of each sentence an alloy record's view emits with a number in it: outside [low, high]
+    it is met, so a printed number at a limit is outside it too."""
+    out = []
+    for ph in getattr(getattr(view, "mat", None), "phases", ()):
+        rule = getattr(ph, "rule", None)
+        texts = getattr(rule, "texts", None)
+        if not isinstance(texts, dict):
+            continue
+        for key, slot, (lo, hi) in (("t_off_domain", "{t:.0f}", getattr(rule, "t_domain", (None, None))),
+                                    ("gamma_band", "{gamma:.3f}", GAMMA_BAND)):
+            if lo is not None and texts.get(key, "").count(slot) == 1:
+                a, b = texts[key].split(slot)
+                out.append((re.compile(re.escape(a) + r"(-?[0-9.]+)" + re.escape(b)), lo, hi))
+    return out
+
+
+def _join_numbered(declared, view) -> list:
+    """Board 2-89 §2: `_typed_notes`' rows with the ones that differ only in a sentence's number put together, each side of the
+    sentence's range apart (never over the good stretch between). The ends are the printed numbers, `from` and `to`. One printed
+    number: the row as it was."""
+    forms, groups = _numbered(view), {}
+    for (mid, phase, text), d in declared.items():
+        key, num = (mid, phase, None, text), None
+        for i, (pat, lo, hi) in enumerate(forms):
+            m = pat.fullmatch(text)
+            if m is not None and not lo < float(m[1]) < hi:
+                key, num = (mid, phase, i, float(m[1]) >= hi), m
+                break
+        groups.setdefault(key, []).append((num, text, d))
+    rows = []
+    for (mid, phase, *_), g in groups.items():
+        _num, text, d = g[0]
+        if len(g) > 1:
+            a, b = min((m for m, _t, _d in g), key=lambda m: float(m[1])), max((m for m, _t, _d in g), key=lambda m: float(m[1]))
+            text = f"{a.string[:a.start(1)]}{a[1]}–{b[1]}{a.string[a.end(1):]}"
+            d = {**d, "from": float(a[1]), "to": float(b[1])}
+            for _m, _t, x in g[1:]:
+                d["range"] = _worse(d["range"], x["range"])
+                d["p_min"], d["p_max"] = min(d["p_min"], x["p_min"]), max(d["p_max"], x["p_max"])
+        rows.append(((mid, phase, text), d))
+    return rows
+
+
 def _typed_notes(layer, view, path, typed) -> list:
     """material_declared_note per (phase, text) from a non-record view's `typed_notes(p, t)` on the accepted nodes, with
-    the P range met. Only DeclaredNote is taken; any other object is a TypeError, never dropped silently."""
+    the P range met. Only DeclaredNote is taken; any other object is a TypeError, never dropped silently. Notes of one sentence
+    that differ in its number are one per side (`_join_numbered`)."""
     declared = {}
     for p, t in _reads(path):
         for n in typed(p, t):
@@ -116,8 +166,8 @@ def _typed_notes(layer, view, path, typed) -> list:
             _span(d, p, t)
     return [result.Note("material_declared_note", f"{mid} {phase}: {text}", {
         "layer": layer.id, "material": mid, "phase": phase, "text": text, "p_min": d["p_min"], "p_max": d["p_max"],
-        "range": d["range"]})
-        for (mid, phase, text), d in declared.items()]
+        "range": d["range"], **{k: d[k] for k in ("from", "to") if k in d}})
+        for (mid, phase, text), d in _join_numbered(declared, view)]
 
 
 def _carried(layer, view, path) -> list:
