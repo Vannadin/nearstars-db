@@ -13,7 +13,7 @@ main 99df438b8, post-freeze note 1 at 9ff9ecaf6).
 - `ReadView(read, p_stop, record_id)`: `state(p, t, guess_rho) → (ρ, dT/dP, ())` or `Stop("read_refusal", …)`;
   `events(t_index)`; per-pass counters `read_retried` (by kind) and `curve_end_steps`; the T-jump pin table (§4.5).
   A refusal is an exception whose class is named ReadRefusal and that carries `.kind` (c8's proto/inv.py); only
-  "extent", "past_deepest" and "pin_unserved" are retryable (§4.4; note 3 §2). A retryable refusal surfaces at h_min, or
+  RETRYABLE's kinds are retried (§4.4; note 3 §2; board 2-95). A retryable refusal surfaces at h_min, or
   at once when it is met by an accepted node's k1 read (§4.4). Any other exception escaping the read propagates: an
   engine error.
 - Post-freeze note 3 (artifacts main 037775429): every forced-field read carries `pin=(zone, curve, dir)` and goes
@@ -34,9 +34,10 @@ from solver import entropy_hold as eh, stepper as st
 
 Q_MAX = 0.9                                                 # reg-coexistence note 6 step 3 (68 GO, 5b9dfac53)
 RETRYABLE = frozenset({"extent", "past_deepest", "pin_unserved",    # §4.4 + note 3 §2: a trial stage outside what is built
+                       "p_negative",           # board 2-95: only a trial stage can lie at P < 0 (inward from P = 0)
                        "grade_undeclared"})    # light-grid formal step 3 §2 (owner 12-07): a trial stage only probing a
 #                                                cell of a grade the record does not serve retries, as «extent» does
-KINDS = frozenset({"extent", "past_deepest", "cut", "invalid_state", "tjump_untagged", "p_negative", "field_unknown",
+KINDS = frozenset({"extent", "past_deepest", "cut", "invalid_state", "tjump_untagged", "p_negative", "p_nan", "field_unknown",
                    "pin_unserved", "grade_undeclared", "unserved"})
 # item 3 B4 (owner 11-26 «나», post-freeze note 1): a zone the grid does not serve (outside it, or a cell with a corner
 # not ok) is read on the record's own table view, graded «fallback» and marked by the accepted nodes it served; every
@@ -277,6 +278,8 @@ class ReadView:
 
     # ── the read, as the engine's view ──────────────────────────────────────────────────────────────────────────
     def _refusal(self, p, t, e, kind):
+        if kind == "p_negative" and p != p:
+            kind = "p_nan"        # board 2-95: a P that is not a number follows a read's non-finite density: a defect, never retried
         self.read_retried[kind] = self.read_retried.get(kind, 0) + 1
         return st.Stop("read_refusal", {"p": p, "t": t, "material_id": self.material_id, "kind": kind,
                                         "why": str(e), "retryable": kind in RETRYABLE})
