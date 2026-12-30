@@ -190,7 +190,10 @@ ORACLE_TREE = "097a8aa3cfaf0b42f0b8c3a451a391095cc5c6cc"
 #: thermal_ale.py, thermal_stack.py and bodies/mars.yaml (curves handed over at the end of their range, crust below the
 #: lid returned in every state), plus body_stack.py, four test files and a fixture, which are off the list. G4 at
 #: ORACLE_ENGINE_DIGEST. Re-declared at this engine/ tree.
-ORACLE_ENGINE_TREE = "cec8e8abf7a9bd0a40a5fc54e2c6a2933d4d884f"
+#: Start temperatures and the lid rate at its rounding (12-31, boards 2-85 and 2-84, artifacts pc/ea-kernel/2-85 and 2-84,
+#: registration.frozen.md): engine/ changes in thermal_stack.py, thermal_ale.py and bodies/mars.yaml, plus files that are off
+#: the list, those of boards 2-83 and 2-91 among them. G4 at ORACLE_ENGINE_DIGEST. Re-declared at this engine/ tree.
+ORACLE_ENGINE_TREE = "3347d180f91faa889e9b8fc85f205408f27ba8c5"
 REPO = Path(lm._ENGINE).parent
 
 
@@ -238,7 +241,12 @@ ORACLE_ENGINE_FILES = REPO / "solver" / "oracle_engine_files.txt"
 #: (d5ac5966, c662da87, 6ee1d90f, aa187206); 2-83 changes no listed file; was
 #: fce48800ab95a369c2c1cd8ce8e2d9f192f6c1f235f42f216be26c4ca0bdae00. G4: run.py earth, venus and mars print the same output,
 #: byte for byte, at 3c818f82 and at 4d69993a (mars ends with rc 1 on both, C59).
-ORACLE_ENGINE_DIGEST = "0a0fffcbc9a21306780ec8a3424bca8feb5c9430c0a765df3fc62b851bbeb453"
+#: Re-declared 12-31 (boards 2-85 and 2-84): engine/thermal_stack.py, thermal_ale.py and bodies/mars.yaml, the layer engine's
+#: own start temperatures and the lid rate taken at its rounding (791c7361, e29cf2e1, d888dc47, 6fb6933e, 2d7273a9); boards 2-83 and 2-91 change no
+#: listed file; was 0a0fffcbc9a21306780ec8a3424bca8feb5c9430c0a765df3fc62b851bbeb453. G4: run.py earth, venus and
+#: mars at 73dbad04 against this commit, on the PC in the block pc/ea-kernel/2-85/pc-block; its verdict line G4 must say EQUAL
+#: before this commit lands.
+ORACLE_ENGINE_DIGEST = "f293db4697cfc4816b009b622179ee7531dea80c28fbda1fff46c68b978bb4c0"
 
 
 def oracle_engine_list(path=None) -> list:
