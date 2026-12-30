@@ -530,6 +530,8 @@
   globs: ["engine/bodies/mars.yaml", "solver/data/bse_ms95.yaml", "solver/data/library_submodels.yaml", "solver/data/presets.yaml", "solver/data/roles.yaml", "solver/data/schema.yaml", "solver/materials/schema.yaml"]
 "test_crust_cap_stages.py":  # modules by import, no file read
   globs: []
+"test_lid_rate_rounding.py":  # board 2-84: its two stored stages
+  globs: ["engine/test_fixtures/lid_rate_stages.json"]
 "test_refusal_reason.py":  # reads the text of every tracked test under engine/ and solver/ (git ls-files); board 2-83
   globs: ["engine/**.py", "solver/**.py"]
 "test_window_edge.py":  # 2-20 PC reads e640bd08
