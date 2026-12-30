@@ -549,11 +549,60 @@ class Filter(unittest.TestCase):
         OffPathExtent("test_retried_and_same_answer").test_retried_and_same_answer()
 
     def test_retryable_set(self):
-        self.assertEqual(rv.RETRYABLE, frozenset({"extent", "past_deepest", "pin_unserved",   # read-view note 3 §2
+        self.assertEqual(rv.RETRYABLE, frozenset({"extent", "past_deepest", "pin_unserved", "p_negative",   # read-view note 3 §2; board 2-95
                                                   "grade_undeclared"}))   # light-grid formal step 3 §2 (owner 12-07)
         view = rv.ReadView(FixtureRead([]), 0.0, "fixture_read")
         for kind in sorted(rv.KINDS):
             self.assertIs(view._refusal(1.0, 1.0, ValueError("x"), kind).record["retryable"], kind in rv.RETRYABLE)
+
+    # ── board 2-95: a negative pressure of a trial stage is retried; one that is not a number is a read's defect ──
+    def light(self, deriv):
+        """A run whose stages are read by GridRead's own first check on P (the site that raises `p_negative`)."""
+        from solver import light_read as lr
+        read = FixtureRead([])
+        plain = read.state
+
+        def state(p, t, *a, **k):
+            if p < 0 or p != p:
+                lr.GridRead._state(None, p, t)                     # raises before it touches the read
+            return plain(p, t, *a, **k)
+        read.state = state
+        view = rv.ReadView(read, 0.0, "fixture_read")
+
+        def f(x, y):
+            got = view.state(y[1], 1600.0)
+            return got if isinstance(got, st.Stop) else (0.0, deriv(x, y), 0.0, 0.0, 0.0, 0.0)
+        opt = st.Options(rtol=1e-8, floors=(1.0, 1e-9, 1.0, 1.0, 1.0, 1.0), h0=3.0, h_min=1e-6, h_max=50.0, max_steps=100000,
+                         event_tol=1e-12, event_rewalks=32, event_min_progress=1e-9)
+        return st.run(f, 0.0, (1.0, 1.0, 1.0, 1.0, 0.0, 0.0), 4.0, opt), view
+
+    def test_negative_trial_pressure_goes_on(self):
+        """P decays to 1/e⁸ and never turns negative, but a first step of 3 lands a stage below zero: retried, and the run ends."""
+        r, v = self.light(lambda x, y: -2.0 * y[1])
+        self.assertEqual(r.stop.kind, "end", r.stop)
+        self.assertAlmostEqual(r.y[1], math.exp(-8.0), delta=1e-6)
+        self.assertGreaterEqual(v.read_retried["p_negative"], 1)
+        with mock.patch.object(rv, "RETRYABLE", rv.RETRYABLE - {"p_negative"}):          # the mutant: today's end at once
+            r, v = self.light(lambda x, y: -2.0 * y[1])
+        self.assertEqual((r.stop.kind, r.stop.record.record["kind"], r.counters.accepted), ("refused", "p_negative", 0))
+
+    def test_negative_at_every_step_ends_by_name(self):
+        """A path that itself runs below zero (P = 1 − x): the end comes at the shortest step, by the same name, with the retries counted."""
+        r, v = self.light(lambda x, y: -1.0)
+        rec = r.stop.record.record
+        self.assertEqual((r.stop.kind, rec["kind"], rec["retryable"]), ("refused", "p_negative", True))
+        self.assertGreater(v.read_retried["p_negative"], 1)
+        self.assertAlmostEqual(r.x, 1.0, delta=2e-5)
+
+    def test_nan_pressure_is_a_defect_and_ends_at_once(self):
+        """A slope that is not a number (what a read's non-finite density leaves) in stage 2: the next stage's P is NaN."""
+        def deriv(x, y):
+            return math.nan if 0.0 < x < 0.7 else 0.0
+        r, v = self.light(deriv)
+        rec = r.stop.record.record
+        self.assertEqual((r.stop.kind, rec["kind"], rec["retryable"]), ("refused", "p_nan", False))
+        self.assertEqual((r.counters.refused_stage, v.read_retried), (1, {"p_nan": 1}))
+        self.assertNotEqual(rec["p"], rec["p"])
 
     def case_other_stops_retried(self):
         """68 on C4: an off-path Stop that is not a read refusal (a dict record without «retryable», or record None)
