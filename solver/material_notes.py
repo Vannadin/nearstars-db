@@ -133,7 +133,7 @@ def _join_numbered(declared, view) -> list:
     for (mid, phase, text), d in declared.items():
         key, num = (mid, phase, None, text), None
         for i, (pat, lo, hi) in enumerate(forms):
-            m = pat.fullmatch(text)
+            m = pat.fullmatch(text)      # x3-ok: a record's own note, not a refusal; its printed number is read back (2-89 §2)
             if m is not None and not lo < float(m[1]) < hi:
                 key, num = (mid, phase, i, float(m[1]) >= hi), m
                 break
