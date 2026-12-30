@@ -678,8 +678,8 @@
   globs: []
 "test_p1fix_l1.py":  # 2-20 PC reads e640bd08
   globs: []
-"test_stepper.py":  # 2-20 PC reads e640bd08: ran under the hook (rc 0), no pass-class read
-  globs: []
+"test_stepper.py":  # by hand (board 2-87): StandsStill makes its mutants from the module's source
+  globs: ["solver/stepper.py"]
 "test_fe_prem_copy.py":  # 2-20 PC reads e640bd08
   globs: ["engine/tools/reference_adiabats.py"]
 "test_material_evaluators.py":  # 2-20 PC reads e640bd08
