@@ -800,6 +800,9 @@ def census_command(name: str, target: list, env_extra=None, flags=(), report=Non
     else:
         verdict = next((ln for ln in lines if ln.startswith("[LOAD")), f"[LOAD-RED] {name} — no census line (rc {rc})")
     tail = " | ".join(t[:160] for t in lines[-3:])
+    ran = next((ln for ln in lines if ln.startswith("[GENERATOR]")), None)      # generator_check.py: which commit and blobs ran
+    if ran:
+        verdict += f" · {ran}"
     said = target_said(name, lines) if rc != 0 else []
     if said:       # 68 n3 on ba56bcf0d: a non-zero target names its own failure in the line, not only the census's
         tail += " · target said: " + " | ".join(t[:200] for t in said)
@@ -815,7 +818,7 @@ def census_command(name: str, target: list, env_extra=None, flags=(), report=Non
     budget_note = f"budget {bud[0]:.0f} s on {bud[2]}" if bud else f"budget none on {machine_key()}"
     clock = f" · {budget_note} · start {start} · wall {time.monotonic() - t0:.0f} s"
     return (not over and rc == 0 and verdict.startswith("[LOAD]"),
-            f"rc {rc} · {verdict[:400]} · {tail}{clock}")
+            f"rc {rc} · {verdict[:900 if ran else 400]} · {tail}{clock}")
 
 
 SAID = re.compile(r"^\s*\[?(FAIL|STOP|NOT OK)\b|^Traceback|^\s*\w*(Error|Exception)\b|:\s*(FAIL|RED)\s*$")
