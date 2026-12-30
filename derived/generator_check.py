@@ -1,17 +1,21 @@
 # 파생 기록의 검사로, 도장이 가리키는 바로 그 생성기를 돌림 — artifacts origin/main 의 블롭을 임시 폴더에 꺼내 이 과정 안에서 실행(항목 8a·8e·8f)
-"""python3 derived/generator_check.py GENERATOR [DATA ...] [--writes FILE] [--and-test MODULE]
+"""python3 derived/generator_check.py GENERATOR [DATA ...] [--writes FILE [--bytes-on MACHINE]] [--and-test MODULE]
 
 GENERATOR and DATA are `out_of_tree` paths of an entry. They are read from the artifacts commit that check.py's stamp reads
 (origin/main as it fetched it), not from the working files of the artifacts checkout, which may be old or on another branch.
 The generator runs in this process, so that the load census sees what it imports: as `python3 GENERATOR <this tree> --check`,
-or with --writes as `python3 GENERATOR <scratch file>`, whose bytes must equal FILE's in this tree. With --and-test the
-unittest target runs after it. rc 0 only when all of it passes; every refusal is a STOP line that names its cause.
+or with --writes as `python3 GENERATOR <scratch file>`, whose bytes must equal FILE's in this tree. With --bytes-on that is
+asked on that machine alone (`Darwin-arm64`); on any other the two loaded records are compared: the same keys in the same
+order, the same texts, numbers within 1e-8 relative (directing, 2026-12-14: machine differences pass). A [JUDGED] line says
+which of the two it was. With --and-test the unittest target runs after it, and must run a test. rc 0 only when all of it
+passes; every refusal is a STOP line that names its cause.
 The [GENERATOR] line names the commit and each blob; check.py carries it into the entry's line.
 
 Why: 8e's stamp held a generator that no longer wrote the record and could not run on the engine, from 11 to 31 Dec 2026.
 Its check compared the record with the old engine and never ran the generator."""
 import contextlib
 import os
+import platform
 import runpy
 import subprocess
 import sys
@@ -87,6 +91,36 @@ def run_generator(script: Path, args: list) -> int:
     return code
 
 
+REL = 1e-8
+
+
+def record_diff(a, b, at: str = "") -> str | None:
+    """The first place where two loaded records differ, or None. A number is not a text, an int not a float."""
+    if type(a) is not type(b):
+        return f"{at or 'the record'}: {type(a).__name__} and {type(b).__name__}"
+    if isinstance(a, dict):
+        if list(a) != list(b):
+            return f"{at or 'the record'}: other keys, or in another order"
+        return next((d for d in (record_diff(a[k], b[k], f"{at}.{k}") for k in a) if d), None)
+    if isinstance(a, list):
+        if len(a) != len(b):
+            return f"{at}: {len(a)} and {len(b)} items"
+        return next((d for d in (record_diff(x, y, f"{at}[{i}]") for i, (x, y) in enumerate(zip(a, b))) if d), None)
+    same = a == b or (isinstance(a, float) and abs(a - b) <= REL * max(abs(a), abs(b)))
+    return None if same else f"{at}: {a!r} and {b!r}"
+
+
+def judge_written(new: bytes, old: bytes, bytes_on: str | None) -> tuple[str | None, str]:
+    """(the first difference or None, what was judged)."""
+    here = f"{platform.system()}-{platform.machine()}"
+    if bytes_on in (None, here):
+        return (None if new == old else "other bytes"), f"the bytes, on {here}"
+    import yaml
+    d = record_diff(yaml.safe_load(old.decode("utf-8")), yaml.safe_load(new.decode("utf-8")))
+    return d, (f"the loaded records, numbers within {REL:g} relative, on {here} (the bytes are {bytes_on}'s; here they are "
+               f"{'equal too' if new == old else 'not equal'})")
+
+
 def option(argv: list, name: str):
     if name not in argv:
         return None, argv
@@ -97,6 +131,7 @@ def option(argv: list, name: str):
 def main(argv: list) -> int:
     test, argv = option(argv, "--and-test")
     writes, argv = option(argv, "--writes")
+    bytes_on, argv = option(argv, "--bytes-on")
     with tempfile.TemporaryDirectory() as d:
         os.environ["LOAD_CENSUS_OOT_ROOT"] = d            # the census judges a module of the generator's as if from the checkout
         line = fetch(argv, Path(d))
@@ -107,14 +142,21 @@ def main(argv: list) -> int:
             if not out.is_file():
                 print(f"STOP: {script.name} wrote no file")
                 rc = 1
-            elif out.read_bytes() != (REPO / writes).read_bytes():
-                print(f"STOP: {writes} differs from what {script.name} writes")
-                rc = 1
+            else:
+                diff, how = judge_written(out.read_bytes(), (REPO / writes).read_bytes(), bytes_on)
+                line += f"; [JUDGED] {how}"
+                if diff:
+                    print(f"STOP: {writes} differs from what {script.name} writes: {diff[:300]}")
+                    rc = 1
     print(f"{line}; rc {rc}")
     if rc == 0 and test:
         sys.path.insert(0, str(REPO))
         os.chdir(REPO)
-        rc = 0 if unittest.main(module=None, argv=["unittest", test], exit=False).result.wasSuccessful() else 1
+        r = unittest.main(module=None, argv=["unittest", test], exit=False).result
+        if r.testsRun <= len(r.skipped):                 # wasSuccessful() is True for no test at all
+            print(f"STOP: {test} ran no test ({r.testsRun} found, {len(r.skipped)} skipped)")
+            return 1
+        rc = 0 if r.wasSuccessful() else 1
     return rc
 
 

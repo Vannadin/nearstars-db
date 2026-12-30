@@ -4,6 +4,7 @@ census step's companion). Planted controls run on strings and scratch dicts; not
 import importlib.util
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -33,15 +34,13 @@ class Census(unittest.TestCase):
 
     def test_generator_check_reads_the_commit_the_stamp_reads(self):
         """derived/generator_check.py keeps its own copy of the refs, so that the census does not see check.py's imports."""
-        spec = importlib.util.spec_from_file_location("generator_check", ck.HERE / "generator_check.py")
-        gc = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(gc)
+        gc = GeneratorCheck.module()
         self.assertEqual(gc.REFS, ck.ARTIFACTS_REFS)
         for name in ("8a-h2o", "8e-fe-alloy-2a", "8f-fe-alloy-hp"):       # and the check runs every file the stamp holds, no other
             e = ck.entries(DOC)[name]
             argv = e["check"]["argv"][2:]
             self.assertEqual([a for a in argv[:argv.index("--and-test") if "--and-test" in argv else None]
-                              if a != "--writes" and a not in e["files"]], e["out_of_tree"], name)
+                              if a not in ("--writes", "--bytes-on", "Darwin-arm64") and a not in e["files"]], e["out_of_tree"], name)
 
     def test_an_entry_with_a_generator_out_of_tree_runs_it(self):
         """The rule of files.yaml's head, for every entry that holds a stamp."""
@@ -52,6 +51,13 @@ class Census(unittest.TestCase):
 
 class GeneratorCheck(unittest.TestCase):
     """derived/generator_check.py on made-up artifacts: what it passes, and each refusal by its name (directing, 31 Dec 2026)."""
+
+    @staticmethod
+    def module():
+        spec = importlib.util.spec_from_file_location("generator_check", ck.HERE / "generator_check.py")
+        gc = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(gc)
+        return gc
 
     def run_on(self, files: dict, *args, art=True):
         with tempfile.TemporaryDirectory() as d:
@@ -93,8 +99,37 @@ class GeneratorCheck(unittest.TestCase):
                 rc, out = self.run_on(files, *args, art=art)
                 self.assertEqual(rc, 1, out)
                 self.assertRegex(out, r"(?m)^STOP: .*" + words)
+        for test in ("solver.tests.test_none", "json"):      # a module that is not there, and one without a test
+            rc, out = self.run_on(ok, "gen.py", "--and-test", test)
+            self.assertEqual(rc, 1, out)
+        self.assertRegex(out, r"(?m)^STOP: json ran no test")
         rc, out = self.run_on({"gen.py": "print('the record differs'); raise SystemExit(1)"}, "gen.py")      # its own verdict stands
         self.assertEqual((rc, "STOP" in out), (1, False), out)
+
+    def test_written_record_on_the_other_machine(self):
+        """Bytes on the reference machine; elsewhere the records, and the line says which (audit 55 on 9cfbb884)."""
+        gc = self.module()
+        old = b"a: 1.0\nn: 3\nt: word\nl: [1.0, 2.0]\n"
+        here = f"{gc.platform.system()}-{gc.platform.machine()}"
+        for new, on, bad in ((old, here, None), (old + b"# x\n", here, "other bytes"), (old + b"# x\n", None, "other bytes"),
+                             (old + b"# x\n", "elsewhere", None), (old.replace(b"2.0", b"2.000000000000001"), "elsewhere", None),
+                             (old.replace(b"2.0", b"2.0000001"), "elsewhere", r"^\.l\[1\]: "), (old.replace(b"3", b"4"), "elsewhere", r"^\.n: "),
+                             (old.replace(b"word", b"words"), "elsewhere", r"^\.t: "), (old.replace(b"3", b"3.0"), "elsewhere", r"^\.n: int and float"),
+                             (old.replace(b"n: 3\n", b""), "elsewhere", "other keys"), (old.replace(b", 2.0", b""), "elsewhere", "2 and 1 items"),
+                             (old.replace(b"2.0", b".nan"), "elsewhere", r"^\.l\[1\]: ")):
+            with self.subTest(new=new, on=on):
+                diff, how = gc.judge_written(new, old, on)
+                self.assertTrue(diff is None if bad is None else re.search(bad, diff or ""), diff)
+                self.assertTrue(how.startswith("the bytes" if on in (None, here) else "the loaded records"), how)
+
+    def test_the_census_drops_a_callers_root(self):
+        """LOAD_CENSUS_OOT_ROOT from outside would cover a declared name in a foreign folder."""
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "show.py"
+            f.write_text("import os\nprint('ROOT', os.environ.get('LOAD_CENSUS_OOT_ROOT'))\n", encoding="utf-8")
+            r = subprocess.run([sys.executable, "-B", str(ck.HERE / "load_census.py"), "--entry", "8f-fe-alloy-hp", "--", str(f)],
+                               capture_output=True, text=True, cwd=ck.REPO, env={**os.environ, "LOAD_CENSUS_OOT_ROOT": d})
+        self.assertIn("ROOT None", r.stdout, r.stdout + r.stderr)
 
     def test_planted_unlisted_json_and_generated_py_are_red(self):
         """N17: an unlisted .json under engine/, and a .py with the generated header that is not listed."""

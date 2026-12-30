@@ -18,7 +18,8 @@
 # out of tree has a check that RUNS that generator, from the artifacts commit its stamp reads (derived/generator_check.py), and not only
 # one that looks at the record. The first stamp of 8b, 8c and 8d waits for such a check: their generators have no --check yet
 # and write files (`--writes`), 8c and 8d from tables that take hours. An in-tree generator is in the entry's code closure, so
-# an edit of it moves the stamp; the first stamp of 6 and 9 needs a check that runs it as well (their census already does).
+# an edit of it moves the stamp. One stamped entry is outside the rule: 12, whose builder is on no artifacts main in the version
+# that wrote its grids, so neither its check nor its stamp sees it (board 2-98). The first stamp of 6 and 9 needs a check that runs it as well (their census already does).
 # check.tolerance / check.reference_machine: G1 «the check … with its tolerance and reference machine» (census red if absent).
 
 entries:
@@ -147,9 +148,9 @@ entries:
     derived: [engine/reference_adiabats.json]
     out_of_tree: [rewrite/phase2-records/gen_h2o.py, rewrite/phase2-records/gen_iapws95.py]   # gen_h2o loads gen_iapws95 (load census, 12-24)
     packages: [SeaFreeze]
-    check: {kind: command, argv: ["{python}", derived/generator_check.py, rewrite/phase2-records/gen_h2o.py, rewrite/phase2-records/gen_iapws95.py, --writes, solver/materials/h2o.yaml],
-             tolerance: "exact bytes of what the stamped generator writes",
-             reference_machine: "any machine (rebuilt byte for byte on the Mac 2026-12-30)"}
+    check: {kind: command, argv: ["{python}", derived/generator_check.py, rewrite/phase2-records/gen_h2o.py, rewrite/phase2-records/gen_iapws95.py, --writes, solver/materials/h2o.yaml, --bytes-on, Darwin-arm64],
+             tolerance: "exact bytes on the reference machine; elsewhere the loaded records: same keys and texts, numbers within 1e-8 relative (on Linux two of 2104 leaves differed, by 3e-15, in the blobs 9f5c1290 and 1374b852)",
+             reference_machine: "Darwin-arm64 (the machine the committed bytes come from)"}
   8b-fe-prem:
     row: 8b
     files: [solver/materials/fe_prem.yaml, solver/materials/fe_prem_legacy.yaml]
