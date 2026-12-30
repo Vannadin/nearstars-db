@@ -217,6 +217,7 @@ class RefusingBody(unittest.TestCase):
         """B3: the giant's refusal is injected as interior_layers' result; the old nodes run and decline."""
         rec = ro.one("engine/bodies/alpha_centauri_a_b.yaml", "declared", FAST)
         self.assertEqual(rec["outcome_kind"], "refusal")
+        self.assertEqual(rec["refusal"]["id"], "input.composition_undeclared")      # not one about giants as such (board 2-83)
         self.assertTrue(rec["legacy_nodes"])
         self.assertIn("internal_heat_nontidal", rec["legacy_nodes"])
 
