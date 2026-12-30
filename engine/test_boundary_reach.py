@@ -42,6 +42,9 @@ NOT_RECIPES = ("run.py", "build_graph_page.py", "dynamo_table.py", "rocky_roster
 #:   edge's own note says so, and records that the hook never fired on Earth or Pandora although
 #:   `interior_layers` emits the value. Its absence from this table IS the negative control.
 REACH = {
+    # 2-85: 선언이 없는 핵 시작온도를 핵 경계 압력의 고상선에서 정한다. 압력은 층 엔진 자신의 구조(`prof.pressure(r_c)`)에서 오고,
+    #   chain.yaml 의 어느 노드 출력도 읽지 않는다 — 새 간선 없음.
+    "body_stack.py": {"p_cmb"},
     "cmb_flux.py": {"cmb_pressure", "cmb_temperature", "core_radius", "core_radius_earth",
                     "p_cmb", "r_cmb"},
     "core_energy.py": {"cmb_pressure", "cmb_temperature", "core_radius", "core_radius_earth",
