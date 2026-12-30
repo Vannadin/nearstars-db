@@ -1,6 +1,7 @@
 # 파생 파일 관문 시험 — 조사(기본 거부)가 오늘 트리에서 통과하고, 해시 규칙·스탬프 대조·DAG·재스탬프 까닭·닫힘이 심은 대조군에서 제 결과를 내는지
 """python3 derived/test_derived.py   (prereg pc/sg-gate/prereg-sg-gate.frozen.md 1765b55c; the landing runs it as the
 census step's companion). Planted controls run on strings and scratch dicts; nothing in the tree is changed."""
+import importlib.util
 import json
 import os
 import signal
@@ -28,7 +29,72 @@ class Census(unittest.TestCase):
                                 "11", "12"})              # 11: crust grounding stage 1's cards (registration §2.4);
         # 8e: the iron-alloy record fe_alloy_2a, a generated record like 8a–8d (iron-alloy record note 4, 68 H5)
         # 12: the light read's grids and options (item 3's switch)
-        # 8f: fe_alloy_hp, generator-written, an entry with no stamp until F-8f-stamp (alloy landing census fix, r2 H1)
+        # 8f: fe_alloy_hp, generator-written (alloy landing census fix, r2 H1)
+
+    def test_generator_check_reads_the_commit_the_stamp_reads(self):
+        """derived/generator_check.py keeps its own copy of the refs, so that the census does not see check.py's imports."""
+        spec = importlib.util.spec_from_file_location("generator_check", ck.HERE / "generator_check.py")
+        gc = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(gc)
+        self.assertEqual(gc.REFS, ck.ARTIFACTS_REFS)
+        for name in ("8a-h2o", "8e-fe-alloy-2a", "8f-fe-alloy-hp"):       # and the check runs every file the stamp holds, no other
+            e = ck.entries(DOC)[name]
+            argv = e["check"]["argv"][2:]
+            self.assertEqual([a for a in argv[:argv.index("--and-test") if "--and-test" in argv else None]
+                              if a != "--writes" and a not in e["files"]], e["out_of_tree"], name)
+
+    def test_an_entry_with_a_generator_out_of_tree_runs_it(self):
+        """The rule of files.yaml's head, for every entry that holds a stamp."""
+        for name, e in ck.entries(DOC).items():
+            if e.get("out_of_tree") and ck.read_stamp(name):
+                self.assertIn("derived/generator_check.py", (e.get("check") or {}).get("argv", []), name)
+
+
+class GeneratorCheck(unittest.TestCase):
+    """derived/generator_check.py on made-up artifacts: what it passes, and each refusal by its name (directing, 31 Dec 2026)."""
+
+    def run_on(self, files: dict, *args, art=True):
+        with tempfile.TemporaryDirectory() as d:
+            a = Path(d) / "art"
+            a.mkdir()
+            git = lambda *c: subprocess.run(["git", "-C", str(a), "-c", "user.name=t", "-c", "user.email=t@t", *c], check=True, capture_output=True)   # noqa: E731
+            if art:
+                git("init", "-q")
+                for f, text in files.items():
+                    (a / f).write_text(text, encoding="utf-8")
+                    git("add", f)
+                git("commit", "-q", "-m", "made up")
+                if art != "no ref":
+                    git("update-ref", "refs/remotes/origin/main", "HEAD")
+            else:
+                a.rmdir()
+            r = subprocess.run([sys.executable, "-B", str(ck.HERE / "generator_check.py"), *args], capture_output=True, text=True,
+                               env={**os.environ, "NEARSTARS_ARTIFACTS": str(a)})
+        return r.returncode, r.stdout + r.stderr
+
+    def test_a_generator_that_agrees_passes_and_names_its_blobs(self):
+        rc, out = self.run_on({"gen.py": "import sys; print('matches', sys.argv[2])", "t.yaml": "a"}, "gen.py", "t.yaml")
+        self.assertEqual(rc, 0, out)
+        self.assertRegex(out, r"(?m)^\[GENERATOR\] artifacts [0-9a-f]{40}: gen\.py [0-9a-f]{40}, t\.yaml [0-9a-f]{40}; rc 0$")
+
+    def test_refusals(self):
+        ok = {"gen.py": "print('matches')"}
+        for words, files, args, art in (
+                ("is not a checkout", ok, ["gen.py"], False),
+                ("not fetched", ok, ["gen.py"], "no ref"),
+                ("missing.yaml is not in artifacts", ok, ["gen.py", "missing.yaml"], True),
+                ("ended with a traceback: AttributeError", {"gen.py": "print('x'); import os; os.nothing"}, ["gen.py"], True),
+                ("printed nothing", {"gen.py": "pass"}, ["gen.py"], True),
+                ("printed nothing", {"gen.py": "raise SystemExit(0)"}, ["gen.py"], True),
+                ("wrote no file", ok, ["gen.py", "--writes", "engine/chain.yaml"], True),
+                ("engine/chain.yaml differs", {"gen.py": "import sys; open(sys.argv[1], 'w').write('x'); print('wrote')"},
+                 ["gen.py", "--writes", "engine/chain.yaml"], True)):
+            with self.subTest(words=words, gen=files["gen.py"]):
+                rc, out = self.run_on(files, *args, art=art)
+                self.assertEqual(rc, 1, out)
+                self.assertRegex(out, r"(?m)^STOP: .*" + words)
+        rc, out = self.run_on({"gen.py": "print('the record differs'); raise SystemExit(1)"}, "gen.py")      # its own verdict stands
+        self.assertEqual((rc, "STOP" in out), (1, False), out)
 
     def test_planted_unlisted_json_and_generated_py_are_red(self):
         """N17: an unlisted .json under engine/, and a .py with the generated header that is not listed."""

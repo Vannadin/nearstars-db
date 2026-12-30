@@ -14,6 +14,11 @@
 # `budget: {<system-machine>: {measured_s: N, source: <blob or log>}}` (LOAD-CENSUS-TIME): the census is killed and
 # named red past measured_s × 1.5 on that machine; an entry with no measured time there runs unbudgeted, named so.
 # {external}/{papers}/{artifacts} are the env dirs; the entry's `external` env vars are passed to the census run.
+# generator (2026-12-31, after 8e's stamp had held a generator for three weeks that could not run): an entry whose generator is
+# out of tree has a check that RUNS that generator, from the artifacts commit its stamp reads (derived/generator_check.py), and not only
+# one that looks at the record. The first stamp of 8b, 8c and 8d waits for such a check: their generators have no --check yet
+# and write files (`--writes`), 8c and 8d from tables that take hours. An in-tree generator is in the entry's code closure, so
+# an edit of it moves the stamp; the first stamp of 6 and 9 needs a check that runs it as well (their census already does).
 # check.tolerance / check.reference_machine: G1 «the check … with its tolerance and reference machine» (census red if absent).
 
 entries:
@@ -142,7 +147,9 @@ entries:
     derived: [engine/reference_adiabats.json]
     out_of_tree: [rewrite/phase2-records/gen_h2o.py, rewrite/phase2-records/gen_iapws95.py]   # gen_h2o loads gen_iapws95 (load census, 12-24)
     packages: [SeaFreeze]
-    census: {where: pc, how: "the go-live PC block runs the generator under derived/load_census.py (A-time)"}
+    check: {kind: command, argv: ["{python}", derived/generator_check.py, rewrite/phase2-records/gen_h2o.py, rewrite/phase2-records/gen_iapws95.py, --writes, solver/materials/h2o.yaml],
+             tolerance: "exact bytes of what the stamped generator writes",
+             reference_machine: "any machine (rebuilt byte for byte on the Mac 2026-12-30)"}
   8b-fe-prem:
     row: 8b
     files: [solver/materials/fe_prem.yaml, solver/materials/fe_prem_legacy.yaml]
@@ -160,12 +167,13 @@ entries:
     # its transcription is out of tree beside it. The check is test_alloy_mix A1, so its loads are in the code closure too:
     # the test module, test_validate it imports from, and solver/__init__'s fall-sets hook (fall_sets.py, as 8d lists it),
     # which the load census found outside the static closure on the first run (2 of 74 modules)
-    code: [solver/legacy_materials.py, solver/tests/test_alloy_mix.py, solver/tests/test_validate.py, solver/fall_sets.py]
+    code: [solver/legacy_materials.py, solver/tests/__init__.py, solver/tests/test_alloy_mix.py, solver/tests/test_validate.py, solver/fall_sets.py]
     data: [engine/chain.yaml]
     derived: [engine/reference_adiabats.json]
     out_of_tree: [rewrite/phase2-records/gen_fe_alloy_2a.py, rewrite/phase2-records/huang2023-transcription.yaml]
-    check: {kind: command, argv: ["{python}", -m, unittest, solver.tests.test_alloy_mix.A1Transcription],
-             tolerance: "A1 of the iron-alloy record: float == and text == against eos's constants and texts, every printed value, the formula check",
+    # the stamped generator itself runs first (31 Dec 2026): main's had stopped writing this record on 11 Dec, and A1 alone never ran it
+    check: {kind: command, argv: ["{python}", derived/generator_check.py, rewrite/phase2-records/gen_fe_alloy_2a.py, rewrite/phase2-records/huang2023-transcription.yaml, --and-test, solver.tests.test_alloy_mix.A1Transcription],
+             tolerance: "the generator's --check, byte for byte; A1 of the iron-alloy record: float == and text == against eos's constants and texts, every printed value, the formula check",
              reference_machine: "any machine (== on literals and texts; no solve)"}
   8f-fe-alloy-hp:
     row: 8f
@@ -173,13 +181,13 @@ entries:
     # alloy landing census fix (directing 12-12 (A)): hp is generator-written like 8e's fe_alloy_2a, so its class is an entry,
     #   not exempt. ea 12-12: gen_fe_alloy_hp.py is its only writer («--check» at 731d477f: matches the generator, rc 0); it
     #   reads fe_alloy_2a.yaml (blob-pinned faa2b25c, STOP otherwise) and ichikawa-transcription.yaml beside it, nothing else.
-    #   No stamp at this landing: no shipped body declares hp, so no shipped value depends on it
-    #   (every registry load opens and validates it through 7's glob, so 7's input list is the guard that sees an hp edit); the first stamp and its load census are follow-up F-8f-stamp
-    #   (with F-8d-census), which also registers the check (gen_fe_alloy_hp.py --check, stronger than test_alloy_hp.A1).
+    #   No shipped body declares hp, so no shipped value depends on it; 7's glob sees an edit of the file as well
     derived: [solver/materials/fe_alloy_2a.yaml]
-    # out_of_tree (gen_fe_alloy_hp.py, ichikawa-transcription.yaml) deferred to F-8f-stamp: the generator is on artifacts
-    #   ea-alloy360 only, not on the main the stamp resolves against
-    census: {where: pc, how: "none yet: follow-up F-8f-stamp runs gen_fe_alloy_hp.py --check under derived/load_census.py before the first stamp"}
+    out_of_tree: [rewrite/phase2-records/gen_fe_alloy_hp.py, rewrite/phase2-records/ichikawa-transcription.yaml]
+    # the check runs under the load census (check.py run_check), so it is the entry's census too (F-8f-stamp closed)
+    check: {kind: command, argv: ["{python}", derived/generator_check.py, rewrite/phase2-records/gen_fe_alloy_hp.py, rewrite/phase2-records/ichikawa-transcription.yaml],
+             tolerance: "the generator's --check, byte for byte",
+             reference_machine: "any machine (no solve)"}
   8c-prem-handover:
     row: 8c
     files: [solver/materials/silicate_prem_zeng2016.yaml, solver/materials/tables/silicate_prem_zeng2016.json.gz]

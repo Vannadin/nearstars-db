@@ -165,6 +165,8 @@ def oot_roots(info: dict, own) -> list:
     row8.py runs each generator from a worktree of the artifacts checkout, not from NEARSTARS_ARTIFACTS itself."""
     oot = info.get("oot") or []
     roots = [info["art"]] if info.get("art") else []
+    if os.environ.get("LOAD_CENSUS_OOT_ROOT"):            # generator_check.py's scratch copy of the stamped blobs, set by it alone
+        roots.append(os.environ["LOAD_CENSUS_OOT_ROOT"])
     for t in own:
         for o in oot:
             if os.path.isabs(str(t)) and str(t).endswith("/" + o):
