@@ -81,7 +81,7 @@
   "solver/events.py": "6691c0b15b8d22cd",
   "solver/fall_sets.py": "e61d884fde69d350",
   "solver/fixed_grid.py": "fe12f035838ddc57",
-  "solver/from_v1.py": "3839d418d0c93cc4",
+  "solver/from_v1.py": "869fc5fba71ee17f",
   "solver/iapws95.py": "7dd0fe698435a506",
   "solver/kview.py": "3e67ea45fa047e83",
   "solver/legacy_materials.py": "7521494ccf577d9c",
@@ -112,7 +112,7 @@
   "solver/silicate_source.py": "230a5c7af745ef9e",
   "solver/solve.py": "99a5ce6a84c23b8c",
   "solver/stepper.py": "8ae08f617c1caf50",
-  "solver/validate.py": "4687881a530c190f",
+  "solver/validate.py": "d982590603867b95",
   "solver/yamlio.py": "7aa0bff0e93c4f9e"
  },
  "data": {
@@ -125,7 +125,7 @@
   "solver/data/crust_bounds.yaml": "7b1578a6eb1743b5586322353cc69b16241b228d",
   "solver/data/presets.yaml": "c2c366ccb236941452fcf93a13fc14f17007f8ef",
   "solver/data/roles.yaml": "d5166b1cd22562b3398e7d574de207223379da8d",
-  "solver/data/schema.yaml": "e079756cf6736c4157b3439989ab0aa716726594",
+  "solver/data/schema.yaml": "e013f0a449cef99721437f420e46bf0b5535bf1c",
   "solver/data/silicate_routes.yaml": "314d7fdb6849b951bb6574adfb2be756428581cf",
   "solver/materials/schema.yaml": "5547520e16f2a8449c669d8b0800a46585a8742e",
   "solver/materials/silicate_basal_const.yaml": "b36472669f2ff71a2e1b315267e85408252d1815",
@@ -158,14 +158,14 @@
  "entry": "11-crust-cards",
  "external": {},
  "files": {
-  "solver/cards/crust/earth.crust-card.yaml": "dbdbbd034d32c8cdc9cb661c239562cced1f0697",
-  "solver/cards/crust/mars.crust-card.yaml": "f79a4829d88a9f22c7cf2011bc80d2152bd204a3",
-  "solver/cards/crust/venus.crust-card.yaml": "2263f6f1b5441c1e76aaf1e78e4bab07d256b60c"
+  "solver/cards/crust/earth.crust-card.yaml": "0d31993ae512eed82ab2656131dd2faa4dd4b3b4",
+  "solver/cards/crust/mars.crust-card.yaml": "718c3c100f43552e0db81ed027019b27b245726b",
+  "solver/cards/crust/venus.crust-card.yaml": "e855895be7006b67dad666977e100fc0a5a0bc72"
  },
  "out_of_tree": {},
  "packages": {},
  "python": "3.12.16",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "rebuild:at 6742c310, 13 of 646 leaves moved and no number, cards-compare.out aef19014cf6ee7c1ac29d6de007daf47884264ae; three cards FRESH, mac-checks.out 18a3f5980d661350c3735c4569b4b01ecd7148c3"
+ "why": "rebuild:at a0d7f7fc, 12 of 646 leaves moved and no number, cards-compare.out dab10041a4f22174b20b4566c51f8e28bcd87061; three cards FRESH, cards.out 86d19d502c72ed00538e5d0f2438e8039a01b0f5"
 }
