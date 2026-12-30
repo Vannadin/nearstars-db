@@ -527,6 +527,7 @@ def entry_externals(name: str) -> tuple[dict, dict]:
 
 
 def main(argv) -> int:
+    os.environ.pop("LOAD_CENSUS_OOT_ROOT", None)      # generator_check.py sets it inside the run; a caller's value would cover a foreign folder
     if "--" not in argv:
         raise SystemExit(__doc__)
     import tempfile
