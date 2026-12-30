@@ -38,8 +38,8 @@ State: (T_c, T_m, D_l, D_cr) explicit; the lid profile θ on fixed nodes u_j = j
 - Cold start: T2's (D_l = 10 m, the lid started linear), no ramp, no minimum.
 Counts kept per run in `STATS` (§7.2, §7.4): Ḋ rejects, worst accepted |g|/|Ḋ| and |g|/max(|Ḋ|, |a|, |b ∇T|), the
 worst implied |δḊ| = |g|/|∂g/∂Ḋ| (m/s, ∂g/∂Ḋ from the secant's first pair), worst |ddl(stage) − Ḋ|/|Ḋ| at the
-final stage evaluation, stages taken at the rounding of g and their worst |g| over it (they do not enter the worsts
-before), shortened steps (and those with t < 0.05 Gyr), guard trips, fold events, refusals; for §7.5
+final stage evaluation, stages taken at the rounding of g and their worst |g| over it (they do not enter the three
+worsts of accepted searches, |g|/|Ḋ|, its scaled form and |δḊ|, but do enter that of the final evaluation), shortened steps (and those with t < 0.05 Gyr), guard trips, fold events, refusals; for §7.5
 note 4's landing guard, each landing's changed sign indices (`landing_idx`) and, with ale_options record_signs, each
 accepted state's sign vector (`signs`, [t, "0101…"]; record only, the path is unchanged)."""
 from __future__ import annotations

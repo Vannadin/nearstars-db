@@ -80,9 +80,28 @@ def line_at_zero():
         ta.DDOT_TOL, ta.DDOT_ABS = kept
 
 
+class Planted(float):
+    """A reading that carries the residual planted for it through g = a + b · reading − Ḋ, so that g is that number to the
+    last digit on any machine. Its own value stays the true reading's, which R is made of."""
+
+    def __new__(cls, value: float, g: float):
+        x = super().__new__(cls, value)
+        x.g = g
+        return x
+
+    def __rmul__(self, b):
+        return Planted(b * float(self), self.g)
+
+    def __radd__(self, a):
+        return Planted(a + float(self), self.g)
+
+    def __sub__(self, dd):
+        return self.g
+
+
 @contextlib.contextmanager
 def residuals(st: Stage, change):
-    """g becomes change(k, g, Ḋ) at the k-th iterate, through the reading: g = a + b · reading − Ḋ."""
+    """g becomes change(k, g, Ḋ), exactly, at the k-th iterate."""
     k = [-1]
     dds = []
 
@@ -95,7 +114,7 @@ def residuals(st: Stage, change):
         v = READ(s, th, y, dr)
         g = st.a + st.b * v - dds[-1]
         new = change(k[0], g, dds[-1])
-        return v if new is g else (new - st.a + dds[-1]) / st.b
+        return Planted(v, new)
     kept, (ta._lid_solve, ta._base_reading) = (ta._lid_solve, ta._base_reading), (solve, read)
     try:
         yield dds
