@@ -12,8 +12,12 @@ A1-화성-비트  — with those differences overwritten by the plate's values, 
                from its body file — the check runs on the no-layer form only.
 A1-거절      — each required field removed is refused by its name; Λ missing with no argument is refused; a bad grade
                and a non-number are refused; the shipped Earth (`mobile`) is refused by name.
-A1-역전      — the test-only stagnant Earth, whose core starts colder than its mantle's base, is read, built and run until
-               the named refusal of that crossing (board 2-83); no `samuel_model` default is used. Not a run to the age.
+A1-역전      — the test-only stagnant Earth, on a start written over it whose core is colder than its mantle's base and
+               none of whose mantle is molten, is run until the named refusal of that crossing (boards 2-83, 2-86); no
+               `samuel_model` default is used.
+2-85         — the engine's own two start temperatures: read from their own keys alone; a missing mantle start refused, a
+               missing core start derived and noted; a start above the liquidus refused at step zero by both solvers; both
+               body files, as they stand, run to their age.
 """
 from __future__ import annotations
 
@@ -30,6 +34,7 @@ sys.path.insert(0, str(HERE))
 import body_stack as bs                # noqa: E402
 import samuel_model as sm              # noqa: E402
 import samuel_structure as sst         # noqa: E402
+import thermal_ale as ta               # noqa: E402
 import thermal_stack as ts             # noqa: E402
 
 fails = 0
@@ -54,8 +59,8 @@ s = ts.samuel_stack(lam=b.lam, profile=prof, g=prof.gravity(prof.radius_m), mode
 
 # ── A1-화성 — slot by slot
 EXPECTED = {("core", "rho"): "derived from the structure (core mass ÷ volume, decision ③)",
-            ("core", "t0"): "the body file's core_initial_temperature",
-            ("mantle", "t0"): "the body file's mantle_initial_potential_temperature",
+            ("core", "t0"): "the body file's thermal_evolution.core.initial_temperature_top",
+            ("mantle", "t0"): "the body file's thermal_evolution.mantle.initial_temperature_top",
             ("lid", "r_top"): "the structure's radius",
             ("body", "age_gyr"): "the body file's age_gyr",
             ("body", "t_surface"): "the body file's surface_temperature_k"}
@@ -158,13 +163,15 @@ lam_override = bs.body_stack(MARS, profile=prof, crust_lambda=5.0).lam
 check("A1-거절 — crust_lambda overrides the body file's Λ", lam_override == 5.0 and b.lam == 11.7,
       f"file {b.lam} · override {lam_override}")
 
-# ── A1-역전 — a start with the core colder than the mantle's base must be refused by name (board 2-83, note 1). Not a run to
-#    the age: no test takes a body's own file to its age, and the Mars run above starts from the suite's values, not the
-#    file's (boards 2-85, 2-86).
+# ── A1-역전 — a start with the core colder than the mantle's base must be refused by name (board 2-83, note 1; board 2-86).
+#    The start is the test's own, written over the file's, and no shell of it is molten (board 2-85).
 sm.DEFAULT_USES.clear()
 CROSSING = "T_c − T_b changed sign between t = "
 try:
-    e = bs.body_stack(FAKE_EARTH)
+    fake_prof = sst.mars_profile(FAKE_EARTH)
+    e = bs.body_stack(FAKE_EARTH, profile=fake_prof)
+    e.core.params["t0"], e.mantle.params["t0"] = 3300.0, 2150.0
+    ts.refuse_molten_start(e, 2150.0, ts.D_L_0_M)
     out = ts.run(e, 10.0)
 except Exception as err:                                     # refused while read or built, or a crash: no state was accepted
     check("A1-역전 — the test-only stagnant Earth is read, built and started", False, f"{type(err).__name__}: {err}")
@@ -176,6 +183,115 @@ else:
     check("A1-역전 — it ends by the named refusal of the T_c − T_b crossing, nothing else", ran and (why or "").startswith(CROSSING),
           f"end {rows[-1]['t'] if rows else None} Gyr of {e.body['age_gyr']} · {why or 'reached its age'}")
     check("A1-역전 — no samuel_model default used", ran and sm.DEFAULT_USES == {}, str(sm.DEFAULT_USES))
+
+# ── 2-85 — the engine's own start temperatures
+SHARED = ("core_initial_temperature", "mantle_initial_potential_temperature")
+OWN_M, OWN_C = "thermal_evolution.mantle.initial_temperature_top", "thermal_evolution.core.initial_temperature_top"
+fake_doc = yaml.safe_load(FAKE_EARTH.read_text(encoding="utf-8"))
+
+
+def built(d, mutate, p):
+    """(what `read` gives, the stack) of a changed copy of the file `d`."""
+    d = copy.deepcopy(d)
+    mutate(d["inputs"])
+    with tempfile.NamedTemporaryFile("w", suffix=".yaml", delete=False, encoding="utf-8") as f:
+        yaml.safe_dump(d, f, allow_unicode=True)
+        path = Path(f.name)
+    try:
+        return bs.read(path), bs.body_stack(path, profile=p)
+    finally:
+        path.unlink()
+
+
+def slots(st) -> tuple:
+    return [(x.role, x.kind, x.r_bot, x.r_top, x.params) for x in st.layers], st.opt, st.body, st.g
+
+
+def block(v) -> dict:
+    return {"value": v, "grade": "authored", "source": "test_body_stack", "counter_evidence_searched": "none: a test's value"}
+
+
+for name, d, p in (("mars", doc, prof), ("made-up Earth", fake_doc, fake_prof)):
+    was, st0 = built(d, lambda i: None, p)
+    for label, mutate in (("changed", lambda i: i.update({k: 1234.5 for k in SHARED})),
+                          ("removed", lambda i: [i.pop(k) for k in SHARED])):
+        now, st1 = built(d, mutate, p)
+        check(f"2-85 C1 — {name}: the older history's two starts {label}: nothing the engine reads moves",
+              now == was and slots(st1) == slots(st0))
+    _, st1 = built(d, lambda i: (i["thermal_evolution"]["mantle"].update(initial_temperature_top=block(1777.0)),
+                                 i["thermal_evolution"]["core"].update(initial_temperature_top=block(2222.0))), p)
+    check(f"2-85 C1 — {name}: the engine's own two starts reach the stack",
+          (st1.mantle.params["t0"], st1.core.params["t0"]) == (1777.0, 2222.0) and "core_start_note" not in st1.body)
+    try:
+        built(d, lambda i: i["thermal_evolution"]["mantle"].pop("initial_temperature_top"), p)
+        msg = "built"
+    except bs.Refused as err:
+        msg = str(err)
+    check(f"2-85 C2 — {name}: no mantle start: refused by its full path, the older history's two still there",
+          f"`{OWN_M}` is not declared" in msg and all(k in d["inputs"] for k in SHARED), msg)
+    _, st1 = built(d, lambda i: i["thermal_evolution"]["core"].pop("initial_temperature_top", None), p)
+    curve, p_cmb, note = sm.melt_curves(st1.body["curves"]), p.pressure(p.core_radius_m) / 1e9, st1.body.get("core_start_note") or {}
+    check(f"2-85 C2 — {name}: no core start: the mantle's solidus at the core-mantle boundary, with its note",
+          st1.core.params["t0"] == curve.sol(p_cmb) == note.get("value") and note.get("liquidus_end") == curve.liq(p_cmb)
+          and note.get("grade") == "derived" and note.get("pressure_gpa") == p_cmb and "solidus" in note.get("rule", ""), str(note))
+
+
+def first_step(mod, st) -> dict:
+    """`mod.run` stopped after its second accepted state."""
+    orig, n = mod.state_terms, [0]
+
+    def f(*a, mode="stage", **kw):
+        n[0] += mode == "accept"
+        if n[0] > 2:
+            raise sm.Refused("planted stop")
+        return orig(*a, mode=mode, **kw)
+    mod.state_terms = f
+    try:
+        return mod.run(st, 5.0)
+    finally:
+        mod.state_terms = orig
+
+
+def nearest_start(p_file, p) -> float:
+    """The mantle start at which the start's adiabat first touches the liquidus: T(x) is t_m times a fixed factor of the shell."""
+    st = bs.body_stack(p_file, profile=p)
+    n, top, bot = st.opt["melt_shells"], st.r_p - ts.D_L_0_M, st.r_base
+    rise, liq = st.mantle.params["alpha"] * st.g / st.mantle.params["cp"] * (top - bot), sm.melt_curves(st.body["curves"]).liq
+    return min(liq(st.melt_p(bot + (k + 0.5) / n * (top - bot)) / 1e9) / (1.0 + rise * (1.0 - (k + 0.5) / n)) for k in range(n))
+
+
+for name, path, p, old in (("mars", MARS, prof, (4800.0, 4021.0)), ("made-up Earth", FAKE_EARTH, fake_prof, (4800.0, 3040.0))):
+    touch = nearest_start(path, p)
+    for mod in (ts, ta):
+        for label, (t_c, t_m), molten in (("the old start", old, True), ("1 K above the touching start", (touch + 400.0, touch + 1.0), True),
+                                          ("1 K below it", (touch + 400.0, touch - 1.0), False)):
+            st = bs.body_stack(path, profile=p)
+            st.core.params["t0"], st.mantle.params["t0"] = t_c, t_m
+            o = first_step(mod, st)
+            why = str(o.get("refused"))
+            good = (why.startswith("molten start: at ") and o["rows"] == [] and o["n_steps"] == 0
+                    and o["refused_at_gyr"] == st.body["t_initial_gyr"]) if molten else \
+                (why == "planted stop" and len(o["rows"]) == 2)
+            check(f"2-85 C3 — {name}, {mod.__name__}: {label}: {'refused at step zero' if molten else 'runs its first step'}", good,
+                  f"T_m {t_m:.1f} K · {len(o['rows'])} rows · {why[:200]}")
+real = ts.refuse_molten_start
+ts.refuse_molten_start = lambda *a: None
+try:
+    st = bs.body_stack(MARS, profile=prof)
+    st.core.params["t0"], st.mantle.params["t0"] = 4800.0, 4021.0
+    o = first_step(ts, st)
+finally:
+    ts.refuse_molten_start = real
+check("2-85 C3 — control: without the check the molten start is taken", len(o["rows"]) >= 1 and "molten start" not in str(o.get("refused")),
+      f"{len(o['rows'])} rows · {o.get('refused')}")
+for name, path, p in (("mars", MARS, prof), ("made-up Earth", FAKE_EARTH, fake_prof)):
+    st = bs.body_stack(path, profile=p)
+    o = ts.run(st, 50.0)
+    last = o["rows"][-1] if o["rows"] else {}
+    check(f"2-85 C4 — {name}: the file as it stands runs to its age", to_age(o, st.body["age_gyr"]),
+          f"{len(o['rows'])} rows · T_c {last.get('t_c')} · T_m {last.get('t_m')} · refused {o.get('refused')}")
+    check(f"2-85 C4 — {name}: the result carries the core's derived start, or none", o.get("core_start_note") == st.body.get("core_start_note"),
+          str(o.get("core_start_note")))
 
 print(f"\n  test_body_stack — {'모두 통과' if fails == 0 else f'실패 {fails}'}")
 sys.exit(1 if fails else 0)

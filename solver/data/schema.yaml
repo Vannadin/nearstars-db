@@ -75,6 +75,7 @@ inputs:
           eta0:   {shape: block, provenance: true, domain: {gt: 0}}
           e_star: {shape: block, provenance: true, domain: {gt: 0}}
           v_star: {shape: block, provenance: true, domain: {ge: 0}}           # 0 = no pressure dependence
+          initial_temperature_top: {shape: block, provenance: true, domain: {gt: 0}}   # K, the layer engine's own start (board 2-85)
       crust:
         shape: record
         fields:
@@ -87,6 +88,7 @@ inputs:
         fields:
           cp:      {shape: block, provenance: true, domain: {gt: 0}}
           epsilon: {shape: block, provenance: true, domain: {ge: 1}}          # mean T over T at the core's top
+          initial_temperature_top: {shape: block, provenance: true, domain: {gt: 0}}   # K; not declared: derived (board 2-85)
       melting:
         shape: record
         fields:
