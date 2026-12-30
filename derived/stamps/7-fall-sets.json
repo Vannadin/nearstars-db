@@ -81,16 +81,16 @@
   "solver/material_library.py": "dc04d3c2ae1c1ff6",
   "solver/material_registry.py": "26f328ca5536c8d1",
   "solver/material_view.py": "30842b1ee2ed3e4d",
-  "solver/partition.py": "6e32d364cc0794bc",
-  "solver/refusals.py": "7c7023c99a236133",
+  "solver/partition.py": "d1735b1025807dc4",
+  "solver/refusals.py": "3b97a83fcf7fcbed",
   "solver/result.py": "2c9e1315c55b1a92",
   "solver/rho_fall_build.py": "3462a13b470820b9",
-  "solver/rhs.py": "5f8a3521d39314a1",
+  "solver/rhs.py": "6daabad10e372724",
   "solver/seam_join.py": "7b0872049761d97a",
   "solver/served_state.py": "f794c5f2eb6db0f4",
   "solver/signs.py": "90724af70e9b8350",
-  "solver/stepper.py": "8ae08f617c1caf50",
-  "solver/validate.py": "4687881a530c190f",
+  "solver/stepper.py": "5d0bb3158b05fcaf",
+  "solver/validate.py": "40363a8418da0d3d",
   "solver/yamlio.py": "7aa0bff0e93c4f9e"
  },
  "data": {
@@ -124,9 +124,9 @@
  "entry": "7-fall-sets",
  "external": {},
  "files": {
-  "solver/materials/fall_sets/silicate_slb_default_bse.json.gz": "899915bca16ccc97fe7254a5bf43759c53a1d0cd",
-  "solver/materials/fall_sets/silicate_slb_earth_dmm_wh2005.json.gz": "84492a020060b2c4cc615d95424de6b6081ee21f",
-  "solver/materials/fall_sets/silicate_slb_mars_khan2022.json.gz": "53e649e42762ffa1f8c804cedeb1fc5af2ca2a79"
+  "solver/materials/fall_sets/silicate_slb_default_bse.json.gz": "116a86bacb7b50751cb9c4ffa9c8939e852a0acf",
+  "solver/materials/fall_sets/silicate_slb_earth_dmm_wh2005.json.gz": "28c03562460ddec035a4fa2f87ff720614432412",
+  "solver/materials/fall_sets/silicate_slb_mars_khan2022.json.gz": "c466ba09a2806c918084b77a7f94da5f2c40bb5f"
  },
  "out_of_tree": {},
  "packages": {},
@@ -199,13 +199,13 @@
   "solver/material_registry.py": "49627ed89b05e8dc11cc8e9a36cf192a55581258",
   "solver/material_view.py": "5410b0014a6c4935502741eb71205a9aa0b75366",
   "solver/result.py": "f53832d6c8635850991f609db5e83b19bc3970c6",
-  "solver/rhs.py": "a74aedded58a47e2bdf397204bd82189a82913e6",
+  "solver/rhs.py": "3f9e6da4baa043a6a387305c059aa3febe0df08a",
   "solver/seam_join.py": "1d3d07117611f54d9392e2a9ed4ef6c3c5dccfa8",
   "solver/served_state.py": "5d3a3092af2546f2a8847b9dcea6734cb2c4ba08",
   "solver/signs.py": "ba343d389546930338679fbed5ec487d2bfc5754",
-  "solver/stepper.py": "816086c75d9641fbcb9570e2471ba70d5f40f24d",
+  "solver/stepper.py": "1890c7779e37944e447fba53dedaff5b1e0feb67",
   "solver/yamlio.py": "b6bcd2f5a5eae8dad29c9cf238ffbf906b643f48"
  },
  "stamp_rule": "source-v1",
- "why": "check:GREEN on the PC at 6742c310, return 3c8880df9ab2e431f1f3763466dea44d2f75ae42, long-7-fall-sets.txt c5ed9633732193d45939ad751139a6838db5a264"
+ "why": "rebuild:PC sets rebuilt at cc017ad7, contents equal to the shipped ones, blobs 116a86bacb7b 28c03562460d c466ba09a280; test_fall_set_stamp green on Darwin arm64, log 787acd6e710773fdd0061d83db4d058e7c89c6f1"
 }
