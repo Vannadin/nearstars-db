@@ -14,6 +14,7 @@ The [GENERATOR] line names the commit and each blob; check.py carries it into th
 Why: 8e's stamp held a generator that no longer wrote the record and could not run on the engine, from 11 to 31 Dec 2026.
 Its check compared the record with the old engine and never ran the generator."""
 import contextlib
+import math
 import os
 import platform
 import runpy
@@ -106,7 +107,7 @@ def record_diff(a, b, at: str = "") -> str | None:
         if len(a) != len(b):
             return f"{at}: {len(a)} and {len(b)} items"
         return next((d for d in (record_diff(x, y, f"{at}[{i}]") for i, (x, y) in enumerate(zip(a, b))) if d), None)
-    same = a == b or (isinstance(a, float) and abs(a - b) <= REL * max(abs(a), abs(b)))
+    same = a == b or (isinstance(a, float) and math.isfinite(a) and math.isfinite(b) and abs(a - b) <= REL * max(abs(a), abs(b)))
     return None if same else f"{at}: {a!r} and {b!r}"
 
 

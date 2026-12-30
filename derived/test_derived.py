@@ -109,6 +109,9 @@ class GeneratorCheck(unittest.TestCase):
     def test_written_record_on_the_other_machine(self):
         """Bytes on the reference machine; elsewhere the records, and the line says which (audit 55 on 9cfbb884)."""
         gc = self.module()
+        self.assertIsNone(gc.record_diff(float("inf"), float("inf")))                    # h2o.yaml holds open bounds
+        for x, y in ((float("inf"), 1.0), (1.0, float("-inf"))):
+            self.assertIsNotNone(gc.record_diff(x, y))
         old = b"a: 1.0\nn: 3\nt: word\nl: [1.0, 2.0]\n"
         here = f"{gc.platform.system()}-{gc.platform.machine()}"
         for new, on, bad in ((old, here, None), (old + b"# x\n", here, "other bytes"), (old + b"# x\n", None, "other bytes"),
