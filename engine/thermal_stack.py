@@ -657,10 +657,11 @@ def span_labels(s, rows: list) -> dict:
     `core_colder_span`: T_c < T_b on the printed bottom, with its source. `crust_capped_span`: D_cr held at D_l."""
     cold = [r["t"] for r in rows if r["t_c"] < r["t_b"]] if s.mantle.params["bottom"] == "tbl" else []
     held = [r["t"] for r in rows if r["d_cr"] == r["d_l"]] if s.opt.get("crust_recycling", False) else []
+    note = s.body.get("core_start_note")                 # of the start the reader derived; a start written over it has none
     return {"core_colder_span": {"from_gyr": cold[0], "to_gyr": cold[-1], "source": CORE_COLDER_SOURCE} if cold else None,
             "crust_capped_span": {"from_gyr": held[0], "to_gyr": held[-1]} if held else None,
             "melting_curves_note": melting_curves_note(s),
-            "core_start_note": s.body.get("core_start_note")}
+            "core_start_note": note if note and note["value"] == s.core.params["t0"] else None}
 
 
 def melting_curves_note(s) -> dict | None:

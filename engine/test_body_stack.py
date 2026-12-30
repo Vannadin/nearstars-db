@@ -182,6 +182,8 @@ else:
     check("A1-역전 — the test-only stagnant Earth is read, built and started", ran, f"{len(rows)} accepted states, all finite")
     check("A1-역전 — it ends by the named refusal of the T_c − T_b crossing, nothing else", ran and (why or "").startswith(CROSSING),
           f"end {rows[-1]['t'] if rows else None} Gyr of {e.body['age_gyr']} · {why or 'reached its age'}")
+    check("2-85 — a core start written over the derived one is not called derived", bool(e.body.get("core_start_note"))
+          and "core_start_note" in out and out["core_start_note"] is None, str(out.get("core_start_note", "no such field")))
     check("A1-역전 — no samuel_model default used", ran and sm.DEFAULT_USES == {}, str(sm.DEFAULT_USES))
 
 # ── 2-85 — the engine's own start temperatures
