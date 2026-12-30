@@ -1537,6 +1537,8 @@ step "test_slot_brine_2b.py" bash -c 'exec python3 -m unittest solver/tests/test
 step "test_validate.py" bash -c 'exec python3 -m unittest solver/tests/test_validate.py'
 step "test_solve.py" bash -c 'exec python3 -m unittest solver/tests/test_solve.py'
 step "test_from_v1.py" bash -c 'exec python3 -m unittest solver/tests/test_from_v1.py'
+# 몸 파일의 모든 칸에 종류가 있고 두 읽는 곳이 틀린 값을 그 칸 이름으로 거절하는지(보드 2-91). 맥 실측 32 초
+step "test_input_kinds.py" bash -c 'exec python3 -m unittest solver/tests/test_input_kinds.py'
 # 통합 끝이 엮는 일곱(지휘석 12-06, a6 엮기 등록 3판 7c5c0394) — 엮기 전 test_a6_state 는 UNWIRED 줄에, 나머지 여섯은 어느 줄에도 없었다
 #   (2단계·read-view 착지·지각 근거가 더한 시험; test_crust_rmid 는 R-mid 병합이 엮어 들여옴). 맥 실측: a6_state 0.5 초 · light_formal 3.8 ·
 #   read_conformance 0.1 · read_view 2.1 · stepper_exact 0.6(FsalReread 고침 뒤 ~26) · tjump 11.6 · crust_ground 2.6

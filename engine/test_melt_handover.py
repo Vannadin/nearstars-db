@@ -152,14 +152,14 @@ for f, name in ((m.sol, "solidus"), (m.liq, "liquidus")):
 
 # ── A7: an undifferentiated body
 doc = yaml.safe_load((HERE / "bodies/mars.yaml").read_text(encoding="utf-8"))
-for label, v in (("bare", False), ("block", {"value": False, "grade": "authored"})):
+for label, v in (("bare", False), ("block", {"value": False, "grade": "authored", "source": "test", "note": "test"})):
     d = copy.deepcopy(doc)
     d["inputs"]["differentiated"] = v
     with tempfile.NamedTemporaryFile("w", suffix=".yaml", delete=False, encoding="utf-8") as f:
         yaml.safe_dump(d, f, allow_unicode=True)
         path = Path(f.name)
     try:
-        ok, msg = refused(lambda: bs.read(path), "differentiated", bs.Refused)
+        ok, msg = refused(lambda: bs.read(path), "`inputs.differentiated` is false", bs.Refused)
     finally:
         path.unlink()
     check(f"A7 — an undifferentiated body is refused by name ({label})", ok, msg)

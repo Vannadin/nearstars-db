@@ -137,11 +137,12 @@ class TRules(unittest.TestCase):
         d["units"]["potential_temperature"] = "C"
         self.assertEqual(fv.from_v1(d).id, "input.unit_mismatch")
 
-    def test_unknown_v1_key_goes_to_validate(self):
+    def test_unknown_v1_key_is_refused_before_the_conversion(self):       # board 2-91: every key is judged first
         d = v1("earth")
         d["inputs"]["potental_temperature"] = 1600.0
-        raw, _notes, _aside = fv.from_v1(d)
-        self.assertEqual(vd.validate(raw).id, "input.unknown_key")
+        r = fv.from_v1(d)
+        self.assertEqual((r.id, r.evidence["key"], r.evidence["nearest"]),
+                         ("input.unknown_key", "potental_temperature", "potential_temperature"))
 
     def test_unconsumed_layer_key(self):
         d = v1("venus")
@@ -162,12 +163,21 @@ class TRules(unittest.TestCase):
         self.malformed(lambda d: d.update(inputs=[1]), "inputs", "is not a mapping")
         self.malformed(lambda d: d.update(units=[1]), "units", "is not a mapping")
 
-    def test_known_wrong_message_board_2_91(self):
-        """Refused, as they must be, but by a message that is WRONG today: board 2-91. The first says a neighbouring key misses
-        its block where the block is malformed; the second is a caught TypeError that names no key. The mend of 2-91 turns
-        these two lines red on purpose; do not read them as the intended reason."""
-        self.malformed(lambda d: d["inputs"].update(core_light_elements=5), "core_plus_layer_radius_km", "needs core_light_elements")
-        self.malformed(lambda d: d["inputs"].update(core_plus_layer_radius_km={"value": "x"}), "<document>", "TypeError")
+    def test_a_malformed_block_is_refused_at_its_own_key(self):
+        """Board 2-91: the first of these blamed a neighbouring key, the second was a caught TypeError that named none."""
+        d = v1("mars")
+        d["inputs"]["core_light_elements"] = 5
+        r = fv.from_v1(d, "mars.yaml")
+        self.assertEqual((r.id, r.where), ("input.cross_field", "mars.yaml.inputs"))
+        self.assertIn("core_light_elements: 5", r.evidence["detail"])
+        d = v1("mars")
+        d["inputs"]["core_plus_layer_radius_km"]["value"] = "x"
+        r = fv.from_v1(d, "mars.yaml")
+        self.assertEqual((r.id, r.evidence["key"]), ("input.not_number", "core_plus_layer_radius_km.value"))
+        d = v1("mars")
+        del d["inputs"]["basal_layer_density"]
+        r = fv.from_v1(d, "mars.yaml")
+        self.assertEqual((r.id, r.evidence["key"]), ("input.v1_unmapped", "basal_layer_density"))
 
     def test_layer_keys_match_schema_map(self):
         self.assertEqual(sorted(vd.SCHEMA["v1_layer_keys"]), sorted(fv.LAYER_KEYS))
