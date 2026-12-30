@@ -63,6 +63,8 @@ tiers:
       - solver.tests.test_bulk_water.Solved.test_a4_the_start_temperature
       - solver.tests.test_bulk_water.Solved.test_n11_a_mantle_colder_than_the_ocean_floor
       - solver.tests.test_expansion_side.SmallBody.test_l3_l7_1750_answers_and_off_refuses
+      - solver.tests.test_hot_rock.Bodies.test_a_body_below_the_edge_carries_no_note
+      - solver.tests.test_hot_rock.Bodies.test_a_body_that_was_refused_answers_and_says_so
   paths:
     env: {NEARSTARS_ARTIFACTS: "<an artifacts checkout>", NEARSTARS_PAPERS: "<the machine's papers cache>"}
     landing: the solver suite and the heavy units (beside slow's env)

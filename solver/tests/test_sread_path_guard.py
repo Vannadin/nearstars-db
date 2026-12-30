@@ -56,9 +56,12 @@ PINNED = {
 #: Re-pinned 12-25 («field» and «cells» only; Mars 277 and 303, Venus 339 and 471 before): since 0a40fe74 a step lands only the grid
 #: lines that can be the first, so the discarded landings on farther lines no longer read their cells; no new point is read.
 #: Re-pinned 12-28 (Mars 299, 273; Venus 470, 338, band 59 before): board 2-75 takes other steps, so other cells are met.
+#: Re-pinned 12-30 (Venus «handover_carried_t» only, no pin before): board 2-58 serves the one read above 4800 K that a trial radius
+#: asks for; it was refused and counted under no grade. No other count moves.
 LIGHT = {
     "mars": {"silicate_slb_mars_khan2022": {"cells": 298, "field": 272, "band": 26}},
-    "venus": {"silicate_slb_default_bse": {"cells": 476, "field": 349, "band": 54, "fade": 26, "handover": 73, "fallback": 1}},
+    "venus": {"silicate_slb_default_bse": {"cells": 476, "field": 349, "band": 54, "fade": 26, "handover": 73, "handover_carried_t": 1,
+                                           "fallback": 1}},
 }
 
 

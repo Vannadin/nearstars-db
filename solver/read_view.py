@@ -42,6 +42,11 @@ KINDS = frozenset({"extent", "past_deepest", "cut", "invalid_state", "tjump_unta
 # not ok) is read on the record's own table view, graded «fallback» and marked by the accepted nodes it served; every
 # other kind keeps its Stop, so a wrong value is never served
 FALLBACK = frozenset({"extent", "unserved"})
+#: board 2-58: the ceiling of the hand-over's carried-on rows, K: the first 50 K step above the engine's MgSiO3 liquidus where
+#: that curve ends (9451.6 K at 500 GPa). Below 500 GPa rock that hot is liquid and the solid is not read; above, no curve speaks
+CARRY_T_TOP = 9500.0
+CARRY_NOTE = ("dT/dP and heat capacity carried on in temperature above the hand-over's last row, in a straight line (stand-in, "
+              "not from a source)")
 
 
 class ReadRefusal(Exception):
@@ -403,7 +408,7 @@ class ReadView:
         if self.handover is not None and p >= 1.5 * self.p_dataset:
             d = self._handover_only(p, t)                       # above the fade: the hand-over alone, the read not called
             if not isinstance(d, st.Stop):                      # the hand-over's own grade, not the record's: counted,
-                self.grades["handover"] = self.grades.get("handover", 0) + 1   # never checked (step 3 §2)
+                self.grades[d["grade"]] = self.grades.get(d["grade"], 0) + 1   # never checked (step 3 §2)
             return d
         if self.handover is not None and p > self.p_dataset:
             why = self._rise_check(t)
@@ -478,11 +483,34 @@ class ReadView:
         return st.Stop("refused", mv.RecordRefusal(self.material_id, p, t, "input.material_out_of_data", why))
 
     def _handover_only(self, p, t):
-        th, why = self.handover.thermal(p, t)
+        top = getattr(self.handover, "ts", (float("inf"),))[-1]
+        th, why = self.handover.thermal(p, t) if t <= top else self._carried(p, t)
         if th is None:
             return self._out_of_data(p, t, f"{self.handover.material_id}: {why}")
         return {"rho": self.handover.rho(p), "dtdp": th[0], "c_p": th[1], "alpha": None, "K_T": None,
-                "field": f"handover:{self.handover.material_id}", "grade": "handover", "taper_w": 1.0}
+                "field": f"handover:{self.handover.material_id}", "grade": "handover" if t <= top else "handover_carried_t",
+                "taper_w": 1.0}
+
+    def _carried(self, p, t):
+        """Board 2-58, a stand-in until a published equation replaces it: above the hand-over's last T row its dT/dP and c_P
+        are the line through its last two rows, up to CARRY_T_TOP. In HandOver.thermal's form: (values, None) or (None, why)."""
+        t0, t1 = self.handover.ts[-2:]
+        if not t <= CARRY_T_TOP:
+            return None, (f"above the stand-in's ceiling {CARRY_T_TOP:g} K (its rows end at {t1:g} K and are carried on in a "
+                          "line)")
+        a, why = self.handover.thermal(p, t0)
+        b, why = (None, why) if a is None else self.handover.thermal(p, t1)
+        if b is None:
+            return None, why
+        w = (t - t1) / (t1 - t0)
+        return (b[0] + w * (b[0] - a[0]), b[1] + w * (b[1] - a[1])), None
+
+    def carried_read(self, p, t):
+        """Board 2-58 (material_notes): how far above the hand-over's last T row the read at (P, T) is, {p, t, above_k}; None where
+        it is not, or where the rock is wholly liquid and the solid was not read."""
+        if self.handover is None or p < 1.5 * self.p_dataset or not t > self.handover.ts[-1] or self.melt_phi(p, t)[0] >= 1.0:
+            return None
+        return {"p": p, "t": t, "above_k": t - self.handover.ts[-1]}
 
     def _fade(self, p, t, d):
         """material_assemblage `_blend`'s forms with the read as the SLB side: w the same smoothstep in P, ρ by the
