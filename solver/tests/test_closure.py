@@ -4,6 +4,7 @@
 Run from the worktree root:  solver/.venv/bin/python -m unittest solver.tests.test_closure
 """
 import unittest
+from unittest import mock
 
 from solver import closure
 from solver import stepper as st
@@ -310,6 +311,52 @@ class ReasonMustMatch(unittest.TestCase):
         walls = [w for w in out.walls if w.located]
         self.assertTrue(walls and all(closure.reason(w.stop) == ("chatter", "EVENT_REWALKS") for w in walls))
         self.assertEqual(out.kind, "root")
+
+
+class OneReasonIsOneWall(unittest.TestCase):
+    """Board 2-87: two neighbouring passes refused for the same reason are a wall where the first one stands, with one confirming
+    shot. A pass just under the wall that ran out of steps instead (the ending before 2-87) moved the wall one shot outward."""
+    WALL = 2.0
+    ENDS = st.Stop("refused", _Mat())
+
+    def _F(self, creep):
+        """Refused below the wall; within `creep` of it from below the pass runs out of steps."""
+        def F(x):
+            if x >= self.WALL:
+                return x - 5.0
+            return self.ENDS if self.WALL - x > creep else st.Stop("max_steps", {"budget": 200000})
+        return F
+
+    def chain(self, creep):
+        trials, x = [], self.WALL - 0.004
+        trials.append(closure.Trial(x, None, self._F(creep)(x), "wall"))
+        what, at, stop = closure._confirm_chain(self._F(creep), x, trials[0].stop, self.WALL + 0.996, 1.0, 10.0, trials)
+        return what, at == x, stop.kind, [t.kind for t in trials]
+
+    def test_the_same_reason_is_a_wall_without_the_outward_shot(self):
+        self.assertEqual(self.chain(0.0), ("wall", True, "refused", ["wall", "confirm"]))
+
+    def test_another_reason_moves_it_one_shot_outward(self):
+        self.assertEqual(self.chain(0.005), ("wall", False, "refused", ["isolated", "confirm", "confirm"]))
+
+    def test_mutant_no_two_refusals_share_a_reason(self):
+        real, n = closure.reason, iter(range(10 ** 6))
+        with mock.patch.object(closure, "reason", real):
+            self.assertEqual(self.chain(0.0)[:2], ("wall", True))
+        with mock.patch.object(closure, "reason", lambda stop: next(n)):
+            self.assertEqual(self.chain(0.0)[:2], ("wall", False))
+
+    def test_the_whole_search_finds_the_same_wall_and_root_by_other_radii(self):
+        one = closure.solve_scalar(self._F(0.0), 1.0, 10.0)
+        x, out = next((t.x, u.x) for t, u in zip(one.trials, one.trials[1:]) if (t.kind, u.kind) == ("wall", "confirm"))
+        two = closure.solve_scalar(self._F(self.WALL - 0.5 * (x + out)), 1.0, 10.0)      # the band ends between the two shots
+        self.assertIn("isolated", [t.kind for t in two.trials if t.x == x])
+        self.assertNotIn("isolated", [t.kind for t in one.trials])
+        self.assertNotEqual([t.x for t in one.trials], [t.x for t in two.trials])
+        for o in (one, two):
+            self.assertEqual(o.kind, "root")
+            self.assertAlmostEqual(o.roots[0], 5.0, delta=1e-9)
+            self.assertTrue(o.walls and all(w.located and abs(w.x - self.WALL) <= w.tol * self.WALL for w in o.walls), o.walls)
 
 
 class CoarseWalls(unittest.TestCase):
