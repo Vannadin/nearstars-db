@@ -430,6 +430,11 @@
 "sum(n_on)"
 ],
 [
+"engine/test_lid_rate_rounding.py",
+"g_and_r",
+"sum((abs(p * q) for p, q in zip(w, th)))"
+],
+[
 "engine/test_mantle_composition.py",
 "printed_sum",
 "sum((Decimal(repr(v)) for v in table.values()))"
@@ -518,6 +523,11 @@
 "engine/test_tidal_response.py",
 "main",
 "sum((lay.mass for lay in ocean))"
+],
+[
+"engine/thermal_ale.py",
+"_ddot_rounding",
+"sum((abs(w) * abs(t) for w, t in zip(_base_weights(s, y, dr), th)))"
 ],
 [
 "engine/thermal_stack.py",
