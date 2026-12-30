@@ -28,6 +28,11 @@ G = 6.67430e-11          # the old engine's constant (interior.py:79)
 FOUR_PI = 4.0 * math.pi
 
 
+#: the components of y a record's read depends on (stepper.Options.read_args, board 2-87): P and T_ad in an adiabatic layer
+#: (make_rhs) and in the reference column, P and the layer's own T in a conductive one (lid)
+READ_ADIABATIC, READ_CONDUCTIVE = (1, 2), (1, 3)
+
+
 def make_rhs(view):
     """dy/dm for one adiabatic material. Returns a Stop from the view unchanged (a refusal at that state)."""
     def f(m: float, y: tuple):
@@ -111,7 +116,7 @@ def inward_pass(view, mass: float, radius: float, p_s: float, t_pot: float, rho_
                       h_min=1e-15 * mass, h_max=mass / 20.0, max_steps=opt.max_steps,
                       event_min_progress=opt.event_min_progress * mass,
                       event_restarts_step=opt.event_restarts_step, event_restarts_run=opt.event_restarts_run,
-                      event_rewalks=opt.event_rewalks)
+                      event_rewalks=opt.event_rewalks, read_args=READ_ADIABATIC)
     floor_ev = st.Event("r_floor", lambda m, y: y[0] - opt.r_floor_frac * rs, scale=rs)
     res = st.run(f, m0, (r0, p0, t_pot, t_pot, 0.0, 0.0), m_end, sopt, [floor_ev, *events], on_accept=on_accept)
     if res.stop.kind not in ("end", "event"):

@@ -269,7 +269,7 @@ def _segment_run(view, mass, m0, y0, end, r_scale, opt, monitor, extra_events=()
                       event_min_progress=opt.event_min_progress * mass,
                       event_restarts_step=opt.event_restarts_step, event_restarts_run=opt.event_restarts_solve,
                       event_rewalks=opt.event_rewalks,
-                      h_cap=h_cap, step_check=None if _band(view) is None else _band(view)())
+                      h_cap=h_cap, step_check=None if _band(view) is None else _band(view)(), read_args=rhs.READ_ADIABATIC)
     return st.run(rhs.make_rhs(view), m0, y0, m_end, sopt, evs, on_accept=monitor)
 
 
@@ -1411,6 +1411,18 @@ def _at(stop, y, m):
     return stop if stop.state is not None else dataclasses.replace(stop, state=_state(y, m))
 
 
+def _hung(stop) -> str:
+    """Board 2-87: the words a refusal's text ends with when the pass stopped because the argument it hangs on stands still."""
+    return "" if stop.stands is None else f"; reached in {'P' if stop.stands == 1 else 'T'}, which the shortest step no longer moves"
+
+
+def _refused_text(stop) -> str:
+    """The reason a refused read gave, in its own words."""
+    rec = stop.record
+    said = rec.get("why") if isinstance(rec, dict) else getattr(rec, "why", None) or getattr(rec, "message_old", None)
+    return str(said or rec or stop.kind)
+
+
 def _to_refusal(stop: st.Stop, where: str, x, kind: str, pass_kind: str, scan=None):
     common = {"x": x, "closure_kind": kind, "pass_kind": pass_kind}
     if stop.state is not None:                         # phase-1 note 13 §3: the last accepted node
@@ -1436,14 +1448,15 @@ def _to_refusal(stop: st.Stop, where: str, x, kind: str, pass_kind: str, scan=No
     if stop.kind == "read_refusal":                   # read-view registration §1, §4.4
         cnt = common.get("state") or {}
         return refusals.make("solve.read_refusal", where, material_id=rec.get("material_id"), p=rec.get("p"),
-                             t=rec.get("t"), kind=rec.get("kind"), why=rec.get("why"),
+                             t=rec.get("t"), kind=rec.get("kind"),
+                             why=rec.get("why") if stop.stands is None else f"{rec.get('why')}{_hung(stop)}",
                              read_retried=dict(cnt.get("read_retried", {})),
                              curve_end_steps=list(cnt.get("curve_end_steps", [])),
                              pinned_reads=cnt.get("pinned_reads", 0), pinned_continued=cnt.get("pinned_continued", 0),
                              **common)
     if type(rec).__name__ == "RecordRefusal":            # switch-over §2: a phase-2 record view refuses by its id
         return refusals.make("solve.material_record", where, material_id=rec.material_id, p=rec.p, t=rec.t,
-                             refusal=rec.refusal, why=rec.why, **common)
+                             refusal=rec.refusal, why=rec.why + _hung(stop), **common)
     if stop.kind == "melting_not_in_phase2":
         return refusals.make("solve.melting_not_in_phase2", where, material_id=rec["material_id"],
                              boundary=rec["boundary"], p=rec["p"], t=rec["t"], **common)
@@ -1459,7 +1472,7 @@ def _to_refusal(stop: st.Stop, where: str, x, kind: str, pass_kind: str, scan=No
             bk = "reached_p_outside_table"
         return refusals.make("solve.material_domain", where, material_id=rec.material_id, axis=rec.axis,
                              bound=rec.t if t_axis else rec.p, bound_kind=bk,
-                             source="engine/eos.py (097a8aa3)", message_old=rec.message_old, t=rec.t, gap=rec.kind,
+                             source="engine/eos.py (097a8aa3)", message_old=rec.message_old + _hung(stop), t=rec.t, gap=rec.kind,
                              **common)
     if stop.kind in ("coexist_crossed", "coexist_reentered", "coexist_unfinished"):    # coexistence note 4 S6
         fields = {k: rec.get(k) for k in refusals.REGISTRY[f"solve.{stop.kind}"].fields if k in rec}
@@ -1522,8 +1535,11 @@ def _to_refusal(stop: st.Stop, where: str, x, kind: str, pass_kind: str, scan=No
     if stop.kind == "event_undefined":
         return refusals.make("solve.event_undefined", where, event_name=rec["event"], **common)
     if stop.kind == "max_steps":
+        last = rec.get("last_refusal")                 # board 2-87: what the pass was refused by before the steps ran out
         return refusals.no_answer("unconverged", where, budget_name="MAX_STEPS_SOLVE",
-                                  budget_value=rec["budget"], last_residual=None, x=x, pass_kind=pass_kind)
+                                  budget_value=rec["budget"], last_residual=None, x=x, pass_kind=pass_kind,
+                                  **({} if last is None else {"last_refusal": {
+                                      "text": _refused_text(last["stop"]), "steps_before_end": last["steps_before_end"]}}))
     # an unmapped stop kind is a bug in this mapping, not a refusal (design A3: exceptions mean bugs only; r2 S7)
     raise RuntimeError(f"unmapped solver stop {stop.kind!r}: {rec!r}")
 

@@ -6,8 +6,10 @@ Run from the worktree root:  solver/.venv/bin/python -m unittest solver.tests.te
 import math
 import unittest
 from fractions import Fraction as Fr
+from unittest import mock
 
 from solver import stepper as st
+from solver.tests._mutants import variant
 
 
 def _opts(**kw):
@@ -183,6 +185,82 @@ class Refusal(unittest.TestCase):
         self.assertLessEqual(wall - r.x, 1e-9)
         self.assertLessEqual(r.x, wall)
 
+
+
+class StandsStill(unittest.TestCase):
+    """Board 2-87 (artifacts pc/item3/edge-creep/registration.frozen.md), L5 to L7: y = (r, P, T, I), read at (P, T). A path is flat
+    in an argument when the shortest step leaves it the same number: P 2e11 below a slope of 1.5e10, T 4800 below 455."""
+    P, T = 2e11, 4800.0
+
+    def go(self, dp=1e15, dt=0.0, di=0.0, p0=1e9, t0=100.0, wall="T", args=(1, 2), steps=3000, end=1.0):
+        """(Result, reads). The start lies p0 and t0 below the walls; `wall`: the argument whose end refuses, or «nan»."""
+        reads = [0]
+
+        def f(x, y):
+            reads[0] += 1
+            if wall == "nan" and y[1] > self.P:
+                return 0.0, math.nan, dt, di
+            if (wall == "T" and y[2] > self.T) or (wall == "P" and y[1] > self.P):
+                return st.Stop("refused", {"why": f"past the {wall} end"})
+            return 0.0, dp, dt, di
+        o = _opts(floors=(1e-12, 1e5, 10.0, math.inf), h_min=1e-15, max_steps=steps, read_args=args)
+        return st.run(f, 0.0, (1.0, self.P - p0, self.T - t0, 1.0), end, o), reads[0]
+
+    FLAT = {"T": dict(wall="T", dt=1e-3, t0=1e-9), "P": dict(wall="P", dp=1e6, p0=1.0)}
+    #: the paths the rule must leave alone; the last four ask for the same number of reads too
+    SAME = {"steep in T": dict(wall="T", dt=1e6), "steep in P": dict(wall="P"),
+            "T stands, the refusal hangs on P": dict(wall="P", dt=1e-3),
+            "T does not change": dict(wall="P", dt=0.0), "what no read uses stands": dict(wall="P", dt=1e6, t0=1e5, di=1e-3),
+            "not a finite number": dict(wall="nan", dt=1e-3), "no arguments handed over": dict(**FLAT["T"], args=())}
+    COUNTED = tuple(SAME)[-4:]
+
+    def flat(self):
+        bad = []
+        for name, kw in self.FLAT.items():
+            r, _n = self.go(**kw)
+            c = r.counters
+            inner = r.stop.record
+            if r.stop.kind != "refused" or inner.stands != {"P": 1, "T": 2}[name] or inner.record["why"] != f"past the {name} end" \
+                    or c.accepted + c.rejected + c.refused_stage > 100:
+                bad.append((name, r.stop.kind))
+        return bad
+
+    def moved(self):
+        bad = []
+        for name, kw in self.SAME.items():
+            (a, n), (b, m) = self.go(**kw), self.go(**{**kw, "args": ()})
+            if repr((a.path, a.stop, a.counters)) != repr((b.path, b.stop, b.counters)):          # repr: a NaN is not itself
+                bad.append((name, "path"))
+            if name in self.COUNTED and n != m:
+                bad.append((name, "reads"))
+        return bad
+
+    def test_a_flat_path_ends_with_the_refusal_and_its_argument(self):
+        self.assertEqual(self.flat(), [])
+
+    def test_every_other_path_is_the_old_one(self):
+        self.assertEqual(self.moved(), [])
+        ends = {name: self.go(**kw)[0].stop.kind for name, kw in self.SAME.items()}
+        self.assertEqual({k for k, v in ends.items() if v != "refused"}, {"no arguments handed over"}, "each path meets its wall")
+
+    def test_mutants(self):
+        same = variant(st._stands)
+        blunt = variant(st._stands, "if not isinstance(f(x + h, tuple(y[j] if i == j else v for i, v in enumerate(end))), Stop):", "if True:")
+        every = variant(st._stands, "for j in args if", "for j in range(len(y)) if")
+        for name, fn, want in (("copy", same, ([], [])), ("without the rule", lambda *a: None, ([("T", "max_steps"), ("P", "max_steps")], [])),
+                               ("any standing argument", blunt, ([], [("T stands, the refusal hangs on P", "path")])),
+                               ("every component asked", every, ([], [("what no read uses stands", "reads")]))):
+            with self.subTest(mutant=name), mock.patch.object(st, "_stands", fn):
+                self.assertEqual((self.flat(), self.moved()), want)
+
+    def test_the_last_refusal_is_kept_when_the_steps_run_out(self):
+        r, _n = self.go(**self.FLAT["T"], args=(), steps=500)
+        self.assertEqual((r.stop.kind, r.stop.record["budget"]), ("max_steps", 500))
+        last = r.stop.record["last_refusal"]
+        self.assertEqual(last["stop"].record, {"why": "past the T end"})
+        self.assertLess(last["steps_before_end"], 500)
+        r, _n = self.go(steps=5)
+        self.assertEqual((r.stop.kind, r.stop.record), ("max_steps", {"budget": 5}), "no refusal, no key")
 
 
 class HminRecord(unittest.TestCase):

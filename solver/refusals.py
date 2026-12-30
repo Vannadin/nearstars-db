@@ -276,7 +276,7 @@ NO_ANSWER_BUDGETS = ("CLOSE_ITERS", "MAX_STEPS_SOLVE", "WALL_SHOTS", "MAX_SPLITS
 _NO_ANSWER = (
     Entry("unconverged", ("budget_name", "budget_value", "last_residual"),
           "예산 {budget_name} = {budget_value} 안에 닫히지 않았다 — 마지막 잔차 {last_residual} (값 아님)",
-          optional=("x", "pass_kind", "state", "scan", "m_at", "first_attempt", "scan_sides")),
+          optional=("x", "pass_kind", "state", "scan", "m_at", "first_attempt", "scan_sides", "last_refusal")),
     Entry("span_too_long", ("t_lo", "t_hi", "width", "bound"),
           "[{t_lo}, {t_hi}] 폭 {width} 이(가) 잇기 한도 {bound} 보다 길어 빈 칸으로 둔다"),
     Entry("core_fold_budget", ("t_pot", "budget_value", "states_so_far", "walk"),

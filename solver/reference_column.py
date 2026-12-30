@@ -258,7 +258,7 @@ class ReferenceColumn:
                         max_steps=o.max_steps_solve, event_min_progress=o.event_min_progress * M,
                         event_restarts_step=o.event_restarts_step, event_restarts_run=o.event_restarts_solve,
                         event_rewalks=o.event_rewalks, h_cap=self.h_cap,
-                        step_check=None if self.band is None else self.band())
+                        step_check=None if self.band is None else self.band(), read_args=rhs.READ_ADIABATIC)
         m_end = m0 + (p_floor * (1.0 + PAST_FRAC) + PAST_PA - y0[1]) / self.k
         return st.run(self._rhs, m0, y0, m_end, so, [*self.events, tol_ev], on_accept=on_accept)
 

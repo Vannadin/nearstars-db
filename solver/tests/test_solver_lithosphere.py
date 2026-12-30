@@ -445,6 +445,27 @@ class NothingInherited(unittest.TestCase):
         self.assertIsInstance(got, sv.PassOut, got)
 
 
+class WhatEachRunReads(unittest.TestCase):
+    """Board 2-87: every run of a pass hands the stepper the components its reads use: the lid P and its own T, the layers and the
+    reference column P and T_ad. The search for the lid's base has the lid's own options."""
+
+    def test_the_arguments_by_right_hand_side(self):
+        seen, bases, run, end = {}, [], st.run, lid._solid_end
+
+        def spy(f, x0, y0, x1, opt, *a, **k):
+            seen.setdefault(f.__qualname__.split(".")[0], set()).add(opt.read_args)
+            return run(f, x0, y0, x1, opt, *a, **k)
+
+        def base(view, res, a, b, radius, r_b, r_scale, sopt, *more):
+            bases.append(sopt.read_args)
+            return end(view, res, a, b, radius, r_b, r_scale, sopt, *more)
+        b = body(dry())
+        with mock.patch.object(st, "run", spy), mock.patch.object(lid, "_solid_end", base):
+            sv.inward(b, sv._views(b, 6.39e6, None, False), 6.39e6, LEG, want_graze=False)
+        self.assertEqual(seen, {"_lid_rhs": {rhs.READ_CONDUCTIVE}, "make_rhs": {rhs.READ_ADIABATIC}, "ReferenceColumn": {rhs.READ_ADIABATIC}})
+        self.assertTrue(bases and set(bases) == {rhs.READ_CONDUCTIVE}, bases)
+
+
 class AlongTheLid(unittest.TestCase):
     @staticmethod
     def earths_column():

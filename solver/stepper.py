@@ -10,6 +10,9 @@ and stops at the end point, at an event, or with a typed stop record. It never r
   then rejected and h shrinks; if it still refuses at h_min, the run stops with that record (kind "refused").
   One exception (read-view §4.4, C4): a Stop whose record is a dict with `retryable: False` (a read refusal of a
   kind other than extent / past_deepest) stops the run at once, unretried.
+  A second one (board 2-87): where the next, shorter step can no longer move an argument of the refused read
+  (Options.read_args) and the refusal hangs on that argument, the run stops at once with it (`_stands`). It used to go on
+  until the steps ran out.
 - Exceptions mean bugs only (design A3).
 
 Coefficients: Dormand & Prince 1980, J. Comput. Appl. Math. 6, 19–26, Table 2 «RK5(4)7M», as carried by
@@ -20,7 +23,7 @@ from __future__ import annotations
 
 import bisect
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from fractions import Fraction as Fr
 from typing import Callable, Sequence
 
@@ -55,6 +58,7 @@ class Stop:
     kind: str
     record: object = None
     state: object = None    # phase-1 note 13 §3: {m, r, P, T} of the last accepted node, set by the pass (solve.inward)
+    stands: int | None = None    # board 2-87: the component of y the refusal hangs on, which the shortest step no longer moves
 
 
 class CoexistToken(dict):
@@ -123,6 +127,8 @@ class Options:
                                   # → "halve" or None (pure: the trial step), and commit(x, y, x_acc, y_acc) → None or a dict
                                   # (state: called with the node actually accepted, a plain step's end or the landing; a dict is
                                   # recorded in Result.band_grazes). Adaptive steps only
+    read_args: tuple = ()         # board 2-87: the components of y that f's read of a record depends on (P and the T it reads).
+                                  # Empty: no `_stands`. Adaptive steps only
 
 
 @dataclass
@@ -309,6 +315,23 @@ def next_h(h: float, en: float, accepted: bool) -> float:
     if accepted:
         return h * min(5.0, 0.9 * en ** -0.2)
     return h * max(0.2, 0.9 * en ** -0.25)
+
+
+def _stands(f, x: float, y: Vec, h: float, h_next: float, k1: Vec, args: tuple):
+    """Board 2-87, at a step h whose read refused: the refusal, with the argument it hangs on (Stop.stands), if that argument
+    stands still; else None. It stands still where its slope is not zero and a step of h_next, the next to be tried, leaves
+    it the same number. The refusal hangs on it if the step's end (first order) refuses, and answers with that argument
+    alone set back. Nothing is read unless an argument stands still."""
+    still = [j for j in args if k1[j] != 0.0 and y[j] + h_next * k1[j] == y[j]]
+    if not still:
+        return None
+    end = tuple(a + h * b for a, b in zip(y, k1))
+    got = f(x + h, end)
+    if isinstance(got, Stop):
+        for j in still:
+            if not isinstance(f(x + h, tuple(y[j] if i == j else v for i, v in enumerate(end))), Stop):
+                return replace(got, stands=j)
+    return None
 
 
 def _land(f, ev: Event, x: float, y: Vec, k1: Vec, s_hi: float, out_hi, g0: float, opt: Options, cnt: Counters, last=False):
@@ -536,6 +559,7 @@ def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] 
     # chatter guard (one event re-firing), so distinct events landing in a row do not trip it
     in_row: dict = {}
     rejected_in_row = 0
+    last_refused = None                             # board 2-87: (the last refused step's Stop, the steps counted then)
     g_prev = {ev.name: ev.g(x, y) for ev in live}
 
     def stop(kind, record=None):
@@ -568,7 +592,8 @@ def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] 
 
     while True:
         if cnt.accepted + cnt.rejected >= opt.max_steps:
-            return stop("max_steps", {"budget": opt.max_steps})
+            return stop("max_steps", {"budget": opt.max_steps, **({} if last_refused is None else {"last_refusal": {
+                "stop": last_refused[0], "steps_before_end": cnt.accepted + cnt.rejected - last_refused[1]}})})
         if opt.h_cap is not None and not opt.fixed:
             cap = opt.h_cap(x, y, k1)
             if cap is not None and abs(h) > cap:
@@ -586,7 +611,12 @@ def run(f, x0: float, y0: Vec, x1: float, opt: Options, events: Sequence[Event] 
                 return stop("refused", out)
             if isinstance(out.record, dict) and out.record.get("retryable") is False:
                 return stop("refused", out)             # read-view §4.4 (C4): the read said invalid, not unbuilt
-            h = direction * max(abs(h) * 0.25, opt.h_min)
+            last_refused = (out, cnt.accepted + cnt.rejected)
+            h_next = direction * max(abs(h) * 0.25, opt.h_min)
+            hung = _stands(f, x, y, h, h_next, k1, opt.read_args) if opt.read_args else None
+            if hung is not None:
+                return stop("refused", hung)            # board 2-87
+            h = h_next
             continue
         y_new, err, k7 = out
         if not (all(map(math.isfinite, y_new)) and all(map(math.isfinite, err))):
