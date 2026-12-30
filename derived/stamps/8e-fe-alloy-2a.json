@@ -30,7 +30,7 @@
   "engine/mantle_composition.py": "d93c5e4c0d428342",
   "engine/mantle_flux.py": "c3082d5fb3fca05f",
   "engine/mass_radius.py": "b614f81939f23251",
-  "engine/melt_exact.py": "42f7655a975ea19b",
+  "engine/melt_exact.py": "95578ea6fc90d92c",
   "engine/paleos.py": "5c61b1dcaee30d75",
   "engine/parallel_points.py": "2ad3de30b277730d",
   "engine/payload.py": "1f9b91edc7711285",
@@ -44,19 +44,19 @@
   "engine/rootfind.py": "9566375bf0246a4d",
   "engine/rtpress.py": "dda7d87281038bdc",
   "engine/run.py": "f172f1fbd972e6fb",
-  "engine/samuel_layer.py": "5d076aa46ad6cdfc",
+  "engine/samuel_layer.py": "2507efcd6a2a0b1c",
   "engine/samuel_lid.py": "f6d5eeb89435bc76",
-  "engine/samuel_model.py": "91881687b7873c53",
+  "engine/samuel_model.py": "b9ebf8564f008d72",
   "engine/samuel_stack.py": "d0d50d4ef69dfb7b",
-  "engine/samuel_thermal.py": "1807796d3b50c026",
+  "engine/samuel_thermal.py": "5fcc69c9b8e5aaa4",
   "engine/smooth_table.py": "79167410413c0b53",
   "engine/stagnant_lid.py": "ce1a91ca63e07f89",
   "engine/state.py": "0dce18675a055f5e",
   "engine/steam_if97.py": "326b1145f1762f1a",
   "engine/structure_grid.py": "a587f90918b63095",
   "engine/tectonic_regime.py": "8b0426c79ee81179",
-  "engine/thermal_ale.py": "b1ded72bc3fd086d",
-  "engine/thermal_stack.py": "5ffdba46b7b995eb",
+  "engine/thermal_ale.py": "e52cf1d49c38c368",
+  "engine/thermal_stack.py": "5e9e759d12f74a33",
   "engine/tidal_heating.py": "9586f3a9a56adaed",
   "engine/tidal_locking.py": "83efdccff59e1dde",
   "engine/tidal_response.py": "d220a59a0d01fb68",
@@ -127,7 +127,7 @@
   "solver/materials/fe_alloy_2a.yaml": "faa2b25cee37e483d978a001492c26a3c5489e87"
  },
  "out_of_tree": {
-  "_ref": "refs/remotes/origin/main ca7a3906adccd9efff630ca128bbc1e7872693b8",
+  "_ref": "refs/remotes/origin/main cbb58d386c72727f8050ea30c3a8c671a279e876",
   "rewrite/phase2-records/gen_fe_alloy_2a.py": "e14a9c2ff0cc4d8e390199ef22f96df8832f0718",
   "rewrite/phase2-records/huang2023-transcription.yaml": "d2e075ff436d62978a90cc5fef6ad86e0caccda6"
  },
@@ -135,5 +135,5 @@
  "python": "3.12.16",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "check:d89cb04870bb8f1f5bffb09edd4245c2df3a577d"
+ "why": "check:5 of 5 on the Mac at 6742c310, mac-checks.out 18a3f5980d661350c3735c4569b4b01ecd7148c3"
 }
