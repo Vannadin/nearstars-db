@@ -10,7 +10,7 @@ import unittest
 from types import SimpleNamespace as NS
 from unittest import mock
 
-from solver import closure as cl, context, from_v1, refusals, result, solve as sv
+from solver import closure as cl, context, from_v1, material_view as mv, refusals, result, solve as sv
 from solver import stepper as st
 
 NODE = {"m": 1.5, "r": 2.5, "P": 3.5e9, "T": 4500.0}
@@ -128,6 +128,23 @@ class ToRefusalBranches(unittest.TestCase):
         self.assertIsInstance(got, result.NoAnswer)
         self.assertEqual((got.reason, got.evidence["budget_name"], got.evidence["budget_value"], got.evidence["x"],
                           got.evidence["pass_kind"]), ("unconverged", "MAX_STEPS_SOLVE", 123457, 7.25, "wall"))
+
+    def test_a_refusal_before_the_steps_ran_out_is_named(self):
+        """Board 2-87, C: the last refused read of a pass that ran out of steps; no refusal, no key."""
+        self.assertNotIn("last_refusal", self._map("max_steps", {"budget": 9}).evidence)
+        inner = st.Stop("refused", mv.RecordRefusal("rock", 2e11, 4801.0, "input.material_out_of_data", "past its last row"))
+        got = self._map("max_steps", {"budget": 9, "last_refusal": {"stop": inner, "steps_before_end": 3}})
+        self.assertEqual(dict(got.evidence["last_refusal"]), {"text": "past its last row", "steps_before_end": 3})
+
+    def test_the_argument_a_refusal_hangs_on_is_said(self):
+        """Board 2-87, B: the words come after the record's own, in the key that held them; without `stands` nothing is added."""
+        from solver import legacy_materials as lm
+        said = "; reached in T, which the shortest step no longer moves"
+        for rec, key, own in ((mv.RecordRefusal("rock", 2e11, 4801.0, "input.material_out_of_data", "past its last row"), "why", "past its last row"),
+                              (lm.MaterialRefusal("iron", 1.2e13, 9e3, "PhaseGap", "past 12000 GPa"), "message_old", "past 12000 GPa")):
+            for stands, end in ((None, ""), (2, said), (3, said), (1, said.replace("in T", "in P"))):
+                got = self._map("refused", st.Stop("refused", rec, stands=stands))
+                self.assertEqual(got.evidence[key], own + end)
 
     def test_an_unmapped_kind_raises(self):
         with self.assertRaises(RuntimeError):

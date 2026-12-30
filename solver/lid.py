@@ -339,7 +339,7 @@ def lid_pass(view, mass: float, radius: float, depth: float, p_s: float, t_s, t_
                       h_min=1e-15 * mass, h_max=mass / 20.0, max_steps=opt.max_steps,
                       event_min_progress=opt.event_min_progress * mass,
                       event_restarts_step=opt.event_restarts_step, event_restarts_run=opt.event_restarts_run,
-                      event_rewalks=opt.event_rewalks)
+                      event_rewalks=opt.event_rewalks, read_args=rhs.READ_CONDUCTIVE)    # the search for the base below has it too
     discarded: dict = {}
     last: dict = {}
 
