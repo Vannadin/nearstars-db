@@ -286,6 +286,21 @@ class NearestWallOnScanPoints(unittest.TestCase):
         self.assertIn("풀리는 반지름은 3 m 에서 끝난다 — solve.material_record", got.text)
         self.assertIn("planted", got.text)
 
+    def test_wall_end_of_a_closure_that_is_not_the_radius(self):
+        """Board 2-89 §3: Mars closes on a density factor near 1. Its wall is said as that value, not as a radius in metres."""
+        body, _aside = from_v1.load_v1("engine/bodies/mars.yaml")
+        self.assertNotEqual(body.closure.kind, "R")
+        stop = st.Stop("refused", mv.RecordRefusal("fe_prem_legacy", 1.1e11, 3010.0, "input.material_out_of_data", "planted"),
+                       {"m": 1.0, "r": 1.0, "P": 1.0e11, "T": 3000.0})
+        out = cl.Outcome("no_bracket", roots=[], walls=[cl.Wall(1.03, stop, 1.02)],
+                         trials=[_t(1.0, 1.0), _t(1.02, 0.9), cl.Trial(1.03, None, stop, "wall"), cl.Trial(1.04, None, stop, "scan")],
+                         detail={"problems": [], "lo": 0.95, "hi": 1.05, "n_scan": 17})
+        with mock.patch.object(cl, "solve_scalar", return_value=out):
+            got, _w = sv._solve(body, context.Options(sensitivity_dt=0.0), None, None, None)
+        self.assertEqual((got.id, got.evidence["closure_kind"]), ("solve.no_bracket", body.closure.kind))
+        self.assertIn("풀리는 닫힘 값은 1.03 에서 끝난다 — solve.material_record", got.text)
+        self.assertNotIn("풀리는 반지름은", got.text)
+
     def test_wall_end_names_the_wall_beside_the_smallest_f(self):
         """Board 2-89 §3: of two walls the one whose nearest solved trial has the smallest |F|, at a tie the smaller radius; a wall
         without a refusal id says its reason. The id and the evidence stay. No wall: the text as it was."""

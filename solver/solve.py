@@ -2266,13 +2266,15 @@ def _with_sides(ref, sides):
 def _with_wall_end(ref, ends, out):
     """Board 2-89 §3: a no_bracket refusal also says where the solved radii end and why. `ends`: (x, the wall's own refusal or
     NoAnswer). The wall named is the one whose nearest solved trial has the smallest |F| (a tie: the smaller radius). Text only:
-    the id, the evidence and which refusal is chosen (`_nearest_wall`'s frozen bounds) stay."""
+    the id, the evidence and which refusal is chosen (`_nearest_wall`'s frozen bounds) stay. x is the closure's own variable: metres
+    only where the closure is the radius (Mars closes on a density factor near 1)."""
     solved = [t for t in out.trials if t.F is not None]
     if not ends or not solved:
         return ref
     x, why = min(ends, key=lambda e: (abs(min(solved, key=lambda t: abs(t.x - e[0])).F), e[0]))
     name = f"no answer, {why.reason}" if isinstance(why, result.NoAnswer) else why.id
-    return dataclasses.replace(ref, text=f"{ref.text}. 풀리는 반지름은 {x:.0f} m 에서 끝난다 — {name}: {why.text}")
+    end = f"풀리는 반지름은 {x:.0f} m" if ref.evidence["closure_kind"] == "R" else f"풀리는 닫힘 값은 {x:.6g}"
+    return dataclasses.replace(ref, text=f"{ref.text}. {end} 에서 끝난다 — {name}: {why.text}")
 
 
 def _side_gap_notes(out, where, kind) -> list:
