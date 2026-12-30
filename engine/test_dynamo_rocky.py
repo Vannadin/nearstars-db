@@ -22,6 +22,7 @@ from __future__ import annotations
 import sys
 
 import dynamo_rocky as dr
+from refused_for import refused_for
 
 
 def main() -> int:
@@ -96,7 +97,7 @@ def main() -> int:
        "4: Earth's multipolar branch is 1.5–3.0 µT (0.05–0.10 × 30; 1.8–4.5 until 2026-09-04 with the 0.15 point, 1.5–1.8 for one hour with {0.05, 0.06})")
     ok(both.grade == "judgment", "4: the ladder never grades above judgment — its gates are labels")
     giant = dr.ladder(120.0, 11.2, "liquid", False, 5.3, body_class="giant")
-    ok(not giant.applicable, "4: a giant is out of domain here (dynamo_giant's recipe)")
+    ok(refused_for(giant, "암석 사다리 밖이다"), "4: a giant is out of domain here (dynamo_giant's recipe)")
     # ── 4b. C29(c): a declared dynamo_alive passes the alive gate only while the core is undecided ─────
     decl = dr.ladder(0.6447, 0.8984, "undecided", False, 5.3, dynamo_alive=True)
     ok(decl.applicable and decl.values["dynamo_alive"] == dr.ALIVE and decl.values["b_eq"] is not None

@@ -104,7 +104,7 @@ with contextlib.redirect_stdout(io.StringIO()):
     k_c, v_c = _run_shoot(lambda t: T_POT * 0.5 * t / 1500.0, wall=1500.0)          # 벽 아래로 못 닿음
     k_d, v_d = _run_shoot(lambda t: T_POT * (t / 1650.0) ** 3)                      # 가파른 근(1650 K)
 check("고리 #1 음성 — 0 을 안 사이에 둔 근 없는 잔차는 오늘의 길(C152 문구 없음)",
-      k_a == "refusal" and "C152" not in str(v_a) or k_a == "answer" and not v_a[2], str(v_a)[:90])
+      k_a == "refusal" and "표면온도 경계조건이 예산 안에 닫히지 않았다" in v_a and "C152" not in v_a, str(v_a)[:90])
 check("고리 #1 음성 — 0 을 사이에 둔 뜀은 «잔차가 뛴다» 로 이름 대고 거절", k_b == "refusal" and "잔차가 뛴다" in v_b, str(v_b)[:90])
 check("고리 #1 음성 — 괄호 안에서 예산이 끝나면 오늘의 이름 댄 거절에 괄호를 적음", k_e == "refusal" and "0 을 사이에 둔 괄호" in v_e,
       str(v_e)[:90])
@@ -237,7 +237,7 @@ def _run_finish(fail, contract=False):
 k_n, v_n = _run_finish(lambda t: False)
 check("메모 3 ④ — 마무리 사격이 닫히면 대체 길에 안 들어감", k_n == "answer" and v_n[1] and v_n[2] is None, str(v_n)[:90])
 k_f, v_f = _run_finish(lambda t: t > 1600.0)
-check("메모 3 ② — 닫히는 후보가 없으면 오늘의 결과(미수렴 거절)", k_f == "refusal" or k_f == "answer" and not v_f[1], str(v_f)[:90])
+check("메모 3 ② — 닫히는 후보가 없으면 오늘의 결과(미수렴 답, 대체 없음)", k_f == "answer" and not v_f[1] and v_f[2] is None, str(v_f)[:90])
 k_s, v_s = _run_finish(lambda t: t < 1670.0)
 check("메모 3 ③ — 먼 쪽만 닫히면 그 시행이 답, 대체가 기록됨",
       k_s == "answer" and v_s[1] and v_s[2] is not None and abs(v_s[2][0] - 1653.18) < 0.01 and abs(v_s[2][1] - 1682.05) < 0.01
@@ -245,7 +245,7 @@ check("메모 3 ③ — 먼 쪽만 닫히면 그 시행이 답, 대체가 기록
 # item A (pc/ea-e18/item-a-prereg.frozen.md §2 P2) — 계약을 켜면 느슨한 시행 · 메모 3 대체는 답이 아니다. 같은 꼴(먼 쪽만 닫힘)은
 #   닫힌 근을 못 쏴서 이름 댄 거절로 끝난다(재고정: 위 메모 3 ③ 은 FLAG off 의 길로 남김).
 k_sc, v_sc = _run_finish(lambda t: t < 1670.0, contract=True)
-check("item A — 계약 켬: 먼 쪽만 닫히는 꼴은 대체 답이 아니라 거절", k_sc == "refusal", str(v_sc)[:120])
+check("item A — 계약 켬: 먼 쪽만 닫히는 꼴은 대체 답이 아니라 거절", k_sc == "refusal" and "닿지 않았다 (item A)" in v_sc, str(v_sc)[:120])
 _kv = interior._finish_subst_values(types.SimpleNamespace(finish_subst=None))
 check("메모 3 — 대체 없으면 네 칸 모두 None", set(_kv) == {"finish_subst_from_tc", "finish_subst_to_tc", "finish_subst_delta_tc",
                                                     "finish_subst_y"} and all(v is None for v in _kv.values()))

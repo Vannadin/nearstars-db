@@ -31,6 +31,7 @@ import radiogenic as rg                # noqa: E402
 import mantle_flux as mf
 from interior import solve as interior_solve  # noqa: E402
 import parallel_points                 # noqa: E402
+from refused_for import refused_for    # noqa: E402
 
 fails = 0
 
@@ -320,7 +321,7 @@ r2 = ch.solve(1.0, 0.325, v["core_radius"], v["cmb_pressure"], v["cmb_temperatur
 row(not r2.applicable and "initial" in r2.reason, "초기온도 미선언 → 이름 붙여 거절")
 r3 = ch.solve(1.0, 0.325, v["core_radius"], v["cmb_pressure"], v["cmb_temperature"], 1600.0, 1.0, AGE, T_C0, T_M0,
               body_class="giant", surface_temperature_k=mf.T_S)
-row(not r3.applicable, "거대행성 → 거절")
+row(refused_for(r3, "규산염 맨틀·금속 핵의 결합 열진화가 뜻이 없다"), "거대행성 → 천체 종류를 대고 거절")
 
 # ── Brief 157 / C48 — the Mars divergence was the step, both ways ─────────────────────────────────
 print("⑥ C48 — 화성: 고정 4 Myr 이면 발산, 적응이면 0.25 Myr 스윕값(1382.90 · 3893.07 · 1669.12) 5 K 안 "

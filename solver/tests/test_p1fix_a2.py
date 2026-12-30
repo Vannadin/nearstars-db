@@ -57,7 +57,7 @@ class IsolatedInsideBrent(unittest.TestCase):
         def walled(x):
             return st.Stop("refused", {"planted": True}) if abs(x - X0) < 1.0e3 else smooth(x)
         out = cl.solve_scalar(walled, LO, HI)
-        self.assertNotEqual(out.kind, "root")
+        self.assertEqual((out.kind, out.roots), ("no_bracket", []))
 
 
 class BrentTrialsOpenNoBracket(unittest.TestCase):

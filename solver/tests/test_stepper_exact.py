@@ -531,7 +531,8 @@ class RootWithinAnUlp(unittest.TestCase):
             for h_min, after in self.CASES:
                 self.ends(self.go(1.0, h_min, after), 1.0, after)
         with mock.patch.object(st, "run", variant(st.run, *AGAIN)):
-            self.assertNotEqual(self.go(1.0, 1.0e4, 100.0).stop.kind, "end")
+            stop = self.go(1.0, 1.0e4, 100.0).stop                     # it uses up its steps at the seam (board 2-83)
+            self.assertEqual((stop.kind, dict(stop.record)), ("max_steps", {"budget": 2000}))
 
     def test_a_failed_one_does_not_count(self):
         """The first replacement refuses in its stages (once), so it is not taken; the next trial takes its own and the run ends."""
