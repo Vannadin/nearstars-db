@@ -2263,6 +2263,18 @@ def _with_sides(ref, sides):
     return dataclasses.replace(ref, evidence=dict(ref.evidence, scan_sides=sides), text=f"{ref.text} {refusals.sides_text(sides)}")
 
 
+def _with_wall_end(ref, ends, out):
+    """Board 2-89 §3: a no_bracket refusal also says where the solved radii end and why. `ends`: (x, the wall's own refusal or
+    NoAnswer). The wall named is the one whose nearest solved trial has the smallest |F| (a tie: the smaller radius). Text only:
+    the id, the evidence and which refusal is chosen (`_nearest_wall`'s frozen bounds) stay."""
+    solved = [t for t in out.trials if t.F is not None]
+    if not ends or not solved:
+        return ref
+    x, why = min(ends, key=lambda e: (abs(min(solved, key=lambda t: abs(t.x - e[0])).F), e[0]))
+    name = f"no answer, {why.reason}" if isinstance(why, result.NoAnswer) else why.id
+    return dataclasses.replace(ref, text=f"{ref.text}. 풀리는 반지름은 {x:.0f} m 에서 끝난다 — {name}: {why.text}")
+
+
 def _side_gap_notes(out, where, kind) -> list:
     """2-51: the disclosure of a root found in a gap that only the two refusals' directions opened."""
     at = {t.x: t for t in out.trials}
@@ -2908,10 +2920,11 @@ def _solve_closure(body, options, warm, views, registry, _first=None, _id_option
                                       last_residual=last, x=failed[1], pass_kind="gap"), warm
         return refusals.no_answer("unconverged", where, budget_name=budget, budget_value=value,
                                   last_residual=last), warm
-    walls = []
+    walls, ends = [], []
     for w in out.walls:
         mapped = _to_refusal(w.stop, where, w.x, kind, "wall")
         is_na = isinstance(mapped, result.NoAnswer)
+        ends.append((w.x, mapped))
         walls.append({"x": w.x, "outcome_kind": "no_answer" if is_na else "refusal",
                       "id_or_reason": mapped.reason if is_na else mapped.id,
                       "state": getattr(w.stop, "state", None), "located": w.located})
@@ -2931,7 +2944,7 @@ def _solve_closure(body, options, warm, views, registry, _first=None, _id_option
     # P1R-G2-C-13: design §A1.5's «the scan ends, F there»: F at the lowest and highest scan points (None where that
     # end refused), not at the extreme solved trials
     scan_pts = sorted((t for t in out.trials if t.kind == "scan"), key=lambda t: t.x)
-    return _with_sides(refusals.make(
+    return _with_sides(_with_wall_end(refusals.make(
         "solve.no_bracket", where, x=None, closure_kind=kind, pass_kind="scan", x_lo=body.closure.lo,
         x_hi=body.closure.hi, F_lo=scan_pts[0].F if scan_pts else None, F_hi=scan_pts[-1].F if scan_pts else None,
-        n_scan=options.n_scan, walls=walls, solved_regions=_regions(out)), sides), warm
+        n_scan=options.n_scan, walls=walls, solved_regions=_regions(out)), ends, out), sides), warm

@@ -282,6 +282,25 @@ class NearestWallOnScanPoints(unittest.TestCase):
             got, _w = sv._solve(body, context.Options(sensitivity_dt=0.0), None, None, None)
         self.assertEqual(got.id, "solve.no_bracket")
         self.assertEqual([d["wall"] for k, d in rec if k == "nearest_wall_reach"], [3.0])
+        # board 2-89 §3: the refusal also says where the solved radii end, with the wall's own refusal
+        self.assertIn("풀리는 반지름은 3 m 에서 끝난다 — solve.material_record", got.text)
+        self.assertIn("planted", got.text)
+
+    def test_wall_end_names_the_wall_beside_the_smallest_f(self):
+        """Board 2-89 §3: of two walls the one whose nearest solved trial has the smallest |F|, at a tie the smaller radius; a wall
+        without a refusal id says its reason. The id and the evidence stay. No wall: the text as it was."""
+        ref = refusals.make("solve.no_bracket", "core", x=None, closure_kind="R", pass_kind="scan", x_lo=1.0, x_hi=9.0, F_lo=None,
+                            F_hi=0.5, n_scan=17, walls=[], solved_regions=[])
+        a, na = NS(id="wall.a", text="text a"), refusals.no_answer("unconverged", "core", budget_name="WALL_SHOTS", budget_value=1,
+                                                                    last_residual=None, x=6.0, pass_kind="wall")
+        out = lambda fa, fb: NS(trials=[_t(1.0, None), _t(3.0, fa), _t(5.0, fb), _t(8.0, None)])          # noqa: E731
+        ends = [(6.0, na), (2.0, a)]
+        for fa, fb, said in ((0.1, 0.2, "2 m 에서 끝난다 — wall.a: text a"), (0.3, -0.2, "6 m 에서 끝난다 — no answer, unconverged: " + na.text),
+                             (0.2, -0.2, "2 m 에서 끝난다 — wall.a: text a")):
+            got = sv._with_wall_end(ref, ends, out(fa, fb))
+            self.assertTrue(got.text.startswith(ref.text) and got.text.endswith(said), got.text)
+            self.assertEqual((got.id, got.evidence), (ref.id, ref.evidence))
+        self.assertIs(sv._with_wall_end(ref, [], out(0.1, 0.2)), ref)
 
 
 def _iron(x):
