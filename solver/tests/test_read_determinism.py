@@ -117,6 +117,9 @@ class Determinism(unittest.TestCase):
             fwd, cf = _reads(rid, 1)
             rev, cr = _reads(rid, -1)
             self.assertGreater(len(fwd), 1000, rid)
+            answered = sum(isinstance(a, tuple) for a in fwd)            # equal refusals are equal too (board 2-83)
+            print(f"\nread order {rid}: {answered} of {len(fwd)} points answered")
+            self.assertGreaterEqual(answered, 0.75 * len(fwd), rid)
             bad = [i for i, (a, b) in enumerate(zip(fwd, rev)) if a != b]
             self.assertEqual(bad[:5], [], rid)
             self.assertEqual(cf, cr, rid)

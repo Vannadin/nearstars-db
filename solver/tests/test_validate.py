@@ -272,7 +272,8 @@ class TNeverRaises(unittest.TestCase):
         ("closure kind not text", lambda d: d.update(closure={"kind": 5})),
         ("composition closure without name",
          lambda d: (d["inputs"].update(radius_earth=0.5), d.update(closure={"kind": "composition", "layer": "core"}))),
-        ("deep record", lambda d: d["inputs"].update(thermal_evolution=_deep(1500))),
+        ("deep record, first level", lambda d: d["inputs"].update(thermal_evolution=_deep(1500))),
+        ("deep record under melting", lambda d: d["inputs"].update(thermal_evolution={"melting": _deep(1500)})),
         ("record list", lambda d: d["inputs"].update(radiogenic_concentration=[1])),
         ("source list", lambda d: d["inputs"].update(potential_temperature={"value": 1600.0, "grade": "analog",
                                                                             "source": ["a"], "note": "n"})),
@@ -283,12 +284,36 @@ class TNeverRaises(unittest.TestCase):
         ("params key int", lambda d: d["layers"][0].update(params={1: "fit"})),
     ]
 
+    #: what each case is refused for (board 2-83: the loop asked only for some refusal)
+    WANT = {
+        "params list": ("input.cross_field", {"rule": "core.params is a mapping"}),
+        "jumps list": ("input.cross_field", {"rule": "jumps is a mapping"}),
+        "inputs list": ("input.cross_field", {"rule": "inputs is a mapping"}),
+        "layers mapping": ("input.cross_field", {"rule": "layers is a non-empty list"}),
+        "layer not mapping": ("input.cross_field", {"rule": "layers[2] is a mapping"}),
+        "closure R with layer": ("input.unknown_key", {"key": "layer"}),
+        "closure R with name": ("input.unknown_key", {"key": "name"}),
+        "closure kind missing": ("input.null_value", {"key": "closure.kind"}),
+        "closure kind not text": ("input.not_text", {"key": "closure.kind"}),
+        "composition closure without name": ("input.missing_key", {"key": "closure.name"}),
+        "deep record, first level": ("input.unknown_key", {"key": "x"}),
+        "deep record under melting": ("input.cross_field", {"rule": "nesting deeper than 32"}),
+        "record list": ("input.cross_field", {"rule": "radiogenic_concentration is a mapping"}),
+        "source list": ("input.not_text", {"key": "potential_temperature.source"}),
+        "note int": ("input.not_text", {"key": "potential_temperature.note"}),
+        "extent two forms": ("input.extent_invalid", {"layer_id": "core"}),
+        "composition not mapping": ("input.cross_field", {"rule": "core.composition.value is a mapping"}),
+        "params key int": ("input.not_text", {"key": "core.params key"}),
+    }
+
     def test_raw_cases(self):
+        self.assertEqual([label for label, _m in self.RAW], list(self.WANT))
         for label, mutate in self.RAW:
             with self.subTest(case=label):
                 d = doc()
                 mutate(d)
-                self.assertIsInstance(vd.validate(d), Refusal, label)
+                want, evidence = self.WANT[label]
+                refused(self, vd.validate(d), want, **evidence)
 
     def test_raw_control(self):
         # control: with the shape check gone, a list of params crashes instead of refusing

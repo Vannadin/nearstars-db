@@ -263,7 +263,7 @@ class T11FromV1(unittest.TestCase):
     def test_unknown_top_level(self):
         d = v1("earth")
         d["orbit"] = {"a_au": 1.0}
-        self.assertIsInstance(fv.from_v1(d), Refusal)
+        refused(self, fv.from_v1(d), "input.v1_unmapped", key="orbit", detail="unknown v1 top-level section")
 
     def test_load_v1_unreadable(self):
         with tempfile.TemporaryDirectory() as t:

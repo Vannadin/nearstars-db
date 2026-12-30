@@ -74,6 +74,8 @@ class SameAsOldStage(unittest.TestCase):
         for body, mats in self.stacks.items():
             for mat, rows in mats:
                 self.assertEqual(len(rows), N_P * N_T)
+                answered = sum(ref[0] != "refused" for *_x, ref in rows)      # equal refusals are equal too: 170 to 200 of 200 on 2026-12-30
+                self.assertGreaterEqual(answered, 0.75 * len(rows), f"{body} {getattr(mat, 'name', mat)}: {answered} answered")
                 for p, t, got, ref in rows:
                     self.assertEqual(got, ref, f"{body} {getattr(mat, 'name', mat)} P={p:.6g} T={t:.6g}")
                     n += 1

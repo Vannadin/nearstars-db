@@ -399,7 +399,7 @@ class Oxygen(unittest.TestCase):
     def test_mutant_without_the_check_passes_the_short_case(self):
         m = mutant('if abs(delta) > BULK["o_check_sigmas"] * sigma_d:', "if False:")
         s = self.target(3.3)
-        self.assertIsInstance(self.shifted(s), Refusal)
+        self.assertEqual(getattr(self.shifted(s), "id", None), "input.bulk_oxygen_short")
         self.assertNotIsInstance(self.shifted(s, partition=m.partition), Refusal)   # caught only by the check
 
 

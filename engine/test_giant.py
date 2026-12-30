@@ -29,6 +29,7 @@ import sys
 from eos import (DEUTERIUM_LIMIT_MJ, JUPITER_MASS_EARTH, POLYTROPE_K_HHE,
                  POLYTROPE_N_HHE, polytrope_radius_n1)
 from interior import EARTH_MASS_KG, EARTH_RADIUS_M, shoot, solve
+from refused_for import refused_for
 
 # ── 발표값 ──────────────────────────────────────────────────────────────
 #
@@ -410,9 +411,9 @@ def main() -> int:
     # 표면 온도를 못 맞춘 해가 pressure-converged 배지를 달고 나가던 구멍. 도달할 수
     # 없는 표면 온도를 주면 거절이든 converged=False 든 나와야 하고, 조용히 True 면 안 된다.
     far = _giant(PLANETS[1][1], t_pot=3000.0)
-    ok = (not far.applicable) or (not far.converged)
+    ok = refused_for(far, "선언된 포텐셜 온도 3000 K 에 닿는 해가 없다") or (far.applicable and not far.converged)
     if not ok:
-        fails.append("수렴 배지: 도달 불가능한 표면 온도인데 converged=True 로 나온다")
+        fails.append("수렴 배지: 도달 불가능한 표면 온도인데 converged=True 로 나오거나 다른 까닭으로 거절한다")
     print(f"  [{'PASS' if ok else 'FAIL'}] 1 bar 에 3000 K 를 요구하면 "
           f"{'거절' if not far.applicable else 'converged=False'} 다")
 

@@ -29,6 +29,7 @@ import core_history as ch
 import gate_env
 import mantle_flux as mf
 from domain import DOMAIN_REFUSED, Domain, Limit
+from refused_for import raised, refused_for
 
 CACHE = gate_env.papers_dir()           # C142 — 격리 게이트에서도 띄운 트리의 캐시를 본다 (예전: 저장소 상대만)
 
@@ -41,12 +42,8 @@ def main() -> int:
         if not cond:
             fails.append(msg)
 
-    def refused(fn, *a, **k) -> bool:
-        try:
-            fn(*a, **k)
-            return False
-        except ValueError:
-            return True
+    def refused(words: str, fn, *a, **k) -> bool:
+        return refused_for(raised(fn, *a, **k), words)
 
     # ── 1. Domain record ─────────────────────────────────────────────────────
     d = Domain("x [K]", lo=None, hi=10.0, anchor="a.txt@«p»", expansion=5.0)
@@ -57,9 +54,9 @@ def main() -> int:
        f"1: below the expansion point → note, not refusal; got {d.extrapolation_note(3.0)}")
     ok(d.extrapolation_note(7.0) is None, "1: above the expansion point → no note")
     ok(Domain("y", lo=1.0, hi=2.0, anchor="a@«p»").extrapolation_note(1.5) is None, "1: no expansion point → never a note")
-    ok(refused(Domain, "z", None, None, "a@«p»"), "1: a domain with no edge declares nothing → refused")
-    ok(refused(Domain, "z", 2.0, 1.0, "a@«p»"), "1: lo above hi → refused")
-    ok(refused(Domain, "z", 1.0, 2.0, "no anchor"), "1: an anchor that is not file@«phrase» → refused")
+    ok(refused("no edge on either side", Domain, "z", None, None, "a@«p»"), "1: a domain with no edge declares nothing → refused")
+    ok(refused("must be below hi", Domain, "z", 2.0, 1.0, "a@«p»"), "1: lo above hi → refused")
+    ok(refused("anchor must be a file@", Domain, "z", 1.0, 2.0, "no anchor"), "1: an anchor that is not file@«phrase» → refused")
 
     # ── 2. eqs 34–36 ────────────────────────────────────────────────────────
     hot = mf.implied_flux(4900.0, 9.8, 6.4e6)
@@ -138,10 +135,10 @@ def main() -> int:
     ok(fl.holds(0.1) and not fl.holds(0.08) and fl.holds(0.09), "6: a floor holds at and above its value")
     ok(ce.holds(0.02) and ce.holds(0.030) and not ce.holds(0.031), "6: a ceiling holds at and below its value")
     ok(Limit(4.0, "upper", "d@«x»").kind == "domain-edge" and fl.kind == "label", "6: floor/ceiling are labels, lower/upper are domain edges")
-    ok(refused(Limit, 1.0, "top", "d@«x»"), "6: an unknown direction word is refused")
-    ok(refused(Limit, 1.0, "floor", "d@«x»", low=0.5), "6: a one-ended width is refused")
-    ok(refused(Limit, 1.0, "floor", ""), "6: a limit without an anchor is refused")
-    ok(refused(Limit, 5.0, "floor", "d@«x»", low=1.0, high=2.0), "6: a value outside its own width is refused")
+    ok(refused("unknown direction 'top'", Limit, 1.0, "top", "d@«x»"), "6: an unknown direction word is refused")
+    ok(refused("needs both ends or neither", Limit, 1.0, "floor", "d@«x»", low=0.5), "6: a one-ended width is refused")
+    ok(refused("a limit without an anchor", Limit, 1.0, "floor", ""), "6: a limit without an anchor is refused")
+    ok(refused("outside its own width", Limit, 5.0, "floor", "d@«x»", low=1.0, high=2.0), "6: a value outside its own width is refused")
 
     # ── 7. Direction table — the 15 rows Brief 154 read by hand, re-read by a machine ──────────
     # Each row: (name, declared value, declared direction, predicate "the label/domain holds at x"). The test

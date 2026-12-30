@@ -12,6 +12,7 @@ from __future__ import annotations
 import sys
 
 from mass_radius import assign, density_gate
+from refused_for import refused_for
 
 TOL = 0.06        # 6 %. Zeng 근사 자체가 "good to a few percent" 라 그보다 빡빡할 수 없다.
 
@@ -29,11 +30,11 @@ ANCHORS = [
 
 # 값을 내면 안 되는 것들. 거절 자체가 답이다.
 DECLINES = [
-    ("sub-Neptune 2.5 R⊕", dict(mass_earth=12.0), "밸리 위 — 확률 관계로 가야 한다"),
-    ("Jupiter",            dict(mass_earth=317.8), "전자축퇴 — 거듭제곱 금지"),
-    ("Saturn",             dict(mass_earth=95.2),  "전자축퇴"),
-    ("super-Earth 9 M⊕",   dict(mass_earth=9.0),   "Zeng 근사 상한 위"),
-    ("모르는 조성",         dict(mass_earth=1.0, composition="cheese"), "조성 밖"),
+    ("sub-Neptune 2.5 R⊕", dict(mass_earth=12.0), "밸리 위 — 확률 관계로 가야 한다", "반지름은 확률 관계로 가야 한다"),
+    ("Jupiter",            dict(mass_earth=317.8), "전자축퇴 — 거듭제곱 금지", "전자축퇴 영역이다"),
+    ("Saturn",             dict(mass_earth=95.2),  "전자축퇴", "전자축퇴 영역이다"),
+    ("super-Earth 9 M⊕",   dict(mass_earth=9.0),   "Zeng 근사 상한 위", "Zeng 근사의 상한"),
+    ("모르는 조성",         dict(mass_earth=1.0, composition="cheese"), "조성 밖", "이 문서가 다루는 조성이 아니다"),
 ]
 
 
@@ -70,11 +71,11 @@ def main() -> int:
               f"실측 {r_real:.3f} R⊕   {note}")
 
     print("\n거절 — 레짐 밖은 값이 아니라 이유를 돌려주는가")
-    for name, kwargs, why in DECLINES:
+    for name, kwargs, why, said in DECLINES:
         r = assign(**kwargs)
-        ok = not r.applicable
+        ok = refused_for(r, said)
         if not ok:
-            fails.append(f"{name}: 거절해야 하는데 값을 냈다")
+            fails.append(f"{name}: 값을 냈거나 «{said}» 말고 다른 까닭으로 거절했다 — {(r.reason or '')[:70]}")
         print(f"  [{'PASS' if ok else 'FAIL'}] {name:20} {why}")
 
     print("\n밸리 — 하나로 고르지 않고 애매하다고 말하는가")

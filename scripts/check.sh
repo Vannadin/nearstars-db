@@ -1432,6 +1432,8 @@ step "test_thermal_heat.py" bash -c 'exec python3 engine/test_thermal_heat.py'
 step "test_melt_handover.py" bash -c 'exec python3 engine/test_melt_handover.py'
 # 지각을 뚜껑에 맞추는 일이 걸음 안의 모든 상태에 걸리는지, 두 엔진(보드 2-82). 맥 실측 2 초 안
 step "test_crust_cap_stages.py" bash -c 'exec python3 engine/test_crust_cap_stages.py'
+# 까닭을 안 보는 거절 줄이 시험에 새로 생기면 빨강, 허용 목록은 비어 있음(보드 2-83). 맥 실측 몇 초
+step "test_refusal_reason.py" bash -c 'exec python3 engine/test_refusal_reason.py'
 step "test_window_edge.py" bash -c 'exec python3 engine/test_window_edge.py'
 step "test_modularity.py" bash -c 'exec python3 -m unittest nodes/tests/test_modularity.py'
 step "test_nodes.py" bash -c 'exec python3 -m unittest nodes/tests/test_nodes.py'

@@ -25,6 +25,7 @@ import sys
 import cmb_flux as cf
 import core_energy as ce
 import mantle_flux as mf
+from refused_for import refused_for
 
 G = cf.G_NEWTON
 # ── Nimmo+ 2004 Table 1 (layout line 436) · Table 2 (532) · Table 4 (715) — the paper's Earth ──
@@ -193,7 +194,7 @@ def main() -> int:
     nodecl = ce.solve(1.0, 0.325, 0.547, 135.3, 2526.0, None, body_class="rocky")
     ok(not nodecl.applicable and ce.NO_INPUTS in nodecl.reason, "4: undeclared core-side temperature must refuse by name")
     giant = ce.solve(120.0, 0.1, 0.3, 1000.0, 5000.0, 6000.0, body_class="giant")
-    ok(not giant.applicable, "4: giant out of domain")
+    ok(refused_for(giant, "'giant' 에는 규산염 맨틀 하단 경계층이 없다"), "4: giant out of domain, by the reason of its class")
     print(f"  [{'PASS' if not nodecl.applicable and not giant.applicable else 'FAIL'}] 미선언 → 이름 대며 거절 · 거대행성 → 도메인 밖")
 
     if fails:

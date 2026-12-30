@@ -20,6 +20,7 @@ import sys
 
 import cmb_flux as cf
 import mantle_flux as mf
+from refused_for import refused_for
 
 
 def main() -> int:
@@ -53,7 +54,7 @@ def main() -> int:
     inverted = cf.solve(1.0, 0.325, 0.547, 135.3, 2526.0, 2400.0, core_cmb_declared=True)
     ok(not inverted.applicable and "점프" in inverted.reason, "4: T_c ≤ T̃_m must refuse")
     giant = cf.solve(120.0, 0.1, 0.3, 1000.0, 5000.0, 6000.0, True, body_class="giant")
-    ok(not giant.applicable, "4: giant out of domain")
+    ok(refused_for(giant, "'giant' 에는 규산염 맨틀 하단 경계층이 없다"), "4: giant out of domain, by the reason of its class")
     # ── 5. roster ───────────────────────────────────────────────────────────
     earth = cf.solve(1.0, 0.325, 0.547, 135.3, 2526.0, 3760.0, core_cmb_declared=True, body_class="rocky")
     v = earth.values

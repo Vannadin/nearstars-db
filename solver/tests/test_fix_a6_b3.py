@@ -213,7 +213,7 @@ class EnvelopeByMaterial(unittest.TestCase):
             p = Path(t) / "g.yaml"
             p.write_text(yaml.safe_dump(raw, allow_unicode=True), encoding="utf-8")
             out, _ = from_v1.load_v1(str(p))
-        self.assertIsInstance(out, Refusal)
+        refused(self, out, "input.v1_unmapped", key="composition_intent", detail="preset 'gas_giant' has no registered layer list")
 
     def test_unknown_material_through_load_v1(self):
         d = doc(layers=[{"id": "core", "role": "core", "material": "fe_prem", "extent": {"mass_fraction": 0.3}},

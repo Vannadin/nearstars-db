@@ -1081,7 +1081,8 @@ class S3BGrades(unittest.TestCase):
     def test_rule_ii_mutant_stops_the_probe_only_run(self):
         with mock.patch.object(rv, "RETRYABLE", rv.RETRYABLE - {"grade_undeclared"}):
             r, _v = self.run_with(1.5 * 2 * self.A / self.W)
-        self.assertNotEqual(r.stop.kind, "end")
+        self.assertEqual(r.stop.kind, "refused")
+        self.assertIn("'kind': 'grade_undeclared'", repr(r.stop))
 
 
 # ── item 3 B4 (post-freeze note 1): typed refusals and the owner's 11-26 fallback ───────────────────────────────────

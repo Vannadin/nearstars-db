@@ -527,6 +527,8 @@
   globs: ["engine/bodies/mars.yaml"]
 "test_crust_cap_stages.py":  # modules by import, no file read
   globs: []
+"test_refusal_reason.py":  # reads the text of every tracked test under engine/ and solver/ (git ls-files); board 2-83
+  globs: ["engine/**.py", "solver/**.py"]
 "test_window_edge.py":  # 2-20 PC reads e640bd08
   globs: []
 "test_modularity.py":  # 2-20 PC reads e640bd08

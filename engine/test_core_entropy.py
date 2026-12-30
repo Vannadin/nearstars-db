@@ -27,6 +27,7 @@ import cmb_flux as cf
 import core_energy as ce
 import core_entropy as cp
 import test_core_energy as tc
+from refused_for import refused_for
 
 PRINTED_E = {"e_r": 89.0, "e_s": 64.0, "e_l": 159.0, "e_h": -134.0, "e_g": 375.0, "e_k": 202.0, "de": 351.0}   # Table 4, MW/K
 
@@ -140,7 +141,7 @@ def main() -> int:
     none = cp.solve(1.0, 0.325, 0.547, 135.3, None, body_class="rocky")
     ok(not none.applicable and cp.NO_INPUT in none.reason, "4: no solved T_c → refuse by name")
     giant = cp.solve(120.0, 0.1, 0.3, 1000.0, 6000.0, body_class="giant")
-    ok(not giant.applicable, "4: giant out of domain")
+    ok(refused_for(giant, "'giant' 에는 이 엔트로피 수지가 뜻이 없다"), "4: giant out of domain, by the reason of its class")
     print(f"  [{'PASS' if not none.applicable and not giant.applicable else 'FAIL'}] 풀린 T_c 없음 → 이름 대며 거절 · 거대행성 → 도메인 밖")
 
     if fails:

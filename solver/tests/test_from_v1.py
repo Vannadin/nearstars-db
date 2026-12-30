@@ -150,13 +150,24 @@ class TRules(unittest.TestCase):
         r = fv.from_v1(d)
         self.assertEqual((r.id, r.evidence["key"]), ("input.v1_unmapped", "mantle_composition"))
 
+    def malformed(self, mutate, key, words):
+        d = v1("mars")
+        mutate(d)
+        r = fv.from_v1(d)
+        self.assertIsInstance(r, Refusal)
+        self.assertEqual((r.id, r.evidence["key"]), ("input.v1_unmapped", key))
+        self.assertIn(words, r.evidence["detail"])
+
     def test_malformed_v1_never_raises(self):
-        for mutate in (lambda d: d.update(inputs=[1]), lambda d: d.update(units=[1]),
-                       lambda d: d["inputs"].update(core_light_elements=5),
-                       lambda d: d["inputs"].update(core_plus_layer_radius_km={"value": "x"})):
-            d = v1("mars")
-            mutate(d)
-            self.assertIsInstance(fv.from_v1(d), Refusal)
+        self.malformed(lambda d: d.update(inputs=[1]), "inputs", "is not a mapping")
+        self.malformed(lambda d: d.update(units=[1]), "units", "is not a mapping")
+
+    def test_known_wrong_message_board_2_91(self):
+        """Refused, as they must be, but by a message that is WRONG today: board 2-91. The first says a neighbouring key misses
+        its block where the block is malformed; the second is a caught TypeError that names no key. The mend of 2-91 turns
+        these two lines red on purpose; do not read them as the intended reason."""
+        self.malformed(lambda d: d["inputs"].update(core_light_elements=5), "core_plus_layer_radius_km", "needs core_light_elements")
+        self.malformed(lambda d: d["inputs"].update(core_plus_layer_radius_km={"value": "x"}), "<document>", "TypeError")
 
     def test_layer_keys_match_schema_map(self):
         self.assertEqual(sorted(vd.SCHEMA["v1_layer_keys"]), sorted(fv.LAYER_KEYS))
