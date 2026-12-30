@@ -138,6 +138,30 @@ def refuse_used(s: Stack, engine: str) -> None:
                          "Build a new stack for each run.")
 
 
+def refuse_molten_start(s: Stack, t_m: float, d_l: float) -> None:
+    """Board 2-85: a start with rock above its liquidus is refused at step zero. The start's straight adiabat, from the
+    lid's base to the base of the convecting mantle, is compared with the liquidus on the melt grid's equal shells; one
+    shell above it is enough, since rock without solid does not creep and the flow law has no meaning there. Not seen:
+    rock mostly molten but below the liquidus, the thin layer a hotter core heats from below, later states."""
+    curves, n = sm.melt_curves(s.body["curves"]), s.opt["melt_shells"]
+    r_top, r_bot = s.r_p - d_l, s.r_base
+    t_b = sm.mantle_base_temperature(t_m, s.mantle.params["alpha"], s.g, s.mantle.params["cp"], r_top - r_bot)
+    whole = hot = 0.0
+    at = None
+    for k in range(n):
+        x = (k + 0.5) / n
+        r = r_bot + x * (r_top - r_bot)
+        p, t = s.melt_p(r) / 1e9, t_b + x * (t_m - t_b)
+        whole += r * r
+        if t > curves.liq(p):
+            hot += r * r
+            at = (p, t, curves.liq(p))                # the last one kept is the shallowest
+    if at is not None:
+        raise sm.Refused(f"molten start: at {at[0]:.2f} GPa the start's mantle is at {at[1]:.1f} K, above its liquidus of "
+                         f"{at[2]:.1f} K, and {100.0 * hot / whole:.2f} % of the convecting mantle's volume is above it; "
+                         "the flow law describes creeping rock, not a magma ocean")
+
+
 def samuel_stack(**kw) -> "Stack":
     """The Samuel plates' stacks — built in `samuel_stack.py`, the one module that reads `samuel_thermal` (ⓐ2)."""
     import samuel_stack as ss
@@ -635,7 +659,8 @@ def span_labels(s, rows: list) -> dict:
     held = [r["t"] for r in rows if r["d_cr"] == r["d_l"]] if s.opt.get("crust_recycling", False) else []
     return {"core_colder_span": {"from_gyr": cold[0], "to_gyr": cold[-1], "source": CORE_COLDER_SOURCE} if cold else None,
             "crust_capped_span": {"from_gyr": held[0], "to_gyr": held[-1]} if held else None,
-            "melting_curves_note": melting_curves_note(s)}
+            "melting_curves_note": melting_curves_note(s),
+            "core_start_note": s.body.get("core_start_note")}
 
 
 def melting_curves_note(s) -> dict | None:
@@ -692,6 +717,10 @@ def run(s: Stack, cap_myr: float) -> dict:
     grad = lid_base_reading(s, lid.t, y[2], y[3]) if cells else (s.body["t_surface"] - t_l0) / y[2]
     rows = []
     s._rows = rows                               # read by _refused_fields (a refused run's T_c − T_b log)
+    try:
+        refuse_molten_start(s, y[1], y[2])
+    except sm.Refused as e:
+        return {"refused": str(e), "refused_at_gyr": t0, "rows": rows, "n_steps": 0, **_refused_fields(s)}
     t = t0
     n = 0
     h_min = None

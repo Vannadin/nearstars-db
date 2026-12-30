@@ -481,6 +481,10 @@ def _run(s, cap_myr: float, opts: dict) -> dict:
         return {"refused": str(e), "refused_at_gyr": t, "rows": rows, "n_steps": n, "stats": dict(STATS),
                 "hop_stats": {k: v for k, v in hp.STATS.items() if k != "guard_log"}, **ts.span_labels(s, rows)}
     hp.reset_stats()
+    try:
+        ts.refuse_molten_start(s, y[1], y[2])
+    except sm.Refused as e:
+        return refuse(e)
     with hp.install():
         hp.STEP["ale"] = True                         # 68 (l.141): continuations predict at the stage's time fraction
         while True:

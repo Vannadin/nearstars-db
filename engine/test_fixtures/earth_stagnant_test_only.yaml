@@ -94,7 +94,7 @@ inputs:
     note: "no paper and no owner decision calls Earth stagnant; the shipped bodies/earth.yaml declares it mobile"
   # C20 열진화의 초기온도 — Nimmo+ 2004 Fig. 2 캡션의 인쇄값 "starting temperature of both mantle and core was
   # 4800 K", 실온도로 읽음: 핵 4800 K, 맨틀 바닥(실온도) 4800 K → 퍼텐셜 = 4800 / r_b(1.579, interior 단열비) = 3040 K.
-  # ⚠ 층 적분기의 비는 1.678 이라 실제 시작은 맨틀 바닥 5100.5 K — 핵(4800 K)이 더 차갑다. 값은 그대로 둔다 (보드 2-83 덧붙임 1).
+  # 옛 열역사(core_history)와 구조 표가 읽는 값. 층 적분기는 안 읽는다 — 제 시작은 thermal_evolution 의 initial_temperature_top (보드 2-85).
   core_initial_temperature: 4800.0
   mantle_initial_potential_temperature: 3040.0
 
@@ -108,6 +108,8 @@ inputs:
       eta0: {value: 1.0e+21, grade: authored, source: "시험 전용 (prereg-a1 결정 ②) — 문헌값 아님, 화성 판의 값과 일부러 다르게 고름(화성 값이 새는지 가르려고)", counter_evidence_searched: "출하 몸에 안 쓰임; 지구의 실제 값은 이 판의 범위 밖(prereg-a1 §4)"}
       e_star: {value: 350000.0, grade: authored, source: "시험 전용 (prereg-a1 결정 ②) — 문헌값 아님, 화성 판의 값과 일부러 다르게 고름(화성 값이 새는지 가르려고)", counter_evidence_searched: "출하 몸에 안 쓰임; 지구의 실제 값은 이 판의 범위 밖(prereg-a1 §4)"}
       v_star: {value: 4.0e-6, grade: authored, source: "시험 전용 (prereg-a1 결정 ②) — 문헌값 아님, 화성 판의 값과 일부러 다르게 고름(화성 값이 새는지 가르려고)", counter_evidence_searched: "출하 몸에 안 쓰임; 지구의 실제 값은 이 판의 범위 밖(prereg-a1 §4)"}
+      # 층 적분기만 읽는 시작 온도 — 대류 맨틀 윗끝(뚜껑 경계층 바로 아래), 퍼텐셜 온도 아님 (보드 2-85). 핵 쪽은 일부러 안 적음: 유도 규칙으로 돈다.
+      initial_temperature_top: {value: 1900.0, grade: authored, source: "made up for the test (board 2-85): no shell of the mantle starts molten on this file's curves", counter_evidence_searched: "not used by any shipped body; no paper gives a start for a stagnant Earth of these made-up values"}
     crust:
       rho: {value: 2800.0, grade: authored, source: "시험 전용 (prereg-a1 결정 ②) — 문헌값 아님, 화성 판의 값과 일부러 다르게 고름(화성 값이 새는지 가르려고)", counter_evidence_searched: "출하 몸에 안 쓰임; 지구의 실제 값은 이 판의 범위 밖(prereg-a1 §4)"}
       cp: {value: 1050.0, grade: authored, source: "시험 전용 (prereg-a1 결정 ②) — 문헌값 아님, 화성 판의 값과 일부러 다르게 고름(화성 값이 새는지 가르려고)", counter_evidence_searched: "출하 몸에 안 쓰임; 지구의 실제 값은 이 판의 범위 밖(prereg-a1 §4)"}
