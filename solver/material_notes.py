@@ -120,6 +120,20 @@ def _typed_notes(layer, view, path, typed) -> list:
         for (mid, phase, text), d in declared.items()]
 
 
+def _carried(layer, view, path) -> list:
+    """Board 2-58: one material_declared_note where the accepted path read the hand-over above its last T row, with `worst`, the
+    node furthest above it. No such node, no note."""
+    ask = getattr(view, "carried_read", None)
+    own = [x for x in (ask(p, t) for p, t in _reads(path)) if x is not None] if ask is not None else []
+    if not own:
+        return []
+    from solver import read_view as rv
+    mid, phase = view.handover.material_id, view.handover.record["phases"][0]["id"]
+    return [result.Note("material_declared_note", f"{mid} {phase}: {rv.CARRY_NOTE}", {
+        "layer": layer.id, "material": mid, "phase": phase, "text": rv.CARRY_NOTE, "p_min": min(x["p"] for x in own),
+        "p_max": max(x["p"] for x in own), "range": mv.DECLARED_EXTENSION, "worst": max(own, key=lambda x: x["above_k"])})]
+
+
 def render(made) -> tuple:
     """The material notes the Answer carries, from `collect`'s output for the accepted pass (switch-over §4). The
     seam the collection-off tests switch (directing 12-13, 55 H1): the roll-up reads `range_notes(made)`, not this."""
@@ -145,6 +159,7 @@ def collect(body, views, acc) -> tuple:
             typed = getattr(view, "typed_notes", None)
             if typed is not None:
                 out.extend(_typed_notes(layer, view, path, typed))
+            out.extend(_carried(layer, view, path))
             out.extend(_reach(layer, view, path))
             continue
         mid = view.material_id
