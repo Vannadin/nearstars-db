@@ -7,6 +7,9 @@ grammar), maps it to a v2 raw document with `from_v1`, and validates that with `
 `(Body | Refusal, aside)`. `aside` holds what is not body input: the v1 `expected:`, `transfers:` and `units:`
 sections, for the comparator and run.py-style checks.
 
+`check_v1` judges every value of the file by the schema's table of kinds (`validate._input`) before any is
+used; the layer engine's reader (engine/body_stack.py) parses with `read_document` and judges with the same function.
+
 Every change the conversion makes to a v1 value or shape is a typed `Note` on the Body; nothing is changed silently.
 A v1 body whose layer list would need a solve (the old inversion axis) and is not in the fixed table is refused.
 """
@@ -40,8 +43,8 @@ def thaw(x):
 #: interior.LIGHT_ELEMENT_PINS at 097a8aa3 (interior.py:5838–5839): the owner box's fixed O · C ends (R-CLE-6).
 LIGHT_ELEMENT_PINS = freeze({"box_floor": {"O": 0.01, "C": 0.005}, "box_ceiling": {"O": 0.04, "C": 0.014}})
 #: The components a v1 core_light_elements may name (owner 12-08, Mars-to-record note 3, iron-alloy note 6): S, O and C.
-#: H and Ni go on the record only in the native form; a v1 file naming them is refused here, by name, before validate.
-V1_CORE_LIGHT = ("S", "O", "C")
+#: H and Ni go on the record only in the native form; a v1 file naming them is refused by the key's kind, by name.
+V1_CORE_LIGHT = vd.SCHEMA["v1_layer_keys"]["core_light_elements"]["components"]
 #: porosity.P_LAB_MAX at 097a8aa3 (porosity.py:84): the compaction experiments' highest pressure (Durham+ 2005). The
 #: old porous-rock inversion reads the porosity law only below it (interior.py:5180–5236; c8 note 1 §2 (a)).
 P_LAB_MAX_PA = 150.0e6
@@ -61,24 +64,107 @@ LAYER_KEYS = ("composition_intent", "core_mass_fraction", "core_material", "ice_
               "lithosphere_thickness_km", "mantle_composition", "core_light_elements", "light_element_fixing",
               "core_plus_layer_radius_km", "basal_layer_thickness_km", "basal_layer_density",
               "crust_thickness_km", "crust_density", "crust_inversion_x0", "crust_inversion_x0_records")
-#: Units of the layer-forming v1 keys (their v2 home is a layer, not the schema's inputs table).
-LAYER_UNITS = freeze({"core_mass_fraction": "1", "ice_mass_fraction": "1", "lithosphere_thickness_km": "km",
-                      "core_plus_layer_radius_km": "km", "basal_layer_thickness_km": "km", "basal_layer_density": "kg/m3",
-                      "crust_thickness_km": "km", "crust_density": "kg/m3", "crust_inversion_x0": "1",
-                      "crust_inversion_x0_records": "1"})
 #: v1 unit spellings mapped to the schema's (D-A2-7). The prose unit is matched exactly, never by pattern.
 UNIT_ALIASES = freeze({"dimensionless": "1",
                        "Fe#(=100·Fe/(Fe+Mg), 몰비) — 0–100 이지 0–1 이 아니다": "Fe#, molar, 0–100"})
 
 
-class _Refuse(Exception):
-    def __init__(self, r: Refusal):
-        super().__init__(r.id)
-        self.refusal = r
+_Refuse, _no = vd._Refuse, vd._no
 
 
-def _no(id_, where, **ev):
-    raise _Refuse(rf.make(id_, where, **ev))
+class NoKind(Exception):
+    """A reader asked for a key the table of kinds does not have: a defect in the code, never a refusal of the file."""
+
+
+class Inputs(Mapping):
+    """Checked inputs. A key without a declared kind raises `NoKind`, read, asked for with a default or tested for
+    presence, so no reader can use a value the table did not judge (board 2-91)."""
+
+    def __init__(self, data, specs, path="inputs"):
+        self._data, self._specs, self._path = data, specs, path
+
+    def _ask(self, key):
+        if key not in self._specs:
+            raise NoKind(f"{self._path}.{key} has no kind in the schema")
+
+    def __getitem__(self, key):
+        self._ask(key)
+        return self._data[key]
+
+    def __contains__(self, key):
+        self._ask(key)
+        return key in self._data
+
+    def __iter__(self):
+        return iter(self._data)
+
+    def __len__(self):
+        return len(self._data)
+
+    def record(self, key):
+        """The record under `key` as `Inputs` of its own fields, or None when it is not declared."""
+        if key not in self:
+            return None
+        spec = self._specs[key]
+        return Inputs(self._data[key], {**spec["fields"], **{m: {"shape": "text"} for m in spec.get("meta", ())}},
+                      f"{self._path}.{key}")
+
+
+def input_specs(layer_engine=False) -> dict:
+    """Every key a v1 file may have under `inputs`, with its kind; `layer_engine` adds what only that reader takes."""
+    specs = {**vd.SCHEMA["inputs"], **vd.SCHEMA["v1_layer_keys"]}
+    if layer_engine:
+        only = vd.SCHEMA["layer_engine_only"]
+        specs.update(only["inputs"])
+        for k, more in only["extra_fields"].items():
+            specs[k] = {**specs[k], "extra_fields": {**specs[k]["extra_fields"], **more}}
+    return specs
+
+
+def _sulphur(inp, where):
+    """The four rules of a v1 core's sulphur beyond its kind (board 2-91 item 5; the fit on another element is the
+    kind's). A missing flag means nothing: the value alone says what is fitted."""
+    cle = inp.get("core_light_elements")
+    if cle is None:
+        return
+    s = cle["value"].get("S")
+    if "fit" in cle and cle["fit"] != (s == "fit"):
+        _no("input.cross_field", where, rule="core_light_elements.fit agrees with core_light_elements.value",
+            detail=f"core_light_elements.fit is {cle['fit']}, core_light_elements.value.S is {s!r}")
+    if s not in (None, "fit") and "crust_inversion_x0" in inp:
+        _no("input.cross_field", where, rule="a declared S does not go with crust_inversion_x0",
+            detail=f"core_light_elements.value.S is {s!r}; crust_inversion_x0 was found for a fitted S and would replace it "
+                   "(board 2-92)")
+
+
+def check_v1(doc, where, layer_engine=False) -> Inputs:
+    """The whole v1 document judged by the table of kinds, before any value is used: its `inputs`, or a `_Refuse`.
+    It judges only: every value stays as the file has it."""
+    if doc is None:
+        _no("input.empty", where, path=where)
+    if not isinstance(doc, Mapping):
+        _no("input.not_mapping", where, path=where, got_type=type(doc).__name__)
+    unknown = sorted(map(str, set(doc) - {"name", "kind", "parent", "inputs", "units", "expected", "transfers"}))
+    if unknown:
+        _no("input.v1_unmapped", where, key=unknown[0], detail="unknown v1 top-level section")
+    if not isinstance(doc.get("inputs"), Mapping):
+        _no("input.v1_unmapped", where, key="inputs", detail="v1 inputs is not a mapping")
+    if not isinstance(doc.get("units"), (Mapping, type(None))):
+        _no("input.v1_unmapped", where, key="units", detail="v1 units is not a mapping")
+    for k in ("name", "kind", "parent"):
+        if k in doc and not (k == "parent" and doc[k] is None):          # parent: null = a free-floating body
+            vd._input(k, doc[k], vd.SCHEMA["top"][k], where)
+    specs, at = input_specs(layer_engine), f"{where}.inputs"
+    vd._keys(doc["inputs"], tuple(specs), at)
+    for k, v in doc["inputs"].items():
+        vd._input(k, v, specs[k], at)
+    units = doc.get("units") or {}
+    vd._keys(units, tuple(specs), where, "units")
+    for k, u in units.items():
+        vd._text(u, f"units.{k}", where)
+    inp = Inputs(dict(doc["inputs"]), specs)
+    _sulphur(inp, at)
+    return inp
 
 
 def _val(x):
@@ -86,10 +172,7 @@ def _val(x):
 
 
 def _schema_unit(key):
-    spec = vd.SCHEMA["inputs"].get(key)
-    if spec is not None:
-        return spec.get("unit")
-    return LAYER_UNITS.get(key)
+    return input_specs()[key].get("unit")
 
 
 def _units(doc, inputs, where, notes):
@@ -212,17 +295,10 @@ def _crust_x0(name, inp, layers, where, notes, silicate_records=False, axis=None
         views = rec.get("views") if isinstance(rec, Mapping) else None
         marker = {"value": "fit", "x0_route": "records", "x0_axis": dict(axis),
                   "x0_axis_range": vd.closure_default(axis["kind"], axis.get("name"))}
-        if views is not None:                   # a stamp that is there must be well formed; an absent one is missing
-            if not isinstance(views, Mapping) or not views or \
-                    not all(isinstance(k, str) and isinstance(v, str) for k, v in views.items()):
-                _no("input.cross_field", where, rule="crust_x0_route",
-                    detail=f"{X0_RECORDS}.views is a non-empty str → str mapping, as `python -m solver.crust_x0 "
-                           "--route records` prints it (crust record-route D1-a)")
+        if views is not None:                   # well formed by its kind (rule crust_x0_route); an absent stamp is missing
             blk = rec
             marker["x0_views"] = dict(views)
     x0 = _val(blk)
-    if not isinstance(x0, (int, float)) or isinstance(x0, bool):
-        _no("input.cross_field", where, rule="crust_inversion_x0 is a number (crust step 3)", detail=repr(x0))
     core = next(l for l in layers if l["id"] == "core")
     mantle = next(l for l in layers if l["id"] == "mantle")
     if name == "Mars":
@@ -279,14 +355,11 @@ def _mars(inp, where, notes):
     thick = inp.get("basal_layer_thickness_km")
     dens = inp.get("basal_layer_density")
     mc = inp.get("mantle_composition")
-    if not all(isinstance(x, Mapping) for x in (cle, cplr, thick, dens, mc)):
-        _no("input.v1_unmapped", where, key="core_plus_layer_radius_km",
-            detail="the fixed table's Mars row needs core_light_elements, the basal layer and mantle_composition")
+    for key, x in (("core_light_elements", cle), ("core_plus_layer_radius_km", cplr), ("basal_layer_thickness_km", thick),
+                   ("basal_layer_density", dens), ("mantle_composition", mc)):
+        if x is None:
+            _no("input.v1_unmapped", where, key=key, detail="not declared, and the fixed table's Mars row needs it")
     comp = _val(cle)
-    extra = [k for k in comp if k not in V1_CORE_LIGHT]
-    if extra:
-        _no("input.composition_component", where, layer_id="core", system="iron_alloy", component=str(extra[0]),
-            known=list(V1_CORE_LIGHT))
     pin = next((n for n, oc in LIGHT_ELEMENT_PINS.items() if comp.get("O") == oc["O"] and comp.get("C") == oc["C"]), None)
     fix = _val(inp.get("light_element_fixing"))
     if fix is not None and fix != pin:
@@ -336,34 +409,22 @@ INVERSION_TABLE = MappingProxyType({"Venus": _venus, "Dante (fixture)": _dante, 
 
 
 def from_v1(doc, where: str = "<v1>", silicate_records: bool = False):
-    """A v1 document → (v2 raw document, notes, aside), or a Refusal. Never raises on input. `silicate_records`: map
-    the record route's x₀ block on a crusted inversion body (crust record-route D1-a); a no-op on every other body."""
+    """A v1 document → (v2 raw document, notes, aside), or a Refusal. Never raises on input: `check_v1` judges every
+    value first, so an error after it is a defect in the code and is seen (board 2-91). `silicate_records`: map the
+    record route's x₀ block on a crusted inversion body (crust record-route D1-a); a no-op on every other body."""
     try:
         return _from_v1(doc, where, silicate_records)
     except _Refuse as r:
         return r.refusal
-    except (TypeError, AttributeError, KeyError, ValueError) as e:     # a malformed v1 shape (r2 fix-s3 non-blocking)
-        return rf.make("input.v1_unmapped", where, key="<document>", detail=f"{type(e).__name__}: {str(e)[:120]}")
 
 
 def _from_v1(doc, where, silicate_records=False):
-    if doc is None:
-        _no("input.empty", where, path=where)
-    if not isinstance(doc, Mapping):
-        _no("input.not_mapping", where, path=where, got_type=type(doc).__name__)
+    inp = check_v1(doc, where)
     notes: list = []
     aside = {k: doc[k] for k in ("expected", "transfers", "units") if k in doc}
     for k in ("expected", "transfers"):
         if k in doc:
             notes.append(Note("v1_aside", f"v1 `{k}:` is not body input; returned beside the Body", {"section": k}))
-    _keys = set(doc) - {"name", "kind", "parent", "inputs", "units", "expected", "transfers"}
-    if _keys:
-        _no("input.v1_unmapped", where, key=sorted(_keys)[0], detail="unknown v1 top-level section")
-    if not isinstance(doc.get("inputs"), Mapping):
-        _no("input.v1_unmapped", where, key="inputs", detail="v1 inputs is not a mapping")
-    if not isinstance(doc.get("units") or {}, Mapping):
-        _no("input.v1_unmapped", where, key="units", detail="v1 units is not a mapping")
-    inp = dict(doc["inputs"])
     _units(doc, inp, where, notes)
     cls = inp.get("body_class")
     if cls in FLUID_CLASSES:
@@ -485,18 +546,9 @@ def load_v1(path, materials=vd.PRODUCTION, registry=None, silicate_records=False
     record-route x₀ block; off, byte-identical to before. The view stamp is compared at solve entry, not here."""
     materials = vd.production_materials(materials, registry)
     where = Path(path).name
-    try:
-        doc = yaml.load(Path(path).read_text(encoding="utf-8"), Loader=_V1Loader)
-    except _V1Duplicate as e:
-        return rf.make("input.duplicate_key", where, key=str(e.key), line=e.line), {}
-    except OSError as e:
-        return rf.make("input.unreadable", where, path=str(path), error=type(e).__name__), {}
-    except UnicodeDecodeError as e:
-        return rf.make("input.unreadable", where, path=str(path), error=f"not UTF-8 at byte {e.start}"), {}
-    except yaml.YAMLError as e:
-        return rf.make("input.unreadable", where, path=str(path), error=str(e).splitlines()[0][:160]), {}
-    except (RecursionError, ValueError, TypeError) as e:
-        return rf.make("input.unreadable", where, path=str(path), error=f"{type(e).__name__}: {str(e)[:120]}"), {}
+    doc = read_document(path)
+    if isinstance(doc, Refusal):
+        return doc, {}
     try:
         out = from_v1(doc, where, silicate_records)
     except RecursionError:
@@ -504,7 +556,27 @@ def load_v1(path, materials=vd.PRODUCTION, registry=None, silicate_records=False
     if isinstance(out, Refusal):
         return out, {}
     raw, notes, aside = out
+    core = _val(doc["inputs"].get("core_material"))         # an unknown word is refused at its place in the file (55, B9)
+    if core is not None and materials is not None and core not in vd.BUILT_MATERIALS and not materials.known(core):
+        return rf.make("input.unknown_material", f"{where}.inputs.core_material", layer_id="core", material=core), {}
     body = vd.validate(raw, where, materials)
     if isinstance(body, Body):
         body = replace(body, notes=tuple(notes))
     return body, aside
+
+
+def read_document(path):
+    """The parsed v1 file, or a Refusal: the one parser of v1 files, the layer engine's too (board 2-91)."""
+    where = Path(path).name
+    try:
+        return yaml.load(Path(path).read_text(encoding="utf-8"), Loader=_V1Loader)
+    except _V1Duplicate as e:
+        return rf.make("input.duplicate_key", where, key=str(e.key), line=e.line)
+    except OSError as e:
+        return rf.make("input.unreadable", where, path=str(path), error=type(e).__name__)
+    except UnicodeDecodeError as e:
+        return rf.make("input.unreadable", where, path=str(path), error=f"not UTF-8 at byte {e.start}")
+    except yaml.YAMLError as e:
+        return rf.make("input.unreadable", where, path=str(path), error=str(e).splitlines()[0][:160])
+    except (RecursionError, ValueError, TypeError) as e:
+        return rf.make("input.unreadable", where, path=str(path), error=f"{type(e).__name__}: {str(e)[:120]}")

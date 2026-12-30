@@ -45,7 +45,7 @@ TRIO = ("grade", "source", "counter_evidence_searched")
 TEXT_FIELDS = ("grade", "source", "counter_evidence_searched", "note")
 #: Solver inputs that go into `Body.surface` / `Body.radius`; every other solver input rides in `Body.solver_flags`.
 SURFACE_KEYS = ("mass_earth", "radius_earth", "potential_temperature", "surface_temperature_k", "surface_pressure_pa")
-MAX_DEPTH = 32                     # nesting allowed inside a record (thermal_evolution is 3 deep)
+MAX_DEPTH = 32                     # nesting allowed inside a layer composition's value (every other key has a kind)
 
 
 class Materials(Protocol):
@@ -111,10 +111,11 @@ def _mapping(v, key, where):
     return v
 
 
-def _keys(m: Mapping, allowed, where):
+def _keys(m: Mapping, allowed, where, holder=""):
+    """`holder`: the path of the key that holds `m`, put before the unknown name (board 2-91)."""
     for k in m:
         if k not in allowed:
-            _no("input.unknown_key", where, key=str(k), nearest=_nearest(k, allowed))
+            _no("input.unknown_key", where, key=f"{holder}.{k}" if holder else str(k), nearest=_nearest(k, allowed))
 
 
 # ── scalar checks ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -170,13 +171,15 @@ def _grade(g, key, where):
 
 def _provenance(blk: Mapping, key, where, rule):
     """`rule`: «trio» = grade · source · counter_evidence_searched (R-A1-12); «shape» = grade, source, and a
-    counter_evidence_searched or a note (the block shape, D-A7-3); None = nothing required."""
+    counter_evidence_searched or a note (the block shape, D-A7-3); «source» = grade and source; None = nothing required."""
     if rule == "trio":
         empty = [f for f in TRIO if not blk.get(f)]
     elif rule == "shape":
         empty = [f for f in ("grade", "source") if not blk.get(f)]
         if not blk.get("counter_evidence_searched") and not blk.get("note"):
             empty.append("counter_evidence_searched|note")
+    elif rule == "source":
+        empty = [f for f in ("grade", "source") if not blk.get(f)]
     else:
         empty = []
     if empty:
@@ -187,22 +190,35 @@ def _block(v, key, where, spec, value_check) -> bd.Declared:
     """A scalar-with-provenance block (D-A7-3)."""
     if not isinstance(v, Mapping):
         _no("input.cross_field", where, rule="this key is a block {value, grade, source, …}", detail=f"{key}: {v!r}"[:120])
-    extra = tuple(spec.get("extra_fields", ()))
-    _keys(v, BLOCK_FIELDS + extra, f"{where}.{key}")
-    if "value" not in v:
+    extra = spec.get("extra_fields", ())
+    pair = spec.get("band") == "pair"                       # board 2-91: [low, high] in the domain, with or without a value
+    names = BLOCK_FIELDS + tuple(extra)
+    if "value" not in v and not any(k in names for k in v):  # some other map: the fault is the key that holds it
         _no("input.value_missing", where, key=key)
-    value = value_check(v["value"])
+    _keys(v, names, where, key)
+    if "value" not in v and not (pair and "band" in v):
+        _no("input.value_missing", where, key=key)
+    value = value_check(v["value"]) if "value" in v else None
     for f in TEXT_FIELDS:
         if f in v:
             _text(v[f], f"{key}.{f}", where)
     if "grade" in v:
-        _grade(v["grade"], key, where)
+        _grade(v["grade"], f"{key}.grade", where)
+    if isinstance(extra, Mapping):                          # a list of names is checked by its own rule (_source_kind)
+        for f, fs in extra.items():
+            if f in v:
+                _input(f"{key}.{f}", v[f], fs, where)
     _provenance(v, key, where, "trio" if spec.get("provenance") is True else spec.get("provenance"))
     unit = v.get("unit")
     if unit is not None and unit != spec.get("unit"):
         _no("input.unit_mismatch", where, key=key, got=str(unit), expected=str(spec.get("unit")))
     band = None
-    if "band" in v:
+    if "band" in v and pair:
+        dom = spec.get("domain", {})
+        band = tuple(_numbers(v["band"], f"{key}.band", where, (dom, dom)))
+        if band[0] > band[1]:
+            _no("input.cross_field", where, rule="band [low, high]: low ≤ high", detail=f"{key}.band: {band}")
+    elif "band" in v:
         b = v["band"]
         if not isinstance(b, Mapping) or set(b) != {"lo", "hi"}:
             _no("input.cross_field", where, rule="band is {lo, hi}", detail=f"{key}: {b!r}"[:120])
@@ -220,9 +236,9 @@ def _block(v, key, where, spec, value_check) -> bd.Declared:
                        band=band, uncertainty=unc, uncertainty_basis=basis, extra=ex)
 
 
-def _walk(v, key, where, depth, leaf_trio):
-    """Records: finite numbers, no nulls, text keys, bounded depth; with `leaf_trio`, every block with a `value`
-    carries the trio (R-A1-1)."""
+def _walk(v, key, where, depth):
+    """The value of a layer's composition: finite numbers, no nulls, text keys, bounded depth. Its components are
+    `_composition_rule`'s."""
     if depth > MAX_DEPTH:
         _no("input.cross_field", where, rule=f"nesting deeper than {MAX_DEPTH}", detail=key)
     if v is None:
@@ -231,69 +247,113 @@ def _walk(v, key, where, depth, leaf_trio):
         for k in v:
             if not isinstance(k, str):
                 _no("input.not_text", where, key=f"{key} key", got=repr(k)[:80])
-        if "value" in v and leaf_trio:
-            _provenance(v, key, where, "trio")
-            if "grade" in v:
-                _grade(v["grade"], key, where)
         for k, sub in v.items():
-            _walk(sub, f"{key}.{k}", where, depth + 1, leaf_trio)
+            _walk(sub, f"{key}.{k}", where, depth + 1)
     elif isinstance(v, (list, tuple)):
         for i, sub in enumerate(v):
-            _walk(sub, f"{key}[{i}]", where, depth + 1, leaf_trio)
+            _walk(sub, f"{key}[{i}]", where, depth + 1)
     elif isinstance(v, (int, float)) and not isinstance(v, bool):
         _number(v, key, where)
     elif not isinstance(v, (str, bool)):
         _no("input.not_text", where, key=key, got=repr(v)[:80])
 
 
-def _input(key, v, spec, where):
-    shape = spec["shape"]
-    dom = spec.get("domain")
-    si = spec.get("si", 1.0)
-    if v is None:
-        _no("input.null_value", where, key=key)
+def _numbers(v, key, where, each):
+    """A list with one finite number per entry of `each`, that entry's domain."""
+    if not isinstance(v, (list, tuple)) or len(v) != len(each):
+        _no("input.cross_field", where, rule=f"this key is a list of {len(each)} numbers", detail=f"{key}: {v!r}"[:120])
+    return [_number(x, f"{key}[{i}]", where, dom) for i, (x, dom) in enumerate(zip(v, each))]
+
+
+def _shares(v, key, where, spec):
+    """A map component → number in the domain; a component named in `fit` may say «fit» (board 2-91)."""
+    known = spec.get("components") or SCHEMA["composition_systems"][spec["system"]]["components"]
+    _mapping(v, key, where)
+    for c, x in v.items():
+        if c not in known:
+            _no("input.composition_component", f"{where}.{key}", layer_id=spec.get("layer", key), system=spec["system"],
+                component=str(c), known=list(known))
+        if x == "fit" and "fit" in spec:
+            if c not in spec["fit"]:                        # the record's solve fits S only, in the v2 form too (board 2-89)
+                _no("input.cross_field", where, rule=f"only {', '.join(spec['fit'])} can be fitted", detail=f"{key}.{c}: fit")
+        else:
+            _number(x, f"{key}.{c}", where, spec.get("domain"))
+    return v
+
+
+def _texts(v, key, where, spec):
+    if not isinstance(v, (list, tuple)) or not v:
+        _no("input.cross_field", where, rule="this key is a non-empty list of texts", detail=f"{key}: {v!r}"[:120])
+    return [_text(x, f"{key}[{i}]", where) for i, x in enumerate(v)]
+
+
+def _text_map(v, key, where, spec):
+    bad = key if not isinstance(v, Mapping) or not v else next(
+        (f"{key}.{k}" for k, x in v.items() if not all(isinstance(t, str) and t for t in (k, x))), None)
+    if bad:
+        _no("input.cross_field", where, rule=spec.get("rule", "a map of text to text"),
+            detail=f"{bad}: {key} is a non-empty map of text to text, not {v!r}"[:200])
+    return v
+
+
+def _words(spec):
+    return sorted(PRESET_IDS) if spec.get("values_of") == "presets" else spec["values"]
+
+
+def _scalar(shape, v, key, where, spec):
+    """A value of one kind, without a block around it."""
     if shape == "bool":
         return _bool(v, key, where)
     if shape == "enum":
-        return _enum(v, key, where, spec["values"])
+        return _enum(v, key, where, _words(spec))
     if shape == "number":
-        return _number(v, key, where, dom, si)
-    if shape == "number_or_block":
-        if isinstance(v, Mapping):
-            return _block(v, key, where, {"provenance": "shape", **spec},
-                          lambda x: _number(x, f"{key}.value", where, dom, si))
-        return _number(v, key, where, dom, si)
-    if shape == "block":
-        if spec.get("value_shape") == "enum":
-            def check(x):
-                return _enum(x, f"{key}.value", where, spec["values"])
-        elif spec.get("value_shape") == "mapping":
-            def check(x):
-                _mapping(x, f"{key}.value", where)
-                _walk(x, f"{key}.value", where, 1, False)
-                return x
-        else:
-            def check(x):
-                return _number(x, f"{key}.value", where, dom, si)
-        return _block(v, key, where, {"provenance": "shape", **spec}, check)
+        return _number(v, key, where, spec.get("domain"), spec.get("si", 1.0))
+    if shape == "text":
+        return _text(v, key, where)
+    if shape == "numbers":
+        return _numbers(v, key, where, spec["each"])
+    if shape == "shares":
+        return _shares(v, key, where, spec)
+    if shape == "texts":
+        return _texts(v, key, where, spec)
+    if shape == "text_map":
+        return _text_map(v, key, where, spec)
+    if shape == "mapping":
+        _mapping(v, key, where)
+        _walk(v, key, where, 1)
+        return v
+    raise AssertionError(f"schema shape {shape!r} for {key}")
+
+
+def _input(key, v, spec, where):
+    """The one function that applies the table of kinds (board 2-91): `validate`, `from_v1` and engine/body_stack.py
+    all judge a value here. `key` is its full path below `where`, and a refusal names it."""
+    shape = spec["shape"]
+    if v is None:
+        _no("input.null_value", where, key=key)
+    if shape in ("block", "number_or_block"):
+        inner = spec.get("value_shape", "number")
+        if not isinstance(v, Mapping) and (shape == "number_or_block" or spec.get("bare")):
+            return _scalar(inner, v, key, where, spec)
+        return _block(v, key, where, {"provenance": "shape", **spec},
+                      lambda x: _scalar(inner, x, f"{key}.value", where, spec))
     if shape == "record":
         _mapping(v, key, where)
-        fields = spec.get("fields", {})
-        _keys(v, tuple(fields) + tuple(spec.get("meta", ())), f"{where}.{key}")
+        fields = spec["fields"]
+        _keys(v, tuple(fields) + tuple(spec.get("meta", ())), where, key)
         for f, fs in fields.items():
-            if f in v and fs.get("shape") == "number":
-                _number(v[f], f"{key}.{f}", where, fs.get("domain"))
-        for f in TEXT_FIELDS:
             if f in v:
+                _input(f"{key}.{f}", v[f], fs, where)
+        for f in TEXT_FIELDS:
+            if f in v and f not in fields:
                 _text(v[f], f"{key}.{f}", where)
         if "grade" in v:
-            _grade(v["grade"], key, where)
-        _walk(v, key, where, 0, bool(spec.get("leaf_provenance")))
+            _grade(v["grade"], f"{key}.grade", where)
         if spec.get("check") == "declared_needs_override" and v.get("grade") == "declared" and "override" not in v:
             _no("input.cross_field", where, rule="a radiogenic «declared» grade has its override block (R-GV-4)",
                 detail=key)
         return bd.Declared(value=v)
-    raise AssertionError(f"schema shape {shape!r} for {key}")
+    return _scalar(shape, v, key, where, spec)
 
 
 def _value(x):

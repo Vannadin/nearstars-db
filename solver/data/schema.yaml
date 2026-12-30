@@ -2,8 +2,15 @@
 # Every key a v2 body file may carry. A key not listed here is refused by name (input.unknown_key).
 #
 # shape:     number | bool | text | enum | block (scalar-with-provenance: value + grade, source, and
-#            counter_evidence_searched or note) | record (a component record with its own field list)
+#            counter_evidence_searched or note) | record (a component record with its own field list, a kind per field)
 # number_or_block: the key may be a bare number or a block.
+# Every key has a kind, down to the last field (board 2-91); test_input_kinds holds it. More shapes:
+#   numbers: a list with one finite number per entry of `each` (that entry's domain) | texts: a non-empty list of texts |
+#   text_map: a non-empty map of text to text | shares: a map component → number in the domain (`components`, or the
+#   list of the composition system `system`); a component in `fit` may say «fit» instead.
+# value_shape: the kind of a block's value (absent = number). bare: true = the value may stand without its block.
+# extra_fields: more fields of a block; as a map, each with its kind. band: pair = the band is [low, high] in the domain
+#   and may stand without a value.
 # unit:      the schema unit; a stated unit must equal it (D-A2-7). "1" = dimensionless.
 # si:        factor to SI; the converted value must stay finite (r2 S2-B1).
 # A block (number_or_block given as a mapping, block, extent block) needs grade, source, and counter_evidence_searched
@@ -42,20 +49,66 @@ inputs:
   mantle_initial_potential_temperature: {shape: number_or_block, unit: K, domain: {gt: 0}, consumer: history}
   lid_thickness_km:      {shape: block, unit: km, si: 1.0e3, domain: {gt: 0}, consumer: history}
   tectonic_regime:       {shape: block, value_shape: enum, values: [stagnant, mobile, transitional, episodic, heat_pipe], consumer: history,
-                          extra_fields: [setting_override, contested]}      # REGIMES, tectonic_regime.py:39; «contested» is a field, not a value (R-GV-5)
+                          extra_fields: {setting_override: {shape: text}, contested: {shape: texts}}}      # REGIMES, tectonic_regime.py:39; «contested» is a field, not a value (R-GV-5)
   radiogenic_concentration: {shape: record, consumer: history, check: declared_needs_override,
                              fields: {U_ppb: {shape: number, unit: ppb, domain: {ge: 0}}, Th_ppb: {shape: number, unit: ppb, domain: {ge: 0}},
-                                      K_ppm: {shape: number, unit: ppm, domain: {ge: 0}}},
-                             meta: [grade, source, note, alternative, override, default, counter_evidence_searched]}   # R-GV-4
-  thermal_evolution:     {shape: record, consumer: history, fields: {mantle: {shape: any}, crust: {shape: any}, core: {shape: any}, melting: {shape: any}},
-                          leaf_provenance: true}                            # R-A1-1: every leaf block carries the trio
+                                      K_ppm: {shape: number, unit: ppm, domain: {ge: 0}},
+                                      alternative: {shape: record, meta: [grade, source, note, counter_evidence_searched],
+                                                    fields: {U_ppb: {shape: number, unit: ppb, domain: {ge: 0}}, Th_ppb: {shape: number, unit: ppb, domain: {ge: 0}},
+                                                             K_ppm: {shape: number, unit: ppm, domain: {ge: 0}}}},
+                                      override: {shape: record, fields: {reason: {shape: text}, window: {shape: enum, values: [inside, outside]}}},   # engine/radiogenic.py read_concentration
+                                      default: {shape: bool}},                # the engine's own mark; radiogenic.py refuses it in a body file
+                             meta: [grade, source, note, counter_evidence_searched]}   # R-GV-4
+  # R-A1-1: every leaf block carries the trio. Domains: board 2-91 (a number that has no meaning in its place), not a likely range.
+  thermal_evolution:
+    shape: record
+    consumer: history
+    fields:
+      mantle:
+        shape: record
+        fields:
+          rho:    {shape: block, provenance: true, domain: {gt: 0}}
+          cp:     {shape: block, provenance: true, domain: {gt: 0}}
+          k:      {shape: block, provenance: true, domain: {gt: 0}}
+          alpha:  {shape: block, provenance: true, domain: {gt: 0}}
+          latent: {shape: block, provenance: true, domain: {ge: 0}}           # 0 switches the effect off
+          eta0:   {shape: block, provenance: true, domain: {gt: 0}}
+          e_star: {shape: block, provenance: true, domain: {gt: 0}}
+          v_star: {shape: block, provenance: true, domain: {ge: 0}}           # 0 = no pressure dependence
+      crust:
+        shape: record
+        fields:
+          rho:        {shape: block, provenance: true, domain: {gt: 0}}
+          cp:         {shape: block, provenance: true, domain: {gt: 0}}
+          k:          {shape: block, provenance: true, domain: {gt: 0}}
+          enrichment: {shape: block, provenance: true, domain: {gt: 0}}       # its ceiling is the layer engine's
+      core:
+        shape: record
+        fields:
+          cp:      {shape: block, provenance: true, domain: {gt: 0}}
+          epsilon: {shape: block, provenance: true, domain: {ge: 1}}          # mean T over T at the core's top
+      melting:
+        shape: record
+        fields:
+          solidus_seam_gpa:         {shape: block, provenance: true, domain: {gt: 0}}
+          valid_to_gpa:             {shape: block, provenance: true, domain: {gt: 0}}
+          melt_extraction_below_pa: {shape: block, provenance: true, domain: {ge: 0}}
+          delta_t_sol:              {shape: block, provenance: true, domain: {ge: 0}}
+          crust_reference_fraction: {shape: block, provenance: true, domain: {gt: 0, lt: 1}}
+          # the printed lines' coefficients: the first is the temperature the line starts from; solidus_top's first is its pressure
+          solidus_low:  {shape: block, provenance: true, value_shape: numbers, each: [{gt: 0}, {}, {}]}
+          solidus_high: {shape: block, provenance: true, value_shape: numbers, each: [{gt: 0}, {}, {}]}
+          liquidus:     {shape: block, provenance: true, value_shape: numbers, each: [{gt: 0}, {}, {}, {}]}
+          solidus_top:  {shape: block, provenance: true, value_shape: numbers, each: [{gt: 0}, {gt: 0}, {}]}
   # later-tools keys (D-A2-7 reader table): carried through, never read by the solver
-  crust_grounding:       {shape: record, consumer: later-tools, leaf_provenance: true,                    # crust grounding stage 1 §1
+  crust_grounding:       {shape: record, consumer: later-tools,                    # crust grounding stage 1 §1
                           fields: {density_kind: {shape: enum, values: [rock, column_average]},
                                    crust_class: {shape: enum, values: [mafic, felsic, anorthositic, other]},
                                    # origin: {thickness, density}, each declared | derived:thermal_history | derived:scaling |
                                    #   derived:<cell> (ridge_plate, heat_pipe; regime-cells note); stage 1 accepts declared only
-                                   origin: {shape: any}, rock_density: {shape: any}, porosity: {shape: any},
+                                   origin: {shape: record, fields: {thickness: {shape: enum, values: [declared]}, density: {shape: enum, values: [declared]}}},
+                                   rock_density: {shape: block, provenance: true, unit: kg/m3, band: pair, domain: {gt: 0}},
+                                   porosity: {shape: block, provenance: true, unit: "1", band: pair, domain: {ge: 0, lt: 1}},
                                    pore_fill: {shape: enum, values: [none, water, ice, other]}},
                           meta: [grade, source, note, counter_evidence_searched]}                        # read by solver/crust_ground.py only
   k2_over_q:             {shape: number_or_block, unit: "1", domain: {gt: 0}, consumer: later-tools}          # tidal_heating, tidal_locking → power → IHN
@@ -271,20 +324,36 @@ bulk:
     Pb: "1.715 ppm"
     Bi: "19.1 ppb"
 
-# Where each layer-forming v1 key lands (r2 S2-B5; c8 note 1 §3). These keys are not v2 inputs: from_v1 consumes them.
+# Where each layer-forming v1 key lands (r2 S2-B5; c8 note 1 §3), and its kind (board 2-91). These keys are not v2
+# inputs: from_v1 checks them with the same function as `inputs`, then consumes them.
+# provenance: source = a block needs grade and source only (a key whose block no reader judged before board 2-91).
 v1_layer_keys:
-  composition_intent:        "the preset's layer list (presets.yaml)"
-  core_mass_fraction:        "core layer extent mass_fraction"
-  core_material:             "core layer material"
-  ice_mass_fraction:         "an ice layer; 0.0 = no ice layer (selects the porosity axis on Dante)"
-  lithosphere_thickness_km:  "lid layer, thermal conductive, extent depth_from_surface (block kept)"
-  mantle_composition:        "mantle layer composition, system silicate"
-  core_light_elements:       "core layer composition, system iron_alloy; S fit → closure composition core.S"
-  light_element_fixing:      "v1-only: cross-checked against core_light_elements (R-CLE-4), then dropped"
-  core_plus_layer_radius_km: "basal layer extent radius_from_centre (block kept, uncertainty_km → uncertainty ±)"
-  basal_layer_thickness_km:  "basal layer params.thickness_km; core extent = core_plus_layer − thickness"
-  basal_layer_density:       "basal layer params.density"
-  crust_thickness_km:        "crust layer (silicate_crust_const, role crust) extent depth_from_surface (block kept); needs crust_density"
-  crust_density:             "crust layer params.density; needs crust_thickness_km"
-  crust_inversion_x0:        "an inversion body's no-crust closure value (solver/crust_x0.py): the core's declared S (Mars) or mass_fraction (Venus); the closure moves to mantle.density_factor (crust step 3); needs the crust keys"
-  crust_inversion_x0_records: "the record route's no-crust closure value with its view stamp (solver/crust_x0.py --route records), mapped instead of crust_inversion_x0 when the body is loaded for the record route (crust record-route D1-a); needs crust_inversion_x0"
+  composition_intent:        {shape: enum, values_of: presets, lands: "the preset's layer list (presets.yaml)"}
+  core_mass_fraction:        {shape: number_or_block, provenance: source, unit: "1", domain: {gt: 0, le: 1}, lands: "core layer extent mass_fraction"}
+  core_material:             {shape: block, provenance: source, bare: true, value_shape: text, lands: "core layer material"}      # an unknown word: load_v1, which has the resolver
+  ice_mass_fraction:         {shape: number_or_block, provenance: source, unit: "1", domain: {ge: 0, le: 1}, lands: "an ice layer; 0.0 = no ice layer (selects the porosity axis on Dante)"}
+  lithosphere_thickness_km:  {shape: number_or_block, unit: km, si: 1.0e3, domain: {gt: 0}, extra_fields: {uncertainty_km: {shape: number, domain: {ge: 0}}},
+                              lands: "lid layer, thermal conductive, extent depth_from_surface (block kept)"}
+  mantle_composition:        {shape: block, value_shape: shares, system: silicate, domain: {ge: 0}, lands: "mantle layer composition, system silicate"}
+  core_light_elements:       {shape: block, value_shape: shares, system: iron_alloy, layer: core, components: [S, O, C], fit: [S], domain: {ge: 0, lt: 1},
+                              extra_fields: {fit: {shape: bool}}, lands: "core layer composition, system iron_alloy; S fit → closure composition core.S"}
+  light_element_fixing:      {shape: block, provenance: source, bare: true, value_shape: enum, values: [box_floor, box_ceiling], lands: "v1-only: cross-checked against core_light_elements (R-CLE-4), then dropped"}
+  core_plus_layer_radius_km: {shape: block, unit: km, si: 1.0e3, domain: {gt: 0}, extra_fields: {uncertainty_km: {shape: number, domain: {ge: 0}}},
+                              lands: "basal layer extent radius_from_centre (block kept, uncertainty_km → uncertainty ±)"}
+  basal_layer_thickness_km:  {shape: block, unit: km, si: 1.0e3, domain: {ge: 0}, extra_fields: {uncertainty_km: {shape: number, domain: {ge: 0}}},
+                              lands: "basal layer params.thickness_km; core extent = core_plus_layer − thickness"}
+  basal_layer_density:       {shape: block, unit: kg/m3, domain: {gt: 0}, lands: "basal layer params.density"}
+  crust_thickness_km:        {shape: number_or_block, unit: km, si: 1.0e3, domain: {gt: 0}, extra_fields: {uncertainty_km: {shape: number, domain: {ge: 0}}},
+                              lands: "crust layer (silicate_crust_const, role crust) extent depth_from_surface (block kept); needs crust_density"}
+  crust_density:             {shape: block, unit: kg/m3, domain: {gt: 0}, lands: "crust layer params.density; needs crust_thickness_km"}
+  crust_inversion_x0:        {shape: number_or_block, provenance: source, unit: "1", domain: {gt: 0, lt: 1},
+                              lands: "an inversion body's no-crust closure value (solver/crust_x0.py): the core's declared S (Mars) or mass_fraction (Venus); the closure moves to mantle.density_factor (crust step 3); needs the crust keys"}
+  crust_inversion_x0_records: {shape: number_or_block, provenance: source, unit: "1", domain: {gt: 0, lt: 1}, extra_fields: {views: {shape: text_map, rule: crust_x0_route}},
+                              lands: "the record route's no-crust closure value with its view stamp (solver/crust_x0.py --route records), mapped instead of crust_inversion_x0 when the body is loaded for the record route (crust record-route D1-a); needs crust_inversion_x0"}
+
+# What only the layer engine's reader (engine/body_stack.py) takes from a body file; the solver refuses each by name.
+layer_engine_only:
+  inputs:
+    differentiated: {shape: block, bare: true, value_shape: bool}
+  extra_fields:                                   # more fields of a block the two readers share
+    tectonic_regime: {test_only: {shape: text}}   # the made-up stagnant Earth's mark (engine/test_fixtures)

@@ -21,6 +21,9 @@ Where each slot comes from (§1 of the pre-registration):
 
 A body whose `tectonic_regime` is not `stagnant` is refused by name (decision ①): the layer integrator is a
 stagnant-lid model. A missing field is refused by name; nothing is filled silently.
+
+The file is parsed and every value under it judged by the solver's reader (`solver.from_v1.read_document`, `check_v1`:
+one table of kinds, the solver's schema, board 2-91); what is read here is a value the table has judged.
 """
 from __future__ import annotations
 
@@ -28,20 +31,19 @@ import math
 import sys
 from pathlib import Path
 
-import yaml
-
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import payload                         # noqa: E402
+sys.path.append(str(Path(__file__).resolve().parent.parent))     # the repository's root, for the solver's reader
 import samuel_model as sm              # noqa: E402
 import samuel_structure as sst         # noqa: E402
 import samuel_thermal as st            # noqa: E402
 import tectonic_regime                 # noqa: E402
+from solver import from_v1             # noqa: E402
 from thermal_stack import Layer, Stack  # noqa: E402
 
 MOBILE_REFUSAL = ("the layer integrator is a stagnant-lid model — a body with moving plates stays outside it "
                   "until the crust-type stage (ⓧ)")
 
-#: every field `thermal_evolution:` must carry, and the three provenance keys each needs (ⓔ1)
+#: every field `thermal_evolution:` must carry; their kinds, domains and provenance are the table's (board 2-91)
 FIELDS = {
     "mantle": ("rho", "cp", "k", "alpha", "latent", "eta0", "e_star", "v_star"),
     "crust": ("rho", "cp", "k"),
@@ -51,6 +53,8 @@ FIELDS = {
 }
 #: a third solidus line [from GPa, K, K/GPa], read only when the body's source prints one (board 2-81)
 OPTIONAL_TOP = "solidus_top"
+#: (group, field) read only when declared
+OPTIONAL = (("melting", "solidus_top"), ("crust", "enrichment"))
 
 #: Samuel's model constants — the model's, not a body's (§2); every body gets the same
 MODEL = dict(a_rh=st.A_RH, ra_critical=st.RA_CRITICAL, beta_u=st.BETA_U, u0=st.U0_M_PER_S,
@@ -69,41 +73,35 @@ class Refused(Exception):
     """The body file cannot build a stack — the message names what is missing or why."""
 
 
-def _val(d, key: str, where: str):
-    if key not in d:
+def _declared(rec, key: str, where: str):
+    """The value of a key the table has judged: the block's `value`, or the bare value. A list goes on as a tuple."""
+    if rec is None or key not in rec:
         raise Refused(f"`{where}.{key}` is not declared")
-    v = d[key]
-    return v["value"] if isinstance(v, dict) and "value" in v else v
-
-
-def _field(block: dict, group: str, key: str):
-    g = block.get(group)
-    if not isinstance(g, dict) or key not in g:
-        raise Refused(f"`thermal_evolution.{group}.{key}` is not declared")
-    f = g[key]
-    if not isinstance(f, dict) or "value" not in f:
-        raise Refused(f"`thermal_evolution.{group}.{key}` has no `value`")
-    try:
-        payload.check_provenance(f"thermal_evolution.{group}.{key}", f)    # the one grade vocabulary (ⓔ1)
-    except ValueError as e:
-        raise Refused(str(e)) from None
-    v = f["value"]
-    num = (int, float)
-    if isinstance(v, bool) or not (isinstance(v, num) or (isinstance(v, list) and v and
-                                                       all(isinstance(x, num) and not isinstance(x, bool) for x in v))):
-        # ⚠ PyYAML reads `6.0e21` (no exponent sign) as a string — refuse rather than carry text into the model
-        raise Refused(f"`thermal_evolution.{group}.{key}` value «{v!r}» is not a number")
+    v = rec[key]
+    v = v["value"] if isinstance(v, dict) else v
     return tuple(v) if isinstance(v, list) else v
 
 
-def _concentration(rc: dict) -> dict:
-    return {"U": rc["U_ppb"] * 1e-9, "Th": rc["Th_ppb"] * 1e-9, "K": rc["K_ppm"] * 1e-6}
+def _concentration(rc) -> dict:
+    at = "inputs.radiogenic_concentration"
+    return {"U": _declared(rc, "U_ppb", at) * 1e-9, "Th": _declared(rc, "Th_ppb", at) * 1e-9,
+            "K": _declared(rc, "K_ppm", at) * 1e-6}
+
+
+def _checked(body_path: Path):
+    """The file's inputs, judged by the table of kinds, or `Refused` with the solver's words and this reader's name."""
+    doc = from_v1.read_document(body_path)
+    if isinstance(doc, from_v1.Refusal):
+        raise Refused(f"the layer engine's reader, {doc.where}: {doc.text}")
+    try:
+        return from_v1.check_v1(doc, Path(body_path).name, layer_engine=True)
+    except from_v1._Refuse as r:
+        raise Refused(f"the layer engine's reader, {r.refusal.where}: {r.refusal.text}") from None
 
 
 def read(body_path: Path) -> dict:
-    """The body file's slot values, or `Refused` naming the first thing missing. No structure is solved here."""
-    doc = yaml.safe_load(Path(body_path).read_text(encoding="utf-8"))
-    inp = doc.get("inputs") or {}
+    """The body file's slot values, or `Refused` naming the first thing missing or malformed. No structure is solved here."""
+    inp = _checked(body_path)
     if "tectonic_regime" not in inp:
         raise Refused("`inputs.tectonic_regime` is not declared")
     reading = tectonic_regime.declared(inp["tectonic_regime"])     # C158 R1 — the one parser
@@ -113,26 +111,24 @@ def read(body_path: Path) -> dict:
     if regime != "stagnant":
         raise Refused(f"tectonic_regime «{regime}»: {MOBILE_REFUSAL}")
     # board 2-81: past their range the melting curves go over to the engine's peridotitic ones, a differentiated body's
-    diff = inp.get("differentiated", True)
-    if (diff.get("value") if isinstance(diff, dict) else diff) is False:
+    if "differentiated" in inp and _declared(inp, "differentiated", "inputs") is False:
         raise Refused("`inputs.differentiated` is false: the layer integrator needs a core, and its melting curves are a "
                       "differentiated body's")
-    te = inp.get("thermal_evolution")
-    if not isinstance(te, dict):
+    te = inp.record("thermal_evolution")
+    if te is None:
         raise Refused("`inputs.thermal_evolution` is not declared")
-    out = {g: {k: _field(te, g, k) for k in keys} for g, keys in FIELDS.items()}
-    out["melting"][OPTIONAL_TOP] = (_field(te, "melting", OPTIONAL_TOP) if OPTIONAL_TOP in (te.get("melting") or {})
-                                    else None)
-    # Λ is optional in the file (it is inverted, not fixed, in Samuel's framework): read it only if declared
-    crust = te.get("crust") or {}
-    out["crust"]["enrichment"] = _field(te, "crust", "enrichment") if "enrichment" in crust else None
-    rc = inp.get("radiogenic_concentration")
-    if not isinstance(rc, dict):
+    groups = {g: te.record(g) for g in FIELDS}
+    out = {g: {k: _declared(groups[g], k, f"thermal_evolution.{g}") for k in keys} for g, keys in FIELDS.items()}
+    # optional: solidus_top (board 2-81), and Λ (inverted, not fixed, in Samuel's framework): None when not declared
+    for g, k in OPTIONAL:
+        out[g][k] = _declared(groups[g], k, f"thermal_evolution.{g}") if k in groups[g] else None
+    rc = inp.record("radiogenic_concentration")
+    if rc is None:
         raise Refused("`inputs.radiogenic_concentration` is not declared")
-    out["body"] = dict(age_gyr=_val(inp, "age_gyr", "inputs"), t_surface=_val(inp, "surface_temperature_k", "inputs"),
-                       concentration=_concentration(rc))
-    out["t0"] = dict(core=_val(inp, "core_initial_temperature", "inputs"),
-                     mantle=_val(inp, "mantle_initial_potential_temperature", "inputs"))
+    out["body"] = dict(age_gyr=_declared(inp, "age_gyr", "inputs"),
+                       t_surface=_declared(inp, "surface_temperature_k", "inputs"), concentration=_concentration(rc))
+    out["t0"] = dict(core=_declared(inp, "core_initial_temperature", "inputs"),
+                     mantle=_declared(inp, "mantle_initial_potential_temperature", "inputs"))
     return out
 
 

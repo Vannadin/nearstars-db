@@ -146,7 +146,8 @@ check("A1-거절 — a result-only grade in an input field is refused", ok, msg)
 ok, msg = refused_with(lambda i: i["thermal_evolution"]["mantle"]["k"].pop("counter_evidence_searched"),
                        "counter_evidence_searched")
 check("A1-거절 — a missing counter_evidence_searched is refused", ok, msg)
-ok, msg = refused_with(lambda i: i["thermal_evolution"]["mantle"]["eta0"].update(value="6.0e21"), "not a number")
+ok, msg = refused_with(lambda i: i["thermal_evolution"]["mantle"]["eta0"].update(value="6.0e21"),
+                       "thermal_evolution.mantle.eta0.value' 의 값 '6.0e21' 이(가) 수가 아니다")
 check("A1-거절 — a value YAML read as text is refused", ok, msg)
 try:
     bs.read(EARTH)
