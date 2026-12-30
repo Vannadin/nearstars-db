@@ -27,15 +27,19 @@ State: (T_c, T_m, D_l, D_cr) explicit; the lid profile θ on fixed nodes u_j = j
 - Ḋ_l in each implicit stage: ddl is affine in the lid-base gradient (samuel_model.lid_rate), ddl = a + b ∇T, with
   a, b from one state_terms at the stage; Ḋ solves g(Ḋ) = a + b ∇T(θ(Ḋ)) − Ḋ = 0 by the secant method to
   |g| ≤ DDOT_TOL·max(|Ḋ|, |a|, |b ∇T|) (DDOT_ABS when all three are 0) in ≤ DDOT_MAX_IT iterations: g's rounding
-  floor scales with the terms it sums, not with their sum Ḋ, which crosses zero (fix A, post-freeze note 3). An
-  unconverged stage raises `Lost` (the trial is rejected and halved, counted), never a silent cap.
+  floor scales with the terms it sums, not with their sum Ḋ, which crosses zero (fix A, post-freeze note 3).
+  That line can lie below the rounding noise of g, when all three terms are small. So a search that gives up takes the
+  iterate with the smallest |g| if that is within the rounding of g itself (`_ddot_rounding`), counted; an iterate that
+  is not finite, or none within it, raises `Lost` (the trial is rejected and halved, counted), never a silent cap
+  (board 2-84).
 - Base gradient: the 4-point one-sided stencil (−11, 18, −9, 2)/(6 Δr), fixed (§7.2).
   With `lid_base_flux` «cells» (body_stack) it is q/k_m, the heat flow of the two lowest cells over k_m
   (thermal_stack.lid_base_weights; board 2-79); the row field `lid_gradient` is then that value too.
 - Cold start: T2's (D_l = 10 m, the lid started linear), no ramp, no minimum.
 Counts kept per run in `STATS` (§7.2, §7.4): Ḋ rejects, worst accepted |g|/|Ḋ| and |g|/max(|Ḋ|, |a|, |b ∇T|), the
 worst implied |δḊ| = |g|/|∂g/∂Ḋ| (m/s, ∂g/∂Ḋ from the secant's first pair), worst |ddl(stage) − Ḋ|/|Ḋ| at the
-final stage evaluation, shortened steps (and those with t < 0.05 Gyr), guard trips, fold events, refusals; for §7.5
+final stage evaluation, stages taken at the rounding of g and their worst |g| over it (they do not enter the worsts
+before), shortened steps (and those with t < 0.05 Gyr), guard trips, fold events, refusals; for §7.5
 note 4's landing guard, each landing's changed sign indices (`landing_idx`) and, with ale_options record_signs, each
 accepted state's sign vector (`signs`, [t, "0101…"]; record only, the path is unchanged)."""
 from __future__ import annotations
@@ -58,6 +62,7 @@ DEL = 1.0 - 1.0 / (2.0 * G)
 DDOT_TOL = 1e-12            # §7.2, fix A: |g| ≤ 1e-12 max(|Ḋ|, |a|, |b ∇T|)
 DDOT_ABS = 1e-30            # m/s, when Ḋ, a and b ∇T are all 0
 DDOT_MAX_IT = 12
+ROUND_U = 2.0 ** -53         # half a unit in the last place, relative
 COLD_GYR = 0.05             # §7.2 cold-start gate window
 ALE_DEFAULTS = {"melt_rule": "exact", "events": True, "ramp_cap": True}     # §7.5
 RAMP_DIVISOR = 8            # ramp cap = nominal step cap / 8 (order round 4b)
@@ -68,7 +73,7 @@ STATS: dict = {}
 def reset_stats() -> None:
     STATS.clear()
     STATS.update(ddot_rejects=0, ddot_worst_rel=0.0, ddot_worst_scaled=0.0, ddot_worst_dd=0.0,
-                 ddot_consistency_worst=0.0, shortened=0, shortened_cold=0, accepted=0, melt_iter_max=0, landings=0,
+                 ddot_at_rounding=0, ddot_at_rounding_worst=0.0, ddot_consistency_worst=0.0, shortened=0, shortened_cold=0, accepted=0, melt_iter_max=0, landings=0,
                  ramp_capped=0, landed_before_fold=0, landings_cold=0, ramp_capped_cold=0, landing_t=[],
                  landing_idx=[], signs=[])
 
@@ -241,6 +246,20 @@ def _base_reading(s, th: list, y: list, dr: float) -> float:
     return ts.lid_base_reading(s, th, y[2], y[3]) if ts.lid_base_cells(s) else base_gradient(th, dr)
 
 
+def _base_weights(s, y: list, dr: float) -> tuple:
+    """The weights of `_base_reading` on the lid's lowest nodes, for the reading in use."""
+    return ts.lid_base_weights(s, y[2], y[3], dr) if ts.lid_base_cells(s) else tuple(w / (6.0 * dr) for w in (-11.0, 18.0, -9.0, 2.0))
+
+
+def _ddot_rounding(s, th: list, y: list, dr: float, bcoef: float, acoef: float, bg: float, dd: float) -> float:
+    """R, m/s: the rounding of g = a + b Σ w_i T_i − Ḋ at one iterate (board 2-84). Each term of the reading carries half
+    a unit in the last place of T_i and one rounding each for its product and its place in the sum, 3u |w_i T_i|; the two
+    sums of g carry 2u (|a| + |b ∇T| + |Ḋ|). The rounding inside the tridiagonal solve is not in it: leaving it out can
+    only keep a stage lost."""
+    read = sum(abs(w) * abs(t) for w, t in zip(_base_weights(s, y, dr), th))
+    return ROUND_U * (3.0 * abs(bcoef) * read + 2.0 * (abs(acoef) + abs(bg) + abs(dd)))
+
+
 def _bc_src(s, y: list, t_gyr: float):
     t_l = sm.lid_base_temperature(y[1], s.e_star, s.opt["a_rh"], s.opt["r_gas"])
     v_sil, v_cr = _shell(s.r_p, s.r_c), _shell(s.r_p, s.r_p - y[3])
@@ -278,7 +297,8 @@ def _lid_fimp(lid, th: list, y: list, co, ddot: float) -> list:
 
 
 def _lid_stage(s, lid, rhs: list, alpha: float, y: list, t_gyr: float, f_pre: dict):
-    """The implicit lid stage with Ḋ_l converged: (θ, Ḋ, |g|/|Ḋ|). Raises Lost when the secant does not converge."""
+    """The implicit lid stage with Ḋ_l converged: (θ, Ḋ, |g|/|Ḋ|, coefficients). When the secant does not converge, its
+    iterate with the smallest |g| is returned if that lies within g's own rounding (`_ddot_rounding`); else Lost."""
     t_l, h_m, h_cr, _ = _bc_src(s, y, t_gyr)
     co = lid_coeffs(lid, y[2], y[3], h_m, h_cr)
     dr = co[0]
@@ -294,9 +314,11 @@ def _lid_stage(s, lid, rhs: list, alpha: float, y: list, t_gyr: float, f_pre: di
         bg_ = bcoef * _base_reading(s, th_, y, dr)
         return acoef + bg_ - dd, th_, bg_
     d0 = f_pre["ddl"]
-    g0, th0, _ = g(d0)
+    g0, th0, bg0 = g(d0)
+    tried = [(g0, d0, th0, bg0)]
     d1 = d0 + (abs(d0) * 1e-6 if d0 else 1e-20)
     g1, th1, bg1 = g(d1)
+    tried.append((g1, d1, th1, bg1))
     slope0 = (g1 - g0) / (d1 - d0)                     # 68 n1: ∂g/∂Ḋ from the first pair, above the floor
     for _ in range(DDOT_MAX_IT):
         scale = max(abs(d1), abs(acoef), abs(bg1))          # fix A: g's rounding floor scales with its terms
@@ -311,6 +333,14 @@ def _lid_stage(s, lid, rhs: list, alpha: float, y: list, t_gyr: float, f_pre: di
             break
         d0, g0, (d1) = d1, g1, d1 - g1 * (d1 - d0) / (g1 - g0)
         g1, th1, bg1 = g(d1)
+        tried.append((g1, d1, th1, bg1))
+    if all(math.isfinite(x[0]) for x in tried):              # a NaN anywhere is a loss, never passed over (D2-nan)
+        gb, db, thb, bgb = min(tried, key=lambda x: abs(x[0]))
+        r = _ddot_rounding(s, thb, y, dr, bcoef, acoef, bgb, db)
+        if abs(gb) <= r:
+            STATS["ddot_at_rounding"] += 1
+            STATS["ddot_at_rounding_worst"] = max(STATS["ddot_at_rounding_worst"], abs(gb) / r)
+            return thb, db, abs(gb) / abs(db) if db else 0.0, co
     STATS["ddot_rejects"] += 1
     raise ft.Lost("Ḋ_l", False)
 
