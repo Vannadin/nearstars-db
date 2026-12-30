@@ -159,7 +159,8 @@ check("A1-거절 — crust_lambda overrides the body file's Λ", lam_override ==
       f"file {b.lam} · override {lam_override}")
 
 # ── A1-역전 — a start with the core colder than the mantle's base must be refused by name (board 2-83, note 1). Not a run to
-#    the age: no test takes a body file other than Mars's to its age (boards 2-85, 2-86).
+#    the age: no test takes a body's own file to its age, and the Mars run above starts from the suite's values, not the
+#    file's (boards 2-85, 2-86).
 sm.DEFAULT_USES.clear()
 CROSSING = "T_c − T_b changed sign between t = "
 try:
