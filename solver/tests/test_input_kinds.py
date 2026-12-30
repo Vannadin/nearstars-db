@@ -327,6 +327,16 @@ def names_read(src, reader):
     return found, const
 
 
+def raw_inputs(src):
+    """The lines that take the unchecked `inputs` by `.get("inputs")`; only the question «is it a mapping» may (55, n1)."""
+    tree = ast.parse(src)
+    asked = {id(n.args[0]) for n in ast.walk(tree)
+             if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "isinstance"}
+    return [n.lineno for n in ast.walk(tree)
+            if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "get" and n.args
+            and isinstance(n.args[0], ast.Constant) and n.args[0].value == "inputs" and id(n) not in asked]
+
+
 def faults(sources, schema):
     out = []
 
@@ -351,6 +361,7 @@ def faults(sources, schema):
         for k, s in part.items():
             kinds(k, s)
     for reader, src in sources.items():
+        out += [f"{reader}:{line}: the unchecked inputs taken by .get" for line in raw_inputs(src)]
         table = _table(schema, reader)
         found, const = names_read(src, reader)
         if not found:
@@ -397,6 +408,15 @@ class TGuard(unittest.TestCase):
     def test_planted_a_key_the_source_does_not_name(self):
         src = self.SOURCES["from_v1"].replace('cls = inp.get("body_class")', 'cls = inp.get("body" + "_class")')
         self.assertTrue(any("does not name" in f for f in faults({**self.SOURCES, "from_v1": src}, SCHEMA)))
+
+    def test_planted_the_unchecked_inputs(self):
+        for reader, old, new in (("from_v1", 'cls = inp.get("body_class")', 'cls = doc.get("inputs")["body_clas"]'),
+                                 ("from_v1", 'cls = inp.get("body_class")', 'cls = doc.get("inputs", {}).get("body_clas")'),
+                                 ("body_stack", '_declared(inp, "age_gyr", "inputs")', '_declared(doc.get("inputs"), "age_gyr", "inputs")')):
+            src = self.SOURCES[reader]
+            self.assertEqual(src.count(old), 1, old)
+            got = faults({**self.SOURCES, reader: src.replace(old, new)}, SCHEMA)
+            self.assertTrue(any("unchecked inputs" in f for f in got), got)
 
     def test_planted_a_kind_taken_out(self):
         for drop, key in ((lambda s: s["v1_layer_keys"].pop("core_material"), "core_material"),
