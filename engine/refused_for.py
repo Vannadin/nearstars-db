@@ -12,7 +12,7 @@ def words(out) -> str | None:
     if isinstance(out, BaseException):
         return f"{type(out).__name__}: {out}"
     if hasattr(out, "applicable"):
-        return None if out.applicable else (out.reason or "")
+        return None if out.applicable else (out.reason or "")  # verdict-ok: 거절의 말을 꺼내는 자리 — 답으로 세지 않는다
     if type(out).__name__ == "Refusal":
         return f"{out.id} {dict(out.evidence)} {out.text}"
     if type(out).__name__ == "Stop":

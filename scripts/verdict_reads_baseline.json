@@ -161,7 +161,6 @@
   "engine/test_cmb_flux.py": {
    "main": {
     "okearth.applicableand2.6<v['q_cmb']/1000000000000.0<2.9andnotv['q_cmb_in_paper_range'],f'5:engineEarthQ_CMB{v.get'q_cmb',0/1000000000000.0:.2f}TWmustlandoutside4.5–9branch②'": 1,
-    "oknotgiant.applicable,'4:giantoutofdomain'": 1,
     "oknotinverted.applicableand'점프'ininverted.reason,'4:T_c≤T̃_mmustrefuse'": 1,
     "oknotnodecl.applicableandcf.NO_JUMPinnodecl.reason,'4:undeclaredcore-sidetemperaturemustrefusebyname'": 1
    }
@@ -169,7 +168,6 @@
   "engine/test_core_energy.py": {
    "main": {
     "okearth.applicableandearth.converged,'1b:interior.solveEarthmustconverge'": 1,
-    "oknotgiant.applicable,'4:giantoutofdomain'": 1,
     "oknotnodecl.applicableandce.NO_INPUTSinnodecl.reason,'4:undeclaredcore-sidetemperaturemustrefusebyname'": 1,
     "okres.applicable,f'2:engineEarthmustsolve—{res.reason}'": 1,
     "printf'[{'PASS'ifnotnodecl.applicableandnotgiant.applicableelse'FAIL'}]미선언→이름대며거절·거대행성→도메인밖'": 2,
@@ -179,7 +177,6 @@
   "engine/test_core_entropy.py": {
    "main": {
     "okc14.applicable,f'2:C14mustsolve—{c14.reason}'": 1,
-    "oknotgiant.applicable,'4:giantoutofdomain'": 1,
     "oknotnone.applicableandcp.NO_INPUTinnone.reason,'4:nosolvedT_c→refusebyname'": 1,
     "okres.applicable,f'2:C15mustsolve—{res.reason}'": 1,
     "printf'[{'PASS'ifnotnone.applicableandnotgiant.applicableelse'FAIL'}]풀린T_c없음→이름대며거절·거대행성→도메인밖'": 2,
@@ -189,7 +186,6 @@
   "engine/test_core_history.py": {
    "<module>": {
     "rownotr2.applicableand'initial'inr2.reason,'초기온도미선언→이름붙여거절'": 1,
-    "rownotr3.applicable,'거대행성→거절'": 1,
     "rowres.applicableandres.values['inner_core_case']=='never'andres.values['history_converged']isNone,f'solve:{res.regime}·{res.values['entropy_history_verdict'][:40]}…·수렴필드None스윕은온디맨드'": 1
    }
   },
@@ -199,7 +195,6 @@
     "check'새칸+옛칸=옛칸만값비트',both.applicableanddictboth.values==dictonly_old.values,f'core_sulphur_wt{both.values.get'core_sulphur_wt'!r}'": 1,
     "check'새칸만=옛칸만값비트',only_new.applicableanddictonly_new.values==dictonly_old.values": 1,
     "check'옛칸과새칸이어긋남→이름대고거절',notr.applicableand'어긋난다'inr.reasonor'',r.reasonor''[:80]": 1,
-    "check'지구에S0.15·O0.02·C0.01→풀리거나이름대고거절,옛답과다름',got.applicableandgot.values.get'radius'!=base.values.get'radius'ornotgot.applicableandboolgot.reason,f'R{base.values.get'radius':.6f}→{got.values.get'radius':.6f}'ifgot.applicableelsegot.reasonor''[:80]": 3,
     "check'핀밖O·C→이름대고거절새앵커는이판밖',notr.applicableand'새황앵커'inr.reasonor'',r.reasonor''[:80]": 1
    }
   },
@@ -223,7 +218,6 @@
    "main": {
     "okdecl.applicableanddecl.values['dynamo_alive']==dr.ALIVEanddecl.values['b_eq']isnotNoneand'alivebyownerdeclaration'in''.joindecl.notes,f'4b/C29c:undecidedcore+declaredalivemustpassthegatewiththedeclarationprinted;got{decl.values.get'dynamo_alive'}'": 1,
     "okgot.applicable,f'6/C37:탐침이도메인안이어야이시험이뜻을갖는다—{got.regime}'": 1,
-    "oknotgiant.applicable,'4:agiantisoutofdomainheredynamo_giant'srecipe'": 1,
     "oknotgiant_state.applicableand'암석사다리밖'ingiant_state.reasonand'compositionpreset'notingiant_state.reason,'5/C28:agiantwithnocomposition_intentkeepstheclass-gaterefusal,notapresetrefusalauditholdonb8d86b68'": 1,
     "oknotrefused.applicableand'nocompositionpreset'inrefused.reason,'5/C28:_from_staterefusesanunknownpresetbyname'": 1,
     "okund.applicableandund.values['dynamo_alive']==dr.UNDECIDED_COREandund.values['dipole_moment']isNone,'2:undecidedconductormustbecannot-saywithnomoment'": 1,
@@ -246,7 +240,6 @@
     "fails.appendf'{label}:거절하며'{keyword}'를이름대야한다—{res.reason[:60]ifnotres.applicableelse'풀렸다'}'": 1,
     "named=notover.applicableand'silicate'inover.reasonand'13500'inover.reason": 1,
     "notres.applicable": 3,
-    "ok=notfar.applicableornotfar.converged": 1,
     "ok=notres.applicableandkeywordinres.reason": 1,
     "ok=res.applicableand'h_he'notinres.notes[0]ifres.noteselse''": 1,
     "printf'[{'PASS'ifokelse'FAIL'}]1bar에3000K를요구하면{'거절'ifnotfar.applicableelse'converged=False'}다'": 1,
@@ -361,22 +354,10 @@
     "okpandora.applicableandpandora.values['heat_flow_consistency']==mf.NO_T,'4:abodywithoutadeclaredpotentialtemperaturemustsaycannot-say⑤,notdefault'": 1
    }
   },
-  "engine/test_mars_sulphur.py": {
-   "_bracket_miss": {
-    "returnresisnotNoneandboolres.applicable": 1
-   },
-   "check": {
-    "ok=w_sisNoneand_bracket_missresand_layereddeclared": 1
-   },
-   "refresh": {
-    "w_sisNoneandpin!=pin_declaredand_layereddeclaredand_bracket_missres": 1
-   }
-  },
   "engine/test_mass_radius.py": {
    "main": {
     "detail=f'ρ{res.values['density']/5.513:.3f}ρ⊕'ifres.applicableelseres.reason[:56]": 1,
     "notr.applicable": 1,
-    "ok=notr.applicable": 1,
     "ok=res.applicableiswant_ok": 1,
     "ok=valley.applicableandvalley.regime=='radius_valley'andvalley.grade=='judgment'": 1,
     "printf'[알림]문서§7의1.2ρ⊕기각근거:이게이트는{'기각'ifnotdoc_claim.applicableelse'통과'}시킨다그질량의순철한계는{limit_rho:.2f}ρ⊕'": 1,

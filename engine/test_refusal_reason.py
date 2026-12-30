@@ -8,7 +8,9 @@ solver/ and is red on three shapes. The allow-list is empty: mend the line with 
   not-this  assertNotEqual(x.kind | x.id | a rule, "word") where the function asks nothing else of x
 
 A helper that asks for a refusal and hands it back is left alone: its caller has the refusal to look at.
-It reads shapes in the text: a refusal hidden by any other helper, or `assertRaises` with a class and no words, is not seen."""
+It reads shapes in the text: a refusal hidden by any other helper, `assertRaises` with a
+class and no words, assertEqual on a kind of "refusal" or "refused", and a refusal joined to a term that is not its reason (a
+count, say) are not seen."""
 from __future__ import annotations
 
 import ast

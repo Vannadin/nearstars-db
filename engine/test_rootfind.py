@@ -334,7 +334,7 @@ check("메모 4 ③ — Brent 요청이 오차 안(근 위)에 떨어지면 SHOO
 check("메모 4 ② — 괄호도 벽도 없는 고리(규칙 3): Brent 0 · 벽 찾기 0", k_3 == "answer" and nb_3 == 0 and ws_3 == 0,
       f"{str(v_3)[:60]} · brent {nb_3} · 벽 {ws_3}")
 (k_4, v_4), nb_4, ws_4 = _run_tol(lambda t, tol: 0.5 * math.log(t / 3000.0), wall=2050.0)
-check("메모 4 ② — 괄호 없이 벽을 만나면 규칙 4 가 이김: 벽 찾기 사격 > 0", k_4 == "refusal" and nb_4 == 0 and ws_4 > 0,
+check("메모 4 ② — 괄호 없이 벽을 만나면 규칙 4 가 이김: 벽 찾기 사격 > 0", k_4 == "refusal" and "선언된 포텐셜 온도 1000 K 에 닿는 해가 없다" in v_4 and nb_4 == 0 and ws_4 > 0,
       f"{str(v_4)[:60]} · brent {nb_4} · 벽 {ws_4}")
 # item A — 계약 켬 쌍둥이: 같은 꼴이 닫힌 근(걸음 넘겨받기 또는 Brent 닫힘)에서 참 근 2100 K 로 답하고 출구 꼬리표를 단다
 for _nm, _yf in (("메모 4 ①", lambda t, tol: _y(t) + (0.06 if tol > interior.SIGN_TAU_LIN else 0.0)),

@@ -87,8 +87,8 @@ got = interior._solve_from_state(light)
 # 보드 2-83 — 옛 줄은 아무 까닭의 거절도 받았다. 지구 질량은 두 앵커 액체 핵 규칙의 51 GPa 천장 위라(등록 1cdff0a3) 이 거절이 맞고,
 #   그 천장의 문구로 묻는다. 답이 나오거나 까닭이 바뀌면 빨강이라 그때 다시 본다 (답이 없다는 것 자체는 보드 2-89).
 check("지구에 S 0.15 · O 0.02 · C 0.01 → 두 앵커 액체 핵 규칙의 천장을 대고 거절 (칸 없는 지구는 풀린다)",
-      base.applicable and not got.applicable and "두 앵커 액체 핵 규칙의 천장" in (got.reason or ""),
-      f"답이 나왔다: R {got.values.get('radius')}" if got.applicable else (got.reason or "")[:120])
+      base.applicable and not got.applicable and "두 앵커 액체 핵 규칙의 천장" in (got.reason or ""),  # verdict-ok: 이름 댄 거절을 시험한다(문구 대조)
+      f"답이 나왔다: R {got.values.get('radius')}" if got.applicable else (got.reason or "")[:120])  # verdict-ok: 인쇄용 갈래
 check("재질이 풀이 뒤 치워짐(조성 핵 자리 그대로)", interior.COMPOSITIONS["earth_like"][3] == "fe_prem",
       interior.COMPOSITIONS["earth_like"][3])
 fit_no_radius = copy.deepcopy(earth)

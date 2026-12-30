@@ -162,7 +162,7 @@ def _layered(declared: dict) -> bool:
 
 def _bracket_miss(res) -> bool:
     """맞춤이 «축이 목표를 안 감싼다» 로 끝났나 — 값 없음 · 결과는 풀림. 다른 오류(결과가 안 풀림)와 가른다."""
-    return res is not None and bool(res.applicable)
+    return res is not None and bool(res.applicable)  # verdict-ok: 풀렸는데 값이 없는 경우를 거절과 가르는 자리
 
 
 def refresh() -> int:
