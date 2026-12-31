@@ -227,11 +227,8 @@ class FakeRead:
 class FakeHandOver:
     material_id = "silicate_prem_zeng2016"
 
-    def rho(self, p):
-        return 5000.0 + 5e-9 * p
-
-    def thermal(self, p, t):
-        return (2e-8, 1300.0, 0.01), None
+    def at(self, p, t):
+        return (5000.0 + 5e-9 * p, 2e-8, 1300.0), None
 
 
 def _rview(read=None):
@@ -241,8 +238,8 @@ def _rview(read=None):
 def _expected(p, t):
     d, h = FakeRead().state(p, t), FakeHandOver()
     w = ma._smoothstep((p - PD) / (0.5 * PD))
-    dt_h, cp_h, _ = h.thermal(p, t)[0]
-    return (1.0 / ((1 - w) / d["rho"] + w / h.rho(p)), (1 - w) * d["dtdp"] + w * dt_h, (1 - w) * d["c_p"] + w * cp_h)
+    rho_h, dt_h, cp_h = h.at(p, t)[0]
+    return (1.0 / ((1 - w) / d["rho"] + w / rho_h), (1 - w) * d["dtdp"] + w * dt_h, (1 - w) * d["c_p"] + w * cp_h)
 
 
 class R5FloorAndFade(unittest.TestCase):
@@ -265,7 +262,7 @@ class R5FloorAndFade(unittest.TestCase):
         n = rd.calls
         d = v.props(250e9, 1500.0)
         self.assertEqual(rd.calls, n)                                            # the read is not called above 204 GPa
-        self.assertEqual((d["rho"], d["dtdp"], d["c_p"]), (FakeHandOver().rho(250e9), 2e-8, 1300.0))
+        self.assertEqual((d["rho"], d["dtdp"], d["c_p"]), FakeHandOver().at(250e9, 2000.0)[0])
 
     def test_floor_is_the_read_at_its_first_node(self):
         g = _grid(field_check=9, frozen_fill="held")
@@ -1498,11 +1495,8 @@ class _OkRead:
 class _StubHandOver:
     material_id = "stub_handover"
 
-    def rho(self, p):
-        return 5200.0 + 1.0e-9 * p
-
-    def thermal(self, p, t):
-        return (2.0e-8, 1250.0, None), None
+    def at(self, p, t):
+        return (5200.0 + 1.0e-9 * p, 2.0e-8, 1250.0), None
 
 
 class B4kDensityFactor(unittest.TestCase):
@@ -2142,7 +2136,7 @@ class N14MeltAndHandOver(unittest.TestCase):
                 rd.T = np.linspace(1000.0, 9000.0, 17)
                 d = self.view(rd).props(p, t)
                 h = FakeHandOver()
-                solid = (h.rho(p), 2e-8, 1300.0) if w1 else _expected(p, t)
+                solid = h.at(p, t)[0] if w1 else _expected(p, t)
                 want = _lm().silicate_melt_mix(p, t, VAR, *solid)
                 self.assertLessEqual(abs(d["rho"] / want[0] - 1.0), 1e-14)
                 self.assertLessEqual(abs(d["dtdp"] / want[1] - 1.0), 1e-14)

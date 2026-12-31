@@ -27,6 +27,7 @@ import dataclasses
 import hashlib
 import importlib.util
 import inspect
+import math
 import sys
 from pathlib import Path
 
@@ -43,12 +44,6 @@ KINDS = frozenset({"extent", "past_deepest", "cut", "invalid_state", "tjump_unta
 # not ok) is read on the record's own table view, graded «fallback» and marked by the accepted nodes it served; every
 # other kind keeps its Stop, so a wrong value is never served
 FALLBACK = frozenset({"extent", "unserved"})
-#: board 2-58: the ceiling of the hand-over's carried-on rows, K: the first 50 K step above the engine's MgSiO3 liquidus where
-#: that curve ends (9451.6 K at 500 GPa). Below 500 GPa rock that hot is liquid and the solid is not read; above, no curve speaks
-CARRY_T_TOP = 9500.0
-CARRY_NOTE = ("dT/dP and heat capacity carried on in temperature above the hand-over's last row, in a straight line (stand-in, "
-              "not from a source)")
-
 
 class ReadRefusal(Exception):
     """The read view's own refusal (note 3 §3: «pin_unserved» is raised here, before any call to the read)."""
@@ -417,16 +412,19 @@ class ReadView:
             why = self._rise_check(t)
             if why is not None:
                 return self._out_of_data(p, t, why)
+        # board 2-99 note 1: the read ends at its last P node (203.30 GPa), the fade at 204; between them its side of the mix is
+        # the read at that node, never the fallback table (which would mix in the other hand-over)
+        q = self.read_p(p)
         try:
-            d0 = self.read.state(p, t)
-            d = self._pinned(p, t, d0) if self.pins else d0
+            d0 = self.read.state(q, t)
+            d = self._pinned(q, t, d0) if self.pins else d0
             if d is d0 and not isinstance(d, st.Stop):          # a read _pinned replaced was graded in pinned_state
                 self._grade(d)                                  # plain and fade reads alike, by the read's grade (r2 H2)
         except Exception as e:                                  # noqa: BLE001 — classified below, others re-raised
             kind = _kind(e)
             if kind is None:
                 raise
-            if kind in FALLBACK and self.fallback is not None:
+            if kind in FALLBACK and self.fallback is not None and not (self.handover is not None and p > self.p_dataset):
                 return self._fallback(p, t, e, kind)
             return self._refusal(p, t, e, kind)
         if self.low_accuracy and not isinstance(d, st.Stop):
@@ -437,6 +435,13 @@ class ReadView:
             self.grades["fade"] = self.grades.get("fade", 0) + 1
             return self._fade(p, t, d)
         return d
+
+    def read_p(self, p) -> float:
+        """The pressure the read is asked at for a state at P: P itself, but in the fade no deeper than the read's last P node."""
+        x = getattr(self.read, "x", None)       # the test doubles have no grid
+        if self.handover is None or x is None or not p > self.p_dataset:
+            return p
+        return min(p, math.exp(float(x[-1])) * (1.0 - 1e-12))
 
     def _low_accuracy(self, p, t):
         for p0, p1, t0, t1 in self.low_accuracy:
@@ -486,34 +491,18 @@ class ReadView:
         return st.Stop("refused", mv.RecordRefusal(self.material_id, p, t, "input.material_out_of_data", why))
 
     def _handover_only(self, p, t):
-        top = getattr(self.handover, "ts", (float("inf"),))[-1]
-        th, why = self.handover.thermal(p, t) if t <= top else self._carried(p, t)
-        if th is None:
+        got, why = self.handover.at(p, t)
+        if got is None:
             return self._out_of_data(p, t, f"{self.handover.material_id}: {why}")
-        return {"rho": self.handover.rho(p), "dtdp": th[0], "c_p": th[1], "alpha": None, "K_T": None,
-                "field": f"handover:{self.handover.material_id}", "grade": "handover" if t <= top else "handover_carried_t",
-                "taper_w": 1.0}
+        return {"rho": got[0], "dtdp": got[1], "c_p": got[2], "alpha": None, "K_T": None,
+                "field": f"handover:{self.handover.material_id}", "grade": "handover", "taper_w": 1.0}
 
-    def _carried(self, p, t):
-        """Board 2-58, a stand-in until a published equation replaces it: above the hand-over's last T row its dT/dP and c_P
-        are the line through its last two rows, up to CARRY_T_TOP. In HandOver.thermal's form: (values, None) or (None, why)."""
-        t0, t1 = self.handover.ts[-2:]
-        if not t <= CARRY_T_TOP:
-            return None, (f"above the stand-in's ceiling {CARRY_T_TOP:g} K (its rows end at {t1:g} K and are carried on in a "
-                          "line)")
-        a, why = self.handover.thermal(p, t0)
-        b, why = (None, why) if a is None else self.handover.thermal(p, t1)
-        if b is None:
-            return None, why
-        w = (t - t1) / (t1 - t0)
-        return (b[0] + w * (b[0] - a[0]), b[1] + w * (b[1] - a[1])), None
-
-    def carried_read(self, p, t):
-        """Board 2-58 (material_notes): how far above the hand-over's last T row the read at (P, T) is, {p, t, above_k}; None where
-        it is not, or where the rock is wholly liquid and the solid was not read."""
-        if self.handover is None or p < 1.5 * self.p_dataset or not t > self.handover.ts[-1] or self.melt_phi(p, t)[0] >= 1.0:
+    def handover_read(self, p, t):
+        """Board 2-99 (material_notes): None where the hand-over takes no part at (P, T), or the rock is wholly liquid and the
+        solid was not read; else how far past its source's own range the state lies (≤ 0 inside it)."""
+        if self.handover is None or not p > self.p_dataset or self.melt_phi(p, t)[0] >= 1.0:
             return None
-        return {"p": p, "t": t, "above_k": t - self.handover.ts[-1]}
+        return self.handover.past_source(p, t)
 
     def _fade(self, p, t, d):
         """material_assemblage `_blend`'s forms with the read as the SLB side: w the same smoothstep in P, ρ by the
@@ -521,11 +510,10 @@ class ReadView:
         from solver import material_assemblage as ma
         p_end = 1.5 * self.p_dataset
         w = ma._smoothstep((p - self.p_dataset) / (p_end - self.p_dataset))
-        rho_h = self.handover.rho(p)
-        th, why = self.handover.thermal(p, t)
-        if th is None:
+        got, why = self.handover.at(p, t)
+        if got is None:
             return self._out_of_data(p, t, f"{self.handover.material_id}: {why}")
-        dtdp_h, cp_h, _band = th
+        rho_h, dtdp_h, cp_h = got
         rho = 1.0 / ((1.0 - w) / d["rho"] + w / rho_h)
         cp = d.get("c_p")
         return {**d, "rho": rho, "dtdp": (1.0 - w) * d["dtdp"] + w * dtdp_h,
@@ -536,7 +524,6 @@ class ReadView:
         read's own P nodes in [p_dataset, 1.5·p_dataset] and their geometric midpoints; else the table's refusal text.
         Found once per row; the zone's internal reads leave no count or pin behind."""
         import bisect
-        import math
         ts = [float(v) for v in self.read.T]
         ps = [math.exp(float(v)) for v in self.read.x]
         ib = min(max(bisect.bisect_right(ts, t) - 1, 0), len(ts) - 2)

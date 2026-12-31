@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 from solver import band_walk
 from solver import body as bd
 from solver import closure as cl
-from solver import context, core_crossing, events, legacy_materials as lm, lid, material_notes, phase_zones, refusals, result, rhs
+from solver import context, core_crossing, deep_rock as dr, events, legacy_materials as lm, lid, material_notes, phase_zones, refusals, result, rhs
 from solver import material_registry as mr, material_view as mv
 from solver import fixed_grid
 from solver import lid_thickness
@@ -802,6 +802,9 @@ def _assemblage_view(body, layer, rid, p_stop, registry, density_factor=1.0, k_a
         if got["assemblage"].get("melt_variant") is None:       # item 3 note 14 §3.1: a read never serves solid silently
             return None, ("read_unavailable", (rid, "melt_variant_missing", "a record naming a read declares its melt "
                                                                             "variant"))
+        ho, why = _deep_rock(rid, got["assemblage"]["read"], registry)      # board 2-99: the read's own record above p_dataset
+        if why is not None:
+            return None, why
         pd_ = got["assemblage"].get("p_dataset")          # no usable hand-over: the read refuses above it (r2 H1)
         return rv.ReadView(read, p_stop, rid, rd_decl["stamp"], handover=ho,
                            p_dataset=None if pd_ is None else float(pd_), record=thaw(got),
@@ -817,6 +820,24 @@ def _assemblage_view(body, layer, rid, p_stop, registry, density_factor=1.0, k_a
     floor = getattr(lm.interior.MATERIALS.get(layer.material), "p_floor", 0.0) or 0.0    # legacy's, by name (§3.1)
     from solver import kview                     # crust record-route (a2), amended (ii): the record route builds KView
     return kview.view(thaw(got), table, _layer_t_pot(body, layer), p_stop, floor, ho, density_factor), None
+
+
+def _deep_rock(rid, read, registry):
+    """(DeepRock or None, None), or (None, why): the record a rock read names in `above` (board 2-99). A read that names none has
+    none, and refuses above its p_dataset. One that is named but cannot serve this rock refuses the view: never the older record."""
+    did = read.get("above")
+    if did is None:
+        return None, None
+    rec = registry.get(did)
+    if rec is None or isinstance(rec, mr.LoadStop) or did not in registry.tables or "fit_table" not in rec:
+        return None, ("read_unavailable", (rid, "above_unavailable", f"its read names {did!r} above the dataset top, which is not a "
+                                                                     "loaded fit_table record"))
+    row = next((f for f in rec["fit_table"]["factors"] if f["rock"] == rid), None)
+    if row is None or row["read_stamp"] != read["stamp"]:
+        return None, ("read_unavailable", (rid, "above_unavailable", f"{did} holds no factor for it" if row is None else
+                                           f"{did}'s factor for it was taken on another read ({row['read_stamp'][:12]})"))
+    from solver.from_v1 import thaw
+    return dr.DeepRock(thaw(rec), registry.tables[did], rid), None
 
 
 def _silicate_route(body, layer, on_me, p_stop, registry, x=None):
@@ -1249,7 +1270,11 @@ def views_stamp(views) -> dict:
             stamp = f"{rec['id']}@{hashlib.sha256(canon).hexdigest()}"
         ho = getattr(v, "handover", None)
         if ho is not None:
-            stamp += f"+{ho.record['id']}@{ho.record['handover_table']['sha256']}"
+            if "fit_table" in ho.record:           # board 2-99: its factors stand in the record, its table's sha256 too
+                canon = json.dumps(result.plain(ho.record), sort_keys=True, separators=(",", ":")).encode()
+                stamp += f"+{ho.record['id']}@{hashlib.sha256(canon).hexdigest()}"
+            else:
+                stamp += f"+{ho.record['id']}@{ho.record['handover_table']['sha256']}"
         if rv.is_read_view(v):                     # 2-49: the same table read another way gives another x₀
             stamp += f"+read@{v.stamp}"
         out[lid] = stamp

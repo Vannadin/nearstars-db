@@ -1451,8 +1451,10 @@ step "test_unrepaired_rho.py" bash -c 'exec python3 -m unittest solver/tests/tes
 step "test_expansion_side.py" bash -c 'exec python3 -m unittest solver/tests/test_expansion_side.py'
 # 핵 ICB 1안: 핵이 액체인지 고체인지와 내핵 경계를 답 뒤에 알림으로만 적음, 옛 core_state 와 대조
 step "test_core_crossing.py" bash -c 'exec python3 -m unittest solver/tests/test_core_crossing.py'
-# 2-58: 4800 K 보다 뜨거운 깊은 암석을 마지막 두 온도 줄로 곧게 이어 읽음. 천체 통째 풀이는 느린 계층
+# 2-99: 136 GPa 위 암석을 Sakai 2016 기록으로 읽음(섞이는 구간, 거절, 알림). 천체 통째 풀이는 느린 계층
 step "test_hot_rock.py" bash -c 'exec python3 -m unittest solver/tests/test_hot_rock.py'
+# 2-99: 그 기록 자체 — 옮겨 적은 값, 따로 지은 식, 표 오차, 항등식, 불러오기의 거절
+step "test_deep_rock.py" bash -c 'exec python3 -m unittest solver/tests/test_deep_rock.py'
 step "test_swap_extension.py" bash -c 'exec python3 -m unittest solver/tests/test_swap_extension.py'
 step "test_p1fix_b2.py" bash -c 'exec python3 -m unittest solver/tests/test_p1fix_b2.py'
 step "test_coexist.py" bash -c 'exec python3 -m unittest solver/tests/test_coexist.py'

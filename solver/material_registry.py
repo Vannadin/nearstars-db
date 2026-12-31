@@ -45,11 +45,11 @@ _DOI = re.compile(r"^doi:10\.\d{4,9}/\S+$")
 #: forms that read γ and dT/dP from their own form, so they carry no thermal sets and no gamma_window (68 on 6c7bb337;
 #: impl note 9; the assemblage kind reads its table, silicate record registration §3.2; alloy_mix derives γ from its
 #: rule, iron-alloy record registration §1.1)
-OWN_THERMAL_FORMS = ("library", "evaluator", "table", "assemblage", "layer_density", "handover", "alloy_mix")
+OWN_THERMAL_FORMS = ("library", "evaluator", "table", "assemblage", "layer_density", "handover", "fit_table", "alloy_mix")
 #: forms whose view needs context outside the record (a compact table; a layer param and the overlying view; the
 #: layer's composition for alloy_mix): P4's walkers and the materials CLI list such records by name and leave them to
 #: their own suites (silicate Q6; iron-alloy record: solver/tests/test_alloy_mix.py)
-CONTEXT_FORMS = ("assemblage", "layer_density", "handover", "alloy_mix")
+CONTEXT_FORMS = ("assemblage", "layer_density", "handover", "fit_table", "alloy_mix")
 #: where a layer_density phase takes dT/dP: the overlying assemblage view (the basal record, silicate Q6) or the next
 #: layer inward's view (the crust record, crust record-route registration §1 (a1), D2-b)
 LAYER_DENSITY_FROM = ("overlying_assemblage", "underlying_layer")
@@ -1066,6 +1066,11 @@ def _kind(rec: Mapping, file):
                                                               "alloy_mix-form phase, and that phase carries it")
         if ph["eos"]["form"] == "alloy_mix":
             _alloy_mix_kind(rec, ph, file)
+        if ph["eos"]["form"] == "fit_table" and (kind != "single" or "fit_table" not in rec or not ph["eos"].get("params")):
+            raise _Stop("material.kind_rule", file=file, why="a fit_table phase is a single record's, carries its fit's params, and "
+                                                              "reads the fit_table block, which the record declares")
+    if "fit_table" in rec and not any(ph["eos"]["form"] == "fit_table" for ph in rec["phases"]):
+        raise _Stop("material.kind_rule", file=file, why="fit_table belongs to a fit_table-form record")
     if "handover_table" in rec and not any(ph["eos"]["form"] == "handover" for ph in rec["phases"]):
         raise _Stop("material.kind_rule", file=file, why="handover_table belongs to a handover-form record")
     if kind == "hand_over" and not rec.get("joins"):
@@ -1232,6 +1237,38 @@ def _handover_table(rec: Mapping, file, directory: Path):
     return freeze(table)
 
 
+def _fit_table(rec: Mapping, file, directory: Path):
+    """Board 2-99: a printed fit's table, pinned by sha256: P [Pa] and T [K] nodes rising, density, dT/dP and heat capacity on
+    every node, each a positive finite number; one factor per rock record, its spread around it."""
+    from solver import material_assemblage as ma
+    h = rec["fit_table"]
+
+    def bad(why):
+        raise _Stop("material.assemblage_table", file=file, why=why)
+    if Path(h["file"]).is_absolute() or ".." in Path(h["file"]).parts:
+        bad("fit_table.file is a path under solver/materials")
+    try:
+        table = ma.read_table(Path(directory) / h["file"], h["sha256"])
+    except ma.TableStop as e:
+        bad(str(e))
+    if table.get("id") != rec["id"]:
+        bad("the fit table's id differs from the record's")
+    ps, ts = table.get("p") or (), table.get("t") or ()
+    if min(len(ps), len(ts)) < 4 or not all(a < b for ax in (ps, ts) for a, b in zip(ax, ax[1:])):
+        bad("the fit table's P or T nodes do not rise, or are fewer than four")
+    for f in ("rho", "dtdp", "c_p"):
+        rows = table.get(f) or ()
+        if len(rows) != len(ps) or any(len(r) != len(ts) or not all(0.0 < v < math.inf for v in r) for r in rows):
+            bad(f"the fit table's {f} is not one positive number per node")
+    rocks = [x["rock"] for x in h["factors"]]
+    if len(set(rocks)) != len(rocks):
+        bad(f"fit_table.factors repeats a rock record: {rocks}")
+    for x in h["factors"]:
+        if not 0.0 < x["spread"][0] <= x["factor"]["value"] <= x["spread"][1]:
+            bad(f"the factor of {x['rock']} lies outside its own spread")
+    return freeze(table)
+
+
 def _is_sha(x) -> bool:
     return isinstance(x, str) and _SHA.match(x) is not None
 
@@ -1360,11 +1397,11 @@ def load(directory: Path = MATERIALS_DIR, manifest: Path | None = None,
                 if not f.is_file() or f.name in NOT_RECORDS:
                     continue
                 try:
-                    ho = (parse(f.read_text(encoding="utf-8")).get("assemblage") or {}).get("handover")
+                    asm = parse(f.read_text(encoding="utf-8")).get("assemblage") or {}
+                    named = (asm.get("handover"), (asm.get("read") or {}).get("above"))   # board 2-99: and what its read names
                 except (LoadError, OSError, AttributeError):
-                    ho = None                        # the check below names a broken file
-                if isinstance(ho, str):
-                    want.add(ho)
+                    named = ()                       # the check below names a broken file
+                want.update(x for x in named if isinstance(x, str))
         files = [f for f in files if f.stem in seen]
     for f in files:
         if f.name in NOT_RECORDS:
@@ -1390,6 +1427,11 @@ def load(directory: Path = MATERIALS_DIR, manifest: Path | None = None,
         if "handover_table" in rec:
             try:
                 tables[rec["id"]] = _handover_table(rec, f.name, Path(directory))
+            except _Stop as s:
+                return s.stop
+        if "fit_table" in rec:
+            try:
+                tables[rec["id"]] = _fit_table(rec, f.name, Path(directory))
             except _Stop as s:
                 return s.stop
         miss = triple_point_misses(rec, f.name)

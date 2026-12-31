@@ -47,6 +47,7 @@ CONTEXT_SUITES = MappingProxyType({"assemblage": "solver/tests/test_material_ass
                                    "layer_density": "solver/tests/test_silicate_routes.py (BasalRecord, §7.4a); "
                                                     "solver/tests/test_crust_rr.py (CrustCard, crust record-route §1 (a1))",
                                    "handover": "solver/tests/test_assemblage_taper.py (the hand-over, §3.4, note 7)",
+                                   "fit_table": "solver/tests/test_deep_rock.py (rock above 136 GPa, board 2-99)",
                                    "alloy_mix": "solver/tests/test_alloy_mix.py (the iron-alloy record: its view is built "
                                                 "per layer composition by solve._alloy_view, registration §1.3–§1.4)"})
 
