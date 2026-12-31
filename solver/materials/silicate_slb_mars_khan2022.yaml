@@ -81,6 +81,7 @@ assemblage:
     - solver/materials/reads/mars_khan2022/halo.npz
     - solver/materials/reads/mars_khan2022/read-options.json
     stamp: c4cfcb52e4c5c03a2ed9a3ca5a4b28ff0c46ab66b4a88d35abbe0b3f350e30e4
+    above: silicate_ppv_sakai2016
     grades:
     - field
     - band

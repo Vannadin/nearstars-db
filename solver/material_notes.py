@@ -170,18 +170,28 @@ def _typed_notes(layer, view, path, typed) -> list:
         for (mid, phase, text), d in _join_numbered(declared, view)]
 
 
-def _carried(layer, view, path) -> list:
-    """Board 2-58: one material_declared_note where the accepted path read the hand-over above its last T row, with `worst`, the
-    node furthest above it. No such node, no note."""
-    ask = getattr(view, "carried_read", None)
-    own = [x for x in (ask(p, t) for p, t in _reads(path)) if x is not None] if ask is not None else []
+def _deep_rock(layer, view, path) -> list:
+    """Board 2-99: the notes of rock read from the record above 136 GPa. The first wherever an accepted node reads it: `declared_extension`
+    if one lies in the zone mixed with the rock below (that read is carried past its own data there) or past the source's range, else
+    `in_data`. The second only where nodes lie past that range, with `worst`, the one furthest outside."""
+    ask = getattr(view, "handover_read", None)
+    own = [(p, t, x) for p, t, x in ((p, t, ask(p, t)) for p, t in _reads(path)) if x is not None] if ask is not None else []
     if not own:
         return []
-    from solver import read_view as rv
-    mid, phase = view.handover.material_id, view.handover.record["phases"][0]["id"]
-    return [result.Note("material_declared_note", f"{mid} {phase}: {rv.CARRY_NOTE}", {
-        "layer": layer.id, "material": mid, "phase": phase, "text": rv.CARRY_NOTE, "p_min": min(x["p"] for x in own),
-        "p_max": max(x["p"] for x in own), "range": mv.DECLARED_EXTENSION, "worst": max(own, key=lambda x: x["above_k"])})]
+    from solver import deep_rock as dr
+    ho = view.handover
+    mid, phase, past = ho.material_id, ho.record["phases"][0]["id"], [r for r in own if r[2] > 0.0]
+
+    def note(text, rows, level, **more):
+        return result.Note("material_declared_note", f"{mid} {phase}: {text}", {
+            "layer": layer.id, "material": mid, "phase": phase, "text": text, "p_min": min(r[0] for r in rows),
+            "p_max": max(r[0] for r in rows), "range": level, **more})
+    mixed = any(p < 1.5 * view.p_dataset for p, _t, _x in own)
+    out = [note(dr.NOTE.format(factor=ho.factor), own, mv.DECLARED_EXTENSION if mixed or past else mv.IN_DATA)]
+    if past:
+        p, t, _x = max(past, key=lambda r: r[2])
+        out.append(note(dr.PAST_NOTE.format(p=ho.source_p / 1e9, t=ho.source_t), past, mv.DECLARED_EXTENSION, worst={"p": p, "t": t}))
+    return out
 
 
 def render(made) -> tuple:
@@ -209,7 +219,7 @@ def collect(body, views, acc) -> tuple:
             typed = getattr(view, "typed_notes", None)
             if typed is not None:
                 out.extend(_typed_notes(layer, view, path, typed))
-            out.extend(_carried(layer, view, path))
+            out.extend(_deep_rock(layer, view, path))
             out.extend(_reach(layer, view, path))
             continue
         mid = view.material_id

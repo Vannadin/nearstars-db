@@ -82,6 +82,7 @@ assemblage:
     - solver/materials/reads/earth_dmm_wh2005/halo.npz
     - solver/materials/reads/earth_dmm_wh2005/read-options.json
     stamp: 3bef36ddb5efcf5e7fb231526c14613c2185b1cf36f17aed3814def03bd73f16
+    above: silicate_ppv_sakai2016
     grades:
     - field
     - band

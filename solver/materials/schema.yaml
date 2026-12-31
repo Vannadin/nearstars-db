@@ -42,6 +42,8 @@ record:
   assemblage:      {shape: record, of: assemblage}         # assemblage: its compact table and what rides with it (§2.2)
   handover_table:  {shape: record, of: handover_table}     # a handover-form record: its thermal blocks, one per SLB
                                                            # record it takes over from (silicate reg. §3.4, note 7 §3)
+  fit_table:       {shape: record, of: fit_table}          # a fit_table-form record: the table of its printed fit and one
+                                                           # factor per rock record that reads it (board 2-99)
 
 phase:
   id:          {shape: text, required: true}
@@ -66,7 +68,7 @@ declared_note:
   source: {shape: source, required: true}
 
 eos:
-  form:      {shape: enum, values: [bm2, bme3, vinet, library, table, evaluator, assemblage, layer_density, handover, alloy_mix], required: true}   # bme4: not built
+  form:      {shape: enum, values: [bm2, bme3, vinet, library, table, evaluator, assemblage, layer_density, handover, fit_table, alloy_mix], required: true}   # bme4: not built
                                                            # assemblage: ρ, dT/dP and S from the record's compact table
                                                            # layer_density: ρ is the layer's declared param `layer_param`
                                                            # (silicate registration Q6, the basal record)
@@ -104,6 +106,27 @@ handover_table:
   sha256: {shape: text, required: true}                    # of that file
   blocks: {shape: list, required: true, min: 1}            # the SLB record ids it holds a thermal block for
 
+# Board 2-99: rock above a rock record's dataset top, read from a printed fit laid out as a table by its generator. The reader
+# (solver/deep_rock.py) multiplies the density by the rock record's factor and divides the heat capacity by it.
+fit_table:
+  file:         {shape: text, required: true}              # tables/<record id>.json.gz, relative to solver/materials
+  sha256:       {shape: text, required: true}              # of that file
+  source_range: {shape: record, of: fit_source_range, required: true}   # past it the formula is carried on, and the answer says so
+  factors:      {shape: list, of: fit_factor, required: true, min: 1}
+
+fit_source_range:
+  p_max:  {shape: number, unit: Pa, required: true}
+  t_max:  {shape: number, unit: K, required: true}
+  source: {shape: source, required: true}
+
+fit_factor:
+  rock:       {shape: text, required: true}                # the rock record's id
+  factor:     {shape: constant, required: true}            # its light read's density over the fit's, at one state
+  spread:     {shape: list, required: true, min: 2}        # [lowest, highest] of the same ratio over spread_t
+  spread_t:   {shape: list, required: true, min: 2}        # the temperatures, K
+  read_stamp: {shape: text, required: true}                # the stamp of the read it was taken on: another read is refused
+  counter_evidence_searched: {shape: text, required: true}
+
 assemblage:
   file:          {shape: text, required: true}             # tables/<record id>.json, relative to solver/materials
   sha256:        {shape: text, required: true}             # of the compact file
@@ -126,6 +149,7 @@ assemblage:
 assemblage_read:                                           # read-view registration §1 (frozen, artifacts 99df438b8)
   files:         {shape: list, required: true, min: 1}     # repo paths; the first is the read's loader module
   stamp:         {shape: text, required: true}             # sha256 over (path NUL bytes NUL) per file, in order
+  above:         {shape: text}                             # the fit_table record read above p_dataset (board 2-99)
   grades:        {shape: list, required: true, min: 1, values: [field, band, frozen]}   # light-grid formal step 3 §1:
                                                            # the grades the read serves; any other refuses (§2)
   low_accuracy_zones: {shape: list, of: assemblage_read_zone}   # item 3 B4 (note 2 §7): served, marked in

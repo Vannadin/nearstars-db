@@ -729,10 +729,10 @@ class X0Route(unittest.TestCase):
         for name, keys in (("venus", {"core", "mantle"}), ("mars", {"basal", "core", "mantle"})):
             views = crust_x0.views_of(self._doc(name))
             self.assertEqual(set(views), keys, name)
-            ho = reg.get("silicate_prem_zeng2016")
+            above = hashlib.sha256(json.dumps(result.plain(reg.get("silicate_ppv_sakai2016")), sort_keys=True, separators=(",", ":")).encode()).hexdigest()
             asm = reg.get("silicate_slb_default_bse" if name == "venus" else "silicate_slb_mars_khan2022")["assemblage"]
             self.assertRegex(views["mantle"], rf"^silicate_slb_\w+@{asm['sha256']}\+values@[0-9a-f]{{64}}"
-                                              rf"\+silicate_prem_zeng2016@{ho['handover_table']['sha256']}\+read@{asm['read']['stamp']}$", name)
+                                              rf"\+silicate_ppv_sakai2016@{above}\+read@{asm['read']['stamp']}$", name)
             other = "core" if name == "venus" else "basal"
             rid = "fe_prem" if name == "venus" else "silicate_basal_const"
             canon = json.dumps(result.plain(reg.get(rid)), sort_keys=True, separators=(",", ":")).encode()
@@ -745,7 +745,7 @@ class X0Route(unittest.TestCase):
         """68 H1: one digit changed in the hand-over, value-key or read part, and in the core (Venus) / basal and core (Mars)
         part, each refuses crust_x0_stale with zero solves. Mars's core part since Mars to the record (item 2)."""
         from solver import crust_x0
-        inside = {"handover": "+silicate_prem_zeng2016@", "values": "+values@", "read": "+read@"}
+        inside = {"handover": "+silicate_ppv_sakai2016@", "values": "+values@", "read": "+read@"}
         for name, part in (("venus", "core"), ("mars", "basal"), ("mars", "core"),
                            *((n, x) for n in ("venus", "mars") for x in inside)):
             views = crust_x0.views_of(self._doc(name))

@@ -9,7 +9,7 @@ record's table their s read evaluates is classed, and each class's count and the
 values of 12-08.
 
 Since the item 3 switch the two paths read their silicate through the light read (ReadView), and the table is met in a few
-cells only. So the light read has a count of its own: the distinct cells of its grid that a read of each grade fell in,
+cells only (Mars), or since board 2-99 in none (Venus). So the light read has a count of its own: the distinct cells of its grid that a read of each grade fell in,
 every grade the view counts (a cell can hold several). Cells and not reads: the number of reads moves with the stepper's
 re-steps. The rules for both counts (audit 64, 12-24):
 - on the declaring platform the path is exact, so every count equals its pin; a move either way is red;
@@ -48,8 +48,7 @@ CLASSES = ("cells", "beyond_end", "flat", "one_node", "gap", "no_s", "swap", "sw
 PINNED = {
     "mars": {"silicate_slb_mars_khan2022": {"cells": 3, "beyond_end": 1, "flat": 0, "one_node": 0, "gap": 0, "no_s": 1, "swap": 0,
                                             "swap_with_ds": 0, "edge_cut": 1, "max_abs_delta_s": 0.0}},
-    "venus": {"silicate_slb_default_bse": {"cells": 1, "beyond_end": 1, "flat": 0, "one_node": 0, "gap": 0, "no_s": 0, "swap": 0,
-                                           "swap_with_ds": 0, "edge_cut": 0, "max_abs_delta_s": 0.0}},
+    "venus": {},                                             # no cell since board 2-99: a cell met is a record without a pin, red
 }
 #: The light read's cells by grade on the same two paths; «cells» is all of them together. A cell read under two grades counts in
 #: both, so the grades add up to more than «cells»: «fade», for one, is always counted beside the read's own grade.
@@ -58,10 +57,12 @@ PINNED = {
 #: Re-pinned 12-28 (Mars 299, 273; Venus 470, 338, band 59 before): board 2-75 takes other steps, so other cells are met.
 #: Re-pinned 12-30 (Venus «handover_carried_t» only, no pin before): board 2-58 serves the one read above 4800 K that a trial radius
 #: asks for; it was refused and counted under no grade. No other count moves.
+#: Re-pinned 12-31 (Venus 349, 26, «handover_carried_t» 1 and «fallback» 1 before, and the table's one cell): board 2-99 reads the rock
+#: above 136 GPa from its own record, and the one read past the light read's last node below 204 GPa asks the light read at that
+#: node instead of the table. x0 is the same to the last bit.
 LIGHT = {
     "mars": {"silicate_slb_mars_khan2022": {"cells": 298, "field": 272, "band": 26}},
-    "venus": {"silicate_slb_default_bse": {"cells": 476, "field": 349, "band": 54, "fade": 26, "handover": 73, "handover_carried_t": 1,
-                                           "fallback": 1}},
+    "venus": {"silicate_slb_default_bse": {"cells": 476, "field": 350, "band": 54, "fade": 27, "handover": 73}},
 }
 
 
@@ -231,7 +232,7 @@ class PathGuard(unittest.TestCase):
     def test_the_live_paths_meet_their_pinned_cells(self):
         for body in BODIES:
             found = guard(body)
-            self.assertEqual({n.split(" · ")[1] for n, _red in found}, {"table", "light"}, body)
+            self.assertEqual({n.split(" · ")[1] for n, _red in found}, {"table", "light"} if PINNED[body] else {"light"}, body)
             for name, red in found:
                 with self.subTest(body=body, name=name):
                     self.assertEqual(red, [], f"{body} {name}: {red}")
@@ -242,19 +243,19 @@ class Controls(unittest.TestCase):
     (r2 H1 on 145c9ea3: a guard's control drives the guard's own verdict, not only its classifier)."""
 
     @staticmethod
-    def drive(home, table=None, light=None, body="venus"):
+    def drive(home, table=None, light=None, body="mars"):
         """guard() on doubles: path_cells gives the pinned counts, `table` / `light` change them by {key: change} or, as {}, empty
-        them; the platform is the declared one or, for home False, another (named from it, so it is foreign wherever x0 is made)."""
+        them (a body whose pins hold no table cell has no table line); the platform is the declared one or, for home False, another (named from it, so it is foreign wherever x0 is made)."""
         from unittest import mock
         from solver import crust_x0
         dv, decl = declared(BODIES[body])
-        (rid, want), = PINNED[body].items()
+        (rid, want), = PINNED[body].items() or ((None, {}),)
         (lrid, lwant), = LIGHT[body].items()
         tab = {**want, **{k: want.get(k, 0) + d for k, d in (table or {}).items()}}
         lit = {**lwant, **{k: lwant.get(k, 0) + d for k, d in (light or {}).items()}}
         lines = []
         with mock.patch.object(crust_x0, "this_platform", return_value=decl if home else f"not-{decl}"), \
-                mock.patch(f"{__name__}.path_cells", return_value=(float(dv), {} if table == {} else {rid: (None, None)}, 0,
+                mock.patch(f"{__name__}.path_cells", return_value=(float(dv), {} if table == {} or rid is None else {rid: (None, None)}, 0,
                                                                    {} if light == {} else {lrid: None})), \
                 mock.patch(f"{__name__}.classify", return_value=tab), mock.patch(f"{__name__}.light_counts", return_value=lit):
             return dict(guard(body, lines.append)), lines, f"{rid} · table", f"{lrid} · light"
@@ -263,7 +264,7 @@ class Controls(unittest.TestCase):
         for body in (b for b in BODIES if LIGHT[b] is not None):
             for home in (True, False):
                 found, lines, tab, lit = self.drive(home, body=body)
-                self.assertEqual(found, {tab: [], lit: []}, (body, home))
+                self.assertEqual(found, {**({tab: []} if PINNED[body] else {}), lit: []}, (body, home))
                 self.assertFalse(any("DRIFT off" in x for x in lines), lines)
                 if not home:                              # 2-43 A2 for C3: x0 equal gives a DRIFT line r = 0
                     self.assertTrue(lines[0].strip().startswith(f"{body}: DRIFT:") and "|Δ|/x0 = 0.000e+00" in lines[0], lines)
@@ -274,7 +275,7 @@ class Controls(unittest.TestCase):
                        ({"light": {"field": -1, "fallback": 1}}, 1)):
             for home in (True, False):
                 found, lines, *names = self.drive(home, **kw)
-                new = "fallback" in kw.get("light", {}) and "fallback" not in LIGHT["venus"][names[1].split(" · ")[0]]
+                new = "fallback" in kw.get("light", {}) and "fallback" not in LIGHT["mars"][names[1].split(" · ")[0]]
                 self.assertEqual(bool(found[names[at]]), home or new, (kw, home, found))
                 self.assertEqual(found[names[1 - at]], [], (kw, home))
                 self.assertEqual(any("DRIFT off" in x for x in lines), not home, (kw, home, lines))
@@ -286,7 +287,7 @@ class Controls(unittest.TestCase):
 
     def test_a_blind_count_is_red_everywhere(self):
         """No cell seen, or less than half of the pin; at half it is a move and not blindness."""
-        n = next(iter(LIGHT["venus"].values()))["cells"]
+        n = next(iter(LIGHT["mars"].values()))["cells"]
         for home in (True, False):
             for kw, at in (({"table": {}}, 0), ({"light": {}}, 1), ({"light": {"cells": -(n // 2 + 1)}}, 1)):
                 found, _lines, *names = self.drive(home, **kw)
@@ -306,7 +307,7 @@ class Controls(unittest.TestCase):
                   cell_of=lambda p, t: (int(t // 100), int(p // 1e9)), T=[1000.0, 2000.0],
                   x=[math.log(p) for p in (1e9, 3e9, 4e9, 5e9)],
                   folds=[{"zone": "z", "curve": "c", "walk_t_served_up": (1000.0, 2000.0)}])
-        above = NS(material_id="above", rho=lambda p: 4e3 + p / 1e6, thermal=lambda p, t: ((1e-9, 1e3, None), None))
+        above = NS(material_id="above", at=lambda p, t: ((4e3 + p / 1e6, 1e-9, 1e3), None))
         real = {n: getattr(read_view.ReadView, n) for n in ("props", "pinned_state")}
 
         def solve(attached):
@@ -338,6 +339,20 @@ class Controls(unittest.TestCase):
                 guard("venus", lines.append)
         self.assertIn("names no platform", str(cm.exception))
         self.assertEqual(lines, [])
+
+    def test_a_table_cell_on_a_path_that_has_none_is_red_at_home(self):
+        """Board 2-99: Venus's path meets no cell of the table; one met is a record without a pin."""
+        from unittest import mock
+        from solver import crust_x0
+        dv, decl = declared(BODIES["venus"])
+        (rid, want), = LIGHT["venus"].items()
+        for home in (True, False):
+            with mock.patch.object(crust_x0, "this_platform", return_value=decl if home else f"not-{decl}"), \
+                    mock.patch(f"{__name__}.path_cells", return_value=(float(dv), {rid: (None, None)}, 0, {rid: None})), \
+                    mock.patch(f"{__name__}.classify", return_value={"cells": 1}), \
+                    mock.patch(f"{__name__}.light_counts", return_value=want):
+                found = dict(guard("venus", lambda _line: None))
+            self.assertEqual((bool(found[f"{rid} · table"]), found[f"{rid} · light"]), (home, []), found)
 
     def test_a_planted_open_end_is_a_rise(self):
         from solver import material_registry as mr

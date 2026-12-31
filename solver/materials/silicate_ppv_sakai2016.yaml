@@ -1,0 +1,234 @@
+# silicate_ppv_sakai2016 — 136 GPa 위 암석 기록: Sakai 2016 이론 적합(식 8)의 표와 암석 기록마다의 배율; engine/tools/gen_deep_rock.py 가 씀, 손으로 고치지 않음
+id: silicate_ppv_sakai2016
+label: 'Post-perovskite above a rock record''s dataset top: Sakai et al. 2016, ab initio (fit 8)'
+kind: single
+system: silicate
+fit_composition: MgSiO3 (no iron); the factor of fit_table stands for the rest
+role_hint: mantle
+requires_switch: silicate_records
+primary_family:
+  name: Sakai et al. 2016 MgSiO3 post-perovskite
+  sources:
+  - 2016NatSR...622652S.pdf
+  - 2016NatSR...622652S_SI.pdf
+  reason: 'board 2-99: one published fit gives density, dT/dP and heat capacity above the rock records'' 136 GPa (owner, 2026-12-31)'
+fit_table:
+  file: tables/silicate_ppv_sakai2016.json.gz
+  sha256: 9b86f24e2289f8bc1c50b84898653470bba19e3bdf2fc8a3f502aaee163317c3
+  source_range:
+    p_max: 1200000000000.0
+    t_max: 5000.0
+    source:
+      cache: 2016NatSR...622652S.pdf
+      page: 6 of 8
+      where: 'Discussion: the ab initio calculation, to 1200 GPa and 5000 K'
+      sha256: 058806798b4410b91350ff50b5c171015a54d65e746d4cd4afa36638460244e5
+  factors:
+  - rock: silicate_slb_default_bse
+    factor:
+      value: 1.0372220447421274
+      unit: '1'
+      grade: derived
+      source:
+        formula: density of silicate_slb_default_bse's light read over the fit's, at 203.2 GPa and 3500 K
+      note: one number at every pressure and temperature is our own step
+    spread:
+    - 1.0367589367512582
+    - 1.0382804972897741
+    spread_t:
+    - 2000.0
+    - 2500.0
+    - 3000.0
+    - 3500.0
+    - 4000.0
+    - 4500.0
+    read_stamp: f43b5969451ec79dd0e069de1241ab628550e96071a33b61230b0620b0cd800c
+    counter_evidence_searched: 'whether one number holds: the same ratio from 2000 to 4500 K (spread); whether missing iron explains
+      it: it is largest for the record with the most iron, which supports it and does not prove it (board 2-99 registration, section
+      1)'
+  - rock: silicate_slb_earth_dmm_wh2005
+    factor:
+      value: 1.0375451259518602
+      unit: '1'
+      grade: derived
+      source:
+        formula: density of silicate_slb_earth_dmm_wh2005's light read over the fit's, at 203.2 GPa and 3500 K
+      note: one number at every pressure and temperature is our own step
+    spread:
+    - 1.0370787648302824
+    - 1.0385617997721637
+    spread_t:
+    - 2000.0
+    - 2500.0
+    - 3000.0
+    - 3500.0
+    - 4000.0
+    - 4500.0
+    read_stamp: 3bef36ddb5efcf5e7fb231526c14613c2185b1cf36f17aed3814def03bd73f16
+    counter_evidence_searched: 'whether one number holds: the same ratio from 2000 to 4500 K (spread); whether missing iron explains
+      it: it is largest for the record with the most iron, which supports it and does not prove it (board 2-99 registration, section
+      1)'
+  - rock: silicate_slb_mars_khan2022
+    factor:
+      value: 1.0617724462742448
+      unit: '1'
+      grade: derived
+      source:
+        formula: density of silicate_slb_mars_khan2022's light read over the fit's, at 203.2 GPa and 3500 K
+      note: one number at every pressure and temperature is our own step
+    spread:
+    - 1.061128767295274
+    - 1.0638008867551698
+    spread_t:
+    - 2000.0
+    - 2500.0
+    - 3000.0
+    - 3500.0
+    - 4000.0
+    - 4500.0
+    read_stamp: c4cfcb52e4c5c03a2ed9a3ca5a4b28ff0c46ab66b4a88d35abbe0b3f350e30e4
+    counter_evidence_searched: 'whether one number holds: the same ratio from 2000 to 4500 K (spread); whether missing iron explains
+      it: it is largest for the record with the most iron, which supports it and does not prove it (board 2-99 registration, section
+      1)'
+phases:
+- id: ppv
+  label: MgSiO3 post-perovskite, Sakai et al. 2016
+  state: solid
+  eos:
+    form: fit_table
+    params:
+      v0:
+        value: 1.6422e-28
+        unit: m3
+        grade: read
+        printed: V0 = 164.22 Å3 (the unit cell, 4 MgSiO3)
+        conversion: ×1e-30
+        source:
+          cache: 2016NatSR...622652S.pdf
+          page: 3 of 8
+          where: Table 1, Keane, ab initio LDA, fit 8
+          sha256: 058806798b4410b91350ff50b5c171015a54d65e746d4cd4afa36638460244e5
+      k0:
+        value: 205400000000.0
+        unit: Pa
+        grade: read
+        printed: K0 = 205.4 GPa
+        conversion: ×1e9
+        source:
+          cache: 2016NatSR...622652S.pdf
+          page: 3 of 8
+          where: Table 1, Keane, ab initio LDA, fit 8
+          sha256: 058806798b4410b91350ff50b5c171015a54d65e746d4cd4afa36638460244e5
+      k0p:
+        value: 5.069
+        unit: '1'
+        grade: read
+        printed: K0′ = 5.069
+        source:
+          cache: 2016NatSR...622652S.pdf
+          page: 3 of 8
+          where: Table 1, Keane, ab initio LDA, fit 8
+          sha256: 058806798b4410b91350ff50b5c171015a54d65e746d4cd4afa36638460244e5
+      k_inf:
+        value: 2.627
+        unit: '1'
+        grade: read
+        printed: K′∞ = 2.627
+        source:
+          cache: 2016NatSR...622652S.pdf
+          page: 3 of 8
+          where: Table 1, Keane, ab initio LDA, fit 8
+          sha256: 058806798b4410b91350ff50b5c171015a54d65e746d4cd4afa36638460244e5
+      gamma0:
+        value: 1.495
+        unit: '1'
+        grade: read
+        printed: γ0 = 1.495
+        source:
+          cache: 2016NatSR...622652S.pdf
+          page: 3 of 8
+          where: Table 1, Keane, ab initio LDA, fit 8
+          sha256: 058806798b4410b91350ff50b5c171015a54d65e746d4cd4afa36638460244e5
+      gamma_inf:
+        value: 0.818
+        unit: '1'
+        grade: read
+        printed: γ∞ = 0.818
+        source:
+          cache: 2016NatSR...622652S.pdf
+          page: 3 of 8
+          where: Table 1, Keane, ab initio LDA, fit 8
+          sha256: 058806798b4410b91350ff50b5c171015a54d65e746d4cd4afa36638460244e5
+      beta:
+        value: 1.97
+        unit: '1'
+        grade: read
+        printed: β = 1.97
+        source:
+          cache: 2016NatSR...622652S.pdf
+          page: 3 of 8
+          where: Table 1, Keane, ab initio LDA, fit 8
+          sha256: 058806798b4410b91350ff50b5c171015a54d65e746d4cd4afa36638460244e5
+      theta0:
+        value: 995.0
+        unit: K
+        grade: read
+        printed: θ0 = 995 K
+        source:
+          cache: 2016NatSR...622652S.pdf
+          page: 3 of 8
+          where: Table 1, Keane, ab initio LDA, fit 8
+          sha256: 058806798b4410b91350ff50b5c171015a54d65e746d4cd4afa36638460244e5
+      molar_mass:
+        value: 0.1003887
+        unit: kg/mol
+        grade: derived
+        source:
+          formula: MgSiO3 from the atomic weights Mg 24.305, Si 28.0855, O 15.9994 g/mol; the paper prints none
+    reference:
+      kind: path
+      path: the 300 K isotherm of the fit
+  thermal:
+    source_state: solid
+    source_composition: MgSiO3
+    grade: Mie-Grüneisen-Debye with the printed γ(V) and θ(V); the forms are in the Supplementary Information, pp. 3-4
+  field:
+    kind: declared
+    box:
+      p_min: 136000000000.0
+      p_max: 3456284736871.7383
+    reason: mixed with the rock record from its dataset top, 136 GPa, to 204 GPa; alone from there to the table's last pressure
+  window:
+    p_min: 136000000000.0
+    p_max: 3456284736871.7383
+  multi_source_reason:
+    reach: beyond_primary
+    text: above the rock records' dataset top 136 GPa
+  edges: {}
+formula_checks:
+- quantity: V0 of the fit
+  state: {}
+  expected: 1.6422e-28
+  unit: m3
+  tolerance: 0.0
+  tolerance_reason: the printed value, read as printed (an identity)
+  expression: params.v0
+  source:
+    cache: 2016NatSR...622652S.pdf
+    page: 3 of 8
+    where: Table 1, Keane, ab initio LDA, fit 8
+    sha256: 058806798b4410b91350ff50b5c171015a54d65e746d4cd4afa36638460244e5
+- quantity: K0 of the fit
+  state: {}
+  expected: 205400000000.0
+  unit: Pa
+  tolerance: 0.0
+  tolerance_reason: the printed value, read as printed (an identity)
+  expression: params.k0
+  source:
+    cache: 2016NatSR...622652S.pdf
+    page: 3 of 8
+    where: Table 1, Keane, ab initio LDA, fit 8
+    sha256: 058806798b4410b91350ff50b5c171015a54d65e746d4cd4afa36638460244e5
+note: Read only through a rock record whose read names it (assemblage.read.above), by solver/deep_rock.py. Past the source's range,
+  1200 GPa and 5000 K, the formula is carried on to the table's end and the answer says so.

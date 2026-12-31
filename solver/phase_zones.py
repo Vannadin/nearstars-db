@@ -132,7 +132,7 @@ def _read(view, material_id, p, t) -> str:
         if view.handover is not None and p >= 1.5 * view.p_dataset:
             return f"handover:{view.handover.material_id}"
         try:                                      # the read itself: no pass counter or pin moves after the pass
-            return str(view.read.state(p, t).get("field"))
+            return str(view.read.state(view.read_p(p), t).get("field"))
         except Exception as e:                    # noqa: BLE001 — a refusal is a label, anything else an engine error
             if rv._kind(e) is None:
                 raise
