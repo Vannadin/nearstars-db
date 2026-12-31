@@ -55,8 +55,8 @@
   "engine/steam_if97.py": "326b1145f1762f1a",
   "engine/structure_grid.py": "a587f90918b63095",
   "engine/tectonic_regime.py": "8b0426c79ee81179",
-  "engine/thermal_ale.py": "e52cf1d49c38c368",
-  "engine/thermal_stack.py": "5e9e759d12f74a33",
+  "engine/thermal_ale.py": "b3ce10d2d2d2ce3c",
+  "engine/thermal_stack.py": "df71c19e649dd21c",
   "engine/tidal_heating.py": "9586f3a9a56adaed",
   "engine/tidal_locking.py": "83efdccff59e1dde",
   "engine/tidal_response.py": "d220a59a0d01fb68",
@@ -80,7 +80,7 @@
   "solver/events.py": "6691c0b15b8d22cd",
   "solver/fall_sets.py": "e61d884fde69d350",
   "solver/fixed_grid.py": "fe12f035838ddc57",
-  "solver/from_v1.py": "3839d418d0c93cc4",
+  "solver/from_v1.py": "869fc5fba71ee17f",
   "solver/iapws95.py": "7dd0fe698435a506",
   "solver/kview.py": "3e67ea45fa047e83",
   "solver/legacy_materials.py": "7521494ccf577d9c",
@@ -110,9 +110,10 @@
   "solver/silicate_source.py": "230a5c7af745ef9e",
   "solver/solve.py": "44b91fa117f1fb50",
   "solver/stepper.py": "5d0bb3158b05fcaf",
+  "solver/tests/__init__.py": "e3b0c44298fc1c14",
   "solver/tests/test_alloy_mix.py": "f2c2c4535f2ef6fc",
-  "solver/tests/test_validate.py": "68db6cf34d2c1dc1",
-  "solver/validate.py": "40363a8418da0d3d",
+  "solver/tests/test_validate.py": "07821138fe142844",
+  "solver/validate.py": "fda61c68ae601faa",
   "solver/yamlio.py": "7aa0bff0e93c4f9e"
  },
  "data": {
@@ -127,13 +128,13 @@
   "solver/materials/fe_alloy_2a.yaml": "faa2b25cee37e483d978a001492c26a3c5489e87"
  },
  "out_of_tree": {
-  "_ref": "refs/remotes/origin/main cbb58d386c72727f8050ea30c3a8c671a279e876",
-  "rewrite/phase2-records/gen_fe_alloy_2a.py": "e14a9c2ff0cc4d8e390199ef22f96df8832f0718",
+  "_ref": "refs/remotes/origin/main 587af884c9f278e77c1517df112058f52818f8e6",
+  "rewrite/phase2-records/gen_fe_alloy_2a.py": "3208bde54964fa361d8aa246125a6939e12aef9e",
   "rewrite/phase2-records/huang2023-transcription.yaml": "d2e075ff436d62978a90cc5fef6ad86e0caccda6"
  },
  "packages": {},
  "python": "3.12.16",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "check:787acd6e710773fdd0061d83db4d058e7c89c6f1"
+ "why": "check:GREEN on the PC at 7e98cc18, return 6f4fbff870d68c8f85c28356afe8f2645927cf78, long/8e-fe-alloy-2a.txt ee6034caefef8510672d1dffe53f2f2c0e90e83b"
 }

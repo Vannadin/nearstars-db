@@ -56,9 +56,9 @@
   "engine/structure_grid.py": "a587f90918b63095",
   "engine/tectonic_regime.py": "8b0426c79ee81179",
   "engine/test_ice_giant.py": "a1a5fbbf666ee50a",
-  "engine/test_mars_sulphur.py": "46509c030c92e8a2",
-  "engine/thermal_ale.py": "e52cf1d49c38c368",
-  "engine/thermal_stack.py": "5e9e759d12f74a33",
+  "engine/test_mars_sulphur.py": "a3c7f95e659e348e",
+  "engine/thermal_ale.py": "b3ce10d2d2d2ce3c",
+  "engine/thermal_stack.py": "df71c19e649dd21c",
   "engine/tidal_heating.py": "9586f3a9a56adaed",
   "engine/tidal_locking.py": "83efdccff59e1dde",
   "engine/tidal_response.py": "d220a59a0d01fb68",
@@ -73,7 +73,7 @@
   "engine/bodies/earth.yaml": "16a8d09c26fbe6505108722beed86d14205f2f43",
   "engine/bodies/luhman_16_a.yaml": "f4341d6cb57590db4e90d83fe7fadb6d49c15761",
   "engine/bodies/luhman_16_b.yaml": "d99e9ca1133e0ce2cea233da0dbffa7938c8d26d",
-  "engine/bodies/mars.yaml": "087039d3eae6d0aeff701583d8863e9a728c3eaf",
+  "engine/bodies/mars.yaml": "850e3e3c0df2d21590b51ab12cd5a4949c5dae2b",
   "engine/bodies/pandora.yaml": "d1ce745e1e40c4d666834deb280d3399a54382e0",
   "engine/bodies/venus.yaml": "9de80b9dae5730cf448287fc13a023b35bed5d1f",
   "engine/chain.yaml": "47dbeede2cbb0fdcd122b441a05ed3529a69e3a0"
@@ -92,5 +92,5 @@
  "python": "3.12.16",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "check:GREEN on the PC at 6742c310, return 3c8880df9ab2e431f1f3763466dea44d2f75ae42, long-4-mars-sulphur-anchor.txt 013922d1996e7611bff41d5acffb1267e77fb5fd"
+ "why": "check:GREEN on the PC at 9da1df6d, return 3374055a6c6c82e80089f729b87723c3627e2023, long/4-mars-sulphur-anchor.txt aa4641bc178357fa3c52ab285789e57e96ff18df; every input and the check itself the same at 7e98cc18, return 6f4fbff870d68c8f85c28356afe8f2645927cf78, block.log 0e14d21c7ce349547e0b8948dff35badd083c133"
 }

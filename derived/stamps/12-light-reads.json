@@ -55,8 +55,8 @@
   "engine/steam_if97.py": "326b1145f1762f1a",
   "engine/structure_grid.py": "a587f90918b63095",
   "engine/tectonic_regime.py": "8b0426c79ee81179",
-  "engine/thermal_ale.py": "e52cf1d49c38c368",
-  "engine/thermal_stack.py": "5e9e759d12f74a33",
+  "engine/thermal_ale.py": "b3ce10d2d2d2ce3c",
+  "engine/thermal_stack.py": "df71c19e649dd21c",
   "engine/tidal_heating.py": "9586f3a9a56adaed",
   "engine/tidal_locking.py": "83efdccff59e1dde",
   "engine/tidal_response.py": "d220a59a0d01fb68",
@@ -80,7 +80,7 @@
   "solver/events.py": "6691c0b15b8d22cd",
   "solver/fall_sets.py": "e61d884fde69d350",
   "solver/fixed_grid.py": "fe12f035838ddc57",
-  "solver/from_v1.py": "3839d418d0c93cc4",
+  "solver/from_v1.py": "869fc5fba71ee17f",
   "solver/iapws95.py": "7dd0fe698435a506",
   "solver/kview.py": "3e67ea45fa047e83",
   "solver/legacy_materials.py": "7521494ccf577d9c",
@@ -107,7 +107,7 @@
   "solver/refusals.py": "3b97a83fcf7fcbed",
   "solver/result.py": "2c9e1315c55b1a92",
   "solver/rhs.py": "6daabad10e372724",
-  "solver/run_oracle.py": "1aa388af9a74c62b",
+  "solver/run_oracle.py": "055e5b9acb813821",
   "solver/seam_join.py": "7b0872049761d97a",
   "solver/served_state.py": "f794c5f2eb6db0f4",
   "solver/signs.py": "90724af70e9b8350",
@@ -115,9 +115,9 @@
   "solver/solve.py": "44b91fa117f1fb50",
   "solver/stepper.py": "5d0bb3158b05fcaf",
   "solver/tests/_mutants.py": "95e32dc5f32f4fa8",
-  "solver/tests/test_light_formal.py": "b14bd2e4f7cdf624",
+  "solver/tests/test_light_formal.py": "9199af6d7108f315",
   "solver/tests/test_read_view.py": "8b6b426d344d044c",
-  "solver/validate.py": "40363a8418da0d3d",
+  "solver/validate.py": "fda61c68ae601faa",
   "solver/yamlio.py": "7aa0bff0e93c4f9e"
  },
  "data": {
@@ -160,5 +160,5 @@
  "python": "3.12.16",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "check:ShippedReads 2 of 2 on Darwin arm64, log 787acd6e710773fdd0061d83db4d058e7c89c6f1; the grids themselves are unchanged"
+ "why": "check:GREEN on the PC at 7e98cc18, return 6f4fbff870d68c8f85c28356afe8f2645927cf78, long/12-light-reads.txt 1f4b51a1e6af32293ec09a50a2477aaf71414151"
 }

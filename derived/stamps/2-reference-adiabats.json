@@ -55,8 +55,8 @@
   "engine/steam_if97.py": "326b1145f1762f1a",
   "engine/structure_grid.py": "a587f90918b63095",
   "engine/tectonic_regime.py": "8b0426c79ee81179",
-  "engine/thermal_ale.py": "e52cf1d49c38c368",
-  "engine/thermal_stack.py": "5e9e759d12f74a33",
+  "engine/thermal_ale.py": "b3ce10d2d2d2ce3c",
+  "engine/thermal_stack.py": "df71c19e649dd21c",
   "engine/tidal_heating.py": "9586f3a9a56adaed",
   "engine/tidal_locking.py": "83efdccff59e1dde",
   "engine/tidal_response.py": "d220a59a0d01fb68",
@@ -80,5 +80,5 @@
  "python": "3.12.16",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "check:GREEN on the PC at 6742c310, return 3c8880df9ab2e431f1f3763466dea44d2f75ae42, long-2-reference-adiabats.txt 984fbadf4707497775b98821f6a853d062482338"
+ "why": "check:GREEN on the PC at 9da1df6d, return 3374055a6c6c82e80089f729b87723c3627e2023, long/2-reference-adiabats.txt 74786d90a0f4a5626a51ec1aa9cb21986b9a0bc0; every input and the check itself the same at 7e98cc18, return 6f4fbff870d68c8f85c28356afe8f2645927cf78, block.log 0e14d21c7ce349547e0b8948dff35badd083c133"
 }

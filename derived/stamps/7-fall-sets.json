@@ -55,8 +55,8 @@
   "engine/steam_if97.py": "326b1145f1762f1a",
   "engine/structure_grid.py": "a587f90918b63095",
   "engine/tectonic_regime.py": "8b0426c79ee81179",
-  "engine/thermal_ale.py": "e52cf1d49c38c368",
-  "engine/thermal_stack.py": "5e9e759d12f74a33",
+  "engine/thermal_ale.py": "b3ce10d2d2d2ce3c",
+  "engine/thermal_stack.py": "df71c19e649dd21c",
   "engine/tidal_heating.py": "9586f3a9a56adaed",
   "engine/tidal_locking.py": "83efdccff59e1dde",
   "engine/tidal_response.py": "d220a59a0d01fb68",
@@ -70,7 +70,7 @@
   "solver/body.py": "cd86d17da835a9ff",
   "solver/coexist.py": "7609dcb062021c88",
   "solver/fall_sets.py": "e61d884fde69d350",
-  "solver/from_v1.py": "3839d418d0c93cc4",
+  "solver/from_v1.py": "869fc5fba71ee17f",
   "solver/iapws95.py": "7dd0fe698435a506",
   "solver/legacy_materials.py": "7521494ccf577d9c",
   "solver/liquid_join.py": "73931d982b4cb056",
@@ -90,7 +90,7 @@
   "solver/served_state.py": "f794c5f2eb6db0f4",
   "solver/signs.py": "90724af70e9b8350",
   "solver/stepper.py": "5d0bb3158b05fcaf",
-  "solver/validate.py": "40363a8418da0d3d",
+  "solver/validate.py": "fda61c68ae601faa",
   "solver/yamlio.py": "7aa0bff0e93c4f9e"
  },
  "data": {
@@ -98,7 +98,7 @@
   "solver/data/bse_ms95.yaml": "a069a6049a982a44490ade15114d596c32db7651",
   "solver/data/presets.yaml": "c2c366ccb236941452fcf93a13fc14f17007f8ef",
   "solver/data/roles.yaml": "d5166b1cd22562b3398e7d574de207223379da8d",
-  "solver/data/schema.yaml": "e079756cf6736c4157b3439989ab0aa716726594",
+  "solver/data/schema.yaml": "5f26dc8b73f042e17aa5484c7b802db1c07dec47",
   "solver/materials/schema.yaml": "5547520e16f2a8449c669d8b0800a46585a8742e",
   "solver/materials/silicate_basal_const.yaml": "b36472669f2ff71a2e1b315267e85408252d1815",
   "solver/materials/silicate_crust_const.yaml": "559d576aea5147d672528ebd11b962f9f249fd50",
@@ -207,5 +207,5 @@
   "solver/yamlio.py": "b6bcd2f5a5eae8dad29c9cf238ffbf906b643f48"
  },
  "stamp_rule": "source-v1",
- "why": "rebuild:PC sets rebuilt at cc017ad7, contents equal to the shipped ones, blobs 116a86bacb7b 28c03562460d c466ba09a280; test_fall_set_stamp green on Darwin arm64, log 787acd6e710773fdd0061d83db4d058e7c89c6f1"
+ "why": "check:GREEN on the PC at 7e98cc18, return 6f4fbff870d68c8f85c28356afe8f2645927cf78, long/7-fall-sets.txt 21ec2597c0fd0b26b544702fefc1d70814104e0c"
 }

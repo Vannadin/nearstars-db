@@ -55,8 +55,8 @@
   "engine/steam_if97.py": "326b1145f1762f1a",
   "engine/structure_grid.py": "a587f90918b63095",
   "engine/tectonic_regime.py": "8b0426c79ee81179",
-  "engine/thermal_ale.py": "e52cf1d49c38c368",
-  "engine/thermal_stack.py": "5e9e759d12f74a33",
+  "engine/thermal_ale.py": "b3ce10d2d2d2ce3c",
+  "engine/thermal_stack.py": "df71c19e649dd21c",
   "engine/tidal_heating.py": "9586f3a9a56adaed",
   "engine/tidal_locking.py": "83efdccff59e1dde",
   "engine/tidal_response.py": "d220a59a0d01fb68",
@@ -81,7 +81,7 @@
   "solver/events.py": "6691c0b15b8d22cd",
   "solver/fall_sets.py": "e61d884fde69d350",
   "solver/fixed_grid.py": "fe12f035838ddc57",
-  "solver/from_v1.py": "3839d418d0c93cc4",
+  "solver/from_v1.py": "869fc5fba71ee17f",
   "solver/iapws95.py": "7dd0fe698435a506",
   "solver/kview.py": "3e67ea45fa047e83",
   "solver/legacy_materials.py": "7521494ccf577d9c",
@@ -112,12 +112,12 @@
   "solver/silicate_source.py": "230a5c7af745ef9e",
   "solver/solve.py": "44b91fa117f1fb50",
   "solver/stepper.py": "5d0bb3158b05fcaf",
-  "solver/validate.py": "40363a8418da0d3d",
+  "solver/validate.py": "fda61c68ae601faa",
   "solver/yamlio.py": "7aa0bff0e93c4f9e"
  },
  "data": {
   "engine/bodies/earth.yaml": "16a8d09c26fbe6505108722beed86d14205f2f43",
-  "engine/bodies/mars.yaml": "087039d3eae6d0aeff701583d8863e9a728c3eaf",
+  "engine/bodies/mars.yaml": "850e3e3c0df2d21590b51ab12cd5a4949c5dae2b",
   "engine/bodies/venus.yaml": "9de80b9dae5730cf448287fc13a023b35bed5d1f",
   "engine/chain.yaml": "47dbeede2cbb0fdcd122b441a05ed3529a69e3a0",
   "solver/data/bse_ms95.yaml": "a069a6049a982a44490ade15114d596c32db7651",
@@ -125,7 +125,7 @@
   "solver/data/crust_bounds.yaml": "7b1578a6eb1743b5586322353cc69b16241b228d",
   "solver/data/presets.yaml": "c2c366ccb236941452fcf93a13fc14f17007f8ef",
   "solver/data/roles.yaml": "d5166b1cd22562b3398e7d574de207223379da8d",
-  "solver/data/schema.yaml": "e079756cf6736c4157b3439989ab0aa716726594",
+  "solver/data/schema.yaml": "5f26dc8b73f042e17aa5484c7b802db1c07dec47",
   "solver/data/silicate_routes.yaml": "314d7fdb6849b951bb6574adfb2be756428581cf",
   "solver/materials/schema.yaml": "5547520e16f2a8449c669d8b0800a46585a8742e",
   "solver/materials/silicate_basal_const.yaml": "b36472669f2ff71a2e1b315267e85408252d1815",
@@ -158,14 +158,14 @@
  "entry": "11-crust-cards",
  "external": {},
  "files": {
-  "solver/cards/crust/earth.crust-card.yaml": "18bfd9207f6f5055fa9235a6913efc9861383dea",
-  "solver/cards/crust/mars.crust-card.yaml": "1ccc20cde7c318488e3bb4e14a36f5bd6de67120",
-  "solver/cards/crust/venus.crust-card.yaml": "9e24453af88be4ec09133b4331c889003cd9275f"
+  "solver/cards/crust/earth.crust-card.yaml": "bf94ff245bf844c4eee431f7577c2f3bbb2a74b3",
+  "solver/cards/crust/mars.crust-card.yaml": "52345ba8ef9c1fefd611d503a136f5d225f53f49",
+  "solver/cards/crust/venus.crust-card.yaml": "d6e6bd117ca45d43411d4089ea4b3f6768d18f58"
  },
  "out_of_tree": {},
  "packages": {},
  "python": "3.12.16",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "rebuild:cards made again, blobs 18bfd9207f6f 1ccc20cde7c3 9e24453af88b; total 647 leaves, moved 12, beside the ids 0, largest relative move of a number 0.000e+00, same machine; FRESH on all three, log 787acd6e710773fdd0061d83db4d058e7c89c6f1"
+ "why": "rebuild:cards made again on Darwin arm64 at 7e98cc18, blobs bf94ff245bf8 52345ba8ef9c d6e6bd117ca4 · own check green, log 3cdadec96d96c54b4af2439441f5fed55dd1db1f"
 }

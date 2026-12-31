@@ -1,0 +1,22 @@
+{
+ "code": {},
+ "data": {},
+ "derived": {
+  "solver/materials/fe_alloy_2a.yaml": "faa2b25cee37e483d978a001492c26a3c5489e87"
+ },
+ "entry": "8f-fe-alloy-hp",
+ "external": {},
+ "files": {
+  "solver/materials/fe_alloy_hp.yaml": "b14f10edb86053e7bfd1212f2148368466b81bda"
+ },
+ "out_of_tree": {
+  "_ref": "refs/remotes/origin/main 587af884c9f278e77c1517df112058f52818f8e6",
+  "rewrite/phase2-records/gen_fe_alloy_hp.py": "4ffcb8a98f407f9dd7218b95c220770f26e5e882",
+  "rewrite/phase2-records/ichikawa-transcription.yaml": "12db86e8957226ee132858b02dfe364a044f11d6"
+ },
+ "packages": {},
+ "python": "3.12.16",
+ "runtime_blob": {},
+ "stamp_rule": "source-v1",
+ "why": "check:GREEN on the PC at 7e98cc18, return 6f4fbff870d68c8f85c28356afe8f2645927cf78, long/8f-fe-alloy-hp.txt a84b660867fcd6913391785a5bcf9fdc3da1d86e"
+}
