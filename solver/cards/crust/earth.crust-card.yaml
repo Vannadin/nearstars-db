@@ -5,8 +5,8 @@ crust_grounding_card:
     crust_bounds.yaml: 7b1578a6eb1743b5586322353cc69b16241b228d
   declaration_hash: d29a237e8ffd6b5cd0082166cec4290a6f6704b8c4b0add3a91bd8f6a65f6a0c
   solve:
-    solve_id: ffe9022591e6332fddceaaa0e6bb618adf64f4c9ea43bb4c62d8f460a95b63e5
-    tree: 7adc5619e88e344a370ae9239502fb776c09bbca
+    solve_id: 33d32bdce764e9c4814dfc71ce09bc9a707610d28b12cdc60cfe883305219f15
+    tree: 7e98cc1875474032830fe69c302563d07150b3f0
     platform: Darwin-arm64
   solve_free:
     declared:
@@ -112,7 +112,7 @@ crust_grounding_card:
         grade: printed
         source: 'Saito et al. 2016 (P:2016Tectp.677..218S): velocities intrinsic at ~0.60 GPa; Table 2 φ'
   solve_dependent:
-    solve_id: ffe9022591e6332fddceaaa0e6bb618adf64f4c9ea43bb4c62d8f460a95b63e5
+    solve_id: 33d32bdce764e9c4814dfc71ce09bc9a707610d28b12cdc60cfe883305219f15
     radius_m: 6373940.775531398
     nmoi: 0.33141079378025984
     g_m_s2: 9.810914140385911
@@ -230,7 +230,7 @@ crust_grounding_card:
       (wet diabase: >50 km at ~20 mW m−2, ~10 km above 120 mW m−2). Direction of bias relative to the true porous-layer base:
       not established.'
   grade: authored
-  source: crust_ground stage 1 on solve ffe9022591e6332fddceaaa0e6bb618adf64f4c9ea43bb4c62d8f460a95b63e5; analog rows; bound
+  source: crust_ground stage 1 on solve 33d32bdce764e9c4814dfc71ce09bc9a707610d28b12cdc60cfe883305219f15; analog rows; bound
     anchors (crust_bounds.yaml)
   counter_evidence_searched:
   - 'bound b 0.25 GPa (relay): h 24.4 km vs z 9.38 km — Kern 1990 (Terra Nova 2, 617) via Vance 2018 (P:2018JGRE..123..180V
