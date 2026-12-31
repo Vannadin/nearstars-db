@@ -192,7 +192,7 @@ ORACLE_TREE = "097a8aa3cfaf0b42f0b8c3a451a391095cc5c6cc"
 #: ORACLE_ENGINE_DIGEST. Re-declared at this engine/ tree.
 #: Rock above 136 GPa (12-31, board 2-99, artifacts pc/item3/above-136/scaled/registration.frozen.md): the record-route x₀ blocks
 #: of bodies/mars.yaml and venus.yaml, plus tools/gen_deep_rock.py, which is off the list. Re-declared at this engine/ tree.
-ORACLE_ENGINE_TREE = "5e8ebdf90ff068a0e8480c5fdb91ed467ad55094"
+ORACLE_ENGINE_TREE = "4deb488a5224e0fff321c771d19c5eeb8818e0a6"
 REPO = Path(lm._ENGINE).parent
 
 
