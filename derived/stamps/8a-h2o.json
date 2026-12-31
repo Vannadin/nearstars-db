@@ -76,7 +76,7 @@
   "solver/material_joins.py": "6431a48022e795dc",
   "solver/material_kjoin.py": "92d837a2c676e00c",
   "solver/material_library.py": "dc04d3c2ae1c1ff6",
-  "solver/material_registry.py": "26f328ca5536c8d1",
+  "solver/material_registry.py": "56b05041364f622c",
   "solver/material_view.py": "30842b1ee2ed3e4d",
   "solver/result.py": "2c9e1315c55b1a92",
   "solver/rhs.py": "6daabad10e372724",
@@ -88,8 +88,8 @@
  },
  "data": {
   "engine/chain.yaml": "47dbeede2cbb0fdcd122b441a05ed3529a69e3a0",
-  "solver/materials/schema.yaml": "5547520e16f2a8449c669d8b0800a46585a8742e",
-  "solver/materials/sources.yaml": "28fef98a81710e371f5cd78d2f183c6cb7b3e019"
+  "solver/materials/schema.yaml": "87a8821d7fcaa56eb54fc3d3bc745d2cc12bd43a",
+  "solver/materials/sources.yaml": "ee69dc73e50be4f897584769db71bf557661383f"
  },
  "derived": {
   "engine/reference_adiabats.json": "511cd56e49beb39a02620f9a3f11f59c189fde39"
@@ -110,5 +110,5 @@
  "python": "3.12.16",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "check:GREEN on Darwin arm64, exact bytes, artifacts main 587af884c9f278e77c1517df112058f52818f8e6, log 7610a2c82a0f4bcab99885abf4699fe3e7558f13"
+ "why": "check:GREEN on Darwin arm64, exact bytes, artifacts main 587af884c9f278e77c1517df112058f52818f8e6, log 9dd9812cc3bfd4a72979a93444b610bc88822978"
 }

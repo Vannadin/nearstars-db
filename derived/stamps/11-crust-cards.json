@@ -77,6 +77,7 @@
   "solver/crust_view.py": "c567179ca45b04c0",
   "solver/crust_x0.py": "7f13186f9d6a4d87",
   "solver/crust_x0_mid.py": "59e6a0d58f6bac1e",
+  "solver/deep_rock.py": "17db7276a7e9b6ed",
   "solver/entropy_hold.py": "8dcbbfd5f5f0d947",
   "solver/events.py": "6691c0b15b8d22cd",
   "solver/fall_sets.py": "e61d884fde69d350",
@@ -95,13 +96,13 @@
   "solver/material_joins.py": "6431a48022e795dc",
   "solver/material_kjoin.py": "92d837a2c676e00c",
   "solver/material_library.py": "dc04d3c2ae1c1ff6",
-  "solver/material_notes.py": "0dcedbc830d4239d",
-  "solver/material_registry.py": "26f328ca5536c8d1",
+  "solver/material_notes.py": "58f55b823d1d93a8",
+  "solver/material_registry.py": "56b05041364f622c",
   "solver/material_view.py": "30842b1ee2ed3e4d",
   "solver/partition.py": "d1735b1025807dc4",
-  "solver/phase_zones.py": "cd411956b89eac20",
+  "solver/phase_zones.py": "7a49cfad800eb3b0",
   "solver/range_sites.py": "296cc1ccab5dcd0f",
-  "solver/read_view.py": "646a5713d51d9f91",
+  "solver/read_view.py": "40e46d3d6bc93714",
   "solver/reference_column.py": "ba838d700b5d18b7",
   "solver/refusals.py": "3b97a83fcf7fcbed",
   "solver/result.py": "2c9e1315c55b1a92",
@@ -110,15 +111,15 @@
   "solver/served_state.py": "f794c5f2eb6db0f4",
   "solver/signs.py": "90724af70e9b8350",
   "solver/silicate_source.py": "230a5c7af745ef9e",
-  "solver/solve.py": "44b91fa117f1fb50",
+  "solver/solve.py": "a01e08e519fff385",
   "solver/stepper.py": "5d0bb3158b05fcaf",
   "solver/validate.py": "fda61c68ae601faa",
   "solver/yamlio.py": "7aa0bff0e93c4f9e"
  },
  "data": {
   "engine/bodies/earth.yaml": "16a8d09c26fbe6505108722beed86d14205f2f43",
-  "engine/bodies/mars.yaml": "850e3e3c0df2d21590b51ab12cd5a4949c5dae2b",
-  "engine/bodies/venus.yaml": "9de80b9dae5730cf448287fc13a023b35bed5d1f",
+  "engine/bodies/mars.yaml": "7862d45b81d1da77d5dee3f8ac09b026699a71aa",
+  "engine/bodies/venus.yaml": "d69c3e9b37fe356440e98e354071dc44ac9a0755",
   "engine/chain.yaml": "47dbeede2cbb0fdcd122b441a05ed3529a69e3a0",
   "solver/data/bse_ms95.yaml": "a069a6049a982a44490ade15114d596c32db7651",
   "solver/data/crust_analogs.yaml": "2d43defe5ccfef2b107f5f98f7a6d9201d89a823",
@@ -127,10 +128,10 @@
   "solver/data/roles.yaml": "d5166b1cd22562b3398e7d574de207223379da8d",
   "solver/data/schema.yaml": "5f26dc8b73f042e17aa5484c7b802db1c07dec47",
   "solver/data/silicate_routes.yaml": "314d7fdb6849b951bb6574adfb2be756428581cf",
-  "solver/materials/schema.yaml": "5547520e16f2a8449c669d8b0800a46585a8742e",
+  "solver/materials/schema.yaml": "87a8821d7fcaa56eb54fc3d3bc745d2cc12bd43a",
   "solver/materials/silicate_basal_const.yaml": "b36472669f2ff71a2e1b315267e85408252d1815",
   "solver/materials/silicate_crust_const.yaml": "559d576aea5147d672528ebd11b962f9f249fd50",
-  "solver/materials/sources.yaml": "28fef98a81710e371f5cd78d2f183c6cb7b3e019"
+  "solver/materials/sources.yaml": "ee69dc73e50be4f897584769db71bf557661383f"
  },
  "derived": {
   "engine/mantle_tables/0663e6a031cae4dc.json": "7e70c537710948357f498edbe96b4fdddb885f7e",
@@ -150,22 +151,24 @@
   "solver/materials/reads/mars_khan2022/grid.npz": "4cdf5c24ec3b1c5a56f195e9d04d5f41c0efeedb",
   "solver/materials/reads/mars_khan2022/halo.npz": "28cac776eeb5e3597acd1d1c5411c1d9b50a1f5d",
   "solver/materials/reads/mars_khan2022/read-options.json": "d49193180dea346327ceb7be13a3f21f97c9d63e",
+  "solver/materials/silicate_ppv_sakai2016.yaml": "bcd8455c96c7def25107f1184a8e225c2d65540d",
   "solver/materials/silicate_prem_zeng2016.yaml": "5616947dbb203b044f4ef67f8bef29bf4b50a50b",
-  "solver/materials/silicate_slb_default_bse.yaml": "b188cf95b889ff6d8f2c54c74a1e506da7224143",
-  "solver/materials/silicate_slb_earth_dmm_wh2005.yaml": "319321f109e1d5e698dc362e6230cfdd6670729d",
-  "solver/materials/silicate_slb_mars_khan2022.yaml": "02796e091e76a1aba70f6da13a4b6d41d2069e58"
+  "solver/materials/silicate_slb_default_bse.yaml": "b7c26c270a342894c640a35d2044438859acabef",
+  "solver/materials/silicate_slb_earth_dmm_wh2005.yaml": "f6b48a5ae34533f22289db49802c42c5b12346ef",
+  "solver/materials/silicate_slb_mars_khan2022.yaml": "8173121beab3baf73744387b15dce2900e422505",
+  "solver/materials/tables/silicate_ppv_sakai2016.json.gz": "c063c40fa7ae5129c4c1499995fd292a4133d97f"
  },
  "entry": "11-crust-cards",
  "external": {},
  "files": {
-  "solver/cards/crust/earth.crust-card.yaml": "bf94ff245bf844c4eee431f7577c2f3bbb2a74b3",
-  "solver/cards/crust/mars.crust-card.yaml": "52345ba8ef9c1fefd611d503a136f5d225f53f49",
-  "solver/cards/crust/venus.crust-card.yaml": "d6e6bd117ca45d43411d4089ea4b3f6768d18f58"
+  "solver/cards/crust/earth.crust-card.yaml": "7af9628438ecb1b51ac94555fcf5258be0fcfa8b",
+  "solver/cards/crust/mars.crust-card.yaml": "272021599d5ec59badf4c3db95b2967085d14ac0",
+  "solver/cards/crust/venus.crust-card.yaml": "7677be3fb6f0d089d591716d083fe7c441bb484b"
  },
  "out_of_tree": {},
  "packages": {},
  "python": "3.12.16",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "rebuild:cards made again on Darwin arm64 at 7e98cc18, blobs bf94ff245bf8 52345ba8ef9c d6e6bd117ca4 · own check green, log 3cdadec96d96c54b4af2439441f5fed55dd1db1f"
+ "why": "rebuild:cards made again on Darwin arm64 at c27086e3, blobs 7af9628438ec 272021599d5e 7677be3fb6f0 · own check green, log 4890ac9c8317ac844a9971a771eb8e3be8c2c0c8"
 }
