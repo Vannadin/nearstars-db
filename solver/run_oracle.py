@@ -193,7 +193,9 @@ ORACLE_TREE = "097a8aa3cfaf0b42f0b8c3a451a391095cc5c6cc"
 #: Start temperatures and the lid rate at its rounding (12-31, boards 2-85 and 2-84, artifacts pc/ea-kernel/2-85 and 2-84,
 #: registration.frozen.md): engine/ changes in thermal_stack.py, thermal_ale.py and bodies/mars.yaml, plus files that are off
 #: the list, those of boards 2-83 and 2-91 among them. G4 at ORACLE_ENGINE_DIGEST. Re-declared at this engine/ tree.
-ORACLE_ENGINE_TREE = "3347d180f91faa889e9b8fc85f205408f27ba8c5"
+#: Rock above 136 GPa (2027-01-01, board 2-99, artifacts pc/item3/above-136/scaled/registration.frozen.md): the record-route x₀
+#: blocks of bodies/mars.yaml and venus.yaml, plus tools/gen_deep_rock.py, which is off the list. Re-declared at this engine/ tree.
+ORACLE_ENGINE_TREE = "7d8e30f5a92f070ab799ef813f53db88214e49fc"
 REPO = Path(lm._ENGINE).parent
 
 
@@ -246,7 +248,11 @@ ORACLE_ENGINE_FILES = REPO / "solver" / "oracle_engine_files.txt"
 #: b0b5afde); boards 2-83 and 2-91 change no listed file; was
 #: 0a0fffcbc9a21306780ec8a3424bca8feb5c9430c0a765df3fc62b851bbeb453. G4: run.py earth, venus and mars at bbc8e49e, the tip this
 #: landing stands on, against this commit; the verdict is in artifacts pc/ea-kernel/2-85/landing/acceptance-list.md.
-ORACLE_ENGINE_DIGEST = "f293db4697cfc4816b009b622179ee7531dea80c28fbda1fff46c68b978bb4c0"
+#: Re-declared 2027-01-01 (board 2-99): the record-route x₀ blocks of mars.yaml and venus.yaml, printed again (d650adac; source
+#: and view stamp only, both values the same to the last digit); was
+#: f293db4697cfc4816b009b622179ee7531dea80c28fbda1fff46c68b978bb4c0. G4: run.py earth, venus and mars at 269bc4c3, the tip this
+#: landing stands on, against this commit; the verdict is in artifacts pc/item3/above-136/scaled/landing/acceptance.md.
+ORACLE_ENGINE_DIGEST = "fafaeaf66f1245e92a90a20b5385194d6d5be65ba06c2d726aaad9275dc8b10d"
 
 
 def oracle_engine_list(path=None) -> list:
