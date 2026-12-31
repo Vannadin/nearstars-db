@@ -215,7 +215,7 @@ entries:
     derived: [engine/reference_adiabats.json, solver/materials/silicate_slb_default_bse.yaml,
               solver/materials/silicate_slb_earth_dmm_wh2005.yaml, solver/materials/silicate_slb_mars_khan2022.yaml]
     check: {kind: command, argv: ["{python}", engine/tools/gen_deep_rock.py, check],
-             tolerance: "1e-12 of each value of the table and of each factor; the record's text byte for byte",
+             tolerance: "1e-9 of each value of the table and of each factor; the record's text byte for byte",
              reference_machine: "any machine (a printed formula and three reads; no solve)"}
   8d-silicate-slb:
     row: 8d

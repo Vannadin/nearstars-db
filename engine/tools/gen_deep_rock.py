@@ -2,7 +2,8 @@
 """gen_deep_rock.py write | check          run from the engine tree's root
 
 write  solver/materials/silicate_ppv_sakai2016.yaml and tables/silicate_ppv_sakai2016.json.gz
-check  the formula laid out again against the stored table (1e-12 of each value) and the record's own text, byte for byte; rc 1 on a difference
+check  the formula laid out again against the stored table and factors (BAR of each value) and the record's own text, byte for byte;
+       prints the largest move of each quantity; rc 1 on a difference
 
 The fit (T. Sakai et al. 2016, Sci. Rep. 6, 22652): the numbers are Table 1's row «Keane, ab initio LDA, fit 8»; the forms are printed in the
 paper's Supplementary Information A, pp. 3-4: the Keane pressure, P(V, T) = P(V, 300 K) + E_th(V, T) - E_th(V, 300 K) with
@@ -28,6 +29,7 @@ FIT = {"v0": 164.22, "k0": 205.4, "k0p": 5.069, "k_inf": 2.627, "gamma0": 1.495,
 P0, P1, NP = 136e9, 3456284736871.7383, 68                       # the pressures of the table this one takes over from
 TS = [200.0 + 10 * i for i in range(20)] + [400.0 + 25 * i for i in range(24)] + [1000.0 + 50 * i for i in range(171)]
 ROCKS = ("silicate_slb_default_bse", "silicate_slb_earth_dmm_wh2005", "silicate_slb_mars_khan2022")
+BAR = 1e-9                                                       # the registration's A1 line; K_T's central difference turns a libm's last bit into some 1e-12
 JOIN_P, JOIN_T, SPREAD_T = 203.2e9, 3500.0, (2000.0, 2500.0, 3000.0, 3500.0, 4000.0, 4500.0)
 GAUSS = [(-0.9602898564975363, 0.1012285362903763), (-0.7966664774136267, 0.2223810344533745), (-0.5255324099163290, 0.3137066458778873),
          (-0.1834346424956498, 0.3626837833783620)]
@@ -189,6 +191,13 @@ def text(rec) -> str:
     return head + yaml.safe_dump(rec, sort_keys=False, allow_unicode=True, width=130)
 
 
+def far(us, ws) -> float:
+    """The largest relative move from ws to us; inf when the lengths differ or a move is no number (max() alone passes over a NaN)."""
+    if len(us) != len(ws):
+        return math.inf
+    return max(d if d < math.inf else math.inf for d in (abs(a / b - 1) for a, b in zip(us, ws)))
+
+
 def main():
     if sys.argv[1:] not in (["write"], ["check"]):
         sys.exit(__doc__)
@@ -198,22 +207,20 @@ def main():
         REC.write_text(text(record(hashlib.sha256(TAB.read_bytes()).hexdigest(), rows)), encoding="utf-8")
     old, stored = json.loads(gzip.decompress(TAB.read_bytes())), hashlib.sha256(TAB.read_bytes()).hexdigest()
     bad = [] if (old["id"], old["t"]) == (ID, TS) and len(old["p"]) == NP else ["the table's id, rows or pressures"]
-    worst = 0.0
+    move = {}
     if not bad:
-        flat = lambda t: [t["p"]] + [r for f in ("rho", "dtdp", "c_p") for r in t[f]]
-        worst = max(abs(a / b - 1) for u, w in zip(flat(tab), flat(old)) for a, b in zip(u, w))
-        if not worst <= 1e-12:
-            bad.append(f"a value of the table moved by {worst:.1e}")
+        flat = lambda rows: [x for row in rows for x in row]
+        move = {"p": far(tab["p"], old["p"]), **{f: far(flat(tab[f]), flat(old[f])) for f in ("rho", "dtdp", "c_p")}}
     from solver import yamlio
     had = yamlio.parse(REC.read_text(encoding="utf-8"))["fit_table"]["factors"]
     for r, h in zip(rows, had):                                  # the factors to rounding, then the text with the stored ones
         pairs = [(r["value"], h["factor"]["value"]), (r["lo"], h["spread"][0]), (r["hi"], h["spread"][1])]
-        if any(abs(a / b - 1) > 1e-12 for a, b in pairs):
-            bad.append(f"the factor of {r['rock']}")
+        move["factors"] = max(move.get("factors", 0.0), far(*zip(*pairs)))
         r["value"], r["lo"], r["hi"] = (float(b) for _a, b in pairs)
+    bad += [f"{k} moved by {m:.1e}" for k, m in move.items() if not m <= BAR]
     if text(record(stored, rows)) != REC.read_text(encoding="utf-8"):
         bad.append("the record's text")
-    print(f"{ID}: table {NP} x {len(TS)}, largest move {worst:.1e}; factors " + ", ".join(f"{r['value']:.6f}" for r in rows)
+    print(f"{ID}: table {NP} x {len(TS)}, largest move " + ", ".join(f"{k} {m:.1e}" for k, m in move.items()) + "; factors " + ", ".join(f"{r['value']:.6f}" for r in rows)
           + ("; DIFFERS: " + "; ".join(bad) if bad else "; as stored"))
     return 1 if bad else 0
 
