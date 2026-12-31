@@ -190,7 +190,9 @@ ORACLE_TREE = "097a8aa3cfaf0b42f0b8c3a451a391095cc5c6cc"
 #: thermal_ale.py, thermal_stack.py and bodies/mars.yaml (curves handed over at the end of their range, crust below the
 #: lid returned in every state), plus body_stack.py, four test files and a fixture, which are off the list. G4 at
 #: ORACLE_ENGINE_DIGEST. Re-declared at this engine/ tree.
-ORACLE_ENGINE_TREE = "cec8e8abf7a9bd0a40a5fc54e2c6a2933d4d884f"
+#: Rock above 136 GPa (12-31, board 2-99, artifacts pc/item3/above-136/scaled/registration.frozen.md): the record-route x₀ blocks
+#: of bodies/mars.yaml and venus.yaml, plus tools/gen_deep_rock.py, which is off the list. Re-declared at this engine/ tree.
+ORACLE_ENGINE_TREE = "5e8ebdf90ff068a0e8480c5fdb91ed467ad55094"
 REPO = Path(lm._ENGINE).parent
 
 
@@ -238,7 +240,11 @@ ORACLE_ENGINE_FILES = REPO / "solver" / "oracle_engine_files.txt"
 #: (d5ac5966, c662da87, 6ee1d90f, aa187206); 2-83 changes no listed file; was
 #: fce48800ab95a369c2c1cd8ce8e2d9f192f6c1f235f42f216be26c4ca0bdae00. G4: run.py earth, venus and mars print the same output,
 #: byte for byte, at 3c818f82 and at 4d69993a (mars ends with rc 1 on both, C59).
-ORACLE_ENGINE_DIGEST = "0a0fffcbc9a21306780ec8a3424bca8feb5c9430c0a765df3fc62b851bbeb453"
+#: Re-declared 12-31 (board 2-99): the record-route x₀ blocks of mars.yaml and venus.yaml, printed again (6db4e226; source and
+#: view stamp only, both values the same to the last digit); was
+#: 0a0fffcbc9a21306780ec8a3424bca8feb5c9430c0a765df3fc62b851bbeb453. G4: run.py earth prints the same output,
+#: byte for byte, at bbc8e49e and at 6db4e226; venus and mars are compared in the board's PC block.
+ORACLE_ENGINE_DIGEST = "8ec37c5fea331dd952fc0f57b22a068ae8a996615b5380e0b932b8201691a073"
 
 
 def oracle_engine_list(path=None) -> list:
