@@ -100,6 +100,16 @@ class Join(unittest.TestCase):
                             ("c_p", (1 - w) * low["c_p"] + w * up[2])):
                 self.assertLess(abs(d[f] / want - 1), 1e-14, (f, p, t))
 
+    def test_the_zone_label_in_the_strip_is_the_reads_field(self):
+        """The report's label (phase_zones) between the read's last node and 204 GPa is the field at that node, as below it."""
+        from solver import phase_zones as pz
+        v = view()
+        ask = lambda read, p: read(v, v.material_id, p, 3000.0)
+        self.assertEqual([ask(pz._read, p) for p in (203.2e9, 203.6e9)], ["ppv+fp+capv"] * 2)
+        self.assertEqual(ask(pz._read, 204e9), "handover:silicate_ppv_sakai2016")
+        self.assertEqual(ask(variant(pz._read), 203.6e9), "ppv+fp+capv")
+        self.assertEqual(ask(variant(pz._read, "view.read_p(p)", "p"), 203.6e9), "stop:read_refusal:extent")
+
     def test_mutants(self):
         same = variant(rv.ReadView._props)
         with mock.patch.object(rv.ReadView, "_props", same):
