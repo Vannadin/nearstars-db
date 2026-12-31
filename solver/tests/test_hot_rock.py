@@ -198,7 +198,8 @@ class Bodies(unittest.TestCase):
     def test_a_body_on_marss_record(self):
         a = self.solve(3.0, 2200.0, 0.02, "mars_khan2022")
         self.assertIn("multiplied by 1.0618 ", self.said(a)[0]["text"])
-        self.assertLess(abs(a.quantities["radius"].value / 9294593.529600672 - 1.0), 1e-6)
+        radius = next(q.point for q in a.quantities if q.key == "radius")
+        self.assertLess(abs(radius / 9294593.529600672 - 1.0), 1e-6)
 
     def test_a_body_that_stays_below_says_nothing(self):
         self.assertEqual(self.said(self.solve(1.0, 1600.0, 0.325)), [])
