@@ -198,9 +198,9 @@ class ScreenRefinesWithFewerThanTwoSolved(unittest.TestCase):
 class LoneRefusalOnEarth(unittest.TestCase):
     """Board 2-100 §3: a lone refusal planted on a radius the search halves to, on Earth's own passes."""
 
-    def _solve(self, bad=None):
+    def _solve(self, bad=None, scalar=None):
         body, _aside = from_v1.load_v1("engine/bodies/earth.yaml")
-        real, scalar, got = sv.inward, cl.solve_scalar, []
+        real, scalar, got = sv.inward, scalar or cl.solve_scalar, []
 
         def inward(b, v, x, *a, **k):
             return st.Stop("chatter", {"event": "planted", "count": 9, "cap_name": "EVENT_REWALKS", "cap_value": 8},
@@ -224,9 +224,11 @@ class LoneRefusalOnEarth(unittest.TestCase):
         ans, got = self._solve(far)                       # away from the root: the same root search
         self.assertEqual([t.kind for t in got.trials if t.x == far], ["isolated"])
         self.assertEqual(plain(ans), plain(clean))
-        ans, got = self._solve(near)                      # its neighbour: another bracket, the same root
+        ans, got = self._solve(near)                      # its neighbour: the root search starts from another bracket
         self.assertEqual([t.kind for t in got.trials if t.x == near], ["isolated"])
         self.assertLess(abs(radius(ans) / radius(clean) - 1.0), 1e-10)
+        today, _ = self._solve(near, lambda F, lo, hi, n, side=None: cl._solve_scalar(F, lo, hi, n, True, side, cl._locate_wall))
+        self.assertEqual(plain(ans), plain(today), "the same plant moves today's search by the same")
         with mock.patch.object(cl, "_confirm_chain", lambda F, x, stop, *a: ("wall", x, stop)):
             lost, _ = self._solve(near)
         self.assertFalse(hasattr(lost, "quantities") and abs(radius(lost) / radius(clean) - 1.0) < 1e-10,
