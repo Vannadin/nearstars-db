@@ -6,6 +6,7 @@
   "engine/bounds.py": "e525b10293f14001",
   "engine/check_refs.py": "85efbaacd391548a",
   "engine/cmb_flux.py": "e0550300c0b9777c",
+  "engine/cold_core.py": "800e5c853b53f91a",
   "engine/convergence.py": "87a78355e9a9e37d",
   "engine/core_energy.py": "5c11bd0b6302a54e",
   "engine/core_entropy.py": "51680f733605dbc9",
@@ -47,7 +48,7 @@
   "engine/samuel_layer.py": "2507efcd6a2a0b1c",
   "engine/samuel_lid.py": "f6d5eeb89435bc76",
   "engine/samuel_model.py": "b9ebf8564f008d72",
-  "engine/samuel_stack.py": "d0d50d4ef69dfb7b",
+  "engine/samuel_stack.py": "a1ee7164939a19c2",
   "engine/samuel_thermal.py": "5fcc69c9b8e5aaa4",
   "engine/smooth_table.py": "79167410413c0b53",
   "engine/stagnant_lid.py": "ce1a91ca63e07f89",
@@ -55,8 +56,8 @@
   "engine/steam_if97.py": "326b1145f1762f1a",
   "engine/structure_grid.py": "a587f90918b63095",
   "engine/tectonic_regime.py": "8b0426c79ee81179",
-  "engine/thermal_ale.py": "b3ce10d2d2d2ce3c",
-  "engine/thermal_stack.py": "df71c19e649dd21c",
+  "engine/thermal_ale.py": "be34b35ed641027c",
+  "engine/thermal_stack.py": "8ba3a9f2a1816643",
   "engine/tidal_heating.py": "9586f3a9a56adaed",
   "engine/tidal_locking.py": "83efdccff59e1dde",
   "engine/tidal_response.py": "d220a59a0d01fb68",
@@ -161,14 +162,14 @@
  "entry": "11-crust-cards",
  "external": {},
  "files": {
-  "solver/cards/crust/earth.crust-card.yaml": "7af9628438ecb1b51ac94555fcf5258be0fcfa8b",
-  "solver/cards/crust/mars.crust-card.yaml": "272021599d5ec59badf4c3db95b2967085d14ac0",
-  "solver/cards/crust/venus.crust-card.yaml": "7677be3fb6f0d089d591716d083fe7c441bb484b"
+  "solver/cards/crust/earth.crust-card.yaml": "083a8009432855364f63f2bfe7864d75d72e8928",
+  "solver/cards/crust/mars.crust-card.yaml": "71b7b300deabd5600bf49879d278c99a9c1b2b52",
+  "solver/cards/crust/venus.crust-card.yaml": "5743bc19cf54600d9d5f77720be381d720aa542c"
  },
  "out_of_tree": {},
  "packages": {},
  "python": "3.12.16",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "rebuild:cards made again on Darwin arm64 at c27086e3, blobs 7af9628438ec 272021599d5e 7677be3fb6f0 · own check green, log 4890ac9c8317ac844a9971a771eb8e3be8c2c0c8"
+ "why": "rebuild:cards made again on Darwin arm64 at 3c1a4a21, blobs 083a80094328 71b7b300deab 5743bc19cf54 · own check green, log eaed5dfea7025b60f9bd14157b0d8ef1f2f49528"
 }
