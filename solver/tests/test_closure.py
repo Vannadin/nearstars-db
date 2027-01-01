@@ -398,6 +398,24 @@ class LateConfirm(unittest.TestCase):
                 self.assertTrue(self.found(self.one(self._F(*band), closure._locate_wall)))
                 self.assertFalse(self.found(self.one(self._F(*band), single)), "red with one shot at the final gap")
 
+    #: one step of the late way changed → (the piece, its replacement, a band the shipped late search finds the root beside)
+    STEPS = {"the far shot fired after a solved near one": (
+                 'if what == "solved":\n                break', 'if what == "solved":\n                continue',
+                 (6399690.7, 6401571.7, 6403082.7), None),
+             "refusals a solved shot passed over are kept": (
+                 "while len(bads) > 1 and (bads", "while False and (bads", (6399899.1, 6400040.0, 6400058.4), None),
+             "confirming shots counted as halvings": (
+                 "            what, xc, vc = _confirm_chain(", "            shots += 1\n            what, xc, vc = _confirm_chain(",
+                 (6399432.1, 6400158.8, 6401770.4), HOT)}
+
+    def test_each_step_of_the_late_way_is_held_by_a_band(self):
+        """Audit 64's three mutants that no test caught (1 Jan)."""
+        for name, (old, new, (end, a, b), why) in self.STEPS.items():
+            with self.subTest(name=name):
+                F = self._F(end, a, b, why=why)
+                self.assertTrue(self.found(self.one(F, closure._locate_wall_late)))
+                self.assertFalse(self.found(self.one(F, mutant("_locate_wall_late", old, new))), "red with the step changed")
+
     def test_where_the_late_search_finds_no_root_todays_does(self):
         F = self._F(*self.LATE_LOSES)
         self.assertEqual(self.one(F, closure._locate_wall_late).kind, "no_bracket")
