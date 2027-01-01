@@ -201,11 +201,10 @@ else:
     e = cold_core_earth("engine")
     out = ts.run(e, 50.0)
     span, end = out.get("core_colder_span") or {}, out["rows"][-1]
-    # the lid swings by up to 23 km a step there and moves the adiabat by a few K (board 2-101), so the layer may come back once
     check("2-86 — with the still layer solved it reaches its age, starts in the layer and ends on eq. 17",
-          to_age(out, e.body["age_gyr"]) and visits(out)[:1] == ["still layer"] and visits(out)[-1:] == ["eq. 17"] and len(visits(out)) <= 4,
+          to_age(out, e.body["age_gyr"]) and visits(out) == ["still layer", "eq. 17"],
           f"{out.get('refused')} · {[(round(h['t_gyr'], 4), h['to']) for h in span.get('handovers', [])]} · T_c {end['t_c']:.2f} T_m {end['t_m']:.2f}")
-    check("2-86 — its answer says what the rule was compared with, and this body's size", "3400 and 1700 km" in span.get("source", "")
+    check("2-86 — its answer says what the rule was compared with, and this body's size", "3400 and 1700 km" in span.get("source", "") and "8 K" in span.get("source", "") and "15 K" in span.get("source", "")
           and f"{e.r_p / 1e3:.0f} and {e.r_c / 1e3:.0f} km" in span.get("source", ""), span.get("source", "")[:60])
     check("A1-역전 — no samuel_model default used", ran and sm.DEFAULT_USES == {}, str(sm.DEFAULT_USES))
 

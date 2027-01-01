@@ -144,6 +144,27 @@ for name, mod in (("thermal_stack", ts), ("thermal_ale", ta)):
             ok = first == last and n <= 1 and (want is None or first == want)
             check(f"rule — {name}, {where}, from {side}: one rule, and it stays", ok, f"{first} → {last}, {n} hand-overs")
 
+# ── what the mantle takes from a state in the layer: no drive from the core's temperature (eq. 16's T_c − T_b is zero), and at its
+#    base the grid's flow less what the layer itself takes up
+for name, mod in (("thermal_stack", ts), ("thermal_ale", ta)):
+    s = stack()
+    settle(s, mod, "still layer", still)
+
+    def at(t_c: float, q: float, rate: float) -> dict:
+        s.track, s.fixed_point_start, s.cold_q, s.cold_rate = None, None, q, rate
+        return mod.state_terms(s, t_c, T_M, D_L, D_CR, T, GRAD)
+    q, rate = s.cold_q, s.cold_rate
+    a, b = at(still - 0.1, q, rate), at(still - 60.0, q, rate)
+    t_b = sm.mantle_base_temperature(T_M, s.mantle.params["alpha"], s.g, s.mantle.params["cp"],
+                                     sm.convecting_thickness(s.r_p, D_L, s.r_base, a["delta_u"], s.cold_db))
+    check(f"in the layer — {name}: one core is hotter than the stirred mantle's base, one colder", still - 60.0 < t_b < still - 0.1, f"{still - 0.1 - t_b:+.2f} K")
+    check(f"in the layer — {name}: the lid's heat flow does not see how cold the core is",
+          all(abs(a[k] - b[k]) < 1e-9 * abs(a[k]) for k in ("q_m", "delta_u")), f"q_m {a['q_m']:.9e} and {b['q_m']:.9e} W/m²")
+    c, d = at(still - 0.1, q - rate, 0.0), at(still - 0.1, q, 0.0)
+    check(f"in the layer — {name}: the layer's own store is not charged to the mantle",
+          abs(a["dtm"] - c["dtm"]) < 1e-9 * abs(a["dtm"]) and abs(d["dtm"] - a["dtm"]) > 1e-5 * abs(a["dtm"]),
+          f"dT_m/dt {a['dtm']:.9e}; the base flow less the store {c['dtm']:.9e}; the store charged {d['dtm']:.9e} K/s; store {rate:.2e} W/m²")
+
 # ── a state in the layer with T_c just above the layer's own adiabat leaves it at once, and the heat flow stays of the grid's
 #    size: keeping the layer there once gave δ_b 0.09 m, q_c 5421 W/m² and a core 96 K hotter after one step (thermal_ale)
 for name, mod in (("thermal_stack", ts), ("thermal_ale", ta)):

@@ -650,7 +650,7 @@ def cold_core_source(s) -> str:
     size. Every such answer carries it; no size is singled out by a chosen number."""
     return (f"the core was colder than the mantle's adiabat, and the still rock above it was solved on its own grid (board 2-86). "
             f"Compared with one 2-D run of such a core, planet and core radius 3400 and 1700 km (Thiriet 2018, thesis, Adiab): "
-            f"the core's temperature within 8 K at the best reading of its figure, with the mantle's history given. This body: {s.r_p / 1e3:.0f} and {s.r_c / 1e3:.0f} km. No 2-D "
+            f"the core's temperature within 8 K at the best reading of its figure and 15 K at the hot end of that reading, with the mantle's history given. This body: {s.r_p / 1e3:.0f} and {s.r_c / 1e3:.0f} km. No 2-D "
             f"run of such a core at another size is known: those at 1, 5 and 10 Earth masses (Stamenković+ 2012, Table 5) start "
             f"with a core hotter than the mantle and have no adiabatic gradient, so they do not test when the layer begins")
 
