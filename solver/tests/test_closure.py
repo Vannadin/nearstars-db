@@ -398,21 +398,22 @@ class LateConfirm(unittest.TestCase):
                 self.assertTrue(self.found(self.one(self._F(*band), closure._locate_wall)))
                 self.assertFalse(self.found(self.one(self._F(*band), single)), "red with one shot at the final gap")
 
-    #: one step of the late way changed → (the piece, its replacement, a band the shipped late search finds the root beside)
+    #: one step of the late way changed → (the piece, its replacement, a band the shipped late search finds the root beside,
+    #: the halvings a stage has)
     STEPS = {"the far shot fired after a solved near one": (
                  'if what == "solved":\n                break', 'if what == "solved":\n                continue',
-                 (6399690.7, 6401571.7, 6403082.7), None),
+                 (6399690.7, 6401571.7, 6403082.7), 24),
              "refusals a solved shot passed over are kept": (
-                 "while len(bads) > 1 and (bads", "while False and (bads", (6399899.1, 6400040.0, 6400058.4), None),
+                 "while len(bads) > 1 and (bads", "while False and (bads", (6399899.1, 6400040.0, 6400058.4), 24),
              "confirming shots counted as halvings": (
-                 "            what, xc, vc = _confirm_chain(", "            shots += 1\n            what, xc, vc = _confirm_chain(",
-                 (6399432.1, 6400158.8, 6401770.4), HOT)}
+                 "            what, xc, _v = _confirm_chain(", "            shots += 1\n            what, xc, _v = _confirm_chain(",
+                 (6399899.1, 6400040.0, 6400058.4), 12)}
 
     def test_each_step_of_the_late_way_is_held_by_a_band(self):
         """Audit 64's three mutants that no test caught (1 Jan)."""
-        for name, (old, new, (end, a, b), why) in self.STEPS.items():
-            with self.subTest(name=name):
-                F = self._F(end, a, b, why=why)
+        for name, (old, new, band, shots) in self.STEPS.items():
+            with self.subTest(name=name), mock.patch.object(closure, "WALL_SHOTS", shots):
+                F = self._F(*band)
                 self.assertTrue(self.found(self.one(F, closure._locate_wall_late)))
                 self.assertFalse(self.found(self.one(F, mutant("_locate_wall_late", old, new))), "red with the step changed")
 
@@ -424,13 +425,45 @@ class LateConfirm(unittest.TestCase):
         self.assertFalse(self.found(alone(F, self.LO, self.HI)), "red without point 5")
 
     def test_one_root_with_an_unlocated_end_is_left_to_todays_search(self):
-        """Note 4: a band of another reason against the end; the late search goes round in it until its shots are spent."""
-        F = self._F(6444050.935723465, 6444053.280318167, 6444065.578731997, lambda x: x / 6444646.245662493 - 1.0, self.HOT)
-        late, today = (self.one(F, way) for way in (closure._locate_wall_late, closure._locate_wall))
-        self.assertEqual([(o.kind, [w.located for w in o.walls]) for o in (late, today)], [("root", [False]), ("root", [True])])
-        self.assertEqual(self.seen(closure.solve_scalar(F, self.LO, self.HI)), self.seen(today))
-        without = mutant("solve_scalar", " and all(w.located for w in out.walls)", "")
-        self.assertNotEqual(self.seen(without(F, self.LO, self.HI)), self.seen(today), "red without the rule")
+        """Note 4: one root, but the stage's halvings are spent before the end is located."""
+        F = self._F(6.3e6)
+        with mock.patch.object(closure, "WALL_SHOTS", 3):
+            late, today = (self.one(F, way) for way in (closure._locate_wall_late, closure._locate_wall))
+            self.assertEqual((late.kind, all(w.located for w in late.walls)), ("root", False))
+            self.assertEqual(self.seen(closure.solve_scalar(F, self.LO, self.HI)), self.seen(today))
+            without = mutant("solve_scalar", " and all(w.located for w in out.walls)", "")
+            self.assertNotEqual(self.seen(without(F, self.LO, self.HI)), self.seen(today), "red without the rule")
+
+    #: (end, band of another reason from, to): the band lies against the end, as on Mars without its crust (note 6)
+    TWO_REASONS = ((6273046.0, 6273046.0, 6278349.2), (6382153.9, 6382153.9, 6382160.1),
+                   (6444050.935723465, 6444053.280318167, 6444065.578731997))
+
+    def asked(self, search, F):
+        """(outcome, the number of radii asked for)"""
+        xs = set()
+        out = search(lambda x: xs.add(x) or F(x))
+        return out, len(xs)
+
+    def test_an_end_of_two_reasons_is_left_at_once(self):
+        """Note 6: followed through the change of reason the late search went round until its shots were spent, and a solve
+        took three times the passes. Left at the first such shot, it costs at most twelve radii over today's search."""
+        whole = lambda F: closure.solve_scalar(F, self.LO, self.HI)
+        step = "what, xc, _v = _confirm_chain(F, x_bad, stop_bad, x_bad - d * g, lo, hi, trials, leave=True)\n"
+        out = '            if what == "solved":\n                break\n'
+        followed = mutant("_locate_wall_late", step + out,
+                          step.replace(", leave=True", "") + out + "            x_bad, stop_bad = xc, _v\n")
+        for end, a, b in self.TWO_REASONS:
+            root = self.R if end < self.R else 6444646.245662493
+            F = self._F(end, a, b, lambda x: x / root - 1.0, self.HOT)
+            with self.subTest(end=end):
+                with self.assertRaises(closure._ReasonChanged):
+                    self.one(F, closure._locate_wall_late)
+                today, n = self.asked(lambda G: self.one(G, closure._locate_wall), F)
+                got, m = self.asked(whole, F)
+                self.assertEqual((today.kind, self.seen(got)), ("root", self.seen(today)))
+                self.assertLessEqual(m, n + 12)
+                with mock.patch.object(closure, "_locate_wall_late", followed):
+                    self.assertGreater(self.asked(whole, F)[1], 1.5 * n, "red when the change of reason is followed")
 
     def cases(self):
         """name → (F, side, the kind it ends as): every way a search ends without one root, and one only `side` opens."""
@@ -453,7 +486,11 @@ class LateConfirm(unittest.TestCase):
         for name, (F, side, _) in self.cases().items():
             for shots in (closure.WALL_SHOTS, 3):                  # 3: the ends stay unlocated
                 with mock.patch.object(closure, "WALL_SHOTS", shots):
-                    if self.seen(search(F, self.LO, self.HI, side=side)) != self.seen(self.one(F, closure._locate_wall, side)):
+                    try:
+                        got = self.seen(search(F, self.LO, self.HI, side=side))
+                    except closure._ReasonChanged:
+                        got = "left with no search in its place"
+                    if got != self.seen(self.one(F, closure._locate_wall, side)):
                         bad.append((name, shots))
         return bad
 

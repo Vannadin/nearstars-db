@@ -208,10 +208,16 @@ def _confirm(F, x_bad: float, x_ok: float, lo: float, hi: float, trials: list):
     return xc, v
 
 
-def _confirm_chain(F, x_bad: float, stop_bad: st.Stop, x_ok: float, lo: float, hi: float, trials: list):
+class _ReasonChanged(Exception):
+    """The late search met a second reason at one end: it is left for today's search (board 2-100 note 6)."""
+
+
+def _confirm_chain(F, x_bad: float, stop_bad: st.Stop, x_ok: float, lo: float, hi: float, trials: list,
+                   leave: bool = False):
     """A wall only when a confirming shot refuses for the same reason (r2): a solved shot isolates x_bad
     (→ ("solved", x_c, value)); a shot refusing for another reason isolates x_bad and becomes the candidate, confirmed
-    again (at most CONFIRM_MAX shots); a matching reason confirms the candidate (→ ("wall", x, stop))."""
+    again (at most CONFIRM_MAX shots); a matching reason confirms the candidate (→ ("wall", x, stop)). With `leave` a shot
+    refusing for another reason raises _ReasonChanged instead."""
     for _ in range(CONFIRM_MAX):
         xc, vc = _confirm(F, x_bad, x_ok, lo, hi, trials)
         if not isinstance(vc, st.Stop):
@@ -219,6 +225,8 @@ def _confirm_chain(F, x_bad: float, stop_bad: st.Stop, x_ok: float, lo: float, h
             return "solved", xc, vc
         if reason(vc) == reason(stop_bad):
             return "wall", x_bad, stop_bad
+        if leave:
+            raise _ReasonChanged
         _isolate(trials, x_bad, stop_bad)
         x_bad, stop_bad = xc, vc
     return "wall", x_bad, stop_bad                    # budget spent: the last candidate stands, unconfirmed
@@ -256,6 +264,8 @@ def _locate_wall_late(F, x_ok: float, x_bad: float, stop_bad: st.Stop, trials: l
     """Board 2-100 §1, points 1 to 4: `_locate_wall` with the confirming shots at the end of the stage. The halving goes
     on over refused radii unconfirmed; the last one is then confirmed by a shot 1 % of the gap it was shot in and one 1 % of
     the widest such gap. After a solved shot the halving goes on from there, toward the nearest refusal beyond it.
+    A shot that refuses for another reason raises _ReasonChanged (note 6): followed here, the halving comes back into the
+    nearer reason's range again and again, with up to eight confirming shots a turn, until the stage's shots are spent.
     Only `solve_scalar` calls it, and only an outcome of one root with every wall located is taken from it."""
     d = 1.0 if x_bad >= x_ok else -1.0                    # away from the solved side
     bads = [(x_bad, stop_bad, None)]                      # (x, stop, the gap it was shot in); None: confirmed already
@@ -277,10 +287,9 @@ def _locate_wall_late(F, x_ok: float, x_bad: float, stop_bad: st.Stop, trials: l
             break
         widest = max(g for _, _, g in bads if g is not None)
         for g in (gap, widest) if widest > LATE_SECOND * gap else (gap,):
-            what, xc, vc = _confirm_chain(F, x_bad, stop_bad, x_bad - d * g, lo, hi, trials)
+            what, xc, _v = _confirm_chain(F, x_bad, stop_bad, x_bad - d * g, lo, hi, trials, leave=True)
             if what == "solved":
                 break
-            x_bad, stop_bad = xc, vc
         if what == "wall":
             bads[-1] = (x_bad, stop_bad, None)
             continue
@@ -356,8 +365,9 @@ def solve_scalar(F, lo: float, hi: float, n_scan: int = N_SCAN, use_wall_trials:
     the same trials. Then neighbouring refusals «low», «high» are shot between, at most SIDE_SHOTS in all.
 
     Board 2-100: the search is made with `_locate_wall_late` first. When that ends in anything but one root with
-    every wall located, it is made again with `_locate_wall`, over the same values of F, and that outcome is the one
-    returned: every refusal and every use of `side` is that search's."""
+    every wall located, or is left because an end refuses for two reasons (note 6), it is made again with
+    `_locate_wall`, over the same values of F, and that outcome is the one returned: every refusal and every use of
+    `side` is that search's."""
     seen: dict = {}
 
     def once(x):
@@ -365,9 +375,12 @@ def solve_scalar(F, lo: float, hi: float, n_scan: int = N_SCAN, use_wall_trials:
             seen[x] = F(x)
         return seen[x]
 
-    out = _solve_scalar(once, lo, hi, n_scan, use_wall_trials, None, _locate_wall_late)
-    if out.kind == "root" and all(w.located for w in out.walls):
-        return out
+    try:
+        out = _solve_scalar(once, lo, hi, n_scan, use_wall_trials, None, _locate_wall_late)
+        if out.kind == "root" and all(w.located for w in out.walls):
+            return out
+    except _ReasonChanged:
+        pass
     return _solve_scalar(once, lo, hi, n_scan, use_wall_trials, side, _locate_wall)
 
 
