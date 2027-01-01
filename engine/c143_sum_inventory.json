@@ -380,6 +380,11 @@
 "sum((len(_ks) for _ks in EXEMPT.values()))"
 ],
 [
+"engine/test_cold_core.py",
+"<module>",
+"sum(steps)"
+],
+[
 "engine/test_core_energy.py",
 "integ",
 "sum((f(a + (i + 0.5) * h) * 4 * math.pi * (a + (i + 0.5) * h) ** 2 * h for i in range(n)))"
