@@ -402,8 +402,17 @@ class LateConfirm(unittest.TestCase):
         F = self._F(*self.LATE_LOSES)
         self.assertEqual(self.one(F, closure._locate_wall_late).kind, "no_bracket")
         self.assertTrue(self.found(closure.solve_scalar(F, self.LO, self.HI)))
-        alone = mutant("solve_scalar", 'return out if out.kind == "root" else', "return out if out else")
+        alone = mutant("solve_scalar", 'if out.kind == "root" and all(w.located for w in out.walls):', "if True:")
         self.assertFalse(self.found(alone(F, self.LO, self.HI)), "red without point 5")
+
+    def test_one_root_with_an_unlocated_end_is_left_to_todays_search(self):
+        """Note 4: a band of another reason against the end; the late search goes round in it until its shots are spent."""
+        F = self._F(6444050.935723465, 6444053.280318167, 6444065.578731997, lambda x: x / 6444646.245662493 - 1.0, self.HOT)
+        late, today = (self.one(F, way) for way in (closure._locate_wall_late, closure._locate_wall))
+        self.assertEqual([(o.kind, [w.located for w in o.walls]) for o in (late, today)], [("root", [False]), ("root", [True])])
+        self.assertEqual(self.seen(closure.solve_scalar(F, self.LO, self.HI)), self.seen(today))
+        without = mutant("solve_scalar", " and all(w.located for w in out.walls)", "")
+        self.assertNotEqual(self.seen(without(F, self.LO, self.HI)), self.seen(today), "red without the rule")
 
     def cases(self):
         """name → (F, side, the kind it ends as): every way a search ends without one root, and one only `side` opens."""
@@ -426,9 +435,6 @@ class LateConfirm(unittest.TestCase):
         for name, (F, side, _) in self.cases().items():
             for shots in (closure.WALL_SHOTS, 3):                  # 3: the ends stay unlocated
                 with mock.patch.object(closure, "WALL_SHOTS", shots):
-                    if self.one(F, closure._locate_wall_late).kind == "root":      # the late search decides: one case only
-                        self.assertEqual((name, shots), ("two roots", 3))
-                        continue
                     if self.seen(search(F, self.LO, self.HI, side=side)) != self.seen(self.one(F, closure._locate_wall, side)):
                         bad.append((name, shots))
         return bad

@@ -256,7 +256,7 @@ def _locate_wall_late(F, x_ok: float, x_bad: float, stop_bad: st.Stop, trials: l
     """Board 2-100 §1, points 1 to 4: `_locate_wall` with the confirming shots at the end of the stage. The halving goes
     on over refused radii unconfirmed; the last one is then confirmed by a shot 1 % of the gap it was shot in and one 1 % of
     the widest such gap. After a solved shot the halving goes on from there, toward the nearest refusal beyond it.
-    Only `solve_scalar` calls it, and only an outcome of one root is taken from it."""
+    Only `solve_scalar` calls it, and only an outcome of one root with every wall located is taken from it."""
     d = 1.0 if x_bad >= x_ok else -1.0                    # away from the solved side
     bads = [(x_bad, stop_bad, None)]                      # (x, stop, the gap it was shot in); None: confirmed already
     shots = 0
@@ -355,9 +355,9 @@ def solve_scalar(F, lo: float, hi: float, n_scan: int = N_SCAN, use_wall_trials:
     is asked only when the search ends without a root (no_solved, no_bracket), so a root found without it is found by
     the same trials. Then neighbouring refusals «low», «high» are shot between, at most SIDE_SHOTS in all.
 
-    Board 2-100: the search is made with `_locate_wall_late` first. When that ends in anything but one root, it is made
-    again with `_locate_wall`, over the same values of F, and that outcome is the one returned: every refusal and every
-    use of `side` is that search's."""
+    Board 2-100: the search is made with `_locate_wall_late` first. When that ends in anything but one root with
+    every wall located, it is made again with `_locate_wall`, over the same values of F, and that outcome is the one
+    returned: every refusal and every use of `side` is that search's."""
     seen: dict = {}
 
     def once(x):
@@ -366,7 +366,9 @@ def solve_scalar(F, lo: float, hi: float, n_scan: int = N_SCAN, use_wall_trials:
         return seen[x]
 
     out = _solve_scalar(once, lo, hi, n_scan, use_wall_trials, None, _locate_wall_late)
-    return out if out.kind == "root" else _solve_scalar(once, lo, hi, n_scan, use_wall_trials, side, _locate_wall)
+    if out.kind == "root" and all(w.located for w in out.walls):
+        return out
+    return _solve_scalar(once, lo, hi, n_scan, use_wall_trials, side, _locate_wall)
 
 
 def _solve_scalar(F, lo, hi, n_scan, use_wall_trials, side, locate) -> Outcome:
