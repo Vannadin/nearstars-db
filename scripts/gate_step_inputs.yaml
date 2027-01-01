@@ -684,8 +684,9 @@
   globs: ["solver/from_v1.py"]
 "test_p1fix_a5.py":  # 2-20 PC reads e640bd08
   globs: []
-"test_closure.py":  # 2-20 PC reads e640bd08
-  globs: []
+"test_closure.py":  # by hand (board 2-100): LateConfirm makes its mutants from the module's source
+  globs: ["solver/closure.py"]
+  hand: true
 "test_composition_decl.py":  # 2-20 PC reads e640bd08
   globs: []
 "test_fix_a6.py":  # 2-20 PC reads e640bd08
