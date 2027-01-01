@@ -195,7 +195,11 @@ ORACLE_TREE = "097a8aa3cfaf0b42f0b8c3a451a391095cc5c6cc"
 #: the list, those of boards 2-83 and 2-91 among them. G4 at ORACLE_ENGINE_DIGEST. Re-declared at this engine/ tree.
 #: Rock above 136 GPa (2027-01-01, board 2-99, artifacts pc/item3/above-136/scaled/registration.frozen.md): the record-route x₀
 #: blocks of bodies/mars.yaml and venus.yaml, plus tools/gen_deep_rock.py, which is off the list. Re-declared at this engine/ tree.
-ORACLE_ENGINE_TREE = "7d8e30f5a92f070ab799ef813f53db88214e49fc"
+#: A core colder than the mantle and the lid's own step (2027-01-01, boards 2-86 and 2-101, artifacts pc/ea-kernel/2-86/
+#: registration-engine.frozen.md and 2-101/registration.frozen.md): engine/ changes in thermal_stack.py and thermal_ale.py and the
+#: new cold_core.py, which thermal_stack imports; body_stack.py, samuel_stack.py, nine test files and c143_sum_inventory.json
+#: (one entry, a sum() in test_cold_core.py) are off the list. G4 at ORACLE_ENGINE_DIGEST. Re-declared at this engine/ tree.
+ORACLE_ENGINE_TREE = "2ed585a4d42f5cbb7f5934ebe7887b787c96ef03"
 REPO = Path(lm._ENGINE).parent
 
 
@@ -252,7 +256,12 @@ ORACLE_ENGINE_FILES = REPO / "solver" / "oracle_engine_files.txt"
 #: and view stamp only, both values the same to the last digit); was
 #: f293db4697cfc4816b009b622179ee7531dea80c28fbda1fff46c68b978bb4c0. G4: run.py earth, venus and mars at 269bc4c3, the tip this
 #: landing stands on, against this commit; the verdict is in artifacts pc/item3/above-136/scaled/landing/acceptance.md.
-ORACLE_ENGINE_DIGEST = "fafaeaf66f1245e92a90a20b5385194d6d5be65ba06c2d726aaad9275dc8b10d"
+#: Re-declared 2027-01-01 (boards 2-86 and 2-101): engine/thermal_stack.py and thermal_ale.py, the still layer above a cold core and
+#: the lid's own step; the list traced again, 79 files, engine/cold_core.py the one added; was
+#: fafaeaf66f1245e92a90a20b5385194d6d5be65ba06c2d726aaad9275dc8b10d. G4: run.py earth, venus and mars print the same output, byte for
+#: byte, at 51916e53, whose engine/ is that of d4921802, the landed tip this landing stands on, and with the landing's engine
+#: commits on it, all but the sum inventory's entry, which no solve reads (artifacts pc/ea-kernel/2-86/landing/trial-51916e53/g4.log).
+ORACLE_ENGINE_DIGEST = "f9a01cf1ec72d28d4ccf907c7e9927e976e1b70ebb420922f0a23258bb36a960"
 
 
 def oracle_engine_list(path=None) -> list:
