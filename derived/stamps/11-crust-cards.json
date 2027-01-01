@@ -70,7 +70,7 @@
   "solver/alloy_mix.py": "8b6cdb73e98704fa",
   "solver/band_walk.py": "384915b7be7d956a",
   "solver/body.py": "cd86d17da835a9ff",
-  "solver/closure.py": "38d6a1cdf5c70ab3",
+  "solver/closure.py": "2023dcd6c719502e",
   "solver/coexist.py": "7609dcb062021c88",
   "solver/context.py": "a22ada913fda24a8",
   "solver/core_crossing.py": "99fc7f768b38fdf5",
@@ -162,14 +162,14 @@
  "entry": "11-crust-cards",
  "external": {},
  "files": {
-  "solver/cards/crust/earth.crust-card.yaml": "083a8009432855364f63f2bfe7864d75d72e8928",
-  "solver/cards/crust/mars.crust-card.yaml": "71b7b300deabd5600bf49879d278c99a9c1b2b52",
-  "solver/cards/crust/venus.crust-card.yaml": "5743bc19cf54600d9d5f77720be381d720aa542c"
+  "solver/cards/crust/earth.crust-card.yaml": "fe495bb75f140962bbf447a381bba1fbfcde8d71",
+  "solver/cards/crust/mars.crust-card.yaml": "c8fd142ac3d6dce87ea9b32c1f80658ad3e73b6f",
+  "solver/cards/crust/venus.crust-card.yaml": "f7c787b228a0a7ebda13a4beefe778649b4bdb29"
  },
  "out_of_tree": {},
  "packages": {},
  "python": "3.12.16",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "rebuild:cards made again on Darwin arm64 at 3c1a4a21, blobs 083a80094328 71b7b300deab 5743bc19cf54 · own check green, log eaed5dfea7025b60f9bd14157b0d8ef1f2f49528"
+ "why": "rebuild:cards made again on Darwin arm64 at 5774c249, blobs fe495bb75f14 c8fd142ac3d6 f7c787b228a0"
 }
