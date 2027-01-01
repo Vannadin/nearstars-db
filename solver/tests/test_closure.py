@@ -348,7 +348,8 @@ class OneReasonIsOneWall(unittest.TestCase):
 
     def test_the_whole_search_finds_the_same_wall_and_root_by_other_radii(self):
         one = closure.solve_scalar(self._F(0.0), 1.0, 10.0)
-        x, out = next((t.x, u.x) for t, u in zip(one.trials, one.trials[1:]) if (t.kind, u.kind) == ("wall", "confirm"))
+        shot = next(i for i, t in enumerate(one.trials) if t.kind == "confirm" and any(u.kind == "wall" for u in one.trials[:i]))
+        x, out = [t.x for t in one.trials[:shot] if t.kind == "wall" and t.F is None][-1], one.trials[shot].x      # 2-100: the stage's last refusal and its first confirming shot
         two = closure.solve_scalar(self._F(self.WALL - 0.5 * (x + out)), 1.0, 10.0)      # the band ends between the two shots
         self.assertIn("isolated", [t.kind for t in two.trials if t.x == x])
         self.assertNotIn("isolated", [t.kind for t in one.trials])
@@ -357,6 +358,116 @@ class OneReasonIsOneWall(unittest.TestCase):
             self.assertEqual(o.kind, "root")
             self.assertAlmostEqual(o.roots[0], 5.0, delta=1e-9)
             self.assertTrue(o.walls and all(w.located and abs(w.x - self.WALL) <= w.tol * self.WALL for w in o.walls), o.walls)
+
+
+def mutant(name, old, new):
+    """closure's function `name` with one piece of its source replaced."""
+    import inspect
+    src = inspect.getsource(getattr(closure, name))
+    assert src.count(old) == 1, (name, old, src.count(old))
+    space = dict(vars(closure))
+    exec(src.replace(old, new), space)
+    return space[name]
+
+
+class LateConfirm(unittest.TestCase):
+    """Board 2-100: walls confirmed at the end of the stage, and today's search in place of any outcome but one root."""
+    LO, HI, R = 318550.0, 191130000.0, 6400000.0
+    #: (end, band from, band to): today's search and the two late shots find the root, one shot at the final gap does not
+    BANDS = ((6389907.2, 6517076.6, 6517140.6), (6370041.6, 6436301.3, 6436941.3), (6248793.6, 6512187.3, 6518587.3))
+    #: today's search finds the root, the late one alone ends without
+    LATE_LOSES = (6377021.7, 6396129.3, 6396870.1)
+    HOT = st.Stop("chatter", {"cap_name": "EVENT_REWALKS"})
+
+    def _F(self, end, a=1.0, b=0.0, f=None, why=None):
+        f = f or (lambda x: (x - self.R) / self.R)
+        return lambda x: st.Stop("refused", {"x": 0.0}) if x < end else (why or st.Stop("refused", {"x": 0.0})) if a <= x <= b else f(x)
+
+    def one(self, F, locate, side=None):
+        return closure._solve_scalar(F, self.LO, self.HI, closure.N_SCAN, True, side, locate)
+
+    def found(self, out):
+        return out.kind == "root" and abs(out.roots[0] / self.R - 1.0) < 1e-6
+
+    def test_a_refused_band_is_not_taken_for_the_end(self):
+        late = closure._locate_wall_late
+        single = mutant("_locate_wall_late", "(gap, widest) if widest > LATE_SECOND * gap else (gap,)", "(abs(x_bad - x_ok),)")
+        for band in self.BANDS:
+            with self.subTest(band=band):
+                self.assertTrue(self.found(self.one(self._F(*band), late)), "without today's search in its place")
+                self.assertTrue(self.found(self.one(self._F(*band), closure._locate_wall)))
+                self.assertFalse(self.found(self.one(self._F(*band), single)), "red with one shot at the final gap")
+
+    def test_where_the_late_search_finds_no_root_todays_does(self):
+        F = self._F(*self.LATE_LOSES)
+        self.assertEqual(self.one(F, closure._locate_wall_late).kind, "no_bracket")
+        self.assertTrue(self.found(closure.solve_scalar(F, self.LO, self.HI)))
+        alone = mutant("solve_scalar", 'return out if out.kind == "root" else', "return out if out else")
+        self.assertFalse(self.found(alone(F, self.LO, self.HI)), "red without point 5")
+
+    def cases(self):
+        """name → (F, side, the kind it ends as): every way a search ends without one root, and one only `side` opens."""
+        end, flat = 6.3e6, lambda x: 1.0 + (x - self.R) / self.R
+        sides = lambda x: st.Stop("refused", {"x": x}) if not 6.35e6 < x < 6.45e6 else (x - self.R) / self.R
+        return {"no root": (self._F(end, f=flat), None, "no_bracket"),
+                "no root, a band": (self._F(end, 6.9e6, 6.901e6, flat, self.HOT), None, "no_bracket"),
+                "an end refused for two reasons": (self._F(end, end, end * (1.0 + 3e-4), flat, self.HOT), None, "no_bracket"),
+                "two roots": (self._F(end, f=lambda x: (x - self.R) * (x - 6.301e6) / self.R ** 2), None, "two_roots"),
+                "nothing solves": (lambda x: st.Stop("refused", {"x": 0.0}), None, "no_solved"),
+                "opened by side": (sides, lambda x, stop: "low" if x < self.R else "high", "root")}
+
+    def seen(self, out):
+        return (out.kind, [repr(r) for r in out.roots], repr(out.detail),
+                [(repr(w.x), repr(w.solved_side), w.stop.kind, w.located, w.tol) for w in out.walls],
+                [(t.kind, repr(t.x), repr(t.F), None if t.stop is None else t.stop.kind) for t in out.trials])
+
+    def differing(self, search):
+        bad = []
+        for name, (F, side, _) in self.cases().items():
+            for shots in (closure.WALL_SHOTS, 3):                  # 3: the ends stay unlocated
+                with mock.patch.object(closure, "WALL_SHOTS", shots):
+                    if self.one(F, closure._locate_wall_late).kind == "root":      # the late search decides: one case only
+                        self.assertEqual((name, shots), ("two roots", 3))
+                        continue
+                    if self.seen(search(F, self.LO, self.HI, side=side)) != self.seen(self.one(F, closure._locate_wall, side)):
+                        bad.append((name, shots))
+        return bad
+
+    def test_any_other_outcome_is_todays_search_called_directly(self):
+        for name, (F, side, kind) in self.cases().items():
+            self.assertEqual(self.one(F, closure._locate_wall, side).kind, kind, name)
+        with mock.patch.object(closure, "WALL_SHOTS", 3):
+            self.assertFalse(all(w.located for w in self.one(self.cases()["no root"][0], closure._locate_wall).walls))
+        self.assertEqual(self.differing(closure.solve_scalar), [])
+
+    def test_mutants_of_the_fallback_are_red(self):
+        for old, new, must in (("side, _locate_wall)", "side, _locate_wall_late)", "no root"),
+                               ("side, _locate_wall)", "None, _locate_wall)", "opened by side"),
+                               ("_solve_scalar(once, lo, hi, n_scan, use_wall_trials, side,", "_solve_scalar(once, lo, hi, n_scan + 1, use_wall_trials, side,", "two roots")):
+            with self.subTest(new=new):
+                bad = self.differing(mutant("solve_scalar", old, new))
+                self.assertIn(must, [name for name, _ in bad])
+
+    def test_no_radius_is_solved_twice(self):
+        for name, (F, side, _) in self.cases().items():
+            asked = []
+            closure.solve_scalar(lambda x: asked.append(x) or F(x), self.LO, self.HI, side=side)
+            self.assertEqual(len(asked), len(set(asked)), name)
+
+    def test_out_of_halvings_the_last_refusal_is_still_confirmed(self):
+        """§1 point 4. The only refused radius between the scan point and the root's side is a lone one; with its shots
+        spent on the way the end is left unlocated, and the lone radius is not it."""
+        F0 = self._F(6.3e6)
+        trials = self.one(F0, closure._locate_wall_late).trials
+        lone = next(t.x for t in trials if t.kind == "wall" and t.F is not None)
+        F = lambda x: self.HOT if x == lone else F0(x)
+        ok, bad = (next(t.x for t in sorted(trials, key=lambda t: t.x) if t.kind == "scan" and t.F is not None),
+                   max(t.x for t in trials if t.kind == "scan" and t.F is None and t.x < 6.3e6))
+        with mock.patch.object(closure, "WALL_SHOTS", 1):
+            log = []
+            w = closure._locate_wall_late(F, ok, bad, F(bad), log, self.LO, self.HI)
+        self.assertEqual([(t.kind, t.F is None) for t in log], [("isolated", True), ("confirm", False)])
+        self.assertEqual((w.x, w.solved_side, w.located), (bad, log[1].x, False))
 
 
 class CoarseWalls(unittest.TestCase):

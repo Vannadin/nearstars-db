@@ -39,6 +39,9 @@ CURVATURE_WATCH = 3.5
 CONFIRM_FRAC = 0.01
 CONFIRM_MIN = 1e-9
 CONFIRM_MAX = 4              # confirming shots per refusal chain (r2 on d031605b: the reason must match)
+# Board 2-100: a stage's last refusal is confirmed from the gap it was shot in and, when the widest such gap of the stage
+# is more than LATE_SECOND times that, from the widest one too (`_locate_wall_late`).
+LATE_SECOND = 1.5
 
 
 #: A gap between two adjacent refusing scan points is shot when they refused in one material at P a factor GAP_RATIO
@@ -248,6 +251,46 @@ def _locate_wall(F, x_ok: float, x_bad: float, stop_bad: st.Stop, trials: list, 
     return Wall(x_bad, stop_bad, x_ok, abs(x_bad - x_ok) <= tol * max(abs(x_ok), abs(x_bad)), tol)
 
 
+def _locate_wall_late(F, x_ok: float, x_bad: float, stop_bad: st.Stop, trials: list, lo: float, hi: float,
+                      tol: float = WALL_TOL) -> Wall:
+    """Board 2-100 §1, points 1 to 4: `_locate_wall` with the confirming shots at the end of the stage. The halving goes
+    on over refused radii unconfirmed; the last one is then confirmed by a shot 1 % of the gap it was shot in and one 1 % of
+    the widest such gap. After a solved shot the halving goes on from there, toward the nearest refusal beyond it.
+    Only `solve_scalar` calls it, and only an outcome of one root is taken from it."""
+    d = 1.0 if x_bad >= x_ok else -1.0                    # away from the solved side
+    bads = [(x_bad, stop_bad, None)]                      # (x, stop, the gap it was shot in); None: confirmed already
+    shots = 0
+    while True:
+        x_bad, stop_bad, gap = bads[-1]
+        if shots < WALL_SHOTS and abs(x_bad - x_ok) > tol * max(abs(x_ok), abs(x_bad)):
+            shots += 1
+            xm = 0.5 * (x_ok + x_bad)
+            v = _value(F, xm)
+            if isinstance(v, st.Stop):
+                trials.append(Trial(xm, None, v, "wall"))
+                bads.append((xm, v, abs(xm - x_ok)))
+            else:
+                trials.append(Trial(xm, v, None, "wall"))
+                x_ok = xm
+            continue
+        if gap is None:
+            break
+        widest = max(g for _, _, g in bads if g is not None)
+        for g in (gap, widest) if widest > LATE_SECOND * gap else (gap,):
+            what, xc, vc = _confirm_chain(F, x_bad, stop_bad, x_bad - d * g, lo, hi, trials)
+            if what == "solved":
+                break
+            x_bad, stop_bad = xc, vc
+        if what == "wall":
+            bads[-1] = (x_bad, stop_bad, None)
+            continue
+        bads.pop()                                        # isolated by the chain; the first one is never popped
+        while len(bads) > 1 and (bads[-1][0] - xc) * d <= 0.0:      # on the solved side of the solved shot too
+            bads.pop()
+        x_ok = xc
+    return Wall(x_bad, stop_bad, x_ok, abs(x_bad - x_ok) <= tol * max(abs(x_ok), abs(x_bad)), tol)
+
+
 def refine(F, x0: float, lo: float, hi: float, h_rel: float = 1e-4, tries: int = 6):
     """Phase-1 note 15 §2 (as amended by note 15a): the root of a small shift of a function already solved at x0.
     F(x0) and F(x0 + h_rel·|x0|) give the slope (one extra pass: the first solve's own pairs can sit inside F's
@@ -310,7 +353,24 @@ def solve_scalar(F, lo: float, hi: float, n_scan: int = N_SCAN, use_wall_trials:
 
     `side(x, stop)` (2-51) says which way a refused trial is wrong: "low" (x too small), "high" (too large) or None. It
     is asked only when the search ends without a root (no_solved, no_bracket), so a root found without it is found by
-    the same trials. Then neighbouring refusals «low», «high» are shot between, at most SIDE_SHOTS in all."""
+    the same trials. Then neighbouring refusals «low», «high» are shot between, at most SIDE_SHOTS in all.
+
+    Board 2-100: the search is made with `_locate_wall_late` first. When that ends in anything but one root, it is made
+    again with `_locate_wall`, over the same values of F, and that outcome is the one returned: every refusal and every
+    use of `side` is that search's."""
+    seen: dict = {}
+
+    def once(x):
+        if x not in seen:
+            seen[x] = F(x)
+        return seen[x]
+
+    out = _solve_scalar(once, lo, hi, n_scan, use_wall_trials, None, _locate_wall_late)
+    return out if out.kind == "root" else _solve_scalar(once, lo, hi, n_scan, use_wall_trials, side, _locate_wall)
+
+
+def _solve_scalar(F, lo, hi, n_scan, use_wall_trials, side, locate) -> Outcome:
+    """One search of `solve_scalar`, its walls located by `locate`."""
     assert 0.0 <= lo < hi, (lo, hi)
     trials: list = []
     xs = scan_points(lo, hi, n_scan)
@@ -334,7 +394,7 @@ def solve_scalar(F, lo: float, hi: float, n_scan: int = N_SCAN, use_wall_trials:
     noise: list = []             # the noise stop's log (prereg-k8-stop): one entry per firing Brent call
 
     def search():
-        return _search(F, lo, hi, n_scan, trials, walls, done_pairs, closed, brackets, use_wall_trials, noise)
+        return _search(F, lo, hi, n_scan, trials, walls, done_pairs, closed, brackets, use_wall_trials, noise, locate)
 
     out = _disclose_gaps(search(), gaps)
     if side is None or out.kind not in ("no_solved", "no_bracket"):
@@ -345,19 +405,19 @@ def solve_scalar(F, lo: float, hi: float, n_scan: int = N_SCAN, use_wall_trials:
     return _disclose_gaps(out, gaps + more)
 
 
-def _search(F, lo, hi, n_scan, trials, walls, done_pairs, closed, brackets, use_wall_trials, noise) -> "Outcome":
+def _search(F, lo, hi, n_scan, trials, walls, done_pairs, closed, brackets, use_wall_trials, noise, locate) -> "Outcome":
     """The rounds on the trials so far: walls coarse first, refined where the outcome reads them (note 15 §1)."""
     out = _rounds(F, lo, hi, n_scan, trials, walls, done_pairs, closed, brackets, use_wall_trials, WALL_TOL_COARSE,
-                  noise)
+                  noise, locate)
     hide = [w for w in walls if out.kind != "root" or _root_may_hide(w, trials)]
     if not hide:
         return out
-    walls[:] = [_locate_wall(F, w.solved_side, w.x, w.stop, trials, lo, hi) if w in hide else w for w in walls]
+    walls[:] = [locate(F, w.solved_side, w.x, w.stop, trials, lo, hi) if w in hide else w for w in walls]
     order = sorted((t for t in trials if t.kind != "isolated"), key=lambda t: t.x)
     for a, b in zip(order, order[1:]):                   # the refined walls' own pairs: not new walls
         if (a.F is None) != (b.F is None):
             done_pairs.add((a.x, b.x))
-    return _rounds(F, lo, hi, n_scan, trials, walls, done_pairs, closed, brackets, use_wall_trials, WALL_TOL, noise)
+    return _rounds(F, lo, hi, n_scan, trials, walls, done_pairs, closed, brackets, use_wall_trials, WALL_TOL, noise, locate)
 
 
 def in_gap(x: float, gaps) -> bool:
@@ -512,14 +572,14 @@ def _root_may_hide(w, trials) -> bool:
 
 
 def _rounds(F, lo, hi, n_scan, trials, walls, done_pairs, closed, brackets, use_wall_trials, wall_tol,
-            noise_log=None):
+            noise_log=None, locate=_locate_wall):
     for _round in range(MAX_SPLITS + 1):
         order = sorted((t for t in trials if t.kind != "isolated"), key=lambda t: t.x)
         for a, b in zip(order, order[1:]):
             if (a.F is None) != (b.F is None) and (a.x, b.x) not in done_pairs:
                 done_pairs.add((a.x, b.x))
                 ok, bad = (a, b) if a.F is not None else (b, a)
-                wl = _locate_wall(F, ok.x, bad.x, bad.stop, trials, lo, hi, wall_tol)
+                wl = locate(F, ok.x, bad.x, bad.stop, trials, lo, hi, wall_tol)
                 if all(w.x != wl.x for w in walls):       # P1R-G2-C-10: a located wall's own pair re-finds it
                     walls.append(wl)
         # G2-C-02: Brent's own trials sit inside F's jitter band near a root; they never open a new bracket

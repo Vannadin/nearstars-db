@@ -194,5 +194,44 @@ class ScreenRefinesWithFewerThanTwoSolved(unittest.TestCase):
         self.assertFalse(cl._root_may_hide(w, trials))
 
 
+
+class LoneRefusalOnEarth(unittest.TestCase):
+    """Board 2-100 §3: a lone refusal planted on a radius the search halves to, on Earth's own passes."""
+
+    def _solve(self, bad=None):
+        body, _aside = from_v1.load_v1("engine/bodies/earth.yaml")
+        real, scalar, got = sv.inward, cl.solve_scalar, []
+
+        def inward(b, v, x, *a, **k):
+            return st.Stop("chatter", {"event": "planted", "count": 9, "cap_name": "EVENT_REWALKS", "cap_value": 8},
+                           {"m": 1.0, "r": 2.0, "P": 3.0, "T": 4.0}) if x == bad else real(b, v, x, *a, **k)
+
+        def log(*a, **k):
+            got.append(scalar(*a, **k))
+            return got[-1]
+        with mock.patch.object(sv, "inward", inward), mock.patch.object(cl, "solve_scalar", log):
+            ans, _x = sv.solve(body, context.Options(materials="legacy", sensitivity_dt=0.0))
+        return ans, got[0]
+
+    def test_the_answer_is_the_one_without_it(self):
+        from solver import result
+        plain = lambda a: repr(result.plain(a))
+        radius = lambda a: next(q.point for q in a.quantities if q.key == "radius")
+        clean, out = self._solve()
+        root = out.roots[0]
+        solved = [t.x for t in out.trials if t.kind == "wall" and t.F is not None]
+        far, near = next(x for x in solved if x > 2.0 * root), min((x for x in solved if x > root), key=lambda x: x - root)
+        ans, got = self._solve(far)                       # away from the root: the same root search
+        self.assertEqual([t.kind for t in got.trials if t.x == far], ["isolated"])
+        self.assertEqual(plain(ans), plain(clean))
+        ans, got = self._solve(near)                      # its neighbour: another bracket, the same root
+        self.assertEqual([t.kind for t in got.trials if t.x == near], ["isolated"])
+        self.assertLess(abs(radius(ans) / radius(clean) - 1.0), 1e-10)
+        with mock.patch.object(cl, "_confirm_chain", lambda F, x, stop, *a: ("wall", x, stop)):
+            lost, _ = self._solve(near)
+        self.assertFalse(hasattr(lost, "quantities") and abs(radius(lost) / radius(clean) - 1.0) < 1e-10,
+                         "red when no refusal is confirmed")
+
+
 if __name__ == "__main__":
     unittest.main()
