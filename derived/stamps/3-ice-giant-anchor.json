@@ -6,6 +6,7 @@
   "engine/bounds.py": "e525b10293f14001",
   "engine/check_refs.py": "85efbaacd391548a",
   "engine/cmb_flux.py": "e0550300c0b9777c",
+  "engine/cold_core.py": "800e5c853b53f91a",
   "engine/convergence.py": "87a78355e9a9e37d",
   "engine/core_energy.py": "5c11bd0b6302a54e",
   "engine/core_entropy.py": "51680f733605dbc9",
@@ -47,7 +48,7 @@
   "engine/samuel_layer.py": "2507efcd6a2a0b1c",
   "engine/samuel_lid.py": "f6d5eeb89435bc76",
   "engine/samuel_model.py": "b9ebf8564f008d72",
-  "engine/samuel_stack.py": "d0d50d4ef69dfb7b",
+  "engine/samuel_stack.py": "a1ee7164939a19c2",
   "engine/samuel_thermal.py": "5fcc69c9b8e5aaa4",
   "engine/smooth_table.py": "79167410413c0b53",
   "engine/stagnant_lid.py": "ce1a91ca63e07f89",
@@ -56,8 +57,8 @@
   "engine/structure_grid.py": "a587f90918b63095",
   "engine/tectonic_regime.py": "8b0426c79ee81179",
   "engine/test_ice_giant.py": "a1a5fbbf666ee50a",
-  "engine/thermal_ale.py": "b3ce10d2d2d2ce3c",
-  "engine/thermal_stack.py": "df71c19e649dd21c",
+  "engine/thermal_ale.py": "be34b35ed641027c",
+  "engine/thermal_stack.py": "8ba3a9f2a1816643",
   "engine/tidal_heating.py": "9586f3a9a56adaed",
   "engine/tidal_locking.py": "83efdccff59e1dde",
   "engine/tidal_response.py": "d220a59a0d01fb68",
@@ -80,8 +81,8 @@
  },
  "out_of_tree": {},
  "packages": {},
- "python": "3.12.16",
+ "python": "3.12.3",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "check:GREEN on the PC at 9da1df6d, return 3374055a6c6c82e80089f729b87723c3627e2023, long/3-ice-giant-anchor.txt bb9a75b19db0b36662c95a8d691990466ce2dc7d; every input and the check itself the same at 7e98cc18, return 6f4fbff870d68c8f85c28356afe8f2645927cf78, block.log 0e14d21c7ce349547e0b8948dff35badd083c133"
+ "why": "check:GREEN on the PC at 5fcd94f4, branch pc/land-5fcd94f4, long/3-ice-giant-anchor.txt 420630fc75e315d61773ef68207336795d2482fe"
 }
