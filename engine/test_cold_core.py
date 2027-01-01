@@ -10,6 +10,7 @@ import math
 import sys
 import time
 from pathlib import Path
+from unittest import mock
 
 ENGINE = Path(__file__).resolve().parent
 sys.path.insert(0, str(ENGINE))
@@ -164,7 +165,8 @@ def start(form: str, t_c: float, age: float, **kw):
 
 
 for name, mod in (("thermal_stack", ts), ("thermal_ale", ta)):
-    a, b = (mod.run(start(f, 2300.0, 0.02), 5.0) for f in ("engine", "printed"))
+    with mock.patch.object(ts, "lid_push_back", lambda *a: None):       # the lid's own step (board 2-101) off: the layer alone is asked here
+        a, b = (mod.run(start(f, 2300.0, 0.02), 5.0) for f in ("engine", "printed"))
     check(f"no layer — {name}: a hot core's run is the printed form's", a.get("refused") is None and a["rows"] == b["rows"] and len(a["rows"]) > 10
           and a["core_colder_span"] is None, f"{len(a['rows'])} rows")
     o = mod.run(start("engine", 1700.0, 0.02), 5.0)

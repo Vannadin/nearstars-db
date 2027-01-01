@@ -72,7 +72,7 @@ def planted(mod, skip: int | None = None):
         mod.D_L_0_M, mod.D_CR_0_M = d0
 
 
-for name, mod, stages in (("thermal_stack", ts, ("y2", "y3", "y4", "the end state")), ("thermal_ale", ta, ("y2", "y3"))):
+for name, mod, stages in (("thermal_stack", ts, (None, "y2", "y3", "y4", "the end state")), ("thermal_ale", ta, ("y2", "y3"))):
     with planted(mod) as seen:
         out = mod.run(stack(1.0), CAP_MYR)
     rows = out["rows"]
@@ -80,6 +80,8 @@ for name, mod, stages in (("thermal_stack", ts, ("y2", "y3", "y4", "the end stat
           f"{str(out.get('refused'))[:90]} · D_l {rows[0]['d_l'] / 1e3:.3f} to {rows[-1]['d_l'] / 1e3:.3f} km")
     check(f"B6 — {name}: no state it evaluates has crust below the lid", all(c <= d for d, c in seen), f"{len(seen)} states")
     for i, stage in enumerate(stages, 1):
+        if stage is None:                                # the state that measures the lid's push-back (board 2-101): refused there, it is counted, not the run's end
+            continue
         with planted(mod, skip=i):
             out = mod.run(stack(1.0), CAP_MYR)
         check(f"B6 — {name}: control, no cap on {stage}: refused at the ceiling", CEILING in str(out.get("refused")),

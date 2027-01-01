@@ -44,6 +44,7 @@ INNER_SCAN = 48
 OUTER_SCAN = 32
 ROOT_JUMP_M = 5e3
 ROOT_RESIDUAL_TOL = 1e-9               # Z defect §2.2: a δ_u root's own residual over the shell; max(1e-9, 100 × r_max), r_max ~1e-15
+LID_SLOPE_STEP = 1e-3                  # board 2-101: the share of D_l by which the lid is thinned to measure its push-back
 STEP_FRACTION = 0.05                   # O8 (owner 10-30): h/2 with the callers' cap 5 Myr meets the band, h/1 did not (idx-55 note 2); was 0.1, core_history's Brief 157
 
 
@@ -111,6 +112,7 @@ class Stack:
         self.cold_db: float | None = None
         self.cold_q, self.cold_rate = 0.0, 0.0
         self.cold_handovers: list = []
+        self.lid_slope_missed = 0                # board 2-101: accepted states whose push-back could not be measured
 
     def _one(self, role: str) -> Layer:
         got = [x for x in self.layers if x.role == role]
@@ -653,14 +655,19 @@ def cold_core_source(s) -> str:
             f"with a core hotter than the mantle and have no adiabatic gradient, so they do not test when the layer begins")
 
 
-def cold_core_grid(s) -> bool:
-    """`rules`: "engine" solves the still layer above a core colder than the adiabat (board 2-86); "printed" keeps eq. 17
-    there, whose sign change `pole_check` refuses — for comparison with `samuel_run` only, no body file reaches it. With a
-    basal layer the mantle's base is not the core's, and there is no such state."""
+def engine_rules(s) -> bool:
+    """`rules`: "engine" is the engine's own — the still layer above a core colder than the adiabat (board 2-86) and the lid's
+    push-back taken exactly in the step (board 2-101). "printed" is `samuel_run`'s: eq. 17 there too, whose sign change
+    `pole_check` refuses, and RK4 on every variable; for comparison with it only, no body file reaches it."""
     how = s.opt.get("rules", "engine")
     if how not in ("engine", "printed"):
         raise ValueError(f"rules is «engine» or «printed», not {how!r}")
-    return how == "engine" and s.mantle.params["bottom"] == "tbl"
+    return how == "engine"
+
+
+def cold_core_grid(s) -> bool:
+    """Whether the still layer can form: with a basal layer the mantle's base is not the core's, and there is no such state."""
+    return engine_rules(s) and s.mantle.params["bottom"] == "tbl"
 
 
 def lid_base_cells(s) -> bool:
@@ -760,6 +767,51 @@ def _rates(f: dict) -> list:
     return [f["dtc"], f["dtm"], f["ddl"], f["ddcr"]]
 
 
+def lid_push_back(s: Stack, y: list, t: float, grad: float, f1: dict) -> float:
+    """∂(dD_l/dt)/∂D_l at the accepted state `y` with its terms `f1`, 1/s, where it is negative; else 0 (board 2-101). A thinner
+    lid melts more, and the new crust thickens it again: 280 to 380 per Gyr on the made-up Earth, for which RK4 is stable up
+    to 7 to 10 Myr. From one evaluation with the lid LID_SLOPE_STEP thinner; where that state is refused, 0, and counted."""
+    if s.lid.params["fixed_m"] is not None:
+        return 0.0
+    d = LID_SLOPE_STEP * y[2]
+    try:
+        thin = state_terms(s, *crust_cap(s, [y[0], y[1], y[2] - d, y[3]]), t, grad)["ddl"]
+    except (sm.Refused, ft.Lost):
+        s.lid_slope_missed += 1
+        return 0.0
+    return min(0.0, (f1["ddl"] - thin) / d)
+
+
+def _phi(x: float) -> tuple:
+    """φ₁, φ₂, φ₃ of the exponential step: φ₁ = (eˣ − 1)/x, φ₂ = (φ₁ − 1)/x, φ₃ = (φ₂ − ½)/x; by series near 0."""
+    if abs(x) >= 0.5:
+        p1 = math.expm1(x) / x
+        p2 = (p1 - 1.0) / x
+        return p1, p2, (p2 - 0.5) / x
+    return tuple(math.fsum(x ** n / math.factorial(n + k) for n in range(16)) for k in (1, 2, 3))
+
+
+def _lid_exact_step(s: Stack, y0: list, t0: float, hh: float, k1: list, lam: float, grad: float) -> list:
+    """RK4 on T_c, T_m and D_cr, with the lid's push-back `lam` (1/s) solved exactly: on D_l the fourth-order exponential
+    Runge–Kutta step of Cox & Matthews 2002 (ETDRK4), which is RK4 at lam = 0 (board 2-101)."""
+    dt, z, d0 = hh / GYR_S, lam * hh, y0[2]
+    half, whole, p_half, (p1, p2, p3) = math.exp(0.5 * z), math.exp(z), _phi(0.5 * z)[0], _phi(z)
+
+    def at(frac: float, k: list, d_l: float) -> tuple:
+        # (the state frac·hh on with the rates k and the lid d_l; its rates; what the push-back leaves of the lid's rate)
+        y = crust_cap(s, [y0[0] + frac * hh * k[0], y0[1] + frac * hh * k[1], d_l, y0[3] + frac * hh * k[3]])      # board 2-82
+        q = _rates(state_terms(s, *y, t0 + frac * dt, grad))
+        return q, q[2] - lam * y[2]
+    n1 = k1[2] - lam * d0
+    d_a = half * d0 + 0.5 * hh * p_half * n1
+    k2, n2 = at(0.5, k1, d_a)
+    k3, n3 = at(0.5, k2, half * d0 + 0.5 * hh * p_half * n2)
+    k4, n4 = at(1.0, k3, half * d_a + 0.5 * hh * p_half * (2.0 * n3 - n1))
+    y = [a + hh * (b + 2 * c + 2 * d + e) / 6.0 for a, b, c, d, e in zip(y0, k1, k2, k3, k4)]
+    y[2] = whole * d0 + hh * ((p1 - 3 * p2 + 4 * p3) * n1 + (2 * p2 - 4 * p3) * (n2 + n3) + (4 * p3 - p2) * n4)
+    return crust_cap(s, y)
+
+
 def _adiabat_at_core(s: Stack, y: list, d_u: float) -> tuple:
     """(the mantle's adiabat carried down to the core, its fall per metre upwards) at a state (board 2-86)."""
     m = s.mantle.params
@@ -839,7 +891,7 @@ def run(s: Stack, cap_myr: float) -> dict:
     n = 0
     h_min = None
     worst = (0.0, None)
-    grid_rule = cold_core_grid(s)
+    grid_rule, exact_lid = cold_core_grid(s), engine_rules(s)
     while True:
         try:
             f1 = state_terms(s, *y, t, grad, mode="accept")
@@ -867,21 +919,25 @@ def run(s: Stack, cap_myr: float) -> dict:
             break
         h = min(cap, STEP_FRACTION * _tau_s(y, f1), remaining)
         k_start = _rates(f1)
+        push = lid_push_back(s, y, t, grad, f1) if exact_lid else None
         tracked = s.track is not None and s.opt["root_branch"] == "nearest"
 
         def step(y0, t0, hh):
-            # one RK4 step on the step-start branch; with a track, the end state must keep the root too (C145)
+            # one step on the step-start branch (RK4; the lid's push-back exactly under the engine's rules); with a track, the end state must keep the root too (C145)
             dt, k1 = hh / GYR_S, k_start
             if s.cold_db is not None:                # board 2-86: the still layer's mean flow over this very step
                 cold_step(s, y0, f1, hh)
                 k1 = _rates(state_terms(s, *y0, t0, grad))
-            y2 = crust_cap(s, [a + 0.5 * hh * b for a, b in zip(y0, k1)])      # board 2-82: every state evaluated
-            k2 = _rates(state_terms(s, *y2, t0 + 0.5 * dt, grad))
-            y3 = crust_cap(s, [a + 0.5 * hh * b for a, b in zip(y0, k2)])
-            k3 = _rates(state_terms(s, *y3, t0 + 0.5 * dt, grad))
-            y4 = crust_cap(s, [a + hh * b for a, b in zip(y0, k3)])
-            k4 = _rates(state_terms(s, *y4, t0 + dt, grad))
-            y_end = crust_cap(s, [a + hh * (b + 2 * c + 2 * d + e) / 6.0 for a, b, c, d, e in zip(y0, k1, k2, k3, k4)])
+            if push is not None:
+                y_end = _lid_exact_step(s, y0, t0, hh, k1, push, grad)
+            else:
+                y2 = crust_cap(s, [a + 0.5 * hh * b for a, b in zip(y0, k1)])      # board 2-82: every state evaluated
+                k2 = _rates(state_terms(s, *y2, t0 + 0.5 * dt, grad))
+                y3 = crust_cap(s, [a + 0.5 * hh * b for a, b in zip(y0, k2)])
+                k3 = _rates(state_terms(s, *y3, t0 + 0.5 * dt, grad))
+                y4 = crust_cap(s, [a + hh * b for a, b in zip(y0, k3)])
+                k4 = _rates(state_terms(s, *y4, t0 + dt, grad))
+                y_end = crust_cap(s, [a + hh * (b + 2 * c + 2 * d + e) / 6.0 for a, b, c, d, e in zip(y0, k1, k2, k3, k4)])
             if tracked:
                 state_terms(s, *y_end, t0 + dt, grad)
             return y_end
@@ -940,7 +996,7 @@ def run(s: Stack, cap_myr: float) -> dict:
             "max_lambda_over_ceiling": worst,
             "guard_stage_hits": list(s.guard_stage_hits), "guard_iter_hits": list(s.guard_iter_hits),
             "fixed_point_limit_hits": list(s.fixed_point_limit_hits),
-            "multi_root_evals": s.multi_root_evals, "root_jumps": list(s.root_jumps), "root_notes": list(s.root_notes),
+            "lid_slope_missed": s.lid_slope_missed, "multi_root_evals": s.multi_root_evals, "root_jumps": list(s.root_jumps), "root_notes": list(s.root_notes),
             "fold_events": list(s.fold_events), "fold_rejected": list(s.fold_rejected), "tc_tb_sign": tc_tb_sign(rows),
             **span_labels(s, rows), "carries": ft.carry_summary(s.carries),
             "path_checks": list(s.path_checks),

@@ -532,6 +532,8 @@
   globs: []
 "test_cold_core.py":  # modules by import, no file read (board 2-86)
   globs: []
+"test_lid_step.py":  # modules by import, no file read (board 2-101)
+  globs: []
 "test_lid_rate_rounding.py":  # board 2-84: its two stored stages
   globs: ["engine/test_fixtures/lid_rate_stages.json"]
 "test_refusal_reason.py":  # reads the text of every tracked test under engine/ and solver/ (git ls-files); board 2-83
