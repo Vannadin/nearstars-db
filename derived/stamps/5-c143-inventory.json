@@ -258,6 +258,7 @@
   "engine/tools/check_graph_page.py": "db8c3b91659fd406439ff078c713300a355a43e1",
   "engine/tools/core_items.py": "4d2d718528f3daf17a9c10ca876eb3ae769e4c77",
   "engine/tools/fe_newton_probe.py": "258989284b805200a15627790bb95b928a66b277",
+  "engine/tools/gen_deep_rock.py": "5a1ebcdf1c39bd872ab1b8877328f0282e333dc3",
   "engine/tools/hhe_table_tail.py": "1ccb4efc622a10437b5b82048ea8fd967340aa2e",
   "engine/tools/make_ammonia_table.py": "3088f07506c7abde28b36ddaaf8291ba53003aa4",
   "engine/tools/make_aqua_table.py": "74a58561ff656f283c6f2048ac963427fc09fa59",
@@ -423,8 +424,8 @@
  },
  "out_of_tree": {},
  "packages": {},
- "python": "3.12.16",
+ "python": "3.12.3",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "check:GREEN on the PC at 9da1df6d, return 3374055a6c6c82e80089f729b87723c3627e2023, long/5-c143-inventory.txt 08e758414cbf1be66a38f87a260794527873768b; every input and the check itself the same at 7e98cc18, return 6f4fbff870d68c8f85c28356afe8f2645927cf78, block.log 0e14d21c7ce349547e0b8948dff35badd083c133"
+ "why": "check:GREEN on the PC at 584c5190, branch pc/land-584c5190, long/5-c143-inventory.txt e5291a5373edf339b00f163c5d443570240af634"
 }

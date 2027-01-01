@@ -76,6 +76,7 @@
   "solver/crust_view.py": "c567179ca45b04c0",
   "solver/crust_x0.py": "7f13186f9d6a4d87",
   "solver/crust_x0_mid.py": "59e6a0d58f6bac1e",
+  "solver/deep_rock.py": "17db7276a7e9b6ed",
   "solver/entropy_hold.py": "8dcbbfd5f5f0d947",
   "solver/events.py": "6691c0b15b8d22cd",
   "solver/fall_sets.py": "e61d884fde69d350",
@@ -92,14 +93,14 @@
   "solver/material_joins.py": "6431a48022e795dc",
   "solver/material_kjoin.py": "92d837a2c676e00c",
   "solver/material_library.py": "dc04d3c2ae1c1ff6",
-  "solver/material_notes.py": "0dcedbc830d4239d",
-  "solver/material_p4.py": "25e5b67c36fac516",
-  "solver/material_registry.py": "26f328ca5536c8d1",
+  "solver/material_notes.py": "58f55b823d1d93a8",
+  "solver/material_p4.py": "c6a8d7d4d575b80f",
+  "solver/material_registry.py": "56b05041364f622c",
   "solver/material_view.py": "30842b1ee2ed3e4d",
   "solver/partition.py": "d1735b1025807dc4",
-  "solver/phase_zones.py": "cd411956b89eac20",
+  "solver/phase_zones.py": "7a49cfad800eb3b0",
   "solver/range_sites.py": "296cc1ccab5dcd0f",
-  "solver/read_view.py": "646a5713d51d9f91",
+  "solver/read_view.py": "40e46d3d6bc93714",
   "solver/reference_column.py": "ba838d700b5d18b7",
   "solver/refusals.py": "3b97a83fcf7fcbed",
   "solver/result.py": "2c9e1315c55b1a92",
@@ -108,7 +109,7 @@
   "solver/served_state.py": "f794c5f2eb6db0f4",
   "solver/signs.py": "90724af70e9b8350",
   "solver/silicate_source.py": "230a5c7af745ef9e",
-  "solver/solve.py": "44b91fa117f1fb50",
+  "solver/solve.py": "a01e08e519fff385",
   "solver/stepper.py": "5d0bb3158b05fcaf",
   "solver/tests/__init__.py": "e3b0c44298fc1c14",
   "solver/tests/test_alloy_mix.py": "f2c2c4535f2ef6fc",
@@ -128,13 +129,13 @@
   "solver/materials/fe_alloy_2a.yaml": "faa2b25cee37e483d978a001492c26a3c5489e87"
  },
  "out_of_tree": {
-  "_ref": "refs/remotes/origin/main 587af884c9f278e77c1517df112058f52818f8e6",
+  "_ref": "refs/remotes/origin-all/remotes/origin/main 587af884c9f278e77c1517df112058f52818f8e6",
   "rewrite/phase2-records/gen_fe_alloy_2a.py": "3208bde54964fa361d8aa246125a6939e12aef9e",
   "rewrite/phase2-records/huang2023-transcription.yaml": "d2e075ff436d62978a90cc5fef6ad86e0caccda6"
  },
  "packages": {},
- "python": "3.12.16",
+ "python": "3.12.3",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "check:GREEN on the PC at 7e98cc18, return 6f4fbff870d68c8f85c28356afe8f2645927cf78, long/8e-fe-alloy-2a.txt ee6034caefef8510672d1dffe53f2f2c0e90e83b"
+ "why": "check:GREEN on the PC at 584c5190, branch pc/land-584c5190, long/8e-fe-alloy-2a.txt 2b7e8f4a20e6f9ee2ddbb449a0efc16759c6232e"
 }
