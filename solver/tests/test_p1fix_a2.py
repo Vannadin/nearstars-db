@@ -229,7 +229,7 @@ class LoneRefusalOnEarth(unittest.TestCase):
         self.assertLess(abs(radius(ans) / radius(clean) - 1.0), 1e-10)
         today, _ = self._solve(near, lambda F, lo, hi, n, side=None: cl._solve_scalar(F, lo, hi, n, True, side, cl._locate_wall))
         self.assertEqual(plain(ans), plain(today), "the same plant moves today's search by the same")
-        with mock.patch.object(cl, "_confirm_chain", lambda F, x, stop, *a: ("wall", x, stop)):
+        with mock.patch.object(cl, "_confirm_chain", lambda F, x, stop, *a, **k: ("wall", x, stop)):
             lost, _ = self._solve(near)
         self.assertFalse(hasattr(lost, "quantities") and abs(radius(lost) / radius(clean) - 1.0) < 1e-10,
                          "red when no refusal is confirmed")

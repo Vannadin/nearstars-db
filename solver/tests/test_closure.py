@@ -3,6 +3,7 @@
 
 Run from the worktree root:  solver/.venv/bin/python -m unittest solver.tests.test_closure
 """
+import types
 import unittest
 from unittest import mock
 
@@ -448,10 +449,10 @@ class LateConfirm(unittest.TestCase):
         """Note 6: followed through the change of reason the late search went round until its shots were spent, and a solve
         took three times the passes. Left at the first such shot, it costs at most twelve radii over today's search."""
         whole = lambda F: closure.solve_scalar(F, self.LO, self.HI)
-        step = "what, xc, _v = _confirm_chain(F, x_bad, stop_bad, x_bad - d * g, lo, hi, trials, leave=True)\n"
+        step = "what, xc, _v = _confirm_chain(F, x_bad, stop_bad, x_bad - d * g, lo, hi, trials, leave_at=1)\n"
         out = '            if what == "solved":\n                break\n'
         followed = mutant("_locate_wall_late", step + out,
-                          step.replace(", leave=True", "") + out + "            x_bad, stop_bad = xc, _v\n")
+                          step.replace(", leave_at=1", "") + out + "            x_bad, stop_bad = xc, _v\n")
         for end, a, b in self.TWO_REASONS:
             root = self.R if end < self.R else 6444646.245662493
             F = self._F(end, a, b, lambda x: x / root - 1.0, self.HOT)
@@ -464,6 +465,35 @@ class LateConfirm(unittest.TestCase):
                 self.assertLessEqual(m, n + 12)
                 with mock.patch.object(closure, "_locate_wall_late", followed):
                     self.assertGreater(self.asked(whole, F)[1], 1.5 * n, "red when the change of reason is followed")
+
+    def test_a_reason_that_names_the_search_variable_costs_nothing(self):
+        """Note 6, the real case: on Mars without its crust x is the core's sulphur, and the refusal names the material with
+        its sulphur in it. Every shot is another reason. The late search is left at the scan point's own confirming shot,
+        which today's search makes too, so it asks for no radius that today's does not. A chain whose reason changes once and
+        then repeats (the 3 Earth-mass bodies of board 2-100) goes on, and keeps the saving."""
+        named = lambda x: st.Stop("refused", types.SimpleNamespace(kind="PhaseGap", material_id=f"alloy_{x:.3f}"))
+        for side, sign in (("below", 1.0), ("above", -1.0)):
+            end = 6.3e6 if side == "below" else 6.45e6
+            F = lambda x: sign * (x / self.R - 1.0) if sign * (x - end) >= 0.0 else named(x)
+            with self.subTest(side=side):
+                today, n = self.asked(lambda G: self.one(G, closure._locate_wall), F)
+                got, m = self.asked(lambda G: closure.solve_scalar(G, self.LO, self.HI), F)
+                self.assertEqual((today.kind, self.seen(got), m), ("root", self.seen(today), n))
+                late = mutant("_solve_scalar", "leave_at=CONFIRM_MAX if locate", "leave_at=0 if locate")
+                with mock.patch.object(closure, "_solve_scalar", late):
+                    self.assertGreater(self.asked(lambda G: closure.solve_scalar(G, self.LO, self.HI), F)[1], n,
+                                       "red when left later")
+
+        xs, end = closure.scan_points(self.LO, self.HI), 6.3e6
+        last = max(x for x in xs if x < end)
+        F = lambda x: x / self.R - 1.0 if x >= end else named(0.0) if x == last else self.HOT
+        today, n = self.asked(lambda G: self.one(G, closure._locate_wall), F)
+        got, m = self.asked(lambda G: closure.solve_scalar(G, self.LO, self.HI), F)
+        self.assertEqual((today.kind, self.seen(got)[:2]), ("root", self.seen(today)[:2]))
+        self.assertLess(m, n)
+        early = mutant("_solve_scalar", "leave_at=CONFIRM_MAX if locate", "leave_at=1 if locate")
+        with mock.patch.object(closure, "_solve_scalar", early):
+            self.assertEqual(self.asked(lambda G: closure.solve_scalar(G, self.LO, self.HI), F)[1], n, "red when left at once")
 
     def cases(self):
         """name → (F, side, the kind it ends as): every way a search ends without one root, and one only `side` opens."""
