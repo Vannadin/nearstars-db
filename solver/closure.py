@@ -213,19 +213,19 @@ class _ReasonChanged(Exception):
 
 
 def _confirm_chain(F, x_bad: float, stop_bad: st.Stop, x_ok: float, lo: float, hi: float, trials: list,
-                   leave: bool = False):
+                   leave_at: int = 0):
     """A wall only when a confirming shot refuses for the same reason (r2): a solved shot isolates x_bad
     (→ ("solved", x_c, value)); a shot refusing for another reason isolates x_bad and becomes the candidate, confirmed
-    again (at most CONFIRM_MAX shots); a matching reason confirms the candidate (→ ("wall", x, stop)). With `leave` a shot
-    refusing for another reason raises _ReasonChanged instead."""
-    for _ in range(CONFIRM_MAX):
+    again (at most CONFIRM_MAX shots); a matching reason confirms the candidate (→ ("wall", x, stop)). The `leave_at`-th
+    shot of the chain that refuses for another reason raises _ReasonChanged instead (0: none does)."""
+    for n in range(1, CONFIRM_MAX + 1):
         xc, vc = _confirm(F, x_bad, x_ok, lo, hi, trials)
         if not isinstance(vc, st.Stop):
             _isolate(trials, x_bad, stop_bad)
             return "solved", xc, vc
         if reason(vc) == reason(stop_bad):
             return "wall", x_bad, stop_bad
-        if leave:
+        if n == leave_at:
             raise _ReasonChanged
         _isolate(trials, x_bad, stop_bad)
         x_bad, stop_bad = xc, vc
@@ -287,7 +287,7 @@ def _locate_wall_late(F, x_ok: float, x_bad: float, stop_bad: st.Stop, trials: l
             break
         widest = max(g for _, _, g in bads if g is not None)
         for g in (gap, widest) if widest > LATE_SECOND * gap else (gap,):
-            what, xc, _v = _confirm_chain(F, x_bad, stop_bad, x_bad - d * g, lo, hi, trials, leave=True)
+            what, xc, _v = _confirm_chain(F, x_bad, stop_bad, x_bad - d * g, lo, hi, trials, leave_at=1)
             if what == "solved":
                 break
         if what == "wall":
@@ -385,7 +385,9 @@ def solve_scalar(F, lo: float, hi: float, n_scan: int = N_SCAN, use_wall_trials:
 
 
 def _solve_scalar(F, lo, hi, n_scan, use_wall_trials, side, locate) -> Outcome:
-    """One search of `solve_scalar`, its walls located by `locate`."""
+    """One search of `solve_scalar`, its walls located by `locate`. The late way leaves already at a scan point
+    when no two shots of its chain refuse alike, as where the reason names x itself (core sulphur in the material's name):
+    today's search makes the same shots so far, so nothing is shot in vain. A chain that settles on a reason goes on."""
     assert 0.0 <= lo < hi, (lo, hi)
     trials: list = []
     xs = scan_points(lo, hi, n_scan)
@@ -398,7 +400,7 @@ def _solve_scalar(F, lo, hi, n_scan, use_wall_trials, side, locate) -> Outcome:
         nbr = [u for u in (trials[n - 1] if n > 0 else None, trials[n + 1] if n + 1 < len(xs) else None)
                if u is not None and u.F is not None]
         if nbr:
-            _confirm_chain(F, t.x, t.stop, nbr[0].x, lo, hi, trials)
+            _confirm_chain(F, t.x, t.stop, nbr[0].x, lo, hi, trials, leave_at=CONFIRM_MAX if locate is _locate_wall_late else 0)
     gaps = _gap_shots(F, trials, lo, hi) or []          # a no-shot mutant (test_closure) returns None
     walls: list = []
     done_pairs: set = set()
