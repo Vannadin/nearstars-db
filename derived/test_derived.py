@@ -26,11 +26,12 @@ class Census(unittest.TestCase):
 
     def test_every_prereg_row_is_listed(self):
         rows = {str(e["row"]) for e in ck.entries(DOC).values()}
-        self.assertEqual(rows, {"1", "2", "3", "4", "5", "6", "7", "8a", "8b", "8c", "8d", "8e", "8f", "9", "10",
-                                "11", "12"})              # 11: crust grounding stage 1's cards (registration §2.4);
+        self.assertEqual(rows, {"1", "2", "3", "4", "5", "6", "7", "8a", "8b", "8c", "8d", "8e", "8f", "8g", "9",
+                                "10", "11", "12"})        # 11: crust grounding stage 1's cards (registration §2.4);
         # 8e: the iron-alloy record fe_alloy_2a, a generated record like 8a–8d (iron-alloy record note 4, 68 H5)
         # 12: the light read's grids and options (item 3's switch)
         # 8f: fe_alloy_hp, generator-written (alloy landing census fix, r2 H1)
+        # 8g: silicate_ppv_sakai2016 and its table, rock above 136 GPa (board 2-99)
 
     def test_generator_check_reads_the_commit_the_stamp_reads(self):
         """derived/generator_check.py keeps its own copy of the refs, so that the census does not see check.py's imports."""
