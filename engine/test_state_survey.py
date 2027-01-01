@@ -251,6 +251,7 @@ FROZEN_LISTS = {  # 42f28876's survey, keyed (no line numbers), plus ES-f6's two
         'thermal_ale.py · _step · hp.STEP["c"] = 1.0 · hp.STEP (hop_track)',
         'thermal_ale.py · _step · hp.STEP["c"] = G · hp.STEP (hop_track)',
         'thermal_ale.py · event_signs · hp.STEP["c"] = c · hp.STEP (hop_track)',
+        'thermal_ale.py · step · hp.STEP["c"] = 0.0 · hp.STEP (hop_track)',
     ],
     'setattr': [
         'process_state.py · reset · setattr(importlib.import_module(mod), name, initial) ·',
@@ -277,6 +278,7 @@ FROZEN_LISTS = {  # 42f28876's survey, keyed (no line numbers), plus ES-f6's two
         'tidal_transport.py · _walk · nonlocal M_h, R_h · nonlocal M_h,R_h',
     ],
     'instance_state': [
+        'cold_core.py CoreLayer.preview self.trial',
         'convergence.py Trace._merge_and self.invalid',
         'convergence.py Trace._merge_and self.sites',
         'convergence.py Trace._merge_and self.trial_false',
@@ -325,7 +327,9 @@ rows, summary = survey(HERE)
 # «another module's attribute» row grows by exactly those two, named below; every other row is the frozen survey.
 # E-steps note 6 (rev 4) adds the counter eos.VALUE_BOUND_MIXED (census and counter +1, registered in test_process_state)
 # and its two save/restore sites in interior.integrate, the same pair water_hot.CLAMPED has there (+2, named below)
-expect = FROZEN.replace("other_module_attr 21", "other_module_attr 25").replace("census 76 (counter 31,", "census 77 (counter 32,")
+# board 2-86: the still layer's trial state on its own object, and the time fraction set for one evaluation in the ALE step
+expect = FROZEN.replace("instance_state 30 (method, attribute) pairs in 5 classes (BodyState, ", "instance_state 31 (method, attribute) pairs in 6 classes (BodyState, CoreLayer, ")
+expect = expect.replace("other_module_attr 21", "other_module_attr 26").replace("census 76 (counter 31,", "census 77 (counter 32,")
 check("the survey's SUMMARY equals the frozen line, with ES-f6's two named TABLE_POINT sites and note 6's VALUE_BOUND_MIXED",
       summary == expect, summary)
 vb_sites = sorted(e for e in rows["other_module_attr"] if "VALUE_BOUND_MIXED" in e)

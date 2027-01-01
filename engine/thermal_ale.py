@@ -516,18 +516,24 @@ def _run(s, cap_myr: float, opts: dict) -> dict:
     except sm.Refused as e:
         return refuse(e)
     with hp.install():
+        grid_rule = ts.cold_core_grid(s)
         hp.STEP["ale"] = True                         # 68 (l.141): continuations predict at the stage's time fraction
         while True:
             hp.STEP["c"] = 1.0 if moved else 0.0     # r2 aa2b6ec6: a full step from s.track's state; 0 where the track is y's own
             try:
                 f1 = state_terms(s, *y, t, grad, mode="accept")
+                if grid_rule:                         # board 2-86: as in thermal_stack.run
+                    done = len(s.cold_handovers)
+                    f1 = ts.cold_state(s, y, t, grad, f1, cap, state_terms)
+                    if len(s.cold_handovers) != done:    # the track was rebuilt at y
+                        moved, hp.STEP["c"] = False, 0.0
             except sm.Refused as e:
                 return refuse(e)
             rows.append({"t": t, "t_c": y[0], "t_m": y[1], "d_l": y[2], "d_cr": y[3], "delta_u": f1["delta_u"],
                          "delta_b": f1["delta_b"], "lid_gradient": grad, "t_b": f1["t_b"]})
             try:
                 if s.mantle.params["bottom"] == "tbl":       # board 2-63: T2's check, on the printed bottom only
-                    ts.pole_check(rows)
+                    ts.pole_check(rows[-1:] if grid_rule else rows)
             except sm.Refused as e:
                 return refuse(e)
             remaining = (s.body["age_gyr"] - t) * GYR_S
@@ -551,9 +557,14 @@ def _run(s, cap_myr: float, opts: dict) -> dict:
             out = {}
 
             def step(yy, tt, hh):
-                st0 = s._ale_state
+                st0, k_start = s._ale_state, k1
+                if s.cold_db is not None:                 # board 2-86: the still layer's mean flow over this very step
+                    c0 = hp.STEP["c"]
+                    ts.cold_step(s, yy, f1, hh)
+                    hp.STEP["c"] = 0.0
+                    k_start, hp.STEP["c"], out["cold_h"] = _rates(state_terms(s, *yy, tt, grad)), c0, hh
                 y1, th1, tb1, g1, q1 = _step(s, lid, st0["th"][:], None if st0["tb"] is None else st0["tb"][:],
-                                             yy, tt, hh, k1)
+                                             yy, tt, hh, k_start)
                 out.update(th=th1, tb=tb1, g=g1, q=q1, h=hh)
                 return y1
 
@@ -616,6 +627,10 @@ def _run(s, cap_myr: float, opts: dict) -> dict:
                 moved = False                        # switch_branch rebuilt the track at y
                 continue
             h = h_used
+            if s.cold_db is not None:
+                if out["cold_h"] != h:                   # the last trial was another length
+                    ts.cold_step(s, y0, f1, h)
+                s.cold_layer.commit()
             hp.STEP["h_last"] = h
             h_min = h if h_min is None else min(h_min, h)
             y, grad = y_new, out["g"]

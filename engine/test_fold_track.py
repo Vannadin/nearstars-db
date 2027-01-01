@@ -105,7 +105,7 @@ def switch(mod, scan_root):
     u = ft.Root(119.416e3, dx=-560.0, lo=114.734e3, g=1.0)                # its neighbour 4.7 km off: not closing
     b = ft.Root(110.283e3, dx=-130.0)
     s = SimpleNamespace(r_p=3389.5e3, r_base=1830e3, e_star=3e5, opt={"a_rh": 2.21, "r_gas": 8.314},
-                        track=ft.Track(u, b), fold_rejected=[], fold_events=[])
+                        track=ft.Track(u, b), fold_rejected=[], fold_events=[], cold_db=None)
     ev = SimpleNamespace(equation="δ_u", tol_s=1.0)
     with mock.patch.object(mod.sm, "lid_base_temperature", lambda *a: 1000.0), \
             mock.patch.object(mod, "_layers_fn", lambda *a: None), \

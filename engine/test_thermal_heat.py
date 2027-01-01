@@ -116,8 +116,8 @@ for name, mod in ENGINES:
 POLE = "T_c − T_b changed sign between t = "
 
 
-def plate(layer: bool, **kw):
-    s = ts.samuel_stack(lam=10.0, profile=prof, g=G, model="bml" if layer else "no_bml", layer=LAYER if layer else None)
+def plate(layer: bool, form: str = "printed", **kw):          # the pole is eq. 17's own: the printed form (board 2-86)
+    s = ts.samuel_stack(lam=10.0, profile=prof, g=G, model="bml" if layer else "no_bml", layer=LAYER if layer else None, rules=form)
     s.core.params.update(kw)
     return s
 
@@ -140,15 +140,16 @@ finally:
 check("A8 — control: without the check thermal_ale runs past it", out.get("refused") == "planted stop", str(out.get("refused"))[:110])
 
 # ── A7: a core that starts colder than the mantle base runs on, labelled
-for name, mod in ENGINES:
+for name, mod, form in [(*e, f) for e in ENGINES for f in ("printed", "engine")]:
     for t0, cold in ((1700.0, True), (None, False)):
-        with planted(mod, 4):
-            out = mod.run(plate(False, **({"t0": t0} if t0 else {})), 5.0)
+        with planted(mod, 4 if form == "printed" else 6):          # the still layer's birth evaluates the first state three times
+            out = mod.run(plate(False, form, **({"t0": t0} if t0 else {})), 5.0)
         lab = out.get("core_colder_span")
         gap = out["rows"][0]["t_c"] - out["rows"][0]["t_b"]
-        check(f"A7 — {name}: a start with T_c {'<' if cold else '>'} T_b runs on, {'labelled' if cold else 'without a label'}",
+        check(f"A7 — {name}, {form}: a start with T_c {'<' if cold else '>'} T_b runs on, {'labelled' if cold else 'without a label'}",
               out.get("refused") == "planted stop" and (gap < 0) == cold
-              and (lab is not None and "Thiriet" in lab["source"] if cold else lab is None), f"first gap {gap:+.1f} K")
+              and (lab is not None and ("eq. 17" if form == "printed" else "board 2-86") in lab["source"] if cold else lab is None),
+              f"first gap {gap:+.1f} K")
 try:
     ts.pole_check([{"t": 1.0, "t_c": 2000.0, "t_b": 1900.0}, {"t": 1.1, "t_c": 2000.0, "t_b": math.nan}])
     msg = "no refusal"

@@ -1432,6 +1432,8 @@ step "test_thermal_heat.py" bash -c 'exec python3 engine/test_thermal_heat.py'
 step "test_melt_handover.py" bash -c 'exec python3 engine/test_melt_handover.py'
 # 지각을 뚜껑에 맞추는 일이 걸음 안의 모든 상태에 걸리는지, 두 엔진(보드 2-82). 맥 실측 2 초 안
 step "test_crust_cap_stages.py" bash -c 'exec python3 engine/test_crust_cap_stages.py'
+# 핵이 맨틀보다 찬 동안 핵 위의 안 섞이는 층(보드 2-86) — 격자는 해석해로, 들고 나는 조건은 심은 상태로, 두 엔진. 맥 실측 2 분
+step "test_cold_core.py" bash -c 'exec python3 engine/test_cold_core.py'
 # Ḋ_l 의 찾기가 제 반올림 안에서 멈추면 받고 밖이면 잃음인지, 적어 둔 두 단계로(보드 2-84). 맥 실측 1 초 안
 step "test_lid_rate_rounding.py" bash -c 'exec python3 engine/test_lid_rate_rounding.py'
 # 까닭을 안 보는 거절 줄이 시험에 새로 생기면 빨강, 허용 목록은 비어 있음(보드 2-83). 맥 실측 몇 초

@@ -124,7 +124,7 @@ def planted(mod, f, tracked):
         return ({"delta_u": du + (v(db) if callable(v) else v) * W, "subcritical": sub},
                 {"delta_b": g_b[0](db) if g_b else 1e3}, 1900.0, 2e10, 1e21)
     keep, mod._layers_fn = mod._layers_fn, lambda *a: layers
-    s = NS(r_p=3.4e6, r_base=2.3e6, carries=[])
+    s = NS(r_p=3.4e6, r_base=2.3e6, carries=[], cold_db=None)
     prev = None if tracked is None else ft.Track(ft.Root(tracked * W, dx=500.0), ft.Root(1e3, dx=1.0))
     try:
         z = mod.solve_boundary_layers(s, 2100.0, 1700.0, 1e5, 1500.0, prev, "smallest" if f is vanish else "nearest")

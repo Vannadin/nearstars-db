@@ -151,7 +151,7 @@ def _pole_run(mod, mk, stop_at=None):
 
 
 for mod, mk, mk_layer in (
-        (ts, lambda: ts.samuel_stack(lam=20.0, profile=prof, g=G),
+        (ts, lambda: ts.samuel_stack(lam=20.0, profile=prof, g=G, rules="printed"),      # the pole is eq. 17's own (board 2-86)
          lambda: ts.samuel_stack(lam=10.0, profile=prof, g=G, model="bml", layer=LAYER)),
         (sr, lambda: sr.Setup(lam=20.0, profile=prof, g=G, g_c=prof.gravity(st.R_CORE_NO_BML_M)),
          lambda: sr.Setup(lam=10.0, profile=prof, g=G, g_c=0.0, model="bml", layer=LAYER))):
@@ -215,8 +215,8 @@ for second in (ts, ta):
           why.startswith("no bracket for δ_u") and seen.eval_count == 0, f"{why} · eval_count {seen.eval_count}")
     _used_check("evaluated once and refused (plate 2)", second, seen)
 
-# R2 — plate 2's six regression pins, through the stack.
-out = ts.run(ts.samuel_stack(lam=20.0, profile=prof, g=G), 10.0)
+# R2 — plate 2's six regression pins, through the stack. They are `samuel_run`'s, which has eq. 17 alone: the printed form (board 2-86).
+out = ts.run(ts.samuel_stack(lam=20.0, profile=prof, g=G, rules="printed"), 10.0)
 # 거절된 판은 접힘 사건 · 여섯 핀 칸이 없다 — KeyError 로 죽지 않고 거절 까닭을 이름 댄 FAIL 로 찍는다(줄은 빨강 그대로).
 if "refused" in out:
     check("R2 — the stack runs to 4.5 Gyr (the six pins need a full run)", False,

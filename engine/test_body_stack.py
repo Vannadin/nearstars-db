@@ -13,7 +13,8 @@ A1-화성-비트  — with those differences overwritten by the plate's values, 
 A1-거절      — each required field removed is refused by its name; Λ missing with no argument is refused; a bad grade
                and a non-number are refused; the shipped Earth (`mobile`) is refused by name.
 A1-역전      — the test-only stagnant Earth, on a start written over it whose core is colder than its mantle's base and
-               none of whose mantle is molten, is run until the named refusal of that crossing (boards 2-83, 2-86); no
+               none of whose mantle is molten, reaches its age with the still layer above its core solved and ends on eq. 17
+               (board 2-86); with eq. 17 alone it ends by the named refusal of that crossing (board 2-83); no
                `samuel_model` default is used.
 2-85         — the engine's own two start temperatures: read from their own keys alone; a missing mantle start refused, a
                missing core start derived and noted; a start above the liquidus refused at step zero by both solvers; both
@@ -163,15 +164,28 @@ lam_override = bs.body_stack(MARS, profile=prof, crust_lambda=5.0).lam
 check("A1-거절 — crust_lambda overrides the body file's Λ", lam_override == 5.0 and b.lam == 11.7,
       f"file {b.lam} · override {lam_override}")
 
-# ── A1-역전 — a start with the core colder than the mantle's base must be refused by name (board 2-83, note 1; board 2-86).
+# ── A1-역전 — a start with the core colder than the mantle's base reaches its age (board 2-86), and with eq. 17 alone is refused
+#    by name (board 2-83, note 1).
 #    The start is the test's own, written over the file's, and no shell of it is molten (board 2-85).
 sm.DEFAULT_USES.clear()
 CROSSING = "T_c − T_b changed sign between t = "
+
+
+def cold_core_earth(form: str):
+    x = bs.body_stack(FAKE_EARTH, profile=fake_prof)
+    x.core.params["t0"], x.mantle.params["t0"], x.opt["rules"] = 3300.0, 2150.0, form
+    ts.refuse_molten_start(x, 2150.0, ts.D_L_0_M)
+    return x
+
+
+def visits(o) -> list:
+    """The rule taken at each hand-over, in order, from the run's record (board 2-86)."""
+    return [h["to"] for h in (o.get("core_colder_span") or {"handovers": []})["handovers"]]
+
+
 try:
     fake_prof = sst.mars_profile(FAKE_EARTH)
-    e = bs.body_stack(FAKE_EARTH, profile=fake_prof)
-    e.core.params["t0"], e.mantle.params["t0"] = 3300.0, 2150.0
-    ts.refuse_molten_start(e, 2150.0, ts.D_L_0_M)
+    e = cold_core_earth("printed")
     out = ts.run(e, 10.0)
 except Exception as err:                                     # refused while read or built, or a crash: no state was accepted
     check("A1-역전 — the test-only stagnant Earth is read, built and started", False, f"{type(err).__name__}: {err}")
@@ -180,10 +194,19 @@ else:
     rows, why = out["rows"], out.get("refused")
     ran = len(rows) >= 2 and all(math.isfinite(v) for r in rows for v in r.values() if isinstance(v, (int, float)))
     check("A1-역전 — the test-only stagnant Earth is read, built and started", ran, f"{len(rows)} accepted states, all finite")
-    check("A1-역전 — it ends by the named refusal of the T_c − T_b crossing, nothing else", ran and (why or "").startswith(CROSSING),
+    check("A1-역전 — control: eq. 17 alone ends by the named refusal of the T_c − T_b crossing, nothing else", ran and (why or "").startswith(CROSSING),
           f"end {rows[-1]['t'] if rows else None} Gyr of {e.body['age_gyr']} · {why or 'reached its age'}")
     check("2-85 — a core start written over the derived one is not called derived", bool(e.body.get("core_start_note"))
           and "core_start_note" in out and out["core_start_note"] is None, str(out.get("core_start_note", "no such field")))
+    e = cold_core_earth("engine")
+    out = ts.run(e, 50.0)
+    span, end = out.get("core_colder_span") or {}, out["rows"][-1]
+    # the lid swings by up to 23 km a step there and moves the adiabat by a few K (board 2-101), so the layer may come back once
+    check("2-86 — with the still layer solved it reaches its age, starts in the layer and ends on eq. 17",
+          to_age(out, e.body["age_gyr"]) and visits(out)[:1] == ["still layer"] and visits(out)[-1:] == ["eq. 17"] and len(visits(out)) <= 4,
+          f"{out.get('refused')} · {[(round(h['t_gyr'], 4), h['to']) for h in span.get('handovers', [])]} · T_c {end['t_c']:.2f} T_m {end['t_m']:.2f}")
+    check("2-86 — its answer says what the rule was compared with, and this body's size", "3400 and 1700 km" in span.get("source", "")
+          and f"{e.r_p / 1e3:.0f} and {e.r_c / 1e3:.0f} km" in span.get("source", ""), span.get("source", "")[:60])
     check("A1-역전 — no samuel_model default used", ran and sm.DEFAULT_USES == {}, str(sm.DEFAULT_USES))
 
 # ── 2-85 — the engine's own start temperatures
@@ -240,11 +263,12 @@ for name, d, p in (("mars", doc, prof), ("made-up Earth", fake_doc, fake_prof)):
 
 def first_step(mod, st) -> dict:
     """`mod.run` stopped after its second accepted state."""
-    orig, n = mod.state_terms, [0]
+    orig, seen = mod.state_terms, set()
 
     def f(*a, mode="stage", **kw):
-        n[0] += mode == "accept"
-        if n[0] > 2:
+        if mode == "accept":
+            seen.add(a[5])                                       # its time: a hand-over evaluates one state more than once (board 2-86)
+        if len(seen) > 2:
             raise sm.Refused("planted stop")
         return orig(*a, mode=mode, **kw)
     mod.state_terms = f
@@ -292,6 +316,8 @@ for name, path, p in (("mars", MARS, prof), ("made-up Earth", FAKE_EARTH, fake_p
     last = o["rows"][-1] if o["rows"] else {}
     check(f"2-85 C4 — {name}: the file as it stands runs to its age", to_age(o, st.body["age_gyr"]),
           f"{len(o['rows'])} rows · T_c {last.get('t_c')} · T_m {last.get('t_m')} · refused {o.get('refused')}")
+    check(f"2-86 — {name}: the still layer is entered and left {'once' if name == 'mars' else 'never'}",
+          visits(o) == (["still layer", "eq. 17"] if name == "mars" else []), str(visits(o)))
     check(f"2-85 C4 — {name}: the result carries the core's derived start, or none", o.get("core_start_note") == st.body.get("core_start_note"),
           str(o.get("core_start_note")))
 

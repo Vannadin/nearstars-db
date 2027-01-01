@@ -34,7 +34,7 @@ def samuel_stack(*, lam: float, profile, g: float, model: str = "no_bml", layer:
                  melt_shells: int = 1920, fixed_lid_m: float | None = None, delta_b_cap_fraction: float = 0.5,
                  root_branch: str = "nearest", path_check_every: int = 0, r_c: float | None = None,
                  source_volume: bool = False, source_lid_heat: bool = False, crust_recycling: bool = False,
-                 lid_base_flux: str = "gradient") -> Stack:
+                 lid_base_flux: str = "gradient", rules: str = "engine") -> Stack:
     """The stacks of plates 2 · 2P (no layer) and 4 · 4P (basal layer) — `samuel_run.Setup`'s arguments,
     as layers. `layer` with D_d = 0 is no layer (B1). `r_c` overrides the bundle's core radius.
 
@@ -48,7 +48,10 @@ def samuel_stack(*, lam: float, profile, g: float, model: str = "no_bml", layer:
     number can go negative when the deep melt zone opens (T_m 1917–2015.5 K) and reaches −1 or less at 2011–2015 K
     (board 2-61). Without `crust_recycling`, crust below the lid loses (H_cr − H_m) of its heat (board 2-62).
     With `lid_base_flux` "gradient", the heat flow at the lid base is read with the mantle's conductivity even where crust
-    lies there (board 2-79)."""
+    lies there (board 2-79).
+
+    `rules` "printed" keeps the paper's bottom layer while the core is colder than the mantle, as `samuel_run` has it, for
+    comparison with it; "engine" is the engine's own rule (board 2-86, `thermal_stack.cold_state`)."""
     m = MODELS[model]
     rc = m["r_c"] if r_c is None else r_c
     layer = layer if layer and layer["d_d"] != 0.0 else None
@@ -74,7 +77,7 @@ def samuel_stack(*, lam: float, profile, g: float, model: str = "no_bml", layer:
                          "cp_crust": st.CP_CRUST_J_PER_KG_K, "k_crust": st.K_CRUST_W_PER_M_K}))
     return Stack(layers, profile=profile, g=g,
                  options=dict(eps_mode=eps_mode, p_m_mode=p_m_mode, melt_pressure=melt_pressure,
-                              stefan_mode=stefan_mode, crust_recycling=crust_recycling, lid_base_flux=lid_base_flux,
+                              stefan_mode=stefan_mode, crust_recycling=crust_recycling, lid_base_flux=lid_base_flux, rules=rules,
                               lid_mode=lid_mode, melt_shells=melt_shells,
                               delta_b_cap_fraction=delta_b_cap_fraction, root_branch=root_branch,
                               path_check_every=path_check_every,
