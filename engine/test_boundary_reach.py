@@ -44,7 +44,8 @@ NOT_RECIPES = ("run.py", "build_graph_page.py", "dynamo_table.py", "rocky_roster
 REACH = {
     # 2-85: 선언이 없는 핵 시작온도를 핵 경계 압력의 고상선에서 정한다. 압력은 층 엔진 자신의 구조(`prof.pressure(r_c)`)에서 오고,
     #   chain.yaml 의 어느 노드 출력도 읽지 않는다 — 새 간선 없음.
-    "body_stack.py": {"p_cmb"},
+    # 보드 2-103: `core_plus_layer_radius_km` 은 목록 THROUGH_STRUCTURE 의 글자뿐이다 — 이 모듈은 그 값을 읽지 않고, 구조를 거쳐 닿는 키라고 적어 둔다.
+    "body_stack.py": {"core_plus_layer_radius_km", "p_cmb"},
     "cmb_flux.py": {"cmb_pressure", "cmb_temperature", "core_radius", "core_radius_earth",
                     "p_cmb", "r_cmb"},
     "core_energy.py": {"cmb_pressure", "cmb_temperature", "core_radius", "core_radius_earth",
