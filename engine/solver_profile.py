@@ -21,10 +21,8 @@ import yaml
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.append(str(Path(__file__).resolve().parent.parent))     # the repository's root, for the solver
 import samuel_structure as sst         # noqa: E402
+from body_stack import ROLES            # noqa: E402
 from solver import context, from_v1, result, solve  # noqa: E402
-
-#: the layers a history knows how to lie on or to replace
-ROLES = ("core", "basal_layer", "mantle", "crust", "lid")
 
 
 class Refused(Exception):
@@ -42,7 +40,7 @@ def from_answer(body, answer, source: str) -> sst.Profile:
     rows = []
     for layer in body.layers:
         c = answer.profiles[layer.id]
-        rows += [(r, p, m, layer.id) for m, r, p in reversed(list(zip(c["m"], c["r"], c["P"])))]   # a pass runs inward
+        rows += [(r, p, m, layer.role) for m, r, p in reversed(list(zip(c["m"], c["r"], c["P"])))]   # a pass runs inward
     out = sst.Profile.__new__(sst.Profile)
     out.r, out.p, out.m, out.material = ([row[i] for row in rows] for i in range(4))
     out.radius_m, out.core_radius_m, out.mass_kg = out.r[-1], top.r, out.m[-1]

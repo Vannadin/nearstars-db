@@ -532,6 +532,8 @@
   globs: []
 "test_cold_core.py":  # modules by import, no file read (board 2-86)
   globs: []
+"test_left_out.py":  # board 2-103: solves Mars once on the legacy route; measured with the reads hook (Mac, 2027-01-02)
+  globs: ["solver/*.py", "engine/*.py", "engine/bodies/mars.yaml", "engine/test_fixtures/earth_stagnant_test_only.yaml", "engine/chain.yaml", "engine/mantle_tables/*.json", "engine/reference_adiabats.json", "solver/data/*.yaml", "solver/materials/*.yaml"]
 "test_lid_step.py":  # modules by import, no file read (board 2-101)
   globs: []
 "test_lid_rate_rounding.py":  # board 2-84: its two stored stages

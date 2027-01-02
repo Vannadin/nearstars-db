@@ -119,6 +119,18 @@ check("A1 — the rows rise from centre to surface", all(a <= b for a, b in zip(
 wrong = copy.copy(prof)
 wrong.core_radius_m = over.r
 check("A3 — control: the core's surface taken above the basal layer is caught", {x.split(":")[0] for x in same(wrong)} >= {"core radius", "core mass"}, "; ".join(same(wrong)))
+grav = sst.interior.G * body.mass / q["radius"] ** 2
+check("A1 — the surface gravity is the Answer's mass over its radius squared", prof.gravity(prof.radius_m) == grav, f"{prof.gravity(prof.radius_m)!r} against {grav!r}")
+sea = copy.copy(prof)
+sea.material = [*prof.material[:-1], "h2o_liquid"]
+for label, mutate in (("the preset «water»", lambda i: i.update(composition_intent="water")), ("the made-up Earth", lambda i: None)):
+    try:
+        written(FAKE, mutate, lambda p: bs.body_stack(p, profile=sea))
+        msg = "built"
+    except bs.Refused as e:
+        msg = str(e)
+    check(f"A5 — {label}: a structure with water in it is refused by name", "h2o_liquid" in msg, msg)
+check("A5 — control: the same file on the dry structure is built", written(FAKE, lambda i: None, lambda p: bs.body_stack(p, profile=prof)).r_p == prof.radius_m)
 wet = NS(layers=(*body.layers, NS(id="sea", role="ocean")))
 for label, b in (("an ocean above the rock", wet), ("no core", NS(layers=body.layers[1:]))):
     try:
