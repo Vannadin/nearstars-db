@@ -831,7 +831,8 @@ class CrustInversion(unittest.TestCase):
 
 class CrustX0Tool(unittest.TestCase):
     """Crust step 5 G6 (crust-s5-prereg.frozen.md, r2 H1): solver/crust_x0.py's platform binding. solve (i) is stubbed, so
-    these test the tool's logic; the bit-exact run on the declaring machine is G6's control."""
+    these test the tool's logic; the run on the declaring machine is G6's control. There the line is 1e-7 (crust step 5's
+    post-freeze note 5, board 2-102)."""
 
     X0 = 0.1473127111806394
 
@@ -872,13 +873,18 @@ class CrustX0Tool(unittest.TestCase):
         self.assertIn(f"· platform {cx.this_platform()}", txt)
         self.assertTrue(cx.PLATFORM_RE.search(txt))
 
-    def test_same_platform_is_bit_exact(self):
+    def test_same_platform_ok_moved_differ(self):
+        """Note 5: the same bits OK; the last digit, MOVED, rc 0, both values printed; twice the line, DIFFER, rc 1."""
         from solver import crust_x0 as cx
         src = f"crust_x0 solve (i) · platform {cx.this_platform()}"
-        self.assertEqual(self._run(self._doc(src))[0], 0)
+        rc, out, _ = self._run(self._doc(src))
+        self.assertEqual((rc, out.startswith("OK: ")), (0, True), out)
         rc, out, _ = self._run(self._doc(src), solved=0.1473127111806395)       # the last digit differs
-        self.assertEqual(rc, 1)
-        self.assertIn("DIFFER", out)
+        self.assertEqual((rc, out.startswith("MOVED: ")), (0, True), out)
+        for said in ("0.1473127111806394", "0.1473127111806395", "line 1e-07"):
+            self.assertIn(said, out)
+        rc, out, _ = self._run(self._doc(src), solved=self.X0 * (1 + 2 * cx.X0_LINE))
+        self.assertEqual((rc, out.startswith("DIFFER: ")), (1, True), out)
 
     def test_other_platform_solves_and_reports_drift(self):
         """2-43 (registration pc/2-43 b9a003bb; was the platform SKIP): off the declaring platform solve (i) runs (the
@@ -907,13 +913,17 @@ class CrustX0Tool(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertIn("DIFFER:", out)
 
-    def test_machine_verdict_same_platform_one_ulp(self):
-        """2-43 N1: on the declaring platform one ulp is DIFFER rc 1, whatever B is."""
+    def test_machine_verdict_same_platform_by_its_own_line(self):
+        """Note 5 in place of 2-43 N1: on the declaring platform one ulp and half the line are MOVED rc 0, twice the line and a
+        nan DIFFER rc 1, and a B of 1.0 does not loosen it."""
         import math
         from solver import crust_x0 as cx
-        rc, line = cx.machine_verdict(self.X0, math.nextafter(self.X0, 1.0), "P", "P", bound=1.0, bound_set=True)
-        self.assertEqual(rc, 1)
-        self.assertTrue(line.startswith("DIFFER"))
+        for got, word in ((self.X0, "OK"), (math.nextafter(self.X0, 1.0), "MOVED"), (self.X0 * (1 + 0.5e-7), "MOVED"),
+                          (self.X0 * (1 - 0.5e-7), "MOVED"), (self.X0 * (1 + 2e-7), "DIFFER"), (self.X0 * (1 - 2e-7), "DIFFER"),
+                          (math.nan, "DIFFER"), (math.inf, "DIFFER")):
+            with self.subTest(got=got):
+                rc, line = cx.machine_verdict(self.X0, got, "P", "P", bound=1.0, bound_set=True)
+                self.assertEqual((rc, line.split(":")[0]), (int(word == "DIFFER"), word), line)
 
     def test_source_without_platform_is_refused(self):
         """2-43 N5: rc 2 with no solve, whatever this platform is."""

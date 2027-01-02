@@ -1,17 +1,17 @@
 # 지각 3단계 x₀ 도구 — 역산 천체에서 지각(과 x₀ 선언)을 뺀 몸을 한 번 풀어 닫힘 값 x₀(화성 핵 S · 금성 핵 질량 분율)를 v1 블록으로 찍고, --check 로 선언된 x₀ 가 지금 트리에서 비트 그대로 재현되는지 보는 도구
 """usage: python -m solver.crust_x0 BODY.yaml            → prints the crust_inversion_x0 v1 block (solve (i))
-          python -m solver.crust_x0 --check BODY.yaml    → re-runs solve (i); rc 0 when the declared x₀ is reproduced bit for bit
+          python -m solver.crust_x0 --check BODY.yaml    → re-runs solve (i); rc 0 when the declared x₀ is reproduced, to X0_LINE
           … --route records …                            → the same for the record route's block crust_inversion_x0_records
                                                            (crust record-route D1-a): solve (i) with silicate_records on, and
                                                            the block carries the view stamp of that solve (solve.views_stamp);
                                                            --check also compares the stamp (a stale one is DIFFER, rc 1)
 
-On the platform that declared x₀ the check is bit-exact (crust-s5-prereg.frozen.md G6, r2 H1): the block's source names
-it («platform Darwin-arm64», platform.system()-platform.machine()), and --check gives rc 0 (OK) or rc 1 (DIFFER). On
-another platform (2-43, owner 12-14 «machine differences pass») it still solves and prints DRIFT with x₀'s relative move
+On the platform that declared x₀ (the block's source names it: «platform Darwin-arm64», platform.system()-
+platform.machine()) --check gives OK (rc 0) for the same bits, MOVED (rc 0) with both values for a relative move r up to
+X0_LINE = 1e-7, and DIFFER (rc 1) above it (crust-s5-prereg.frozen.md G6, r2 H1, as its post-freeze note 5 has it). On another platform (2-43, owner 12-14 «machine differences pass») it still solves and prints DRIFT with x₀'s relative move
 r, rc 0, until a set bound B is passed (machine_verdict). The records route's view stamp is compared on every platform
 before any solve. A source without a platform is refused, rc 2. The platform string does not capture numpy/BLAS
-versions, so another machine of the same platform with a different BLAS can give DIFFER (rc 1): a red, the safe direction.
+versions, so another machine of the same platform with a different BLAS can give MOVED or, above the line, DIFFER (rc 1).
 
 Crust step 3 Part B (rewrite/layers/crust-s3-prereg.frozen.md). Solve (i) is the body as declared without its crust layer
 and without crust_inversion_x0, closure as declared (Mars: core S; Venus: the core's mass fraction), default Options.
@@ -49,19 +49,24 @@ def this_platform() -> str:
 # B bounds x₀'s move only, not the s-read guard's class pins (64 on 317c6c45).
 B_X0 = 2e-3
 B_X0_SET = True
+# The declaring platform's own line (crust step 5 post-freeze note 5; board 2-102): a change of the search takes other trial
+# values to the same root, and x₀ then moves in its last digits (Mars, legacy route: 3.2e-13). B never loosens it.
+X0_LINE = 1e-7
 
 
 def machine_verdict(declared: float, got: float, decl_plat: str, here: str, bound: float = None, bound_set: bool = None):
-    """(rc, line) for a declared x₀ against this tree's solve (i). On the declaring platform: bit-exact, OK rc 0 or DIFFER
-    rc 1 (G6, r2 H1: no tolerance there). Elsewhere: DRIFT with r = |Δ|/|declared|, rc 0, unless B is set and r > B
-    (DIFFER rc 1). A same-platform machine with another BLAS stays bit-exact (the safe direction)."""
+    """(rc, line) for a declared x₀ against this tree's solve (i), with r = |Δ|/|declared|. On the declaring platform: the
+    same bits OK rc 0, r up to X0_LINE MOVED rc 0, anything else, a nan too, DIFFER rc 1 (G6 by its note 5). Elsewhere:
+    DRIFT, rc 0, unless B is set and r > B (DIFFER rc 1). r is against the declared value, so moves cannot add up unseen."""
     bound = B_X0 if bound is None else bound
     bound_set = B_X0_SET if bound_set is None else bound_set
+    r = abs(got - declared) / abs(declared) if declared else (0.0 if got == declared else float("inf"))
     if decl_plat == here:
         if declared == got:
             return 0, f"OK: declared x0 {declared!r} == solve (i) {got!r}"
-        return 1, f"DIFFER: declared x0 {declared!r} vs solve (i) {got!r} at this tree"
-    r = abs(got - declared) / abs(declared) if declared else (0.0 if got == declared else float("inf"))
+        moved = r <= X0_LINE
+        return (0 if moved else 1), (f"{'MOVED' if moved else 'DIFFER'}: declared x0 {declared!r} vs solve (i) {got!r} at "
+                                     f"this tree: |Δ|/x0 = {r:.3e} · line {X0_LINE:g}")
     state = "set" if bound_set else "provisional"
     text = (f"declared x0 {declared!r} (platform {decl_plat}) vs solve (i) {got!r} here (platform {here}): "
             f"|Δ|/x0 = {r:.3e} · B {bound:g} ({state})")
@@ -168,7 +173,7 @@ def main(argv=None) -> int:
             return 1
         m = PLATFORM_RE.search(str(declared.get("source", "")) if isinstance(declared, dict) else "")
         if m is None:
-            print("STOP: crust_inversion_x0's source names no platform; the bit-exact check cannot be bound "
+            print("STOP: crust_inversion_x0's source names no platform; the check cannot tell which line holds "
                   "(re-declare with this tool)")
             return 2
         decl_plat = m.group(1)

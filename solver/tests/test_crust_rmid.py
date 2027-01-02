@@ -1,4 +1,4 @@
-# 지각 x₀ R-mid 시험 — 엄격 모드 거절·캐시 무접촉, 평소 모드 재계산 배선, 지각 뺀 몸 재구성(G-R0), 키 다섯 항목마다 캐시가 안 새는지, 동시 쓰기, 무거운 쪽은 solve (i) 비트 동일(G-R1)과 평소 풀이(G-R3) (지각 기록 경로 사후 노트 4)
+# 지각 x₀ R-mid 시험 — 엄격 모드 거절·캐시 무접촉, 평소 모드 재계산 배선, 지각 뺀 몸 재구성(G-R0), 키 다섯 항목마다 캐시가 안 새는지, 동시 쓰기, 무거운 쪽은 solve (i) 재현(G-R1, crust_x0 의 판정)과 평소 풀이(G-R3) (지각 기록 경로 사후 노트 4)
 """Crust record-route post-freeze note 4 (§1.2 = R-mid): acceptance G-R0 … G-R6 and N7 inverted.
 
 Light (zero-solve: registries and views are built, `inward` and the closure are stubbed to fail):
@@ -13,7 +13,7 @@ Light (zero-solve: registries and views are built, `inward` and the closure are 
   refuses; the env lists equal env_tiers.yaml's path and behaviour classes;
 - G-R5: two processes writing one key leave one whole file, and a reader polling meanwhile never sees half of one;
 - r2 on note 4: every member_of call site passes x0_strict, and the measuring and landing tools build strict Options.
-Heavy (NEARSTARS_HEAVY=1): G-R1 (solve (i) recomputed equals the body-file block bit for bit, Mars and Venus) and
+Heavy (NEARSTARS_HEAVY=1): G-R1 (solve (i) recomputed gives the body-file block by crust_x0's own verdict, Mars and Venus) and
 G-R3 (a stale Venus solves in ordinary mode, carries the Note with G-R1's x₀; two cache values give two solve_ids).
 Every test points XDG_CACHE_HOME at its own temporary directory."""
 import dataclasses
@@ -97,7 +97,7 @@ def _core_x0(body):
 
 def _x0_check(name, x0):
     """crust-rmid (pc/crust-rmid/registration.frozen.md 256dca39): the record-route block's x₀ of `name` against x0 by
-    crust_x0's own machine verdict — bit-exact on the declaring platform, DRIFT within B_X0 elsewhere. A source with no
+    crust_x0's own machine verdict — within X0_LINE on the declaring platform, DRIFT within B_X0 elsewhere. A source with no
     «· platform …» fails the test: no default platform. → (rc, line)"""
     block = _doc(name)["inputs"][REC]
     m = crust_x0.PLATFORM_RE.search(block["source"])
@@ -132,14 +132,17 @@ class X0Check(unittest.TestCase):
         self.assertEqual(rc, 1, line)
         self.assertIn(f"B {crust_x0.B_X0:g} (set)", line)
 
-    def test_c_one_ulp_on_the_declaring_platform_is_red(self):
+    def test_c_the_declaring_platform_has_its_own_line(self):
+        """Crust step 5's post-freeze note 5 (board 2-102): one ulp is MOVED and passes, twice the line is red."""
         import math
         v = self._block()["value"]
         with self._here(self._decl()):
             self.assertEqual(_x0_check("mars", v)[0], 0)
             rc, line = _x0_check("mars", math.nextafter(v, math.inf))
-        self.assertEqual(rc, 1, line)
-        self.assertNotIn("B ", line)
+            far, text = _x0_check("mars", v * (1.0 + 2 * crust_x0.X0_LINE))
+        self.assertEqual((rc, line.split(":")[0]), (0, "MOVED"), line)
+        self.assertEqual((far, text.split(":")[0]), (1, "DIFFER"), text)
+        self.assertNotIn("B ", line + text)
 
     def test_d_a_source_without_a_platform_fails(self):
         d = json.loads(json.dumps(_doc("mars")))
