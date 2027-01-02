@@ -88,21 +88,27 @@ THROUGH_STRUCTURE = ("mass_earth", "radius_earth", "surface_pressure_pa", "body_
 #: says nothing about the heat of a body by itself
 NOT_HEAT = ("crust_grounding", "perturber_mass_earth", "semi_major_axis_km", "rotation_period_h", "dynamo_alive", "luminosity_lsun",
             "isolated", "radius_rj", "radius_rj_min", "radius_rj_max")
-#: bears on heat and is not read: (what, its keys, the sentence of the answer)
+#: bears on heat and is not read: (what, a key of it). One key to a row, so that test_input_kinds can read the names here
 LEFT_OUT = (
-    ("basal layer", ("basal_layer_thickness_km", "basal_layer_density"),
-     "the body declares a layer at the mantle's base; this history has none and treats that depth as ordinary mantle"),
-    ("tidal inputs", ("k2_over_q", "eccentricity_forced", "eccentricity"),
-     "the body declares tidal inputs without `tidal_heating: true`; this history has no tidal heat"),
-    ("start temperatures of the older history", ("core_initial_temperature", "mantle_initial_potential_temperature"),
-     "declared for the older history; this one starts from `thermal_evolution`, or from a derived core start"),
-    ("core temperature today", ("core_cmb_temperature",),
-     "declared; this history ends at a core temperature of its own and is not fitted to the declared one"),
-    ("potential temperature today", ("potential_temperature",),
-     "declared, and the structure was solved with it; this history ends at a mantle temperature of its own and is not fitted to it"),
-    ("lid", ("lithosphere_thickness_km", "lid_thickness_km"), "declared; this history grows a lid of its own"),
-    ("crust", ("crust_thickness_km", "crust_density"), "declared; this history grows a crust of its own, with its own density"),
+    ("basal layer", "basal_layer_thickness_km"), ("basal layer", "basal_layer_density"),
+    ("tidal inputs", "k2_over_q"), ("tidal inputs", "eccentricity_forced"), ("tidal inputs", "eccentricity"),
+    ("start temperatures of the older history", "core_initial_temperature"),
+    ("start temperatures of the older history", "mantle_initial_potential_temperature"),
+    ("core temperature today", "core_cmb_temperature"), ("potential temperature today", "potential_temperature"),
+    ("lid", "lithosphere_thickness_km"), ("lid", "lid_thickness_km"), ("crust", "crust_thickness_km"), ("crust", "crust_density"),
 )
+#: the sentence of the answer for each
+WHY = {
+    "basal layer": "the body declares a layer at the mantle's base; this history has none and treats that depth as ordinary mantle",
+    "tidal inputs": "the body declares tidal inputs without `tidal_heating: true`; this history has no tidal heat",
+    "start temperatures of the older history":
+        "declared for the older history; this one starts from `thermal_evolution`, or from a derived core start",
+    "core temperature today": "declared; this history ends at a core temperature of its own and is not fitted to the declared one",
+    "potential temperature today": "declared, and the structure was solved with it; this history ends at a mantle temperature of its "
+                                   "own and is not fitted to it",
+    "lid": "declared; this history grows a lid of its own",
+    "crust": "declared; this history grows a crust of its own, with its own density",
+}
 
 #: what a structure under a history may be made of: the new solver's layer roles (solver_profile writes them as the material), or
 #: the old chain's iron and silicate materials by the start of their names
@@ -147,12 +153,11 @@ def read(body_path: Path) -> dict:
 
 def left_out(inp) -> list:
     """What the body declares, bears on heat, and this history does not read (board 2-103). A basal layer of thickness 0 is none."""
-    out = []
-    for what, keys, why in LEFT_OUT:
-        given = [k for k in keys if k in inp]
-        if given and not (what == "basal layer" and _declared(inp, keys[0], "inputs") == 0.0):
-            out.append({"what": what, "declared": given, "why": why})
-    return out
+    given = [(what, k) for what, k in LEFT_OUT if k in inp]
+    if "basal_layer_thickness_km" in inp and _declared(inp, "basal_layer_thickness_km", "inputs") == 0.0:
+        given = [(what, k) for what, k in given if what != "basal layer"]
+    return [{"what": w, "declared": [k for what, k in given if what == w], "why": why} for w, why in WHY.items()
+            if any(what == w for what, _ in given)]
 
 
 def _read(inp) -> dict:

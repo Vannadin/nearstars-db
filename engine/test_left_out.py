@@ -56,12 +56,13 @@ def named(path, mutate=lambda i: None) -> dict:
 
 # ── A6: every key of the schema in exactly one list, and the lists agree with what the reader asks for
 def unplaced(schema) -> tuple:
-    placed = [*bs.READ, *bs.THROUGH_STRUCTURE, *bs.NOT_HEAT, *(k for _, keys, _ in bs.LEFT_OUT for k in keys)]
+    placed = [*bs.READ, *bs.THROUGH_STRUCTURE, *bs.NOT_HEAT, *(k for _, k in bs.LEFT_OUT)]
     return sorted(set(schema) - set(placed)), sorted(set(placed) - set(schema)), sorted({k for k in placed if placed.count(k) > 1})
 
 
 schema = from_v1.input_specs(layer_engine=True)
 check("A6 — every schema key stands in one list, and no list holds another", unplaced(schema) == ([], [], []), str(unplaced(schema)))
+check("A6 — every thing left out has its sentence, and no sentence is without one", list(bs.WHY) == list(dict.fromkeys(w for w, _ in bs.LEFT_OUT)))
 check("A6 — control: a new schema key is caught", unplaced({**schema, "new_heat_key": {}})[0] == ["new_heat_key"])
 asked, real = set(), from_v1.Inputs._ask
 
