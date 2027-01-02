@@ -84,6 +84,8 @@ class Stack:
         self.lam = self.lid.params["crust_lambda"]
         #: board 2-74: True from the first `state_terms` call on (answered or refused); both engines' `run` refuse it
         self.used = False
+        #: board 2-103: what the body declares, bears on heat and its reader does not read; `span_labels` puts it in every answer
+        self.left_out: list = []
         # run state (as `samuel_run.Setup` carries it)
         self.eps_frozen = None
         self.guard_stage_hits: list = []
@@ -719,13 +721,20 @@ def _cold_span(s, rows: list) -> dict | None:
     return {"from_gyr": cold[0], "to_gyr": cold[-1], "source": CORE_COLDER_SOURCE} if cold else None
 
 
+#: board 2-103: said by every history whose core has no inner core
+NO_INNER_CORE = {"what": "inner core", "declared": [],
+                 "why": "this history has no inner core: once the core would freeze, the heat of freezing is missing and the core cools "
+                        "too fast. Its core temperature is carried only: it is compared with nothing and nothing may be fitted to it"}
+
+
 def span_labels(s, rows: list) -> dict:
     """The two spans a result names, read from the accepted rows only (a trial `step` threw away leaves no mark).
     `core_colder_span`: where the still layer held, with its hand-overs; on the printed bottom alone, where T_c < T_b.
-    Each with its source. `crust_capped_span`: D_cr held at D_l."""
+    Each with its source. `crust_capped_span`: D_cr held at D_l. `left_out`: what the history does not have, in words."""
     held = [r["t"] for r in rows if r["d_cr"] == r["d_l"]] if s.opt.get("crust_recycling", False) else []
     note = s.body.get("core_start_note")                 # of the start the reader derived; a start written over it has none
-    return {"core_colder_span": _cold_span(s, rows),
+    return {"left_out": [*([NO_INNER_CORE] if s.core.params["inner_core"] is None else []), *s.left_out],
+            "core_colder_span": _cold_span(s, rows),
             "crust_capped_span": {"from_gyr": held[0], "to_gyr": held[-1]} if held else None,
             "melting_curves_note": melting_curves_note(s),
             "core_start_note": note if note and note["value"] == s.core.params["t0"] else None}
