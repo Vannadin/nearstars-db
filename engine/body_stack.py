@@ -213,7 +213,7 @@ def body_stack(body_path: Path, *, crust_lambda: float | None = None, profile=No
     prof = profile if profile is not None else sst.mars_profile(Path(body_path))   # name only — any body file
     other = sorted({m for m in prof.material if m not in ROLES and not m.startswith(ROCK_AND_IRON)})
     if other:                                  # the structure decides, not a key: a preset can bring water without one (55)
-        raise Refused(f"the structure holds {', '.join(other)}: the layer integrator has rock up to the surface (board 2-103)")
+        raise Refused(f"the structure holds {', '.join(other)}: the layer integrator has only iron and dry silicate rock (board 2-103)")
     r_p, r_c = prof.radius_m, prof.core_radius_m
     if not r_c > 0.0:
         raise Refused("the structure has no core: the layer integrator is for a differentiated body")
