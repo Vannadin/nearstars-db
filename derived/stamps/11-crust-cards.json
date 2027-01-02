@@ -57,7 +57,7 @@
   "engine/structure_grid.py": "a587f90918b63095",
   "engine/tectonic_regime.py": "8b0426c79ee81179",
   "engine/thermal_ale.py": "be34b35ed641027c",
-  "engine/thermal_stack.py": "8ba3a9f2a1816643",
+  "engine/thermal_stack.py": "2f44175c8631b267",
   "engine/tidal_heating.py": "9586f3a9a56adaed",
   "engine/tidal_locking.py": "83efdccff59e1dde",
   "engine/tidal_response.py": "d220a59a0d01fb68",
@@ -162,14 +162,14 @@
  "entry": "11-crust-cards",
  "external": {},
  "files": {
-  "solver/cards/crust/earth.crust-card.yaml": "fe495bb75f140962bbf447a381bba1fbfcde8d71",
-  "solver/cards/crust/mars.crust-card.yaml": "c8fd142ac3d6dce87ea9b32c1f80658ad3e73b6f",
-  "solver/cards/crust/venus.crust-card.yaml": "f7c787b228a0a7ebda13a4beefe778649b4bdb29"
+  "solver/cards/crust/earth.crust-card.yaml": "97ea0ea347ae6d74131fe7e6000df6cbf031ef92",
+  "solver/cards/crust/mars.crust-card.yaml": "722c0ef659f85feec7a0dc090bedb4db12f7ccfb",
+  "solver/cards/crust/venus.crust-card.yaml": "d59e14d00ccd8808a95779fa118ab9242f61adaa"
  },
  "out_of_tree": {},
  "packages": {},
  "python": "3.12.16",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "rebuild:cards made again on Darwin arm64 at 5774c249, blobs fe495bb75f14 c8fd142ac3d6 f7c787b228a0"
+ "why": "rebuild:cards made again on Darwin arm64 at 365fd631, blobs 97ea0ea347ae 722c0ef659f8 d59e14d00ccd · own check green, log eaed5dfea7025b60f9bd14157b0d8ef1f2f49528"
 }

@@ -57,7 +57,7 @@
   "engine/structure_grid.py": "a587f90918b63095",
   "engine/tectonic_regime.py": "8b0426c79ee81179",
   "engine/thermal_ale.py": "be34b35ed641027c",
-  "engine/thermal_stack.py": "8ba3a9f2a1816643",
+  "engine/thermal_stack.py": "2f44175c8631b267",
   "engine/tidal_heating.py": "9586f3a9a56adaed",
   "engine/tidal_locking.py": "83efdccff59e1dde",
   "engine/tidal_response.py": "d220a59a0d01fb68",
@@ -111,5 +111,5 @@
  "python": "3.12.16",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "check:GREEN on Darwin arm64 at 1703970d, exact bytes, artifacts main 587af884c9f278e77c1517df112058f52818f8e6, log d4165cd48b98ca5d152d8d34561560720268de10"
+ "why": "check:GREEN on Darwin arm64 at d1185c48, exact bytes, artifacts main 587af884c9f278e77c1517df112058f52818f8e6, log cccb1af574849c4639c7e6e59367c535164bff9f"
 }
