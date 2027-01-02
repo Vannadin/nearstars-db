@@ -25,7 +25,10 @@ Where each slot comes from (§1 of the pre-registration):
                result names the span (`crust_capped_span`). The rest as `samuel_stack`'s defaults.
 
 A body whose `tectonic_regime` is not `stagnant` is refused by name (decision ①): the layer integrator is a
-stagnant-lid model. A missing field is refused by name; nothing is filled silently.
+stagnant-lid model. So is one with tidal heat, or with ice above the rock (board 2-103). A missing field is refused by name;
+nothing is filled silently. What a body declares, bears on heat and is not read here is named in every answer (`left_out`).
+
+The structure is the old chain's unless `profile` is given; `solver_profile.solve_profile` gives the new solver's.
 
 The file is parsed and every value under it judged by the solver's reader (`solver.from_v1.read_document`, `check_v1`:
 one table of kinds, the solver's schema, board 2-91); what is read here is a value the table has judged.
@@ -74,6 +77,34 @@ RUN_CHOICE = dict(eps_mode="derived", p_m_mode="top", melt_pressure="engine", st
 LID_NODES = 161                       # O8 (owner 10-30): samuel_stack's lid default; A1-화성-비트 binds the two
 
 
+#: Board 2-103: every key of the solver's schema stands in exactly one of the four lists below (test_left_out.py), so a new
+#: key fails that test until somebody places it. READ: read here.
+READ = ("age_gyr", "surface_temperature_k", "radiogenic_concentration", "tectonic_regime", "differentiated", "thermal_evolution",
+        "tidal_heating", "ice_mass_fraction")
+#: reaches the history through the structure alone
+THROUGH_STRUCTURE = ("mass_earth", "radius_earth", "surface_pressure_pa", "body_class", "basal_iron_number", "composition_intent",
+                     "core_mass_fraction", "core_material", "mantle_composition", "core_light_elements", "light_element_fixing",
+                     "core_plus_layer_radius_km", "crust_inversion_x0", "crust_inversion_x0_records")
+#: says nothing about the heat of a body by itself
+NOT_HEAT = ("crust_grounding", "perturber_mass_earth", "semi_major_axis_km", "rotation_period_h", "dynamo_alive", "luminosity_lsun",
+            "isolated", "radius_rj", "radius_rj_min", "radius_rj_max")
+#: bears on heat and is not read: (what, its keys, the sentence of the answer)
+LEFT_OUT = (
+    ("basal layer", ("basal_layer_thickness_km", "basal_layer_density"),
+     "the body declares a layer at the mantle's base; this history has none and treats that depth as ordinary mantle"),
+    ("tidal inputs", ("k2_over_q", "eccentricity_forced", "eccentricity"),
+     "the body declares tidal inputs without `tidal_heating: true`; this history has no tidal heat"),
+    ("start temperatures of the older history", ("core_initial_temperature", "mantle_initial_potential_temperature"),
+     "declared for the older history; this one starts from `thermal_evolution`, or from a derived core start"),
+    ("core temperature today", ("core_cmb_temperature",),
+     "declared; this history ends at a core temperature of its own and is not fitted to the declared one"),
+    ("potential temperature today", ("potential_temperature",),
+     "declared, and the structure was solved with it; this history ends at a mantle temperature of its own and is not fitted to it"),
+    ("lid", ("lithosphere_thickness_km", "lid_thickness_km"), "declared; this history grows a lid of its own"),
+    ("crust", ("crust_thickness_km", "crust_density"), "declared; this history grows a crust of its own, with its own density"),
+)
+
+
 class Refused(Exception):
     """The body file cannot build a stack — the message names what is missing or why."""
 
@@ -106,7 +137,20 @@ def _checked(body_path: Path):
 
 def read(body_path: Path) -> dict:
     """The body file's slot values, or `Refused` naming the first thing missing or malformed. No structure is solved here."""
-    inp = _checked(body_path)
+    return _read(_checked(body_path))
+
+
+def left_out(inp) -> list:
+    """What the body declares, bears on heat, and this history does not read (board 2-103). A basal layer of thickness 0 is none."""
+    out = []
+    for what, keys, why in LEFT_OUT:
+        given = [k for k in keys if k in inp]
+        if given and not (what == "basal layer" and _declared(inp, keys[0], "inputs") == 0.0):
+            out.append({"what": what, "declared": given, "why": why})
+    return out
+
+
+def _read(inp) -> dict:
     if "tectonic_regime" not in inp:
         raise Refused("`inputs.tectonic_regime` is not declared")
     reading = tectonic_regime.declared(inp["tectonic_regime"])     # C158 R1 — the one parser
@@ -115,6 +159,11 @@ def read(body_path: Path) -> dict:
     regime = reading.value
     if regime != "stagnant":
         raise Refused(f"tectonic_regime «{regime}»: {MOBILE_REFUSAL}")
+    if "tidal_heating" in inp and _declared(inp, "tidal_heating", "inputs") is True:
+        raise Refused("`inputs.tidal_heating` is true: the layer integrator has no tidal heat, and a history without it would be "
+                      "too cold (board 2-103)")
+    if "ice_mass_fraction" in inp and _declared(inp, "ice_mass_fraction", "inputs") > 0.0:
+        raise Refused("`inputs.ice_mass_fraction` is above 0: the layer integrator has rock up to the surface (board 2-103)")
     # board 2-81: past their range the melting curves go over to the engine's peridotitic ones, a differentiated body's
     if "differentiated" in inp and _declared(inp, "differentiated", "inputs") is False:
         raise Refused("`inputs.differentiated` is false: the layer integrator needs a core, and its melting curves are a "
@@ -151,7 +200,8 @@ def body_stack(body_path: Path, *, crust_lambda: float | None = None, profile=No
     file's `thermal_evolution.crust.enrichment`, else refused by name (directing, 09-26: an optional body field
     that a run argument overrides). `profile` may be passed to skip re-solving the structure (it must be this
     body's)."""
-    v = read(body_path)
+    inp = _checked(body_path)
+    v = _read(inp)
     lam = crust_lambda if crust_lambda is not None else v["crust"]["enrichment"]
     if lam is None:
         raise Refused("`thermal_evolution.crust.enrichment` is not declared and no `crust_lambda` was given")
@@ -186,4 +236,6 @@ def body_stack(body_path: Path, *, crust_lambda: float | None = None, profile=No
                 crust_reference_fraction=L["crust_reference_fraction"])
     if start is not None:
         body["core_start_note"] = start
-    return Stack(layers, profile=prof, g=prof.gravity(r_p), options=dict(RUN_CHOICE, **MODEL), body=body)
+    s = Stack(layers, profile=prof, g=prof.gravity(r_p), options=dict(RUN_CHOICE, **MODEL), body=body)
+    s.left_out = left_out(inp)
+    return s
