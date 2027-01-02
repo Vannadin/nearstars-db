@@ -9,7 +9,7 @@ import unittest
 from types import SimpleNamespace as NS
 from unittest import mock
 
-from solver import closure as cl, context, from_v1, legacy_materials as lm, material_registry as mr
+from solver import closure as cl, context, crust_x0, from_v1, legacy_materials as lm, material_registry as mr
 from solver import material_view as mv, refusals, solve as sv
 from solver import stepper as st
 from solver.from_v1 import thaw
@@ -172,6 +172,51 @@ class NearestWall(unittest.TestCase):
         with mock.patch.object(cl, "solve_scalar", return_value=no):             # and solve() reports it
             got, _w = sv.solve(_earth(), context.Options(sensitivity_dt=0.0))
         self.assertEqual((got.evidence["x"], got.evidence["material_id"]), (3.0, "fe_core_planted"))
+
+    def test_no_solved_names_the_gap_inside_the_searched_material(self):
+        """Board 2-102: Mars without its crust looks for its core's sulphur, and the core's name differs in every trial. The
+        refusal reported is the gap's all the same. Control: a reader that is not told the names reports another trial."""
+        body = crust_x0.load_file_without_crust("engine/bodies/mars.yaml")
+        rec = mv.RecordRefusal("alloy", 3.5e11, 6000.0, "input.material_out_of_data", "planted")
+        pts = ((0.13, 3.0e11), (0.15, 3.5e11), (0.16, 1.4e10), (0.2, 1.1e10))
+        trials = [cl.Trial(x, None, st.Stop("refused", dataclasses.replace(rec, material_id=f"alloy_{x}", p=p), {"m": 1.0}), "scan") for x, p in pts]
+
+        def search(F, *a, **k):
+            F.searched.update(t.stop.record.material_id for t in trials)
+            return NS(kind="no_solved", trials=trials, walls=[], roots=[], detail={})
+        opt = context.Options(sensitivity_dt=0.0)
+        with mock.patch.object(cl, "solve_scalar", search):
+            got, _w = sv.solve(body, opt)
+            self.assertEqual((got.evidence["x"], got.evidence["material_id"]), (0.15, "alloy_0.15"))
+            real = sv._gap_trial
+            with mock.patch.object(sv, "_gap_trial", lambda out, names=(): real(out)):
+                got, _w = sv.solve(body, opt)
+            self.assertNotEqual(got.evidence["x"], 0.15)
+
+    def test_the_search_is_told_every_name_of_the_searched_layer(self):
+        """Board 2-102 on the real body: after a trial at each end of the range `F.searched` holds both trials' names, on
+        both routes, and a refused trial of the core names one of them. Earth, which looks for its radius, tells none."""
+        class Stop_(Exception):
+            pass
+
+        def ends(F, lo, hi, *a, **k):
+            got.append((F, lo, hi, [F(lo), F(hi)]))
+            raise Stop_
+        for name, records in (("mars", False), ("mars", True), ("earth", False)):
+            body, got = crust_x0.load_file_without_crust(f"engine/bodies/{name}.yaml"), []
+            with self.subTest(name=name, records=records), mock.patch.object(cl, "solve_scalar", ends):
+                with self.assertRaises(Stop_):
+                    sv.solve(body, context.Options(silicate_records=records, sensitivity_dt=0.0))
+                (F, lo, hi, vals), = got
+                if name == "earth":
+                    self.assertEqual(F.searched, set())
+                    continue
+                views = sv._views(body, registry=sv.registry_for(body, context.Options(silicate_records=records)), silicate=records)
+                want = {sv._views_at(body, views, x)[body.closure.layer].material_id for x in (lo, hi)}
+                self.assertEqual((F.searched, len(want)), (want, 2))
+                for v in vals:
+                    if isinstance(v, st.Stop) and "alloy" in str(cl._refusal_material(v)):
+                        self.assertIn(cl._refusal_material(v), F.searched)
 
     def test_solve_returns_the_nearest_walls_refusal(self):
         """solve() itself: a no_bracket outcome with |F| falling toward a wall returns that wall's refusal."""

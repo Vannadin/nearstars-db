@@ -561,6 +561,104 @@ class LateConfirm(unittest.TestCase):
         self.assertEqual((w.x, w.solved_side, w.located), (bad, log[1].x, False))
 
 
+class OneMaterialManyNames(unittest.TestCase):
+    """Board 2-102: where the closure looks for a core's sulphur, the core's name carries each trial's own. F tells the
+    search the names its searched layer has had (`F.searched`), and two refusals that differ in such a name alone have one
+    reason and lie in one material."""
+    LO, HI, R = LateConfirm.LO, LateConfirm.HI, LateConfirm.R
+    whole = staticmethod(closure.solve_scalar)
+
+    @staticmethod
+    def refused(name, p=1.0e11):
+        return st.Stop("refused", types.SimpleNamespace(kind="PhaseGap", material_id=name, p=p))
+
+    def told(self, f, varies=True, tells=True):
+        """(F, radii asked): f(x, name), name the searched layer's at x; F keeps it as solve.py's F does."""
+        asked = []
+
+        def F(x):
+            name = f"alloy_{x:.6f}" if varies else "alloy"
+            asked.append(x)
+            if tells:
+                F.searched.add(name)
+            return f(x, name)
+        F.searched = set()
+        return F, asked
+
+    def run_(self, f, search=None, lo=None, hi=None, **kw):
+        F, asked = self.told(f, **kw)
+        return (search or self.whole)(F, lo or self.LO, hi or self.HI), asked
+
+    def same(self, a, b):
+        seen = lambda out: (out.kind, out.roots, [(w.x, w.solved_side, w.located) for w in out.walls], [(t.kind, t.x, t.F) for t in out.trials])
+        return seen(a[0]) == seen(b[0]) and a[1] == b[1]
+
+    def test_a_name_for_every_trial_costs_what_one_name_costs(self):
+        for side, sign, end in (("below", 1.0, 6.3e6), ("above", -1.0, 6.45e6)):
+            f = lambda x, name: sign * (x / self.R - 1.0) if sign * (x - end) >= 0.0 else self.refused(name)
+            with self.subTest(side=side):
+                one, many, untold = self.run_(f, varies=False), self.run_(f), self.run_(f, tells=False)
+                self.assertEqual(one[0].kind, "root")
+                self.assertTrue(self.same(one, many))
+                self.assertGreater(len(untold[1]), len(many[1]), "red with an empty set")
+
+    def test_two_materials_at_one_end_stay_two_reasons(self):
+        """Another layer's refusal in a band against the end (LateConfirm.TWO_REASONS, the two below the root R)."""
+        drops = mutant("same_reason", "{a[3], b[3]} <= names", "True")
+        for end, a, b in LateConfirm.TWO_REASONS[:2]:
+            f = lambda x, name: self.refused(name) if x < end else self.refused("basal") if x <= b else x / self.R - 1.0
+            with self.subTest(end=end):
+                one = self.run_(f, varies=False)
+                self.assertTrue(self.same(one, self.run_(f)))
+                with mock.patch.object(closure, "same_reason", drops):
+                    self.assertFalse(self.same(one, self.run_(f)), "red when the comparison drops the name altogether")
+
+    def test_same_reason_by_the_set(self):
+        F = lambda x: x
+        a, b, basal = (self.refused(n) for n in ("alloy_1", "alloy_2", "basal"))
+        self.assertFalse(closure.same_reason(F, a, b), "F tells no names")
+        F.searched = {"alloy_1"}
+        self.assertFalse(closure.same_reason(F, a, b), "one of the two was never the searched layer's")
+        F.searched.add("alloy_2")
+        self.assertTrue(closure.same_reason(F, a, b))
+        self.assertFalse(closure.same_reason(F, a, basal))
+        other = st.Stop("refused", types.SimpleNamespace(kind="AboveTop", material_id="alloy_2"))
+        self.assertFalse(closure.same_reason(F, a, other), "another kind of refusal")
+        self.assertFalse(closure.same_reason(F, a, st.Stop("max_steps", {"budget": 1})))
+
+    def test_a_name_that_is_not_told_counts_as_today(self):
+        """Only the names of solved radii are told: the search is the one without any."""
+        end = 6.3e6
+
+        def F(x):
+            name = f"alloy_{x:.6f}"
+            if x >= end:
+                F.searched.add(name)
+                return x / self.R - 1.0
+            return self.refused(name)
+        F.searched = set()
+        got = self.whole(F, self.LO, self.HI)
+        untold, _ = self.run_(lambda x, name: x / self.R - 1.0 if x >= end else self.refused(name), tells=False)
+        self.assertTrue(F.searched)
+        self.assertTrue(self.same((got, 0), (untold, 0)))
+
+    def gap(self, x, low, high):
+        """Too deep below 43, too shallow above 46, as in GapBetweenOppositeWalls: no scan point solves."""
+        return self.refused(low, 3.5e11 * 43.0 / x) if x < 43.0 else self.refused(high, 1.2e10 * 46.0 / x) if x > 46.0 else x - 44.0
+
+    def test_a_gap_inside_the_searched_material_is_shot(self):
+        whole = dict(lo=1.0, hi=100.0)
+        out, _ = self.run_(lambda x, name: self.gap(x, name, name), **whole)
+        self.assertEqual(out.kind, "root")
+        self.assertLess(abs(out.roots[0] - 44.0), 1e-9)
+        for what, f, kw in (("no names told", lambda x, name: self.gap(x, name, name), {"tells": False}),
+                            ("the lower one another layer's", lambda x, name: self.gap(x, "basal", name), {}),
+                            ("the upper one another layer's", lambda x, name: self.gap(x, name, "basal"), {})):
+            with self.subTest(what=what):
+                out, _ = self.run_(f, **whole, **kw)
+                self.assertEqual((out.kind, any(t.kind == "gap" for t in out.trials)), ("no_solved", False))
+
+
 class CoarseWalls(unittest.TestCase):
     """Phase-1 design note 15 §1: walls located coarse first, refined to WALL_TOL where the outcome reads them or a
     root may hide beside them."""

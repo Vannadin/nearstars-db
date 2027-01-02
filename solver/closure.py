@@ -71,6 +71,21 @@ def reason(stop: st.Stop) -> tuple:
     return (stop.kind,)
 
 
+def searched_names(F) -> set:
+    """Board 2-102: the names which the material of the searched layer has had in F's own trials, where F keeps them
+    (`F.searched`; solve.py, a composition closure). A core's name carries its trial's sulphur, so one material has a name
+    for every trial. The set itself, which is empty before F's first trial; a new empty one for any other F."""
+    names = getattr(F, "searched", None)
+    return set() if names is None else names
+
+
+def same_reason(F, sa: st.Stop, sb: st.Stop) -> bool:
+    """Two refusals of F have one reason: equal, or different in the material's name alone and both names are the searched
+    layer's (`searched_names`). Another layer's name is never in that set, so two materials stay two reasons."""
+    a, b, names = reason(sa), reason(sb), searched_names(F)
+    return a == b or bool(names) and len(a) == len(b) == 4 and a[:3] == b[:3] and {a[3], b[3]} <= names
+
+
 @dataclass(frozen=True)
 class Trial:
     x: float
@@ -214,7 +229,7 @@ class _ReasonChanged(Exception):
 
 def _confirm_chain(F, x_bad: float, stop_bad: st.Stop, x_ok: float, lo: float, hi: float, trials: list,
                    leave_at: int = 0):
-    """A wall only when a confirming shot refuses for the same reason (r2): a solved shot isolates x_bad
+    """A wall only when a confirming shot refuses for the same reason (r2; same_reason): a solved shot isolates x_bad
     (→ ("solved", x_c, value)); a shot refusing for another reason isolates x_bad and becomes the candidate, confirmed
     again (at most CONFIRM_MAX shots); a matching reason confirms the candidate (→ ("wall", x, stop)). The `leave_at`-th
     shot of the chain that refuses for another reason raises _ReasonChanged instead (0: none does)."""
@@ -223,7 +238,7 @@ def _confirm_chain(F, x_bad: float, stop_bad: st.Stop, x_ok: float, lo: float, h
         if not isinstance(vc, st.Stop):
             _isolate(trials, x_bad, stop_bad)
             return "solved", xc, vc
-        if reason(vc) == reason(stop_bad):
+        if same_reason(F, vc, stop_bad):
             return "wall", x_bad, stop_bad
         if n == leave_at:
             raise _ReasonChanged
@@ -375,6 +390,7 @@ def solve_scalar(F, lo: float, hi: float, n_scan: int = N_SCAN, use_wall_trials:
             seen[x] = F(x)
         return seen[x]
 
+    once.searched = searched_names(F)                    # the set itself: F adds to it with every trial
     try:
         out = _solve_scalar(once, lo, hi, n_scan, use_wall_trials, None, _locate_wall_late)
         if out.kind == "root" and all(w.located for w in out.walls):
@@ -386,7 +402,7 @@ def solve_scalar(F, lo: float, hi: float, n_scan: int = N_SCAN, use_wall_trials:
 
 def _solve_scalar(F, lo, hi, n_scan, use_wall_trials, side, locate) -> Outcome:
     """One search of `solve_scalar`, its walls located by `locate`. The late way leaves already at a scan point
-    when no two shots of its chain refuse alike, as where the reason names x itself (core sulphur in the material's name):
+    when no two shots of its chain refuse alike, as where the reason names x itself and F does not say so (same_reason):
     today's search makes the same shots so far, so nothing is shot in vain. A chain that settles on a reason goes on."""
     assert 0.0 <= lo < hi, (lo, hi)
     trials: list = []
@@ -496,13 +512,15 @@ def _refusal_material(stop):
     return None
 
 
-def opposite_walls(sa, sb) -> bool:
+def opposite_walls(sa, sb, names=frozenset()) -> bool:
     """Two refusals on opposite sides of one material's range: the same material (or none named in either), refusing
     P a factor GAP_RATIO apart. Two materials refusing at different P are both one side's (mars 2850 K: the basal
-    layer at 131 GPa and the core at 350 GPa, both too deep)."""
+    layer at 131 GPa and the core at 350 GPa, both too deep). `names` (board 2-102): the names of the searched layer
+    (searched_names), which are one material."""
+    ma, mb = _refusal_material(sa), _refusal_material(sb)
     pa, pb = _refusal_p(sa), _refusal_p(sb)
     return (pa is not None and pb is not None and max(pa, pb) >= GAP_RATIO * min(pa, pb)
-            and _refusal_material(sa) == _refusal_material(sb))
+            and (ma == mb or {ma, mb} <= set(names)))
 
 
 def _gap_shots(F, trials: list, lo: float, hi: float):
@@ -512,11 +530,12 @@ def _gap_shots(F, trials: list, lo: float, hi: float):
     reveal a root the scan's stretches do not bracket; the outcome then follows the rounds' rules and owner F12.
     Returns the shot gaps ({lo, hi, shots, solved}, lo/hi the bounding scan points)."""
     order = sorted((t for t in trials if t.kind == "scan"), key=lambda t: t.x)
+    names = searched_names(F)
     gaps: list = []
     for a, b in zip(order, order[1:]):
         if a.F is not None or b.F is not None:
             continue
-        if not opposite_walls(a.stop, b.stop):
+        if not opposite_walls(a.stop, b.stop, names):
             continue
         xa, xb, sa, sb = a.x, b.x, a.stop, b.stop
         g = {"lo": a.x, "hi": b.x, "shots": 0, "solved": False}
@@ -530,9 +549,9 @@ def _gap_shots(F, trials: list, lo: float, hi: float):
                 g["solved"] = True
                 break
             trials.append(Trial(xm, None, v, "gap"))
-            if opposite_walls(sa, v):
+            if opposite_walls(sa, v, names):
                 xb, sb = xm, v
-            elif opposite_walls(v, sb):
+            elif opposite_walls(v, sb, names):
                 xa, sa = xm, v
             else:
                 break

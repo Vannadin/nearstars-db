@@ -1427,6 +1427,15 @@ def _views_at(body, views, x):
     return out
 
 
+def _name_searched(body, views, names: set):
+    """Board 2-102: the name of the searched layer's material in these views joins `names`, the set an F keeps as
+    `F.searched` (closure.searched_names). A closure that looks for no composition names nothing."""
+    if body.closure.kind == "composition":
+        name = getattr(views.get(body.closure.layer), "material_id", None)
+        if name is not None:
+            names.add(name)
+
+
 def _state(y, m):
     return {"m": m, "r": y[0], "P": y[1], "T": y[3]} if y else None
 
@@ -1895,10 +1904,13 @@ def _with_sensitivity(body, views, x, opt, acc, qs, supplied=False, ctx=None, re
         vx = _views_at(b2, v2, xx)
         if isinstance(vx, st.Stop):
             return vx
+        _name_searched(b2, vx, F2.searched)
         got = inward(b2, vx, xx, opt, want_graze=False)     # a trial: its graze is never read
         if kept.get("on"):
             kept[xx] = got
         return got if isinstance(got, st.Stop) else got.F
+
+    F2.searched = set()
     # phase-1 note 15 §2: start from the root already found; any refusal or no bracket falls back unchanged
     out = cl.refine(F2, x, b2.closure.lo, b2.closure.hi)
     if out is None:
@@ -2315,12 +2327,13 @@ def _side_gap_notes(out, where, kind) -> list:
             for g in out.detail.get("gaps", []) if g.get("by") == "side" and g["roots_from_gap"]]
 
 
-def _gap_trial(out):
+def _gap_trial(out, names=frozenset()):
     """No trial solved: the refusing trial at the narrowest gap whose two sides refused on opposite sides of a range
     (closure GAP_RATIO; the gap shots end there), its lower-x side, so the refusal names the range that closes the
-    answer's window and not the first scan point. None without such a pair."""
+    answer's window and not the first scan point. None without such a pair. `names`: the searched layer's in that search
+    (closure.searched_names), so a gap that was shot is one here too."""
     order = sorted((t for t in out.trials if t.kind != "isolated" and t.stop is not None), key=lambda t: t.x)
-    pairs = [(b.x - a.x, a) for a, b in zip(order, order[1:]) if cl.opposite_walls(a.stop, b.stop)]
+    pairs = [(b.x - a.x, a) for a, b in zip(order, order[1:]) if cl.opposite_walls(a.stop, b.stop, names)]
     return min(pairs, key=lambda e: e[0])[1] if pairs else None
 
 
@@ -2674,11 +2687,13 @@ def _solve_closure(body, options, warm, views, registry, _first=None, _id_option
         vx = _views_at(body, views_all, x)
         if isinstance(vx, st.Stop):
             return vx
+        _name_searched(body, vx, F.searched)
         got = inward(body, vx, x, options, want_graze=False)   # a trial: its graze is never read
         if isinstance(got, st.Stop):
             return got
         return got.F if got.F is not None else st.Stop("no_residual", {"x": x, "value": None})   # value named (68)
 
+    F.searched = set()                                # board 2-102: the searched layer's names, one material to the closure
     seen: dict = {}                                   # 2-51: asked only where no radius solves
 
     def side(x, stop):
@@ -2957,7 +2972,7 @@ def _solve_closure(body, options, warm, views, registry, _first=None, _id_option
                       "state": getattr(w.stop, "state", None), "located": w.located})
     sides, turn = _scan_sides(out, side, where, kind) if kind == "R" else (_k_end(out, side, where, kind) if _finds_k(body) else None, None)
     if out.kind == "no_solved":
-        first = _gap_trial(out) or turn or min(out.trials, key=lambda t: t.x)
+        first = _gap_trial(out, F.searched) or turn or min(out.trials, key=lambda t: t.x)
         scan = [[t.x, t.F, None if t.stop is None else t.stop.kind] for t in sorted(out.trials, key=lambda t: t.x)]
         return _with_sides(_to_refusal(first.stop, where, first.x, kind, "gap" if first.kind == "gap" else "scan",
                                        scan=scan), sides), warm     # R2-R-S-05: a gap shot is named as one
