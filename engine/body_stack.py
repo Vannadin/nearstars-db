@@ -104,6 +104,11 @@ LEFT_OUT = (
     ("crust", ("crust_thickness_km", "crust_density"), "declared; this history grows a crust of its own, with its own density"),
 )
 
+#: what a structure under a history may be made of: the new solver's layer roles (solver_profile writes them as the material), or
+#: the old chain's iron and silicate materials by the start of their names
+ROLES = ("core", "basal_layer", "mantle", "crust", "lid")
+ROCK_AND_IRON = ("fe_", "silicate")
+
 
 class Refused(Exception):
     """The body file cannot build a stack — the message names what is missing or why."""
@@ -206,6 +211,9 @@ def body_stack(body_path: Path, *, crust_lambda: float | None = None, profile=No
     if lam is None:
         raise Refused("`thermal_evolution.crust.enrichment` is not declared and no `crust_lambda` was given")
     prof = profile if profile is not None else sst.mars_profile(Path(body_path))   # name only — any body file
+    other = sorted({m for m in prof.material if m not in ROLES and not m.startswith(ROCK_AND_IRON)})
+    if other:                                  # the structure decides, not a key: a preset can bring water without one (55)
+        raise Refused(f"the structure holds {', '.join(other)}: the layer integrator has rock up to the surface (board 2-103)")
     r_p, r_c = prof.radius_m, prof.core_radius_m
     if not r_c > 0.0:
         raise Refused("the structure has no core: the layer integrator is for a differentiated body")
