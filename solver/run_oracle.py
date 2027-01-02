@@ -199,7 +199,10 @@ ORACLE_TREE = "097a8aa3cfaf0b42f0b8c3a451a391095cc5c6cc"
 #: registration-engine.frozen.md and 2-101/registration.frozen.md): engine/ changes in thermal_stack.py and thermal_ale.py and the
 #: new cold_core.py, which thermal_stack imports; body_stack.py, samuel_stack.py, nine test files and c143_sum_inventory.json
 #: (one entry, a sum() in test_cold_core.py) are off the list. G4 at ORACLE_ENGINE_DIGEST. Re-declared at this engine/ tree.
-ORACLE_ENGINE_TREE = "2ed585a4d42f5cbb7f5934ebe7887b787c96ef03"
+#: The adapter to the new solver's structure and what a history left out (2027-01-02, board 2-103, artifacts pc/ea-kernel/
+#: thermal-adapter/registration.frozen.md): engine/ changes in thermal_stack.py (every answer carries `left_out`); body_stack.py, the
+#: new solver_profile.py and test_left_out.py are off the list. G4 at ORACLE_ENGINE_DIGEST. Re-declared at this engine/ tree.
+ORACLE_ENGINE_TREE = "a956ab1668eab344b9fdfc363f49b27908c1fd85"
 REPO = Path(lm._ENGINE).parent
 
 
@@ -261,7 +264,11 @@ ORACLE_ENGINE_FILES = REPO / "solver" / "oracle_engine_files.txt"
 #: fafaeaf66f1245e92a90a20b5385194d6d5be65ba06c2d726aaad9275dc8b10d. G4: run.py earth, venus and mars print the same output, byte for
 #: byte, at 51916e53, whose engine/ is that of d4921802, the landed tip this landing stands on, and with the landing's engine
 #: commits on it, all but the sum inventory's entry, which no solve reads (artifacts pc/ea-kernel/2-86/landing/trial-51916e53/g4.log).
-ORACLE_ENGINE_DIGEST = "f9a01cf1ec72d28d4ccf907c7e9927e976e1b70ebb420922f0a23258bb36a960"
+#: Re-declared 2027-01-02 (board 2-103): engine/thermal_stack.py, one field more in a history's answer; the list traced again and
+#: unchanged, 79 files; was f9a01cf1ec72d28d4ccf907c7e9927e976e1b70ebb420922f0a23258bb36a960.
+#: G4: run.py earth, venus and mars print the same output, byte for byte, at 02e24fe6 and with this landing's code commits on it
+#: (artifacts pc/ea-kernel/thermal-adapter/landing/g4.log); fed923d4, the base here (board 2-102), changes no file they open (g4_reads.out).
+ORACLE_ENGINE_DIGEST = "8d009cc5286b351f9b249c0186d4ab4b12dc41ac998aa1c1a8f7143a36ca512f"
 
 
 def oracle_engine_list(path=None) -> list:
