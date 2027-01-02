@@ -1,4 +1,4 @@
-# 지각 3단계 x₀ 도구 — 역산 천체에서 지각(과 x₀ 선언)을 뺀 몸을 한 번 풀어 닫힘 값 x₀(화성 핵 S · 금성 핵 질량 분율)를 v1 블록으로 찍고, --check 로 선언된 x₀ 가 지금 트리에서 비트 그대로 재현되는지 보는 도구
+# 지각 3단계 x₀ 도구 — 역산 천체에서 지각(과 x₀ 선언)을 뺀 몸을 한 번 풀어 닫힘 값 x₀(화성 핵 S · 금성 핵 질량 분율)를 v1 블록으로 찍고, --check 로 선언된 x₀ 가 지금 트리에서 재현되는지(X0_LINE 안) 보는 도구
 """usage: python -m solver.crust_x0 BODY.yaml            → prints the crust_inversion_x0 v1 block (solve (i))
           python -m solver.crust_x0 --check BODY.yaml    → re-runs solve (i); rc 0 when the declared x₀ is reproduced, to X0_LINE
           … --route records …                            → the same for the record route's block crust_inversion_x0_records

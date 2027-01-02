@@ -946,7 +946,7 @@ class RMidSolves(_Cache):
             with self.subTest(body=name), warnings.catch_warnings():
                 warnings.simplefilter("ignore", xm.CrustX0Recomputed)
                 x0, stamp, note = xm.recompute(body, _views_now(body), "missing")
-                rc, line = _x0_check(name, x0)          # bit for bit on the declaring platform, DRIFT ≤ B elsewhere
+                rc, line = _x0_check(name, x0)          # within X0_LINE on the declaring platform, DRIFT ≤ B elsewhere
                 print(f"  G-R1 {name}: {line}")
                 self.assertEqual(rc, 0, line)
                 self.assertEqual(stamp, _doc(name)["inputs"][REC]["views"])
