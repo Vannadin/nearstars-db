@@ -57,7 +57,7 @@
   "engine/structure_grid.py": "a587f90918b63095",
   "engine/tectonic_regime.py": "8b0426c79ee81179",
   "engine/thermal_ale.py": "be34b35ed641027c",
-  "engine/thermal_stack.py": "8ba3a9f2a1816643",
+  "engine/thermal_stack.py": "2f44175c8631b267",
   "engine/tidal_heating.py": "9586f3a9a56adaed",
   "engine/tidal_locking.py": "83efdccff59e1dde",
   "engine/tidal_response.py": "d220a59a0d01fb68",
@@ -70,13 +70,13 @@
   "solver/alloy_mix.py": "8b6cdb73e98704fa",
   "solver/band_walk.py": "384915b7be7d956a",
   "solver/body.py": "cd86d17da835a9ff",
-  "solver/closure.py": "2023dcd6c719502e",
+  "solver/closure.py": "63e38e664ba04200",
   "solver/coexist.py": "7609dcb062021c88",
   "solver/context.py": "a22ada913fda24a8",
   "solver/core_crossing.py": "99fc7f768b38fdf5",
   "solver/crust_ground.py": "92436111d1d56118",
   "solver/crust_view.py": "c567179ca45b04c0",
-  "solver/crust_x0.py": "7f13186f9d6a4d87",
+  "solver/crust_x0.py": "24e067cec1b68d22",
   "solver/crust_x0_mid.py": "59e6a0d58f6bac1e",
   "solver/deep_rock.py": "17db7276a7e9b6ed",
   "solver/entropy_hold.py": "8dcbbfd5f5f0d947",
@@ -112,7 +112,7 @@
   "solver/served_state.py": "f794c5f2eb6db0f4",
   "solver/signs.py": "90724af70e9b8350",
   "solver/silicate_source.py": "230a5c7af745ef9e",
-  "solver/solve.py": "a01e08e519fff385",
+  "solver/solve.py": "0ebef947b858afa0",
   "solver/stepper.py": "5d0bb3158b05fcaf",
   "solver/validate.py": "fda61c68ae601faa",
   "solver/yamlio.py": "7aa0bff0e93c4f9e"
@@ -162,14 +162,14 @@
  "entry": "11-crust-cards",
  "external": {},
  "files": {
-  "solver/cards/crust/earth.crust-card.yaml": "fe495bb75f140962bbf447a381bba1fbfcde8d71",
-  "solver/cards/crust/mars.crust-card.yaml": "c8fd142ac3d6dce87ea9b32c1f80658ad3e73b6f",
-  "solver/cards/crust/venus.crust-card.yaml": "f7c787b228a0a7ebda13a4beefe778649b4bdb29"
+  "solver/cards/crust/earth.crust-card.yaml": "f07f6634f079c7dcb62034b4250732a334d20951",
+  "solver/cards/crust/mars.crust-card.yaml": "192904589bc99ca2f6edb58554a112b4fc96d7d6",
+  "solver/cards/crust/venus.crust-card.yaml": "2059e3e9207920de490ba8a57086f089226d1ed6"
  },
  "out_of_tree": {},
  "packages": {},
  "python": "3.12.16",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "rebuild:cards made again on Darwin arm64 at 5774c249, blobs fe495bb75f14 c8fd142ac3d6 f7c787b228a0"
+ "why": "rebuild:cards made again on Darwin arm64 at 45d2977f, blobs f07f6634f079 192904589bc9 2059e3e92079 · own check green, log eaed5dfea7025b60f9bd14157b0d8ef1f2f49528"
 }
