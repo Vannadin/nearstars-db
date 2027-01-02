@@ -218,6 +218,27 @@ class NearestWall(unittest.TestCase):
                     if isinstance(v, st.Stop) and "alloy" in str(cl._refusal_material(v)):
                         self.assertIn(cl._refusal_material(v), F.searched)
 
+    def test_the_warm_search_is_told_every_name_too(self):
+        """Board 2-102: the search at T_pot + δ has an F of its own, and a set of its own (audit 64: without it Mars still solves,
+        by more passes, and nothing else says so)."""
+        class Stop_(Exception):
+            pass
+
+        def ends(F, x, lo, hi, *a, **k):
+            got.append((F, lo, hi, [F(lo), F(hi)]))
+            raise Stop_
+        body = crust_x0.load_file_without_crust("engine/bodies/mars.yaml")
+        for records in (False, True):
+            opt, got = context.Options(silicate_records=records), []
+            reg = sv.registry_for(body, opt)
+            views = sv._views(body, registry=reg, silicate=records)
+            with self.subTest(records=records), mock.patch.object(cl, "refine", ends):
+                with self.assertRaises(Stop_):
+                    sv._with_sensitivity(body, views, 0.15, opt, None, (), registry=reg)
+                (F, lo, hi, _vals), = got
+                want = {sv._views_at(body, views, x)[body.closure.layer].material_id for x in (lo, hi)}
+                self.assertEqual((F.searched, len(want)), (want, 2))
+
     def test_solve_returns_the_nearest_walls_refusal(self):
         """solve() itself: a no_bracket outcome with |F| falling toward a wall returns that wall's refusal."""
         node = {"m": 1.0, "r": 1.0, "P": 1.0e11, "T": 4800.0}

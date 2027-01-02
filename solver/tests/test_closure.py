@@ -644,13 +644,24 @@ class OneMaterialManyNames(unittest.TestCase):
 
     def gap(self, x, low, high):
         """Too deep below 43, too shallow above 46, as in GapBetweenOppositeWalls: no scan point solves."""
-        return self.refused(low, 3.5e11 * 43.0 / x) if x < 43.0 else self.refused(high, 1.2e10 * 46.0 / x) if x > 46.0 else x - 44.0
+        return self.window(x, low, high, 43.0, 46.0)
+
+    def window(self, x, low, high, a, b):
+        return self.refused(low, 3.5e11 * 43.0 / x) if x < a else self.refused(high, 1.2e10 * 46.0 / x) if x > b else x - 0.5 * (a + b)
 
     def test_a_gap_inside_the_searched_material_is_shot(self):
         whole = dict(lo=1.0, hi=100.0)
         out, _ = self.run_(lambda x, name: self.gap(x, name, name), **whole)
         self.assertEqual(out.kind, "root")
-        self.assertLess(abs(out.roots[0] - 44.0), 1e-9)
+        self.assertLess(abs(out.roots[0] - 44.5), 1e-9)
+        for a, b in ((37.0, 38.5), (40.0, 41.5), (41.0, 42.0), (46.0, 47.5)):      # audit 64: found only when a refused shot moves the other end too
+            with self.subTest(window=(a, b)):
+                f = lambda x, name: self.window(x, name, name, a, b)
+                out, _ = self.run_(f, **whole)
+                self.assertEqual(out.kind, "root")
+                self.assertLess(abs(out.roots[0] - 0.5 * (a + b)), 1e-9)
+                with mock.patch.object(closure, "_gap_shots", mutant("_gap_shots", "opposite_walls(v, sb, names)", "opposite_walls(v, sb)")):
+                    self.assertEqual(self.run_(f, **whole)[0].kind, "no_solved", "red when the upper end's comparison is not told")
         for what, f, kw in (("no names told", lambda x, name: self.gap(x, name, name), {"tells": False}),
                             ("the lower one another layer's", lambda x, name: self.gap(x, "basal", name), {}),
                             ("the upper one another layer's", lambda x, name: self.gap(x, name, "basal"), {})):
