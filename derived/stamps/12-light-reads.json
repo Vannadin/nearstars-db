@@ -70,7 +70,7 @@
   "solver/alloy_mix.py": "8b6cdb73e98704fa",
   "solver/band_walk.py": "384915b7be7d956a",
   "solver/body.py": "cd86d17da835a9ff",
-  "solver/closure.py": "38d6a1cdf5c70ab3",
+  "solver/closure.py": "2023dcd6c719502e",
   "solver/coexist.py": "7609dcb062021c88",
   "solver/context.py": "a22ada913fda24a8",
   "solver/core_crossing.py": "99fc7f768b38fdf5",
@@ -164,5 +164,5 @@
  "python": "3.12.3",
  "runtime_blob": {},
  "stamp_rule": "source-v1",
- "why": "check:GREEN on the PC at 5fcd94f4, branch pc/land-5fcd94f4, long/12-light-reads.txt 29d1445b5f79e77617c976a1294d6efc910346bc"
+ "why": "check:GREEN on the PC at 710abcee, branch pc/land-710abcee, long/12-light-reads.txt 1b6d6171bdbfec0caef2385b614d57a1b6279c57"
 }
